@@ -1023,7 +1023,7 @@ const App: React.FC = () => {
 
   if (!sessionChecked) {
     return (
-      <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle}>
+      <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle} restartLabel={t.restartApp} restartingLabel={t.restartingApp}>
         {splash}
         <div className="app" />
       </NotificationProvider>
@@ -1032,7 +1032,7 @@ const App: React.FC = () => {
 
   if (!session) {
     return (
-      <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle}>
+      <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle} restartLabel={t.restartApp} restartingLabel={t.restartingApp}>
         {splash}
         <div className="app">
           <Login
@@ -1046,7 +1046,7 @@ const App: React.FC = () => {
   }
 
   return (
-    <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle}>
+    <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle} restartLabel={t.restartApp} restartingLabel={t.restartingApp}>
     <LoaderTextContext.Provider value={t}>
     <NavigationProvider
       canGoBack={canGoBack}

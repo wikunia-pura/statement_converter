@@ -84,6 +84,65 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '12.0.1',
+    date: '2026-12-07',
+    title: 'Spokojniejsze aktualizacje i błędy z przyciskiem „Uruchom ponownie”',
+    tagline:
+      'Gdy serwer aktualizacji chwilowo nie odpowiada, aplikacja nie pokazuje już długiego technicznego błędu — tylko małą informację w stopce. Każdy prawdziwy błąd otwiera się w oknie na środku ekranu, z przyciskiem, który od razu uruchamia aplikację ponownie.',
+    stats: [
+      { value: '2', label: 'usprawnienia' },
+    ],
+    highlights: [
+      {
+        id: 'aktualizacje-chwilowo-niedostepne',
+        kind: 'improved',
+        icon: 'refresh',
+        title: 'Chwilowy brak aktualizacji to już nie błąd',
+        summary:
+          'Aplikacja co godzinę sprawdza, czy jest nowa wersja. Jeśli serwer aktualizacji akurat nie odpowiada albo na chwilę zniknął internet, nie zobaczysz już okienka z długim komunikatem — tylko krótką informację w stopce.',
+        where: ['Stopka aplikacji (dół okna)'],
+        steps: [
+          {
+            do: 'Spójrz na dół okna, obok przycisku „Sprawdź aktualizacje”.',
+            then: 'Jeśli ostatnie sprawdzenie się nie udało, widać tam „Aktualizacje chwilowo niedostępne”. Po najechaniu myszką pojawia się wyjaśnienie.',
+          },
+          {
+            do: 'Nic nie musisz robić — albo kliknij „Sprawdź aktualizacje”, żeby spróbować od razu.',
+            then: 'Gdy serwer znów odpowie, informacja znika sama, a jeśli jest nowa wersja, pokaże się zwykła propozycja aktualizacji.',
+          },
+        ],
+        expect: [
+          'Jeśli to Ty kliknąłeś „Pobierz” i pobieranie się nie udało, dalej zobaczysz okno z błędem — z przyciskiem „Uruchom ponownie”, po którym aplikacja sama sprawdzi aktualizacje jeszcze raz.',
+        ],
+      },
+      {
+        id: 'bledy-uruchom-ponownie',
+        kind: 'improved',
+        icon: 'alert-triangle',
+        title: 'Każdy błąd w oknie, z przyciskiem „Uruchom ponownie”',
+        summary:
+          'Komunikaty o błędach otwierają się w oknie na środku ekranu. Oprócz „OK” mają przycisk „Uruchom ponownie”, który zamyka aplikację i od razu uruchamia ją na nowo.',
+        details: [
+          'Szczegóły techniczne (przydatne, gdy zgłaszasz problem) są schowane pod „Szczegóły techniczne” — kliknij, żeby je rozwinąć i skopiować.',
+          'Jeśli któryś ekran nie da się wyświetlić, też zobaczysz takie okno: „Przeładuj widok” próbuje pokazać ekran jeszcze raz, „Zamknij” zostawia komunikat w miejscu ekranu, a menu po lewej działa dalej.',
+        ],
+        steps: [
+          {
+            do: 'Gdy pojawi się okno z błędem, przeczytaj komunikat i kliknij „OK”, żeby pracować dalej.',
+          },
+          {
+            do: 'Jeśli błąd się powtarza, kliknij „Uruchom ponownie”.',
+            then: 'Przycisk pokazuje „Uruchamiam ponownie…”, aplikacja robi kopię zapasową danych (tak jak przy zwykłym zamykaniu), zamyka się i otwiera ponownie.',
+          },
+        ],
+        note: {
+          type: 'warning',
+          text: 'Ponowne uruchomienie działa jak zamknięcie aplikacji: niezapisane zmiany w otwartym formularzu przepadną. Najpierw zapisz to, co możesz.',
+        },
+      },
+    ],
+  },
+  {
     // Carries everything in 11.0.2 (released the same day) as well, so users who
     // update from 11.0.1 or earlier see all of it in one entry.
     version: '12.0.0',

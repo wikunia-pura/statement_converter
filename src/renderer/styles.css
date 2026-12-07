@@ -4760,6 +4760,17 @@ body.dark-mode .footer-piggy-svg {
   cursor: not-allowed;
 }
 
+/* "Aktualizacje chwilowo niedostępne": the update server failed for a moment.
+   Quiet on purpose — a hint, not an alarm; the hourly check retries. */
+.footer-update-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  color: var(--warning);
+  white-space: nowrap;
+}
+
 .footer-zoom-controls {
   display: flex;
   gap: 2px;
@@ -4862,8 +4873,35 @@ body.dark-mode .footer-piggy-svg {
   font-size: var(--fs-md);
 }
 
-.update-error .update-text strong {
-  color: var(--danger);
+/* Error dialogs (a failed update, a crashed view): one sentence for the
+   person, the technical text folded away below it. */
+.error-details {
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.error-details > summary {
+  padding: var(--s-3) var(--s-5);
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.error-details > pre {
+  margin: 0;
+  padding: var(--s-3) var(--s-5) var(--s-4);
+  max-height: 220px;
+  overflow: auto;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* "Aktualizacja jest konieczna" — the card the user gets for choosing Później.
@@ -14847,6 +14885,7 @@ body.dark-mode .ksieg-act--book { color: #0b1a12; }
 /* ---- E-perf: a view that crashed (ErrorBoundary) ---- */
 .view-error { max-width: 720px; margin: 24px auto; }
 .view-error__text { margin: 6px 0 10px; }
+.view-error__actions { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .view-error__message {
   margin: 0 0 12px;
   padding: 8px 10px;

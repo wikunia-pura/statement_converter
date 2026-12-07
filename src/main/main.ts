@@ -132,6 +132,7 @@ import { planWZebraniach, planyZZebran } from '../shared/plany';
 import { eksportujPakiet } from './zebrania/pakiet';
 import { wersjaLabel } from '../shared/zebrania';
 import { AppError, localizeErrorMessage } from '../shared/app-errors';
+import { isTransientUpdateError, type UpdateErrorEvent } from '../shared/update-errors';
 import { errorTextIn } from './errorText';
 import { dn1Pdf } from './podatki/dn1Pdf';
 import { cit8Pdf } from './podatki/cit8Pdf';
@@ -3177,7 +3178,7 @@ function setupIpcHandlers() {
     return new Promise((resolve) => {
       // Timeout po 30 sekundach
       const timeout = setTimeout(() => {
-        resolve({ available: false, error: new AppError('updateCheckTimeout').message });
+        resolve({ available: false, error: new AppError('updateCheckTimeout').message, transient: true });
       }, 30000);
 
       // Nasłuchuj na dostępność aktualizacji
@@ -3205,9 +3206,10 @@ function setupIpcHandlers() {
         autoUpdater.removeListener('update-available', onUpdateAvailable);
         autoUpdater.removeListener('update-not-available', onUpdateNotAvailable);
         log.error('Update check error:', error);
-        resolve({ 
-          available: false, 
-          error: error.message 
+        resolve({
+          available: false,
+          error: error.message,
+          transient: isTransientUpdateError(error),
         });
       };
 
@@ -3228,7 +3230,7 @@ function setupIpcHandlers() {
         autoUpdater.removeListener('update-not-available', onUpdateNotAvailable);
         autoUpdater.removeListener('error', onError);
         log.error('checkForUpdates failed:', error);
-        resolve({ available: false, error: error.message });
+        resolve({ available: false, error: error.message, transient: isTransientUpdateError(error) });
       });
     });
   });
@@ -3253,8 +3255,22 @@ function setupIpcHandlers() {
       };
     } catch (error) {
       updateDownloadStarted = false;
-      return { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        transient: isTransientUpdateError(error),
+      };
     }
+  });
+
+  // "Uruchom ponownie" in the app's error dialogs. The usual quit path (exit
+  // backup included), then a fresh start — whose startup check also tries a
+  // failed update again. Without `--hidden`: an app started at login would otherwise come
+  // back as a tray icon only, and the person who clicked would see it vanish.
+  ipcMain.handle(IPC_CHANNELS.RESTART_APP, () => {
+    log.info('[APP] Restart requested from an error dialog');
+    app.relaunch({ args: process.argv.slice(1).filter(arg => arg !== '--hidden') });
+    app.quit();
   });
 
   ipcMain.handle(IPC_CHANNELS.DOWNLOAD_INSTALLER, (event) =>
@@ -5750,7 +5766,11 @@ function setupAutoUpdater() {
           log.error('macOS startup update check failed:', err);
         });
       } else {
-        autoUpdater.checkForUpdatesAndNotify();
+        // The failure itself reaches the window through the 'error' event below;
+        // this only keeps the rejection from going unhandled.
+        autoUpdater.checkForUpdatesAndNotify().catch((err) => {
+          log.error('Startup update check failed:', err);
+        });
       }
     }, 3000);
   } else {
@@ -5777,6 +5797,10 @@ function setupAutoUpdater() {
   autoUpdater.on('update-not-available', (info) => {
     log.info('=== Update not available ===');
     log.info('Current version is the latest:', info.version);
+    // The server answered again: the footer drops its "can't reach updates" note.
+    if (mainWindow) {
+      mainWindow.webContents.send('update-not-available', info);
+    }
   });
 
   autoUpdater.on('download-progress', (progressObj) => {
@@ -5817,6 +5841,9 @@ function setupAutoUpdater() {
   });
 
   autoUpdater.on('error', (err) => {
+    // Read before the reset below: a download the person started that fails is
+    // reported to them even when the cause is only the server timing out.
+    const phase: UpdateErrorEvent['phase'] = updateDownloadStarted ? 'download' : 'check';
     // A failed download must not mute the hourly reminder for the rest of the day.
     updateDownloadStarted = false;
     log.error('=== Update error ===');
@@ -5825,8 +5852,10 @@ function setupAutoUpdater() {
     log.error('Error details:', JSON.stringify(err, null, 2));
     log.error('Platform:', process.platform);
     log.error('App version:', app.getVersion());
+    const event: UpdateErrorEvent = { message: err.message, phase, transient: isTransientUpdateError(err) };
+    log.error('Classified as:', `${event.phase}, ${event.transient ? 'transient' : 'not transient'}`);
     if (mainWindow) {
-      mainWindow.webContents.send('update-error', err.message);
+      mainWindow.webContents.send('update-error', event);
     }
   });
 }

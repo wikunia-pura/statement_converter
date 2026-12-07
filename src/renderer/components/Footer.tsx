@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { translations, Language } from '../translations';
 import Piggy from './Piggy';
+import Icon from './Icon';
 
 interface FooterProps {
   language: Language;
@@ -12,9 +13,29 @@ const Footer: React.FC<FooterProps> = ({ language, appVersion }) => {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // The update server did not answer the last check (a 5xx, a timeout, no
+  // network). Nothing for the person to do, so no dialog — just this note next
+  // to the button, gone as soon as a check gets through again.
+  const [updateUnreachable, setUpdateUnreachable] = useState(false);
+
   // Clear the pending "checking" reset timer if the component unmounts first.
   useEffect(() => () => {
     if (checkTimerRef.current) clearTimeout(checkTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api) return;
+    const reachable = () => setUpdateUnreachable(false);
+    const unsubscribers = [
+      api.onUpdateError(err => {
+        // Any other failure is UpdateNotification's dialog; the note would only repeat it.
+        setUpdateUnreachable(err.transient && err.phase === 'check');
+      }),
+      api.onUpdateAvailable(reachable),
+      api.onUpdateNotAvailable(reachable),
+    ];
+    return () => unsubscribers.forEach(unsub => unsub());
   }, []);
 
   const handleZoomIn = async () => {
@@ -51,8 +72,14 @@ const Footer: React.FC<FooterProps> = ({ language, appVersion }) => {
     setCheckingUpdate(true);
     try {
       if (window.electronAPI && window.electronAPI.checkForUpdates) {
-        await window.electronAPI.checkForUpdates();
-        // The UpdateNotification component will show if update is available
+        const result = await window.electronAPI.checkForUpdates();
+        // The UpdateNotification component will show if update is available.
+        // The 30 s timeout never reaches the updater's events, so it is read here.
+        if (result.error) {
+          if (result.transient) setUpdateUnreachable(true);
+        } else {
+          setUpdateUnreachable(false);
+        }
         checkTimerRef.current = setTimeout(() => {
           setCheckingUpdate(false);
         }, 2000);
@@ -161,6 +188,11 @@ const Footer: React.FC<FooterProps> = ({ language, appVersion }) => {
         >
           {checkingUpdate ? '⟳ ' : ''}{t.checkForUpdates}
         </button>
+        {updateUnreachable && (
+          <span className="footer-update-note" data-tip={t.updateUnreachableHint}>
+            <Icon name="alert-circle" size={12} /> {t.updateUnreachable}
+          </span>
+        )}
       </div>
 
       <div className="footer-right">

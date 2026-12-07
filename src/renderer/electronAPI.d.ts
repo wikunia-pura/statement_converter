@@ -1,6 +1,7 @@
 // Type definitions for Electron API exposed via preload
 
 import type { NotificationPrefs } from '../shared/notifications';
+import type { UpdateErrorEvent } from '../shared/update-errors';
 import type { PitDane, PodatekPit } from '../shared/podatki-pit';
 import type { PodatekZusPlatnik, PodatekZusRozliczenie, ZusPlatnikDane, ZusRozliczenieDane } from '../shared/podatki-zus';
 import type { ZusSrodowisko, ZusWysylka } from '../shared/zus-ewd';
@@ -1057,8 +1058,9 @@ interface ElectronAPI {
   platform: NodeJS.Platform;
 
   // Auto-updater
-  checkForUpdates: () => Promise<{ available: boolean; info?: any; error?: string; message?: string }>;
-  downloadUpdate: () => Promise<{ success: boolean; downloadPath?: string; message?: string; error?: string; openedRelease?: boolean }>;
+  /** `transient`: the server failed for a moment (5xx, timeout, no network) — see shared/update-errors. */
+  checkForUpdates: () => Promise<{ available: boolean; info?: any; error?: string; transient?: boolean; message?: string }>;
+  downloadUpdate: () => Promise<{ success: boolean; downloadPath?: string; message?: string; error?: string; transient?: boolean; openedRelease?: boolean }>;
   openDownloadsFolder: () => Promise<{ success: boolean }>;
   /** The newest release's installer (.exe / .dmg) saved to Downloads — never installs it. */
   downloadInstaller: () => Promise<
@@ -1070,7 +1072,11 @@ interface ElectronAPI {
   openLogsFolder: () => Promise<{ success: boolean; logPath?: string }>;
   onUpdateAvailable: (callback: (info: any) => void) => () => void;
   onUpdateDownloaded: (callback: (info: any) => void) => () => void;
-  onUpdateError: (callback: (error: string) => void) => () => void;
+  /** The check found nothing newer — the update server is answering again. */
+  onUpdateNotAvailable: (callback: () => void) => () => void;
+  onUpdateError: (callback: (error: UpdateErrorEvent) => void) => () => void;
+  /** Quit (exit backup included) and start again — the error dialogs' "Uruchom ponownie". */
+  restartApp: () => Promise<void>;
   onDownloadProgress: (callback: (progress: any) => void) => () => void;
   onConversionProgress: (callback: (progress: ConversionProgressEvent) => void) => () => void;
   onScanProgress: (callback: (progress: ScanProgress) => void) => () => void;

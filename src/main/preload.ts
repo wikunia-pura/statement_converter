@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 // Type-only, erased from the emitted JS: a sandboxed preload cannot load local modules.
 import type * as SharedTypes from '../shared/types';
+import type { UpdateErrorEvent } from '../shared/update-errors';
 
 // The channel names, restated here because the sandboxed preload can only
 // `require('electron')` — it cannot load src/shared/types.ts at run time.
@@ -44,6 +45,7 @@ const IPC_CHANNELS = {
   ZOOM_RESET: 'app:zoom-reset',
   CHECK_FOR_UPDATES: 'check-for-updates',
   DOWNLOAD_UPDATE: 'download-update',
+  RESTART_APP: 'app:restart',
   DOWNLOAD_INSTALLER: 'download-installer',
   OPEN_DOWNLOADS_FOLDER: 'open-downloads-folder',
   OPEN_LOGS_FOLDER: 'open-logs-folder',
@@ -1071,11 +1073,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('update-downloaded', listener);
     return () => ipcRenderer.off('update-downloaded', listener);
   },
-  onUpdateError: (callback: (error: string) => void) => {
-    const listener = (_event: unknown, error: string) => callback(error);
+  onUpdateNotAvailable: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('update-not-available', listener);
+    return () => ipcRenderer.off('update-not-available', listener);
+  },
+  onUpdateError: (callback: (error: UpdateErrorEvent) => void) => {
+    const listener = (_event: unknown, error: UpdateErrorEvent) => callback(error);
     ipcRenderer.on('update-error', listener);
     return () => ipcRenderer.off('update-error', listener);
   },
+  restartApp: () => ipcRenderer.invoke(IPC_CHANNELS.RESTART_APP),
   onDownloadProgress: (callback: (progress: any) => void) => {
     const listener = (_event: unknown, progress: any) => callback(progress);
     ipcRenderer.on('download-progress', listener);

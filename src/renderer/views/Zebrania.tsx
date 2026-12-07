@@ -499,7 +499,7 @@ const ZebranieScreen: React.FC<{
     } catch (err: unknown) {
       // A plan drafted meanwhile by somebody else is theirs to keep — nothing to say.
       if (isIpcError(err, 'concurrentEdit')) return;
-      notify.warning(`${t.zebSzablonPlanAutoError} ${ipcErrorMessage(err, t.errorUnexpected)}`);
+      notify.error(`${t.zebSzablonPlanAutoError} ${ipcErrorMessage(err, t.errorUnexpected)}`);
     }
   };
 

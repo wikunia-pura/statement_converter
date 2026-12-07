@@ -3205,6 +3205,7 @@ export const IPC_CHANNELS = {
   ZOOM_RESET: 'app:zoom-reset',
   CHECK_FOR_UPDATES: 'check-for-updates',
   DOWNLOAD_UPDATE: 'download-update',
+  RESTART_APP: 'app:restart',
   DOWNLOAD_INSTALLER: 'download-installer',
   OPEN_DOWNLOADS_FOLDER: 'open-downloads-folder',
   OPEN_LOGS_FOLDER: 'open-logs-folder',

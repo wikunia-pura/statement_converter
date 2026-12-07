@@ -822,7 +822,9 @@ const Settings: React.FC<SettingsProps> = ({
                 if (result.message) {
                   notify.info(result.message);
                 } else if (result.error) {
-                  notify.error(`${t.setUpdateError}: ${ipcErrorMessage(result.error, t.errorUnexpected)}`);
+                  // A real failure already opened the update-error dialog (with
+                  // a restart); a server that failed for a moment gets a toast.
+                  if (result.transient) notify.warning(t.updateUnreachableHint);
                 } else if (result.available) {
                   notify.info(t.setUpdateAvailable);
                 } else {

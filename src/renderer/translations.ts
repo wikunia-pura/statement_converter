@@ -649,7 +649,6 @@ export const translations = {
     setUpdatesHint: 'Jeśli aktualizacja nie działa, sprawdź logi, żeby zobaczyć szczegóły błędu.',
     setUpdateAvailable: 'Dostępna nowa wersja! Pojawi się powiadomienie.',
     setUpdateNone: 'Nie znaleziono aktualizacji',
-    setUpdateError: 'Błąd',
     setDownloadInstaller: 'Pobierz instalator',
     setDownloadInstallerHint: 'Zapisuje instalator najnowszej wersji (Windows: .exe, macOS: .dmg) w folderze Pobrane — nic nie instaluje.',
     setInstallerDownloading: 'Pobieranie… {percent}%',
@@ -710,7 +709,24 @@ export const translations = {
     later: 'Później',
     skip: 'Pomiń',
     close: 'Zamknij',
-    updateError: 'Błąd aktualizacji',
+    // Update failures. A server that fails for a moment is a quiet note in the
+    // footer; anything else is a dialog with a restart.
+    updateUnreachable: 'Aktualizacje chwilowo niedostępne',
+    updateUnreachableHint:
+      'Serwer aktualizacji chwilowo nie odpowiada. Aplikacja sprawdzi ponownie za godzinę — ' +
+      'możesz też kliknąć „Sprawdź aktualizacje”.',
+    updateCheckFailedTitle: 'Nie udało się sprawdzić aktualizacji',
+    updateDownloadFailedTitle: 'Nie udało się pobrać aktualizacji',
+    updateErrorSubtitle: 'Uruchom aplikację ponownie, żeby spróbować jeszcze raz',
+    updateErrorTransientMessage:
+      'Serwer aktualizacji nie odpowiedział albo przerwało się połączenie z internetem. ' +
+      'Uruchom aplikację ponownie — po starcie sama sprawdzi aktualizacje jeszcze raz.',
+    updateErrorMessage:
+      'Coś poszło nie tak podczas aktualizacji. Uruchom aplikację ponownie — po starcie sama ' +
+      'sprawdzi aktualizacje jeszcze raz. Jeśli błąd wróci, prześlij nam szczegóły techniczne poniżej.',
+    errorTechnicalDetails: 'Szczegóły techniczne',
+    restartApp: 'Uruchom ponownie',
+    restartingApp: 'Uruchamiam ponownie…',
     checkForUpdates: 'Sprawdź aktualizacje',
     openDownloadPage: 'Otwórz stronę pobrań',
     macUpdateInstructions: 'Pobierz nowy plik DMG, przeciągnij FileFunky do folderu Aplikacje, a następnie uruchom dołączony skrypt Zainstaluj.command (lub w Terminalu: xattr -cr /Applications/FileFunky.app).',
@@ -5040,7 +5056,6 @@ export const translations = {
     setUpdatesHint: 'If an update does not work, check the logs for the details.',
     setUpdateAvailable: 'A new version is available! A notification will appear.',
     setUpdateNone: 'No updates found',
-    setUpdateError: 'Error',
     setDownloadInstaller: 'Download installer',
     setDownloadInstallerHint: 'Saves the newest version\'s installer (Windows: .exe, macOS: .dmg) to the Downloads folder — installs nothing.',
     setInstallerDownloading: 'Downloading… {percent}%',
@@ -5101,7 +5116,22 @@ export const translations = {
     later: 'Later',
     skip: 'Skip',
     close: 'Close',
-    updateError: 'Update error',
+    updateUnreachable: 'Updates unavailable for now',
+    updateUnreachableHint:
+      'The update server is not answering right now. The app checks again in an hour — ' +
+      'or click “Check for updates”.',
+    updateCheckFailedTitle: 'Could not check for updates',
+    updateDownloadFailedTitle: 'Could not download the update',
+    updateErrorSubtitle: 'Restart the app to try again',
+    updateErrorTransientMessage:
+      'The update server did not answer, or the internet connection dropped. ' +
+      'Restart the app — it checks for updates again as it starts.',
+    updateErrorMessage:
+      'Something went wrong while updating. Restart the app — it checks for updates again as it ' +
+      'starts. If the error comes back, send us the technical details below.',
+    errorTechnicalDetails: 'Technical details',
+    restartApp: 'Restart',
+    restartingApp: 'Restarting…',
     checkForUpdates: 'Check for updates',
     openDownloadPage: 'Open download page',
     macUpdateInstructions: 'Download the new DMG, drag FileFunky to the Applications folder, then run the bundled Zainstaluj.command script (or in Terminal: xattr -cr /Applications/FileFunky.app).',

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useCallback, useEffect, useMemo, useR
 import Icon from './Icon';
 import { shownText } from '../ipcError';
 import { ModalCloseLabelContext, ModalFooter, ModalHeader } from './Modal';
+import RestartAppButton from './RestartAppButton';
 
 /**
  * In-app notification system replacing native window.alert().
@@ -10,7 +11,8 @@ import { ModalCloseLabelContext, ModalFooter, ModalHeader } from './Modal';
  *   - success / info / warning  → non-blocking toasts (top-right, auto-dismiss)
  *   - error                     → blocking centered modal with an OK button,
  *                                 matching the acknowledge-and-continue feel of
- *                                 the alerts they replace.
+ *                                 the alerts they replace — and, like every
+ *                                 error dialog in the app, "Uruchom ponownie".
  *
  * Usage: const notify = useNotify(); notify.error('...'); notify.success('...');
  *
@@ -124,6 +126,9 @@ interface NotificationProviderProps {
   errorSubtitle?: string;
   confirmSubtitle?: string;
   confirmDangerSubtitle?: string;
+  /** The error modal's restart button, and its label while the app closes. */
+  restartLabel?: string;
+  restartingLabel?: string;
 }
 
 export const NotificationProvider: React.FC<NotificationProviderProps> = ({
@@ -140,6 +145,8 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
   errorSubtitle,
   confirmSubtitle,
   confirmDangerSubtitle,
+  restartLabel = 'Uruchom ponownie',
+  restartingLabel = 'Uruchamiam ponownie…',
 }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [errors, setErrors] = useState<ErrorDialog[]>([]);
@@ -284,7 +291,13 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
             <div className="modal-body modal-body--sectioned">
               <p className="notification-dialog__message">{currentError.message}</p>
             </div>
-            <ModalFooter onCancel={dismissError} cancelLabel={okLabel} autoFocus="cancel" />
+            {/* OK stays the answer Enter gives; the restart sits apart on the left. */}
+            <ModalFooter
+              note={<RestartAppButton label={restartLabel} busyLabel={restartingLabel} />}
+              onCancel={dismissError}
+              cancelLabel={okLabel}
+              autoFocus="cancel"
+            />
           </div>
         </div>
       )}

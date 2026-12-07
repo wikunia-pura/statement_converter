@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { translations, Language } from '../translations';
 import Icon from './Icon';
+import ModalDismiss, { ModalFooter, ModalHeader } from './Modal';
+import { useRestartApp } from './RestartAppButton';
 import { ipcErrorMessage } from '../ipcError';
+import type { UpdateErrorEvent } from '../../shared/update-errors';
 
 interface UpdateNotificationProps {
   language: Language;
@@ -16,7 +19,11 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [updateInfo, setUpdateInfo] = useState<any>(null);
   const [platform, setPlatform] = useState<string>('');
-  const [error, setError] = useState<string>('');
+  // A failed update, shown as a dialog with a restart. A check that failed only
+  // because the server did not answer for a moment never lands here — the
+  // footer shows that quietly (Footer.tsx) and the hourly check retries.
+  const [error, setError] = useState<UpdateErrorEvent | null>(null);
+  const { restarting, restart } = useRestartApp();
   const [macReleaseOpened, setMacReleaseOpened] = useState(false);
   // Shown when the user waves the update away: they get told once, plainly,
   // what running an old build risks. Main re-checks every hour, so the card
@@ -32,6 +39,8 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
     const unsubscribers = [
       window.electronAPI.onUpdateAvailable((info: any) => {
         console.log('Update available:', info);
+        // A check went through, so a dialog about a failed check is out of date.
+        setError(prev => (prev?.phase === 'check' ? null : prev));
         setUpdateAvailable(true);
         setUpdateInfo(info);
         // An hourly re-announcement puts the offer back on screen rather than
@@ -45,10 +54,14 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
         setUpdateInfo(info);
         setPlatform(info.platform || '');
       }),
-      window.electronAPI.onUpdateError((err: string) => {
+      window.electronAPI.onUpdateNotAvailable(() => {
+        setError(prev => (prev?.phase === 'check' ? null : prev));
+      }),
+      window.electronAPI.onUpdateError((err: UpdateErrorEvent) => {
         console.error('Update error:', err);
-        setError(err);
         setDownloading(false);
+        if (err.transient && err.phase === 'check') return;
+        setError(err);
       }),
       window.electronAPI.onDownloadProgress((progress: any) => {
         console.log('Download progress:', progress.percent);
@@ -61,7 +74,7 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
 
   const handleDownload = async () => {
     console.log('Starting download...');
-    setError('');
+    setError(null);
     if (isMac) {
       // macOS: niepodpisana aplikacja — handler IPC otworzy stronę Release
       // w przeglądarce zamiast pobierać przez electron-updater (i tak by się
@@ -71,10 +84,10 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
         if (result.success && result.openedRelease) {
           setMacReleaseOpened(true);
         } else if (result.error) {
-          setError(result.error);
+          setError({ message: result.error, phase: 'download', transient: result.transient ?? false });
         }
       } catch (err) {
-        setError(ipcErrorMessage(err, t.errorUnexpected));
+        setError({ message: ipcErrorMessage(err, t.errorUnexpected), phase: 'download', transient: false });
       }
       return;
     }
@@ -83,14 +96,14 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
     try {
       const result = await window.electronAPI.downloadUpdate();
       console.log('Download result:', result);
-      if (result.success) {
-      } else if (result.error) {
-        setError(result.error);
+      if (!result.success && result.error) {
+        // The updater's 'error' event reports the same failure; both say the same.
+        setError({ message: result.error, phase: 'download', transient: result.transient ?? false });
         setDownloading(false);
       }
     } catch (err) {
       console.error('Download error:', err);
-      setError(ipcErrorMessage(err, t.errorUnexpected));
+      setError({ message: ipcErrorMessage(err, t.errorUnexpected), phase: 'download', transient: false });
       setDownloading(false);
     }
   };
@@ -105,7 +118,10 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
     setUpdateDownloaded(false);
     setMacReleaseOpened(false);
     setShowRequiredNotice(false);
-    setError('');
+  };
+
+  const closeError = () => {
+    if (!restarting) setError(null);
   };
 
   /**
@@ -122,11 +138,14 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
     void handleDownload();
   };
 
-  if (!updateAvailable && !updateDownloaded && !error && !macReleaseOpened) {
+  const showCard = updateAvailable || updateDownloaded || macReleaseOpened;
+  if (!showCard && !error) {
     return null;
   }
 
   return (
+    <>
+    {showCard && (
     <div className="update-notification">
       {showRequiredNotice ? (
         <div className="update-content update-required">
@@ -215,21 +234,53 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
             )}
           </div>
         </div>
-      ) : error ? (
-        <div className="update-content update-error">
-          <div className="update-icon is-danger"><Icon name="alert-triangle" size={24} /></div>
-          <div className="update-text">
-            <strong>{t.updateError}</strong>
-            <p>{error}</p>
-          </div>
-          <div className="update-actions">
-            <button className="button button-secondary" onClick={handleDismiss}>
-              <Icon name="x" size={14} />{' '}{t.close}
-            </button>
-          </div>
-        </div>
       ) : null}
     </div>
+    )}
+
+    {error && (
+      <div
+        className="modal-overlay"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget) closeError();
+        }}
+      >
+        <div className="modal notification-dialog" role="alertdialog" aria-modal="true">
+          <ModalDismiss onClose={closeError} ariaLabel={t.close} />
+          <ModalHeader
+            icon="alert-triangle"
+            tone="danger"
+            title={error.phase === 'download' ? t.updateDownloadFailedTitle : t.updateCheckFailedTitle}
+            subtitle={t.updateErrorSubtitle}
+          />
+          <div className="modal-body modal-body--sectioned">
+            <p className="notification-dialog__message">
+              {error.transient ? t.updateErrorTransientMessage : t.updateErrorMessage}
+            </p>
+            {/* The updater's own text: headers, paths, the feed — for whoever
+                debugs it, not for the person reading the dialog. */}
+            <details className="error-details">
+              <summary>{t.errorTechnicalDetails}</summary>
+              <pre>{error.message}</pre>
+            </details>
+          </div>
+          <ModalFooter
+            onCancel={closeError}
+            cancelLabel={t.close}
+            // Restarting is the remedy here (the startup check retries the
+            // update), so unlike the other error dialogs it is the main button.
+            onSubmit={() => void restart()}
+            submitLabel={restarting ? t.restartingApp : t.restartApp}
+            submitIcon="refresh"
+            busy={restarting}
+            // It can open on its own (the hourly check) while someone types:
+            // a stray Enter must not quit the app.
+            autoFocus="cancel"
+          />
+        </div>
+      </div>
+    )}
+    </>
   );
 };
 

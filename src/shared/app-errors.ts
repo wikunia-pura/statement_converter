@@ -1021,6 +1021,40 @@ export const APP_ERRORS = {
     pl: 'Plik XML jest w kodowaniu {encoding} — podpisuję tylko pliki w UTF-8.',
     en: 'The XML file is in the {encoding} encoding — only UTF-8 files are signed.',
   },
+
+  // ---------------- Pozwy sądowe ----------------
+  pozewGone: {
+    pl: 'Tego wpisu już nie ma — mógł zostać usunięty.',
+    en: 'This entry no longer exists — it may have been deleted.',
+  },
+  pozewChangedMeanwhile: {
+    pl: 'Ten wpis zmienił się w międzyczasie na innym komputerze. Otwórz go ponownie, żeby zobaczyć aktualną wersję.',
+    en: 'This entry changed on another computer in the meantime. Open it again to see the current version.',
+  },
+  pozewNotReady: {
+    pl: 'Karty nie da się jeszcze wygenerować — najpierw rozwiąż problemy wskazane w sekcji „Rozliczenie”.',
+    en: 'The card cannot be generated yet — first resolve the problems shown in the “Settlement” section.',
+  },
+  nbpUnavailable: {
+    pl: 'Serwis NBP ze stopami procentowymi nie odpowiada ({detail}).',
+    en: 'NBP\'s interest-rate service does not answer ({detail}).',
+  },
+  nbpNotRecognized: {
+    pl: 'Odpowiedź NBP nie wygląda na tabelę stóp procentowych — stawki nie zostały zmienione.',
+    en: 'NBP\'s answer does not look like the interest-rate table — the rates were not changed.',
+  },
+  pozwyXlsNotRecognized: {
+    pl: 'Plik „{file}” nie wygląda na wydruk konta lokalu: brakuje kolumn mies, wn, wn_r, ma, saldo, saldo_nar.',
+    en: 'The file “{file}” does not look like a flat account export: the columns mies, wn, wn_r, ma, saldo, saldo_nar are missing.',
+  },
+  pozwyXlsMonthMissing: {
+    pl: 'W pliku „{file}” brakuje miesiąca {month} — potrzebne są miesiące 0–12.',
+    en: 'The file “{file}” lacks month {month} — months 0–12 are needed.',
+  },
+  pozwyXlsBadValue: {
+    pl: 'W pliku „{file}” wiersz {row}, kolumna {column} nie jest liczbą.',
+    en: 'In the file “{file}”, row {row}, column {column} is not a number.',
+  },
 } satisfies Record<string, ErrorText>;
 
 export type AppErrorCode = keyof typeof APP_ERRORS;

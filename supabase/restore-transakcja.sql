@@ -110,6 +110,8 @@ declare
     ['podatki_zus_wysylki', 'zastap'],
     ['podatki_cit_ustawienia', 'zastap'],
     ['podpisy_historia', 'zastap'],
+    ['pozwy_sadowe', 'zastap'],
+    ['pozwy_stawki', 'zastap'],
     ['ksiegowania_priorytety', 'zastap'],
     ['ksiegowania_przypisania', 'zastap'],
     ['ksiegowania_nieksiegowalne', 'zastap'],

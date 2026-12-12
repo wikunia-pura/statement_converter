@@ -1,0 +1,1617 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Adres, PodatekAdres } from '../../../shared/types';
+import {
+  DZIEN_PLATNOSCI_DOMYSLNY,
+  POZEW_STATUSY,
+  POZEW_TRYBY,
+  Pozew,
+  PozewDane,
+  PozewPlik,
+  PozewRoznicaRodzaj,
+  PozewStatus,
+  PozewTryb,
+  PozewWierzyciel,
+  PozewWycofane,
+  PozwyXlsPlik,
+  dataLabel,
+  domyslnyTerminMediow,
+  duplikatPozwu,
+  kluczRoku,
+  miesiacKey,
+  miesiacLabel,
+  nicNieWycofano,
+  obliczPozew,
+  poprawnaData,
+  poprawnyPesel,
+  pustyPozew,
+  roznicePlikow,
+  uporzadkujDecyzje,
+  wejscieZPozwu,
+} from '../../../shared/pozwy';
+import { kartaPozwu, nazwaPozycji as nazwaPozycjiKarty } from '../../../shared/pozwy-karta';
+import { ulicaZNumerem } from '../../../shared/podatki';
+import { formatStamp } from '../../../shared/calendar';
+import { useNotify } from '../Notifications';
+import { useLeaveGuard } from '../../navigation';
+import { ipcErrorMessage } from '../../ipcError';
+import { structuralEqual } from '../../structuralEqual';
+import { FormField, FormRow, FormSection, RequiredNote } from '../FormSection';
+import { ModalFooter } from '../Modal';
+import ScreenTitle from '../ScreenTitle';
+import Icon from '../Icon';
+import Loader from '../Loader';
+import Select from '../Select';
+import SearchableSelect from '../SearchableSelect';
+import Tip from '../Tip';
+import { KartaPodgladModal } from './KartaPodglad';
+import { CelWyboru, WplatyMiesiac } from './Wplaty';
+import { STATUS_WIDOK, StawkiStan, T, kwota, miesiac, problemText, tabelaStawek, trybLabel, zrodloStawek } from './pozwyShared';
+
+/**
+ * What "unsaved changes" ignores: the saved result is rebuilt on every save; downloads and the status are
+ * written on their own (the save keeps the stored ones).
+ */
+const NIE_EDYCJA = ['wynik', 'pobrania', 'status', 'statusy'] as const;
+const dzisiaj = () => new Date().toISOString().slice(0, 10);
+const cyfry = (v: string) => v.replace(/\D/g, '');
+
+function adresSiedziby(s: PodatekAdres | undefined): string {
+  if (!s) return '';
+  const miasto = [s.kodPocztowy, s.miejscowosc].filter(Boolean).join(' ');
+  return [ulicaZNumerem(s), miasto].filter(Boolean).join(', ');
+}
+
+/** The debtor's address: the community's building and the flat. */
+function adresLokalu(s: PodatekAdres | undefined, lokal: string): string {
+  if (!s) return '';
+  const nr = [s.nrDomu, lokal.trim()].filter(Boolean).join('/');
+  const ulica = [s.ulica, nr].filter(Boolean).join(' ');
+  const miasto = [s.kodPocztowy, s.miejscowosc].filter(Boolean).join(' ');
+  return [ulica, miasto].filter(Boolean).join(', ');
+}
+
+/** The creditor as Adresy knows the community — empty where Adresy has nothing. */
+function wierzycielZAdresu(a: Adres | undefined): PozewWierzyciel {
+  const id = a?.identyfikacja;
+  return {
+    nazwa: id?.nazwaPelna?.trim() || a?.nazwa || '',
+    adres: adresSiedziby(id?.siedziba),
+    nip: cyfry(id?.nip ?? ''),
+    regon: cyfry(id?.regon ?? ''),
+  };
+}
+
+/** Wraps a button in the app's tooltip when it says why the button is off. */
+const Powod: React.FC<{ tresc: string | null; children: React.ReactNode }> = ({ tresc, children }) =>
+  tresc ? <Tip content={tresc}>{children}</Tip> : <>{children}</>;
+
+type Busy = null | 'save' | 'docx' | 'pdf' | 'status' | 'delete' | 'dup' | 'xls' | 'ks';
+
+/** A file whose name carries no year: waits for the user to type it. */
+interface BezRoku {
+  plik: PozwyXlsPlik;
+  kto: string;
+  rok: string;
+}
+
+/**
+ * One entry of Pozwy sądowe on its own screen: the community, the debtor, the
+ * flat's account files, the reading of every gap, where each payment goes, and
+ * the result with the rates it used. A new entry (`id` null) is created on its
+ * first save.
+ */
+export const PozewScreen: React.FC<{
+  t: T;
+  locale: string;
+  id: number | null;
+  adresy: Adres[];
+  stawki: StawkiStan;
+  onStawkiRetry: () => void;
+  onUzyjZapisanych: () => void;
+  onBack: () => void;
+  /** After a save; `nowy` when it created the entry. */
+  onSaved: (pozew: Pozew, nowy: boolean) => void;
+  onDeleted: () => void;
+  /** Open another entry (a duplicate just made) as a new step. */
+  onOpen: (pozew: Pozew) => void;
+  /** Something the list shows changed without a save (a download). */
+  onChanged: () => void;
+}> = ({ t, locale, id, adresy, stawki, onStawkiRetry, onUzyjZapisanych, onBack, onSaved, onDeleted, onOpen, onChanged }) => {
+  const notify = useNotify();
+  const [loading, setLoading] = useState(id !== null);
+  const [rekord, setRekord] = useState<Pozew | null>(null);
+  const [adresNazwa, setAdresNazwa] = useState('');
+  const [adresBaseline, setAdresBaseline] = useState('');
+  const [dane, setDane] = useState<PozewDane>(() => pustyPozew(dzisiaj()));
+  const [baseline, setBaseline] = useState<PozewDane>(dane);
+  const [busy, setBusy] = useState<Busy>(null);
+  const [podglad, setPodglad] = useState(false);
+  const [bezRoku, setBezRoku] = useState<BezRoku[]>([]);
+  const [wycofane, setWycofane] = useState<PozewWycofane | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  // The latest state, for handlers that finish after an await (an edit made meanwhile is kept).
+  const daneRef = useRef(dane);
+  daneRef.current = dane;
+  const adresRef = useRef(adresNazwa);
+  adresRef.current = adresNazwa;
+
+  useEffect(() => {
+    if (id === null) return;
+    let zywy = true;
+    window.electronAPI
+      .pozwyGet(id)
+      .then((p) => {
+        if (!zywy) return;
+        setRekord(p);
+        setAdresNazwa(p.adresNazwa);
+        setAdresBaseline(p.adresNazwa);
+        setDane(p.dane);
+        setBaseline(p.dane);
+      })
+      .catch((err: unknown) => {
+        if (!zywy) return;
+        notify.error(ipcErrorMessage(err, t.pozLoadError));
+        onBack();
+      })
+      .finally(() => zywy && setLoading(false));
+    return () => {
+      zywy = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const adres = adresy.find((a) => a.nazwa === adresNazwa);
+  const tabela = tabelaStawek(stawki);
+  const wynik = useMemo(
+    () => (tabela ? obliczPozew(wejscieZPozwu(dane, tabela.stawki)) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dane.pliki, dane.dzienPlatnosci, dane.odsetkiNaDzien, dane.terminyMediow, dane.roznice, dane.przypisania, dane.ksiegowania, tabela],
+  );
+  const pozycje = useMemo(() => new Map((wynik?.pozycje ?? []).map((p) => [p.id, p] as const)), [wynik]);
+  const nazwaPozycji = (pid: string) => {
+    const p = pozycje.get(pid);
+    return p ? nazwaPozycjiKarty(p) : pid;
+  };
+
+  const dirty = adresNazwa !== adresBaseline || !structuralEqual(dane, baseline, NIE_EDYCJA);
+  const zapisanyWynik = rekord?.dane.wynik ?? null;
+  /** The result now differs from the saved one with the inputs unchanged — new NBP rates, typically. */
+  const wynikNieaktualny = !!rekord && !!wynik && !structuralEqual(zapisanyWynik?.wynik ?? null, wynik);
+  const canSave = !!adresNazwa && !!dane.dluznik.imieNazwisko.trim();
+  const peselBlad = dane.dluznik.pesel && !poprawnyPesel(dane.dluznik.pesel) ? t.pozPeselInvalid : null;
+
+  /** An edit after which the decisions resting on the old state are checked (files, Księgowania, flat, community). */
+  const zmienZKontrola = (zmiana: (d: PozewDane) => PozewDane, nowyAdres = adresRef.current) => {
+    const przed = daneRef.current;
+    const { dane: po, wycofane: w } = uporzadkujDecyzje(przed, zmiana(przed), nowyAdres);
+    setDane(po);
+    if (!nicNieWycofano(w)) setWycofane(w);
+  };
+  const ustaw = (zmiana: (d: PozewDane) => PozewDane) => setDane((d) => zmiana(d));
+  const ostatniaZmiana = dane.statusy[dane.statusy.length - 1];
+  /**
+   * A status picked on the cards. A saved entry takes it at once, on its own (as
+   * the list's dropdown does) — the form's unsaved edits stay as they are and are
+   * not saved with it. A new entry keeps it in the form until it is created.
+   */
+  const zmienStatus = async (status: PozewStatus) => {
+    if (status === dane.status) return;
+    if (!rekord) {
+      ustaw((d) => ({ ...d, status, statusy: [{ status, at: new Date().toISOString(), by: '' }] }));
+      return;
+    }
+    setBusy('status');
+    try {
+      const swiezy = await window.electronAPI.pozwyStatus(rekord.id, status);
+      const { status: s, statusy } = swiezy.dane;
+      setRekord(swiezy);
+      setDane((d) => ({ ...d, status: s, statusy }));
+      setBaseline((b) => ({ ...b, status: s, statusy }));
+      notify.success(t.pozStatusSaved.replace('{status}', STATUS_WIDOK[s].label(t)));
+      onChanged();
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.pozStatusError));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /* ------------------------------- Save and leave ------------------------------- */
+
+  const save = async (): Promise<boolean> => {
+    if (!canSave) return false;
+    setBusy('save');
+    try {
+      const teraz = new Date().toISOString();
+      const zrodlo = zrodloStawek(stawki, teraz);
+      // The result goes with exactly the inputs it was made from; without confirmed rates there is none.
+      const doZapisu: PozewDane = { ...dane, wynik: wynik && zrodlo ? { obliczono: teraz, stawkiZrodlo: zrodlo, wynik } : null };
+      const saved = rekord
+        ? await window.electronAPI.pozwyZapisz(rekord.id, adresNazwa, doZapisu, rekord.updatedAt)
+        : await window.electronAPI.pozwyDodaj(adresNazwa, doZapisu);
+      setRekord(saved);
+      setAdresNazwa(saved.adresNazwa);
+      setAdresBaseline(saved.adresNazwa);
+      setDane(saved.dane);
+      setBaseline(saved.dane);
+      notify.success(t.pozSaved);
+      onSaved(saved, !rekord);
+      return true;
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.pozSaveError));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const confirmLeave = async (): Promise<boolean> => {
+    if (!dirty) return true;
+    const choice = await notify.unsaved(canSave ? t.pozUnsavedConfirm : t.pozUnsavedNoSave, {
+      saveLabel: t.podUnsavedSave,
+      discardLabel: t.podUnsavedDiscard,
+      keepLabel: t.podUnsavedKeep,
+      canSave,
+    });
+    if (choice === 'keep') return false;
+    return choice === 'discard' || (await save());
+  };
+  useLeaveGuard(dirty ? confirmLeave : null);
+  const back = async () => {
+    if (await confirmLeave()) onBack();
+  };
+
+  /* --------------------------------- Row actions --------------------------------- */
+
+  const remove = async () => {
+    if (!rekord) return;
+    const kto = rekord.dane.dluznik.imieNazwisko.trim() || t.pozNoName;
+    if (!(await notify.confirm(t.pozDeleteConfirm.replace('{name}', kto), { danger: true, confirmLabel: t.delete }))) return;
+    setBusy('delete');
+    try {
+      await window.electronAPI.pozwyUsun(rekord.id);
+      notify.success(t.pozDeleted);
+      onDeleted();
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.pozDeleteError));
+      setBusy(null);
+    }
+  };
+
+  const duplicate = async () => {
+    if (!rekord) return;
+    if (dirty && !(await confirmLeave())) return;
+    setBusy('dup');
+    try {
+      const zrodlo = await window.electronAPI.pozwyGet(rekord.id);
+      const kopia = await window.electronAPI.pozwyDodaj(zrodlo.adresNazwa, duplikatPozwu(zrodlo.dane));
+      notify.success(t.pozDuplicated);
+      onOpen(kopia);
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.pozDuplicateError));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** The saved card, as DOCX or PDF. */
+  const pobierz = async (format: 'docx' | 'pdf') => {
+    if (!rekord) return;
+    setBusy(format);
+    try {
+      const plik = await (format === 'pdf' ? window.electronAPI.pozwyPdf(rekord.id) : window.electronAPI.pozwyDocx(rekord.id));
+      if (!plik) return;
+      notify.success(t.pozDocxSaved.replace('{file}', plik.split(/[\\/]/).pop() ?? plik), { file: plik });
+      // The download is noted on the stored row; take its list without touching the form.
+      const swiezy = await window.electronAPI.pozwyGet(rekord.id);
+      setRekord(swiezy);
+      setDane((d) => ({ ...d, pobrania: swiezy.dane.pobrania }));
+      setBaseline((b) => ({ ...b, pobrania: swiezy.dane.pobrania }));
+      onChanged();
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.pozDocxError));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /* ----------------------------------- Files ----------------------------------- */
+
+  const dolacz = async (pliki: { plik: PozwyXlsPlik; rok: number }[], kto: string) => {
+    if (pliki.length === 0) return;
+    const obecne = new Set(daneRef.current.pliki.map((p) => p.rok));
+    const zastepowane = [...new Set(pliki.filter((p) => obecne.has(p.rok)).map((p) => p.rok))].sort();
+    if (
+      zastepowane.length > 0 &&
+      !(await notify.confirm(t.pozXlsReplaceConfirm.replace('{lata}', zastepowane.join(', ')), {
+        confirmLabel: t.pozXlsReplace,
+      }))
+    ) {
+      return;
+    }
+    const teraz = new Date().toISOString();
+    zmienZKontrola((d) => {
+      const wg = new Map<number, PozewPlik>(d.pliki.map((p) => [p.rok, p]));
+      for (const { plik, rok } of pliki) {
+        wg.set(rok, { nazwa: plik.nazwa, rok, wiersze: plik.wiersze, podsumowanie: plik.podsumowanie, wczytano: teraz, wczytal: kto });
+      }
+      return { ...d, pliki: [...wg.values()].sort((a, b) => a.rok - b.rok) };
+    });
+  };
+
+  const dodajXls = async (sciezki?: string[]) => {
+    setBusy('xls');
+    try {
+      const res = await window.electronAPI.pozwyXls(sciezki);
+      if (!res) return;
+      if (res.bledy.length > 0) notify.error(res.bledy.join('\n'), t.pozXlsErrorTitle);
+      await dolacz(
+        res.pliki.filter((p) => p.rok !== null).map((p) => ({ plik: p, rok: p.rok as number })),
+        res.kto,
+      );
+      const bez = res.pliki.filter((p) => p.rok === null);
+      if (bez.length > 0) setBezRoku((prev) => [...prev, ...bez.map((plik) => ({ plik, kto: res.kto, rok: '' }))]);
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.pozXlsError));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const sciezki = Array.from(e.dataTransfer.files)
+      .filter((f) => /\.xlsx?$/i.test(f.name))
+      .map((f) => window.electronAPI.getPathForFile(f))
+      .filter(Boolean);
+    if (sciezki.length > 0) void dodajXls(sciezki);
+  };
+
+  const dodajZRokiem = async (i: number) => {
+    const b = bezRoku[i];
+    const rok = Number(b.rok);
+    if (!Number.isInteger(rok) || rok < 2000 || rok > 2100) return;
+    setBezRoku((prev) => prev.filter((_, j) => j !== i));
+    await dolacz([{ plik: b.plik, rok }], b.kto);
+  };
+
+  const usunPlik = async (p: PozewPlik) => {
+    if (!(await notify.confirm(t.pozXlsRemoveConfirm.replace('{rok}', String(p.rok)), { danger: true, confirmLabel: t.remove }))) return;
+    zmienZKontrola((d) => ({ ...d, pliki: d.pliki.filter((x) => x.rok !== p.rok) }));
+  };
+
+  /* --------------------------------- Księgowania --------------------------------- */
+
+  const lata = [...new Set(dane.pliki.map((p) => p.rok))].sort();
+  const ksBlocked = !adresNazwa
+    ? t.pozKsNeedsCommunity
+    : !dane.dluznik.lokal.trim()
+      ? t.pozKsNeedsFlat
+      : lata.length === 0
+        ? t.pozKsNeedsFiles
+        : null;
+  const sprawdzKsiegowania = async () => {
+    if (ksBlocked) return;
+    setBusy('ks');
+    try {
+      const ks = await window.electronAPI.pozwyKsiegowania(adresNazwa, dane.dluznik.lokal.trim(), lata);
+      zmienZKontrola((d) => ({ ...d, ksiegowania: ks }));
+      notify.success(t.pozKsDone.replace('{n}', String(ks.przelewy.length)).replace('{m}', String(ks.miesiace.length)));
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.pozKsError));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const ks = dane.ksiegowania;
+  const ksBrakLat = ks ? lata.filter((r) => !ks.lata.includes(r)) : [];
+
+  /* ---------------------------------- Decisions ---------------------------------- */
+
+  const luki = roznicePlikow(dane.pliki);
+  const ustawRoznice = (klucz: string, kwotaLuki: number, rodzaj: PozewRoznicaRodzaj | '') =>
+    ustaw((d) => {
+      const roznice = { ...d.roznice };
+      if (!rodzaj) delete roznice[klucz];
+      else roznice[klucz] = { rodzaj, kwota: kwotaLuki, nazwa: roznice[klucz]?.nazwa ?? '', termin: roznice[klucz]?.termin ?? '' };
+      return { ...d, roznice };
+    });
+  const ustawRozniceTekst = (klucz: string, pole: 'nazwa' | 'termin', v: string) =>
+    ustaw((d) => (d.roznice[klucz] ? { ...d, roznice: { ...d.roznice, [klucz]: { ...d.roznice[klucz], [pole]: v } } } : d));
+  const nierozstrzygniete = luki.filter((l) => dane.roznice[l.klucz]?.kwota !== l.kwota).length;
+
+  const media = dane.pliki.flatMap((p) =>
+    p.wiersze.filter((w) => w.mies > 0 && w.wnR > 0).map((w) => ({ rok: p.rok, mies: w.mies, kwota: Math.round(w.wnR * 100) })),
+  );
+  const ustawTermin = (klucz: string, v: string, domyslny: string) =>
+    ustaw((d) => {
+      const terminyMediow = { ...d.terminyMediow };
+      if (!v || v === domyslny) delete terminyMediow[klucz];
+      else terminyMediow[klucz] = v;
+      return { ...d, terminyMediow };
+    });
+
+  const przypisz = (wid: string, wybor: CelWyboru) =>
+    ustaw((d) => {
+      const przypisania = { ...d.przypisania };
+      if (wybor === 'auto') delete przypisania[wid];
+      else przypisania[wid] = wybor;
+      return { ...d, przypisania };
+    });
+
+  const ustawUchwale = (klucz: string, v: string) =>
+    ustaw((d) => {
+      const uchwaly = { ...d.uchwaly };
+      if (v.trim()) uchwaly[klucz] = v;
+      else delete uchwaly[klucz];
+      return { ...d, uchwaly };
+    });
+
+  /* ----------------------------------- Community ----------------------------------- */
+
+  const wybierzWspolnote = (nazwa: string) => {
+    const a = adresy.find((x) => x.nazwa === nazwa);
+    setAdresNazwa(nazwa);
+    zmienZKontrola(
+      (d) => ({
+        ...d,
+        wierzyciel: wierzycielZAdresu(a),
+        dluznik: d.dluznik.adres.trim() ? d.dluznik : { ...d.dluznik, adres: adresLokalu(a?.identyfikacja?.siedziba, d.dluznik.lokal) },
+      }),
+      nazwa,
+    );
+  };
+  const zAdresow = wierzycielZAdresu(adres);
+  const brakWAdresach = (pole: keyof PozewWierzyciel) => (adres && !zAdresow[pole] ? t.pozMissingInAdresy : undefined);
+
+  /* --------------------------------- What blocks --------------------------------- */
+
+  const blokujace = wynik?.problemy.filter((p) => p.blokuje) ?? [];
+  const ostrzezenia = wynik?.problemy.filter((p) => !p.blokuje) ?? [];
+  const docxBlocked =
+    !rekord || dirty
+      ? t.pozDocxSaveFirst
+      : !tabela
+        ? t.pozDocxNoRates
+        : wynikNieaktualny
+          ? t.pozDocxStale
+          : !zapisanyWynik || !zapisanyWynik.wynik.gotowy
+            ? `${t.pozDocxBlocked} ${blokujace.map((p) => problemText(t, p, nazwaPozycji)).join(' ')}`
+            : null;
+  const podgladBlocked = !wynik ? t.pozDocxNoRates : null;
+
+  const model = useMemo(
+    () =>
+      podglad && wynik
+        ? kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo: zrodloStawek(stawki, new Date().toISOString()), teraz: new Date().toISOString() })
+        : null,
+    [podglad, wynik, adresNazwa, dane, stawki],
+  );
+
+  if (loading) {
+    return (
+      <div className="content-body">
+        <Loader label={t.loading} />
+      </div>
+    );
+  }
+
+  const nazwaDluznika = dane.dluznik.imieNazwisko.trim();
+  const note = !canSave ? (
+    <RequiredNote label={t.pozNeeds} />
+  ) : dirty ? (
+    <span className="action-note action-note--warning">
+      <Icon name="alert-triangle" size={13} /> {t.podUnsaved}
+    </span>
+  ) : wynikNieaktualny ? (
+    <span className="action-note action-note--warning">
+      <Icon name="refresh" size={13} /> {t.pozResultChanged}
+    </span>
+  ) : (
+    <span className="action-note">
+      <Icon name="check" size={13} /> {t.podAllSaved}
+    </span>
+  );
+
+  const zapisany = !!rekord;
+
+  return (
+    <>
+      <div className="zeb-screen-head">
+        <div className="zeb-screen-head__row">
+          <ScreenTitle
+            backLabel={t.pozBack}
+            crumb={t.pozTitle}
+            onBack={() => void back()}
+            title={nazwaDluznika || (rekord ? t.pozNoName : t.pozNew)}
+            meta={
+              <>
+                {adresNazwa && (
+                  <span>
+                    <Icon name="building" size={13} /> {adresNazwa}
+                  </span>
+                )}
+                {dane.dluznik.lokal.trim() && (
+                  <span>
+                    <Icon name="home" size={13} /> {t.pozMetaFlat.replace('{lokal}', dane.dluznik.lokal.trim())}
+                  </span>
+                )}
+                {dane.postepowanie.sadSygnatura.trim() && (
+                  <span>
+                    <Icon name="scale" size={13} /> {dane.postepowanie.sadSygnatura.trim()}
+                  </span>
+                )}
+                <span className={`status-badge ${STATUS_WIDOK[dane.status].badge}`}>{STATUS_WIDOK[dane.status].label(t)}</span>
+                {wynik && dane.status === 'przygotowanie' && (
+                  <span className={`status-badge ${wynik.gotowy ? 'status-success' : 'status-pending'}`}>
+                    {wynik.gotowy ? t.pozStatusReady : t.pozStatusIncomplete}
+                  </span>
+                )}
+              </>
+            }
+          />
+          {rekord && (
+            <div className="pod-head-actions">
+              <button
+                type="button"
+                className="button button-small button-ghost icon-danger"
+                onClick={() => void remove()}
+                disabled={busy !== null}
+              >
+                <Icon name="trash" size={13} /> {t.delete}
+              </button>
+              <span className="toolbar-divider" aria-hidden="true" />
+              <button
+                type="button"
+                className="button button-small button-secondary"
+                onClick={() => void duplicate()}
+                disabled={busy !== null}
+              >
+                <Icon name={busy === 'dup' ? 'loader' : 'copy'} size={13} /> {t.pozDuplicate}
+              </button>
+              <Powod tresc={podgladBlocked}>
+                <button
+                  type="button"
+                  className="button button-small button-secondary"
+                  onClick={() => setPodglad(true)}
+                  disabled={!!podgladBlocked || busy !== null}
+                >
+                  <Icon name="eye" size={13} /> {t.pozPreview}
+                </button>
+              </Powod>
+              <Powod tresc={docxBlocked}>
+                <button
+                  type="button"
+                  className="button button-small button-secondary"
+                  onClick={() => void pobierz('pdf')}
+                  disabled={!!docxBlocked || busy !== null}
+                >
+                  <Icon name={busy === 'pdf' ? 'loader' : 'download'} size={13} /> {t.pozDownloadPdf}
+                </button>
+              </Powod>
+              <Powod tresc={docxBlocked}>
+                <button
+                  type="button"
+                  className="button button-small button-primary"
+                  onClick={() => void pobierz('docx')}
+                  disabled={!!docxBlocked || busy !== null}
+                >
+                  <Icon name={busy === 'docx' ? 'loader' : 'download'} size={13} /> {t.pozDownloadDocx}
+                </button>
+              </Powod>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="content-body">
+        <div className="page-form">
+          <StawkiCallout t={t} locale={locale} stawki={stawki} onRetry={onStawkiRetry} onUzyj={onUzyjZapisanych} />
+
+          {wycofane && (
+            <div className="callout callout--warning">
+              <Icon name="alert-triangle" size={16} />
+              <div className="callout__body">
+                <strong>{t.pozWithdrawnTitle}</strong>
+                <ul className="poz-list">
+                  {wycofane.ksiegowania && <li>{t.pozWithdrawnKs}</li>}
+                  {wycofane.przypisania.length > 0 && (
+                    <li>{t.pozWithdrawnTargets.replace('{miesiace}', wycofane.przypisania.map(miesiacLabel).join(', '))}</li>
+                  )}
+                  {wycofane.roznice.length > 0 && (
+                    <li>{t.pozWithdrawnGaps.replace('{miesiace}', wycofane.roznice.map(miesiacLabel).join(', '))}</li>
+                  )}
+                </ul>
+              </div>
+              <button type="button" className="button button-small button-ghost" onClick={() => setWycofane(null)}>
+                {t.close}
+              </button>
+            </div>
+          )}
+
+          {/* ---- The community (creditor) ---- */}
+          <FormSection
+            icon="building"
+            title={t.pozSecCreditor}
+            description={t.pozSecCreditorDesc}
+            collapsible
+            defaultCollapsed={zapisany && !!adresNazwa}
+            collapsedSummary={[dane.wierzyciel.nazwa || adresNazwa, dane.wierzyciel.nip && `NIP ${dane.wierzyciel.nip}`].filter(Boolean).join(' · ')}
+            aside={
+              adres ? (
+                <button
+                  type="button"
+                  className="button button-small button-ghost"
+                  onClick={() => zmienZKontrola((d) => ({ ...d, wierzyciel: zAdresow }))}
+                >
+                  <Icon name="refresh" size={13} /> {t.pozFromAdresy}
+                </button>
+              ) : undefined
+            }
+          >
+            <FormField label={t.pozCommunity} required hint={t.pozCommunityHint}>
+              <SearchableSelect
+                value={adresNazwa}
+                options={adresy.map((a) => ({
+                  value: a.nazwa,
+                  label: a.nazwa,
+                  hint: a.identyfikacja?.nazwaPelna || undefined,
+                  keywords: [a.identyfikacja?.nip, ...(a.alternativeNames ?? [])].filter(Boolean).join(' '),
+                }))}
+                onChange={wybierzWspolnote}
+                placeholder={t.pozCommunityPick}
+                searchPlaceholder={t.pozCommunitySearch}
+                ariaLabel={t.pozCommunity}
+              />
+            </FormField>
+            {adresNazwa && !adres && (
+              <div className="callout callout--warning">
+                <Icon name="alert-triangle" size={16} />
+                <div className="callout__body">{t.pozCommunityGone}</div>
+              </div>
+            )}
+            <FormField label={t.pozCreditorName} htmlFor="poz-wz-nazwa" hint={brakWAdresach('nazwa')}>
+              <input
+                id="poz-wz-nazwa"
+                type="text"
+                value={dane.wierzyciel.nazwa}
+                onChange={(e) => ustaw((d) => ({ ...d, wierzyciel: { ...d.wierzyciel, nazwa: e.target.value } }))}
+              />
+            </FormField>
+            <FormField label={t.pozCreditorAddress} htmlFor="poz-wz-adres" hint={brakWAdresach('adres')}>
+              <input
+                id="poz-wz-adres"
+                type="text"
+                value={dane.wierzyciel.adres}
+                onChange={(e) => ustaw((d) => ({ ...d, wierzyciel: { ...d.wierzyciel, adres: e.target.value } }))}
+              />
+            </FormField>
+            <FormRow>
+              <FormField label="NIP" htmlFor="poz-wz-nip" hint={brakWAdresach('nip')}>
+                <input
+                  id="poz-wz-nip"
+                  type="text"
+                  className="input-mono"
+                  inputMode="numeric"
+                  value={dane.wierzyciel.nip}
+                  onChange={(e) => ustaw((d) => ({ ...d, wierzyciel: { ...d.wierzyciel, nip: cyfry(e.target.value) } }))}
+                />
+              </FormField>
+              <FormField label="REGON" htmlFor="poz-wz-regon" hint={brakWAdresach('regon')}>
+                <input
+                  id="poz-wz-regon"
+                  type="text"
+                  className="input-mono"
+                  inputMode="numeric"
+                  value={dane.wierzyciel.regon}
+                  onChange={(e) => ustaw((d) => ({ ...d, wierzyciel: { ...d.wierzyciel, regon: cyfry(e.target.value) } }))}
+                />
+              </FormField>
+            </FormRow>
+          </FormSection>
+
+          {/* ---- The debtor ---- */}
+          <FormSection
+            icon="users"
+            title={t.pozSecDebtor}
+            description={t.pozSecDebtorDesc}
+            collapsible
+            defaultCollapsed={zapisany && !!nazwaDluznika}
+            collapsedSummary={[
+              nazwaDluznika,
+              dane.dluznik.lokal.trim() && t.pozMetaFlat.replace('{lokal}', dane.dluznik.lokal.trim()),
+              dane.tryb && trybLabel(t, dane.tryb),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          >
+            <FormRow>
+              <FormField label={t.pozDebtorName} htmlFor="poz-dl-nazwa" required>
+                <input
+                  id="poz-dl-nazwa"
+                  type="text"
+                  value={dane.dluznik.imieNazwisko}
+                  onChange={(e) => ustaw((d) => ({ ...d, dluznik: { ...d.dluznik, imieNazwisko: e.target.value } }))}
+                />
+              </FormField>
+              <FormField label="PESEL" htmlFor="poz-dl-pesel" error={peselBlad} hint={t.pozPeselHint}>
+                <input
+                  id="poz-dl-pesel"
+                  type="text"
+                  className="input-mono"
+                  inputMode="numeric"
+                  maxLength={11}
+                  value={dane.dluznik.pesel}
+                  aria-invalid={peselBlad ? true : undefined}
+                  onChange={(e) => ustaw((d) => ({ ...d, dluznik: { ...d.dluznik, pesel: cyfry(e.target.value) } }))}
+                />
+              </FormField>
+            </FormRow>
+            <FormRow>
+              <FormField label={t.pozFlat} htmlFor="poz-dl-lokal" required hint={t.pozFlatHint}>
+                <input
+                  id="poz-dl-lokal"
+                  type="text"
+                  className="input-mono"
+                  value={dane.dluznik.lokal}
+                  onChange={(e) => {
+                    const lokal = e.target.value;
+                    zmienZKontrola((d) => ({ ...d, dluznik: { ...d.dluznik, lokal } }));
+                  }}
+                />
+              </FormField>
+              <FormField label={t.pozTryb} htmlFor="poz-dl-tryb">
+                <Select
+                  value={dane.tryb}
+                  options={[
+                    { value: '', label: t.pozTrybNone },
+                    ...POZEW_TRYBY.map((tr) => ({ value: tr, label: trybLabel(t, tr) })),
+                  ]}
+                  onChange={(v) => ustaw((d) => ({ ...d, tryb: v as PozewTryb }))}
+                  ariaLabel={t.pozTryb}
+                />
+              </FormField>
+            </FormRow>
+            <FormField
+              label={t.pozDebtorAddress}
+              htmlFor="poz-dl-adres"
+              hint={t.pozDebtorAddressHint}
+              action={
+                adres?.identyfikacja?.siedziba ? (
+                  <button
+                    type="button"
+                    className="button button-small button-ghost"
+                    onClick={() =>
+                      ustaw((d) => ({ ...d, dluznik: { ...d.dluznik, adres: adresLokalu(adres.identyfikacja?.siedziba, d.dluznik.lokal) } }))
+                    }
+                  >
+                    <Icon name="map-pin" size={13} /> {t.pozDebtorAddressFill}
+                  </button>
+                ) : undefined
+              }
+            >
+              <input
+                id="poz-dl-adres"
+                type="text"
+                value={dane.dluznik.adres}
+                onChange={(e) => ustaw((d) => ({ ...d, dluznik: { ...d.dluznik, adres: e.target.value } }))}
+              />
+            </FormField>
+            <FormField label={t.pozDemandDate} htmlFor="poz-wezwanie" hint={t.pozDemandDateHint}>
+              <input
+                id="poz-wezwanie"
+                type="date"
+                value={dane.wezwanieData}
+                onChange={(e) => ustaw((d) => ({ ...d, wezwanieData: e.target.value }))}
+              />
+            </FormField>
+          </FormSection>
+
+          {/* ---- The flat's account (XLS) ---- */}
+          <FormSection
+            icon="table"
+            title={t.pozSecFiles}
+            description={t.pozSecFilesDesc}
+            collapsible
+            defaultCollapsed={zapisany && dane.pliki.length > 0}
+            collapsedSummary={
+              dane.pliki.length > 0 ? t.pozFilesSummary.replace('{lata}', lata.join(', ')) : t.pozFilesNone
+            }
+            badge={dane.pliki.length > 0 ? <span className="status-badge status-neutral">{dane.pliki.length}</span> : undefined}
+          >
+            <div
+              className={`drop-zone drop-zone--compact${dragOver ? ' drag-over' : ''}`}
+              onDrop={onDrop}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onClick={() => busy === null && void dodajXls()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  if (busy === null) void dodajXls();
+                }
+              }}
+            >
+              <span className="drop-zone-icon">
+                <Icon name={busy === 'xls' ? 'loader' : 'upload'} size={20} />
+              </span>
+              <span className="drop-zone-text">{t.pozFilesDrop}</span>
+            </div>
+            {bezRoku.map((b, i) => (
+              <div key={`${b.plik.nazwa}-${i}`} className="callout callout--warning poz-year-ask">
+                <Icon name="calendar" size={16} />
+                <div className="callout__body">{t.pozFilesNoYear.replace('{file}', b.plik.nazwa)}</div>
+                <input
+                  type="number"
+                  className="poz-year-ask__input"
+                  min={2000}
+                  max={2100}
+                  value={b.rok}
+                  aria-label={t.pozFilesYear}
+                  placeholder={t.pozFilesYear}
+                  onChange={(e) => setBezRoku((prev) => prev.map((x, j) => (j === i ? { ...x, rok: e.target.value } : x)))}
+                />
+                <button
+                  type="button"
+                  className="button button-small button-primary"
+                  disabled={!/^\d{4}$/.test(b.rok)}
+                  onClick={() => void dodajZRokiem(i)}
+                >
+                  {t.add}
+                </button>
+                <button
+                  type="button"
+                  className="button button-small button-ghost"
+                  onClick={() => setBezRoku((prev) => prev.filter((_, j) => j !== i))}
+                >
+                  {t.pozFilesSkip}
+                </button>
+              </div>
+            ))}
+            {dane.pliki.length > 0 && (
+              <div className="form-table-frame">
+                <table className="form-table">
+                  <thead>
+                    <tr>
+                      <th>{t.pozColYear}</th>
+                      <th>{t.pozColFile}</th>
+                      <th>{t.pozColTotals}</th>
+                      <th>{t.pozColLoaded}</th>
+                      <th className="data-table__actions" aria-label={t.actions} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dane.pliki.map((p) => {
+                      const zle = wynik?.problemy.filter((x) => x.kod === 'podsumowanie' && x.rok === p.rok) ?? [];
+                      return (
+                        <tr key={p.rok}>
+                          <td>
+                            <strong>{p.rok}</strong>
+                          </td>
+                          <td className="poz-file-name">{p.nazwa}</td>
+                          <td>
+                            {!p.podsumowanie ? (
+                              <span className="status-badge status-neutral">{t.pozTotalsNone}</span>
+                            ) : zle.length > 0 ? (
+                              <span
+                                className="status-badge status-error"
+                                data-tip={zle.map((x) => problemText(t, x, nazwaPozycji)).join('\n')}
+                              >
+                                {t.pozTotalsBad}
+                              </span>
+                            ) : wynik ? (
+                              <span className="status-badge status-success">{t.pozTotalsOk}</span>
+                            ) : (
+                              <span className="cell-empty">—</span>
+                            )}
+                          </td>
+                          <td className="form-table__sub">
+                            {p.wczytano ? formatStamp(p.wczytano, locale) : '—'}
+                            {p.wczytal && ` · ${p.wczytal}`}
+                          </td>
+                          <td className="data-table__actions">
+                            <button
+                              type="button"
+                              className="button button-ghost button-icon icon-danger"
+                              onClick={() => void usunPlik(p)}
+                              data-tip={t.remove}
+                              aria-label={`${t.remove}: ${p.rok}`}
+                            >
+                              <Icon name="trash" size={15} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </FormSection>
+
+          {/* ---- How it is computed ---- */}
+          <FormSection
+            icon="settings"
+            title={t.pozSecSettings}
+            description={t.pozSecSettingsDesc}
+            collapsible
+            defaultCollapsed={zapisany}
+            collapsedSummary={t.pozSettingsSummary
+              .replace('{dzien}', String(dane.dzienPlatnosci))
+              .replace('{data}', poprawnaData(dane.odsetkiNaDzien) ? dataLabel(dane.odsetkiNaDzien) : '—')}
+          >
+            <FormRow>
+              <FormField label={t.pozPaymentDay} htmlFor="poz-dzien" hint={t.pozPaymentDayHint}>
+                <input
+                  id="poz-dzien"
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={dane.dzienPlatnosci}
+                  onChange={(e) => {
+                    const n = Math.trunc(Number(e.target.value));
+                    ustaw((d) => ({ ...d, dzienPlatnosci: n >= 1 && n <= 31 ? n : DZIEN_PLATNOSCI_DOMYSLNY }));
+                  }}
+                />
+              </FormField>
+              <FormField label={t.pozInterestTo} htmlFor="poz-na-dzien" hint={t.pozInterestToHint}>
+                <input
+                  id="poz-na-dzien"
+                  type="date"
+                  value={dane.odsetkiNaDzien}
+                  onChange={(e) => poprawnaData(e.target.value) && ustaw((d) => ({ ...d, odsetkiNaDzien: e.target.value }))}
+                />
+              </FormField>
+            </FormRow>
+            {media.length > 0 && (
+              <>
+                <h4 className="poz-sub">{t.pozMediaDue}</h4>
+                <p className="form-table__sub">{t.pozMediaDueHint}</p>
+                <div className="poz-media">
+                  {media.map((m) => {
+                    const k = kluczRoku(m.rok, m.mies);
+                    const domyslny = domyslnyTerminMediow(m.rok, m.mies, dane.dzienPlatnosci);
+                    return (
+                      <FormField
+                        key={k}
+                        label={t.pozMediaRow.replace('{miesiac}', miesiacLabel(miesiacKey(m.rok, m.mies))).replace('{kwota}', kwota(m.kwota))}
+                        htmlFor={`poz-media-${k}`}
+                      >
+                        <input
+                          id={`poz-media-${k}`}
+                          type="date"
+                          value={dane.terminyMediow[k] ?? domyslny}
+                          onChange={(e) => ustawTermin(k, e.target.value, domyslny)}
+                        />
+                      </FormField>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </FormSection>
+
+          {/* ---- Gaps the columns do not explain ---- */}
+          {luki.length > 0 && (
+            <FormSection
+              icon="alert-circle"
+              title={t.pozSecGaps}
+              description={t.pozSecGapsDesc}
+              collapsible
+              defaultCollapsed={zapisany && nierozstrzygniete === 0}
+              collapsedSummary={
+                nierozstrzygniete > 0
+                  ? t.pozGapsOpen.replace('{n}', String(nierozstrzygniete))
+                  : t.pozGapsDone.replace('{n}', String(luki.length))
+              }
+              badge={
+                nierozstrzygniete > 0 ? (
+                  <span className="status-badge status-pending">{t.pozGapsOpen.replace('{n}', String(nierozstrzygniete))}</span>
+                ) : (
+                  <span className="status-badge status-success">{t.pozGapsAllDone}</span>
+                )
+              }
+            >
+              <div className="form-table-frame">
+                <table className="form-table form-table--edit">
+                  <thead>
+                    <tr>
+                      <th>{t.pozColMiesiac}</th>
+                      <th className="form-table__num">{t.pozColGap}</th>
+                      <th>{t.pozColGapKind}</th>
+                      <th>{t.pozColGapName}</th>
+                      <th>{t.pozColGapDue}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {luki.map((l) => {
+                      const d = dane.roznice[l.klucz];
+                      const aktualna = d && d.kwota === l.kwota ? d : null;
+                      const { rok, mies } = { rok: Number(l.klucz.split('-')[0]), mies: Number(l.klucz.split('-')[1]) };
+                      return (
+                        <tr key={l.klucz}>
+                          <td>{mies === 0 ? t.pozGapOpening.replace('{rok}', String(rok)) : miesiacLabel(l.miesiac)}</td>
+                          <td className="form-table__num">{kwota(l.kwota)}</td>
+                          <td>
+                            <Select
+                              size="sm"
+                              overlay
+                              value={aktualna?.rodzaj ?? ''}
+                              options={[
+                                { value: '', label: t.pozGapPick },
+                                { value: 'odsetki', label: t.pozGapInterest },
+                                { value: 'naleznosc', label: t.pozGapCharge },
+                              ]}
+                              onChange={(v) => ustawRoznice(l.klucz, l.kwota, v as PozewRoznicaRodzaj | '')}
+                              ariaLabel={t.pozColGapKind}
+                            />
+                          </td>
+                          <td>
+                            {aktualna?.rodzaj === 'naleznosc' ? (
+                              <input
+                                type="text"
+                                value={aktualna.nazwa}
+                                placeholder={t.pozGapNamePlaceholder}
+                                aria-label={t.pozColGapName}
+                                onChange={(e) => ustawRozniceTekst(l.klucz, 'nazwa', e.target.value)}
+                              />
+                            ) : (
+                              <span className="cell-empty">—</span>
+                            )}
+                          </td>
+                          <td>
+                            {aktualna?.rodzaj === 'naleznosc' ? (
+                              <input
+                                type="date"
+                                value={aktualna.termin}
+                                aria-label={t.pozColGapDue}
+                                onChange={(e) => ustawRozniceTekst(l.klucz, 'termin', e.target.value)}
+                              />
+                            ) : (
+                              <span className="cell-empty">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </FormSection>
+          )}
+
+          {/* ---- Payments, month by month ---- */}
+          <FormSection
+            icon="wallet"
+            title={t.pozSecPayments}
+            description={t.pozSecPaymentsDesc}
+            aside={
+              <Powod tresc={ksBlocked}>
+                <button
+                  type="button"
+                  className="button button-small button-secondary"
+                  onClick={() => void sprawdzKsiegowania()}
+                  disabled={!!ksBlocked || busy !== null}
+                >
+                  <Icon name={busy === 'ks' ? 'loader' : 'book'} size={13} /> {ks ? t.pozKsRecheck : t.pozKsCheck}
+                </button>
+              </Powod>
+            }
+          >
+            {!ks ? (
+              <div className="callout callout--muted">
+                <Icon name="info" size={16} />
+                <div className="callout__body">{t.pozKsNone}</div>
+              </div>
+            ) : (
+              <>
+                <p className="form-table__sub">
+                  {t.pozKsChecked
+                    .replace('{when}', formatStamp(ks.sprawdzono, locale))
+                    .replace('{who}', ks.sprawdzil || '—')
+                    .replace('{n}', String(ks.przelewy.length))
+                    .replace('{lata}', ks.lata.join(', '))}
+                </p>
+                {ksBrakLat.length > 0 && (
+                  <div className="callout callout--warning">
+                    <Icon name="alert-triangle" size={16} />
+                    <div className="callout__body">{t.pozKsMissingYears.replace('{lata}', ksBrakLat.join(', '))}</div>
+                  </div>
+                )}
+                {ks.nieczytelne.length > 0 && (
+                  <div className="callout callout--warning">
+                    <Icon name="alert-triangle" size={16} />
+                    <div className="callout__body">
+                      {t.pozKsUnreadable.replace('{miesiace}', ks.nieczytelne.map(miesiacLabel).join(', '))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+            {wynik && wynik.miesiace.length > 0 ? (
+              <WplatyMiesiac
+                t={t}
+                wynik={wynik}
+                przypisania={dane.przypisania}
+                nazwaPozycji={nazwaPozycji}
+                onPrzypisz={przypisz}
+                disabled={busy !== null}
+                sprawdzono={!!ks}
+              />
+            ) : (
+              <div className="form-empty">
+                <Icon name="table" size={16} />
+                {!wynik ? t.pozWaitingRates : t.pozFilesNone}
+              </div>
+            )}
+          </FormSection>
+
+          {/* ---- The result ---- */}
+          <FormSection
+            icon="coins"
+            title={t.pozSecResult}
+            description={t.pozSecResultDesc}
+            badge={
+              wynik ? (
+                <span className={`status-badge ${wynik.gotowy ? 'status-success' : 'status-pending'}`}>
+                  {wynik.gotowy ? t.pozStatusReady : t.pozStatusIncomplete}
+                </span>
+              ) : undefined
+            }
+            aside={
+              <Powod tresc={podgladBlocked}>
+                <button
+                  type="button"
+                  className="button button-small button-secondary"
+                  onClick={() => setPodglad(true)}
+                  disabled={!!podgladBlocked}
+                >
+                  <Icon name="eye" size={13} /> {t.pozPreview}
+                </button>
+              </Powod>
+            }
+          >
+            {!wynik ? (
+              <div className="form-empty">
+                <Icon name="coins" size={16} />
+                {t.pozWaitingRates}
+              </div>
+            ) : (
+              <Rozliczenie
+                t={t}
+                locale={locale}
+                wynik={wynik}
+                stawki={stawki}
+                uchwaly={dane.uchwaly}
+                onUchwala={ustawUchwale}
+                blokujace={blokujace.map((p) => problemText(t, p, nazwaPozycji))}
+                ostrzezenia={ostrzezenia.map((p) => problemText(t, p, nazwaPozycji))}
+              />
+            )}
+          </FormSection>
+
+          {/* ---- The case ---- */}
+          <FormSection
+            icon="scale"
+            title={t.pozSecCase}
+            description={t.pozSecCaseDesc}
+            collapsible
+            defaultCollapsed={zapisany}
+            collapsedSummary={
+              [dane.postepowanie.sadSygnatura.trim(), dane.postepowanie.dataPozwu && dataLabel(dane.postepowanie.dataPozwu)]
+                .filter(Boolean)
+                .join(' · ') || t.pozCaseEmpty
+            }
+          >
+            <FormRow>
+              <FormField label={t.pozCaseSignature} htmlFor="poz-sygn">
+                <input
+                  id="poz-sygn"
+                  type="text"
+                  value={dane.postepowanie.sadSygnatura}
+                  placeholder={t.pozCaseSignaturePlaceholder}
+                  onChange={(e) => ustaw((d) => ({ ...d, postepowanie: { ...d.postepowanie, sadSygnatura: e.target.value } }))}
+                />
+              </FormField>
+              <FormField label={t.pozCaseFiled} htmlFor="poz-data-pozwu">
+                <input
+                  id="poz-data-pozwu"
+                  type="date"
+                  value={dane.postepowanie.dataPozwu}
+                  onChange={(e) => ustaw((d) => ({ ...d, postepowanie: { ...d.postepowanie, dataPozwu: e.target.value } }))}
+                />
+              </FormField>
+            </FormRow>
+            <FormRow>
+              {(
+                [
+                  ['wystawienieNoty', t.pozCaseNote],
+                  ['nakazZaplaty', t.pozCaseOrder],
+                  ['wowe', t.pozCaseWowe],
+                ] as const
+              ).map(([pole, label]) => (
+                <FormField key={pole} label={label} htmlFor={`poz-${pole}`} hint={t.pozCaseDateOrText}>
+                  <input
+                    id={`poz-${pole}`}
+                    type="text"
+                    value={dane.postepowanie[pole]}
+                    onChange={(e) => ustaw((d) => ({ ...d, postepowanie: { ...d.postepowanie, [pole]: e.target.value } }))}
+                  />
+                </FormField>
+              ))}
+            </FormRow>
+            <FormField label={t.pozCaseNotes} htmlFor="poz-notatki">
+              <textarea
+                id="poz-notatki"
+                rows={3}
+                value={dane.postepowanie.notatki}
+                onChange={(e) => ustaw((d) => ({ ...d, postepowanie: { ...d.postepowanie, notatki: e.target.value } }))}
+              />
+            </FormField>
+            {dane.pobrania.length > 0 && (
+              <div className="poz-downloads">
+                <h4 className="poz-sub">{t.pozDownloads}</h4>
+                <ul className="poz-list">
+                  {[...dane.pobrania]
+                    .sort((a, b) => b.at.localeCompare(a.at))
+                    .map((p) => (
+                      <li key={`${p.at}-${p.plik}`}>
+                        {t.pozDownloadRow
+                          .replace('{when}', formatStamp(p.at, locale))
+                          .replace('{who}', p.by || '—')
+                          .replace('{file}', p.plik)}
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            )}
+          </FormSection>
+
+          {/* ---- The case's status: its own section, as a meeting document's status in Zebrania ---- */}
+          <FormSection
+            icon="flag"
+            title={t.pozCaseStatus}
+            description={
+              !rekord
+                ? t.pozCaseStatusNew
+                : ostatniaZmiana
+                  ? t.pozCaseStatusChanged
+                      .replace('{when}', formatStamp(ostatniaZmiana.at, locale))
+                      .replace('{who}', ostatniaZmiana.by || '—')
+                  : t.pozCaseStatusHint
+            }
+          >
+            <div className="zeb-status-cards poz-status-cards" role="radiogroup" aria-label={t.pozCaseStatus}>
+              {POZEW_STATUSY.map((s) => {
+                const active = dane.status === s;
+                const w = STATUS_WIDOK[s];
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`zeb-status-card poz-status-card--${s}${active ? ' is-active' : ''}`}
+                    disabled={busy !== null}
+                    onClick={() => void zmienStatus(s)}
+                  >
+                    <span className="zeb-status-card__icon">
+                      <Icon name={w.icon} size={18} />
+                    </span>
+                    <span className="zeb-status-card__text">
+                      <strong>{w.label(t)}</strong>
+                      <span>{w.opis(t)}</span>
+                    </span>
+                    <span className="zeb-status-card__check" aria-hidden="true">
+                      {active && <Icon name="check" size={14} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </FormSection>
+
+          <ModalFooter
+            className="page-action-bar"
+            note={note}
+            onSubmit={() => void save()}
+            submitLabel={rekord ? t.save : t.pozCreate}
+            submitIcon={rekord ? 'save' : 'plus'}
+            submitDisabled={!canSave || (!!rekord && !dirty && !wynikNieaktualny)}
+            submitTitle={!canSave ? t.pozNeeds : undefined}
+            busy={busy === 'save'}
+          />
+        </div>
+      </div>
+
+      {podglad && model && (
+        <KartaPodgladModal
+          t={t}
+          model={model}
+          onDocx={rekord ? () => void pobierz('docx') : undefined}
+          onPdf={rekord ? () => void pobierz('pdf') : undefined}
+          zablokowane={docxBlocked ?? (wynik && !wynik.gotowy ? t.pozDraft : null)}
+          onClose={() => setPodglad(false)}
+        />
+      )}
+    </>
+  );
+};
+
+/** Where the rates stand, when they need the user: NBP did not answer, or the table cannot be had. */
+const StawkiCallout: React.FC<{
+  t: T;
+  locale: string;
+  stawki: StawkiStan;
+  onRetry: () => void;
+  onUzyj: () => void;
+}> = ({ t, locale, stawki, onRetry, onUzyj }) => {
+  if (stawki.stan === 'laduje') {
+    return (
+      <div className="callout callout--muted">
+        <Icon name="loader" size={16} className="icon-spin" />
+        <div className="callout__body">{t.pozRatesLoading}</div>
+      </div>
+    );
+  }
+  if (stawki.stan === 'brakNbp') {
+    const z = stawki.zapisane;
+    return (
+      <div className="callout callout--danger">
+        <Icon name="alert-triangle" size={16} />
+        <div className="callout__body">
+          <strong>{t.pozRatesNbpDown}</strong> {stawki.powod}{' '}
+          {z && z.stawki.length > 0
+            ? t.pozRatesStoredOffer.replace('{when}', z.sprawdzono ? formatStamp(z.sprawdzono, locale) : '—')
+            : t.pozRatesNoneStored}
+        </div>
+        <button type="button" className="button button-small button-secondary" onClick={onRetry}>
+          <Icon name="refresh" size={13} /> {t.pozRatesRetry}
+        </button>
+        {z && z.stawki.length > 0 && (
+          <button type="button" className="button button-small button-primary" onClick={onUzyj}>
+            {t.pozRatesUseStored}
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (stawki.stan === 'blad') {
+    return (
+      <div className="callout callout--danger">
+        <Icon name="alert-triangle" size={16} />
+        <div className="callout__body">
+          <strong>{t.pozRatesError}</strong> {stawki.powod}
+        </div>
+        <button type="button" className="button button-small button-secondary" onClick={onRetry}>
+          <Icon name="refresh" size={13} /> {t.pozRatesRetry}
+        </button>
+      </div>
+    );
+  }
+  if (stawki.stan === 'zapisane') {
+    return (
+      <div className="callout callout--warning">
+        <Icon name="alert-triangle" size={16} />
+        <div className="callout__body">
+          {t.pozRatesUsingStored.replace(
+            '{when}',
+            stawki.tabela.sprawdzono ? formatStamp(stawki.tabela.sprawdzono, locale) : '—',
+          )}
+        </div>
+        <button type="button" className="button button-small button-secondary" onClick={onRetry}>
+          <Icon name="refresh" size={13} /> {t.pozRatesRetry}
+        </button>
+      </div>
+    );
+  }
+  return null;
+};
+
+/** The result: problems first, then the three figures, the rent table, the other charges and the rates used. */
+const Rozliczenie: React.FC<{
+  t: T;
+  locale: string;
+  wynik: NonNullable<ReturnType<typeof obliczPozew>>;
+  stawki: StawkiStan;
+  uchwaly: Record<string, string>;
+  onUchwala: (klucz: string, v: string) => void;
+  blokujace: string[];
+  ostrzezenia: string[];
+}> = ({ t, locale, wynik, stawki, uchwaly, onUchwala, blokujace, ostrzezenia }) => {
+  const tabela = tabelaStawek(stawki);
+  const zakres = (od: string, doM: string) => (od === doM ? miesiac(od) : `${miesiac(od)} – ${miesiac(doM)}`);
+  return (
+    <div className="poz-result">
+      {blokujace.length > 0 && (
+        <div className="callout callout--danger">
+          <Icon name="x-circle" size={16} />
+          <div className="callout__body">
+            <strong>{t.pozBlockingTitle}</strong>
+            <ul className="poz-list">
+              {blokujace.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+      {ostrzezenia.length > 0 && (
+        <div className="callout callout--warning">
+          <Icon name="alert-triangle" size={16} />
+          <div className="callout__body">
+            <strong>{t.pozWarningsTitle}</strong>
+            <ul className="poz-list">
+              {ostrzezenia.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      <div className="poz-tiles">
+        <div className="poz-tile">
+          <span>{t.pozPrincipal}</span>
+          <strong>{kwota(wynik.naleznoscGlowna)}</strong>
+        </div>
+        <div className="poz-tile">
+          <span>{t.pozInterestOn.replace('{data}', dataLabel(wynik.odsetkiNaDzien))}</span>
+          <strong>{kwota(wynik.odsetki)}</strong>
+        </div>
+        <div className="poz-tile is-main">
+          <span>{t.pozTotal}</span>
+          <strong>{kwota(wynik.razem)}</strong>
+        </div>
+      </div>
+
+      <dl className="facts">
+        <dt>{t.pozSince}</dt>
+        <dd>{miesiac(wynik.odKiedy)}</dd>
+        <dt>{t.pozCountedTo}</dt>
+        <dd>{miesiac(wynik.doKiedy)}</dd>
+        <dt>{t.pozClosingBalance}</dt>
+        <dd>{kwota(wynik.saldoKoncowe)}</dd>
+        {wynik.odsetkiZaksiegowane !== 0 && (
+          <>
+            <dt>{t.pozBookedInterest}</dt>
+            <dd>{kwota(wynik.odsetkiZaksiegowane)}</dd>
+          </>
+        )}
+        {wynik.nadplata > 0 && (
+          <>
+            <dt>{t.pozOverpayment}</dt>
+            <dd>{kwota(wynik.nadplata)}</dd>
+          </>
+        )}
+      </dl>
+
+      {wynik.grupy.length > 0 && (
+        <>
+          <h4 className="poz-sub">{t.pozRentTable}</h4>
+          <div className="form-table-frame">
+            <table className="form-table form-table--edit">
+              <thead>
+                <tr>
+                  <th>{t.pozColPeriod}</th>
+                  <th className="form-table__num">{t.pozColMonths}</th>
+                  <th className="form-table__num">{t.pozColRent}</th>
+                  <th className="form-table__num">{t.pozColBase}</th>
+                  <th className="form-table__num">{t.pozColInterest}</th>
+                  <th>{t.pozColResolution}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wynik.grupy.map((g) => (
+                  <tr key={`${g.od}-${g.do}-${g.zaleglosc}`}>
+                    <td>{zakres(g.od, g.do)}</td>
+                    <td className="form-table__num">{g.miesiecy}</td>
+                    <td className="form-table__num">{g.czynsz === null ? t.pozOpeningBalance : kwota(g.czynsz)}</td>
+                    <td className="form-table__num">
+                      <strong>{kwota(g.zaleglosc)}</strong>
+                    </td>
+                    <td className="form-table__num">{kwota(g.odsetki)}</td>
+                    <td>
+                      {g.uchwalaKlucz ? (
+                        <input
+                          type="text"
+                          value={uchwaly[g.uchwalaKlucz] ?? ''}
+                          placeholder={t.pozResolutionPlaceholder}
+                          aria-label={t.pozColResolution}
+                          onChange={(e) => onUchwala(g.uchwalaKlucz as string, e.target.value)}
+                        />
+                      ) : (
+                        <span className="cell-empty">—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={3}>{t.pozTotalRow}</td>
+                  <td className="form-table__num">{kwota(wynik.grupy.reduce((s, g) => s + g.zaleglosc, 0))}</td>
+                  <td className="form-table__num">{kwota(wynik.grupy.reduce((s, g) => s + g.odsetki, 0))}</td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p className="form-table__sub">{t.pozBaseHint}</p>
+        </>
+      )}
+
+      {wynik.inne.length > 0 && (
+        <>
+          <h4 className="poz-sub">{t.pozOtherTable}</h4>
+          <div className="form-table-frame poz-narrow">
+            <table className="form-table">
+              <thead>
+                <tr>
+                  <th>{t.pozColKind}</th>
+                  <th>{t.pozColForMonth}</th>
+                  <th>{t.pozColDue}</th>
+                  <th className="form-table__num">{t.pozColBase}</th>
+                  <th className="form-table__num">{t.pozColInterest}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {wynik.inne.map((p) => (
+                  <tr key={p.id}>
+                    <td>{p.rodzaj === 'media' ? t.pozKindMedia : p.nazwa?.trim() || t.pozKindOther}</td>
+                    <td>{miesiac(p.miesiac)}</td>
+                    <td>{dataLabel(p.termin)}</td>
+                    <td className="form-table__num">{kwota(p.pozostalo)}</td>
+                    <td className="form-table__num">{p.wymagalna ? kwota(p.odsetki) : t.pozNotDueYet}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      <h4 className="poz-sub">{t.pozRatesUsed}</h4>
+      {wynik.stawkiUzyte.length === 0 ? (
+        <p className="form-table__sub">{t.pozRatesNoneUsed}</p>
+      ) : (
+        <div className="form-table-frame poz-narrow">
+          <table className="form-table">
+            <thead>
+              <tr>
+                <th>{t.pozColRateFrom}</th>
+                <th className="form-table__num">{t.pozColRateRef}</th>
+                <th className="form-table__num">{t.pozColRate}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {wynik.stawkiUzyte.map((s) => (
+                <tr key={s.obowiazujeOd}>
+                  <td>{dataLabel(s.obowiazujeOd)}</td>
+                  <td className="form-table__num">{s.stopaReferencyjna.toFixed(2).replace('.', ',')}%</td>
+                  <td className="form-table__num">
+                    <strong>{s.stawka.toFixed(2).replace('.', ',')}%</strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {tabela && (
+        <p className="form-table__sub">
+          {(stawki.stan === 'nbp' ? t.pozRatesSourceNbp : t.pozRatesSourceStored).replace(
+            '{when}',
+            tabela.sprawdzono ? formatStamp(tabela.sprawdzono, locale) : '—',
+          )}
+        </p>
+      )}
+    </div>
+  );
+};

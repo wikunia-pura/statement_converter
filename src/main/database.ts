@@ -106,6 +106,8 @@ import { daneNaKolejnyRok, normalizeDane, normalizeStawki, tylkoCyfry } from '..
 import { daneCitNaKolejnyRok, normalizeCitUstawienia, normalizeDaneCit, oznaczAutorowRegul } from '../shared/podatki-cit';
 import { normalizeIdentyfikacja, zasilZDn1 } from '../shared/adres-identyfikacja';
 import { normalizePowierzchnie } from '../shared/adres-powierzchnie';
+import { normalizePozewDane } from '../shared/pozwy';
+import type { Pozew, PozewDane, PozewSkrot, PozewStatus, PozwyStawka, PozwyStawkaZapis, PozwyStawkiStan } from '../shared/pozwy';
 import {
   PitDane,
   PitOsoba,
@@ -5602,6 +5604,262 @@ class DatabaseService {
     return dane;
   }
 
+  // ------------------------------ Pozwy sądowe ------------------------------
+
+  private static pozewRow(r: any): Pozew {
+    return {
+      id: r.id,
+      adresNazwa: r.adres_nazwa ?? '',
+      dane: normalizePozewDane(r.dane),
+      createdAt: r.created_at ?? '',
+      createdBy: r.created_by ?? '',
+      updatedAt: r.updated_at ?? '',
+      updatedBy: r.updated_by ?? '',
+    };
+  }
+
+  /**
+   * The list's rows: who, where, the case and the last result's totals — read
+   * straight out of the JSON, so the list never carries every entry's imported
+   * files and interest periods.
+   */
+  async getPozwySkrot(): Promise<PozewSkrot[]> {
+    const rows = await fetchAllPaged<any>('getPozwySkrot', (from, to) =>
+      getSupabase()
+        .from('pozwy_sadowe')
+        .select(
+          'id, adres_nazwa, created_at, created_by, updated_at, updated_by, ' +
+            'dluznik:dane->dluznik, tryb:dane->>tryb, status:dane->>status, statusy:dane->statusy, ' +
+            'wezwanie:dane->>wezwanieData, ' +
+            'sygnatura:dane->postepowanie->>sadSygnatura, obliczono:dane->wynik->>obliczono, ' +
+            'naleznosc:dane->wynik->wynik->naleznoscGlowna, odsetki:dane->wynik->wynik->odsetki, ' +
+            'odKiedy:dane->wynik->wynik->>odKiedy, doKiedy:dane->wynik->wynik->>doKiedy, ' +
+            'naDzien:dane->wynik->wynik->>odsetkiNaDzien, ' +
+            'gotowy:dane->wynik->wynik->gotowy, pobrania:dane->pobrania',
+        )
+        .order('updated_at', { ascending: false })
+        .range(from, to),
+    );
+    return rows.map((r): PozewSkrot => {
+      const { dluznik: dl, status, statusy } = normalizePozewDane({ dluznik: r.dluznik, status: r.status, statusy: r.statusy });
+      const liczba = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      const pobrania = Array.isArray(r.pobrania) ? r.pobrania : [];
+      const ost = pobrania[pobrania.length - 1];
+      return {
+        id: r.id,
+        adresNazwa: r.adres_nazwa ?? '',
+        dluznik: dl,
+        tryb: (['epu', 'nakazowe', 'upominawcze'].includes(r.tryb) ? r.tryb : '') as PozewSkrot['tryb'],
+        status,
+        statusZmiana: statusy[statusy.length - 1] ?? null,
+        wezwanieData: r.wezwanie ?? '',
+        sadSygnatura: r.sygnatura ?? '',
+        obliczono: r.obliczono ?? null,
+        naleznoscGlowna: liczba(r.naleznosc),
+        odsetki: liczba(r.odsetki),
+        odKiedy: r.odKiedy ?? null,
+        doKiedy: r.doKiedy ?? null,
+        odsetkiNaDzien: r.naDzien ?? null,
+        gotowy: typeof r.gotowy === 'boolean' ? r.gotowy : null,
+        ostatniePobranie: ost && typeof ost.at === 'string' ? ost.at : null,
+        createdAt: r.created_at ?? '',
+        createdBy: r.created_by ?? '',
+        updatedAt: r.updated_at ?? '',
+        updatedBy: r.updated_by ?? '',
+      };
+    });
+  }
+
+  /** Every entry whole — the backup's read. */
+  async getPozwy(): Promise<Pozew[]> {
+    const rows = await fetchAllPaged<any>('getPozwy', (from, to) =>
+      getSupabase().from('pozwy_sadowe').select('*').order('id', { ascending: true }).range(from, to),
+    );
+    return rows.map(DatabaseService.pozewRow);
+  }
+
+  async getPozew(id: number): Promise<Pozew | null> {
+    const { data, error } = await getSupabase().from('pozwy_sadowe').select('*').eq('id', id).maybeSingle();
+    if (error) throw new Error(`getPozew: ${error.message}`);
+    return data ? DatabaseService.pozewRow(data) : null;
+  }
+
+  async addPozew(adresNazwa: string, dane: PozewDane, who: string): Promise<Pozew> {
+    const now = new Date().toISOString();
+    const { data, error } = await getSupabase()
+      .from('pozwy_sadowe')
+      .insert({
+        adres_nazwa: adresNazwa,
+        dane: { ...normalizePozewDane(dane), pobrania: [] },
+        created_at: now,
+        created_by: who,
+        updated_at: now,
+        updated_by: who,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(`addPozew: ${error.message}`);
+    return DatabaseService.pozewRow(data);
+  }
+
+  /**
+   * Save the form. Written only over the row as the form read it (`updated_at`):
+   * a save made meanwhile on another computer is never overwritten — the user
+   * reopens the entry instead. The download record is the main process's and is
+   * kept from the stored row.
+   */
+  async setPozew(id: number, adresNazwa: string, dane: PozewDane, wczytano: string, who: string): Promise<Pozew> {
+    const stored = await this.getPozew(id);
+    if (!stored) throw new AppError('pozewGone');
+    if (stored.updatedAt !== wczytano) throw new AppError('pozewChangedMeanwhile');
+    let teraz = new Date().toISOString();
+    const byl = Date.parse(stored.updatedAt);
+    if (Number.isFinite(byl) && Date.parse(teraz) <= byl) teraz = new Date(byl + 1).toISOString();
+    const { data, error } = await getSupabase()
+      .from('pozwy_sadowe')
+      .update({
+        adres_nazwa: adresNazwa,
+        // Downloads and the status are written on their own (recordPozewPobranie, setPozewStatus), never by the form.
+        dane: { ...normalizePozewDane(dane), pobrania: stored.dane.pobrania, status: stored.dane.status, statusy: stored.dane.statusy },
+        updated_at: teraz,
+        updated_by: who,
+      })
+      .eq('id', id)
+      .eq('updated_at', stored.updatedAt)
+      .select('*');
+    if (error) throw new Error(`setPozew: ${error.message}`);
+    if (!data || data.length === 0) throw new AppError('pozewChangedMeanwhile');
+    return DatabaseService.pozewRow(data[0]);
+  }
+
+  async deletePozew(id: number): Promise<void> {
+    const { error } = await getSupabase().from('pozwy_sadowe').delete().eq('id', id);
+    if (error) throw new Error(`deletePozew: ${error.message}`);
+  }
+
+  /**
+   * The case's status, set on its own (the list's dropdown, the entry's status
+   * cards) — written onto what is stored now with the change appended to its
+   * history, retried when another write slipped in. Like a download it leaves
+   * the entry's "changed" stamp alone, so a form open elsewhere still saves.
+   */
+  async setPozewStatus(id: number, status: PozewStatus, who: string): Promise<Pozew> {
+    for (let proba = 0; proba < 5; proba += 1) {
+      const stored = await this.getPozew(id);
+      if (!stored) throw new AppError('pozewGone');
+      if (stored.dane.status === status) return stored;
+      const dane: PozewDane = {
+        ...stored.dane,
+        status,
+        statusy: [...stored.dane.statusy, { status, at: new Date().toISOString(), by: who }],
+      };
+      const { data, error } = await getSupabase()
+        .from('pozwy_sadowe')
+        .update({ dane })
+        .eq('id', id)
+        .eq('updated_at', stored.updatedAt)
+        .select('*');
+      if (error) throw new Error(`setPozewStatus: ${error.message}`);
+      if (data && data.length > 0) return DatabaseService.pozewRow(data[0]);
+      await new Promise((r) => setTimeout(r, 50 + Math.random() * 150 * (proba + 1)));
+    }
+    throw new AppError('pozewChangedMeanwhile');
+  }
+
+  /** Note a downloaded card — appended to what is stored now, retried when another write slipped in. */
+  async recordPozewPobranie(id: number, plik: string, who: string): Promise<void> {
+    for (let proba = 0; proba < 5; proba += 1) {
+      const stored = await this.getPozew(id);
+      if (!stored) return;
+      const dane = { ...stored.dane, pobrania: [...stored.dane.pobrania, { at: new Date().toISOString(), by: who, plik }] };
+      const { data, error } = await getSupabase()
+        .from('pozwy_sadowe')
+        .update({ dane })
+        .eq('id', id)
+        .eq('updated_at', stored.updatedAt)
+        .select('id');
+      if (error) throw new Error(`recordPozewPobranie: ${error.message}`);
+      if (data && data.length > 0) return;
+      await new Promise((r) => setTimeout(r, 50 + Math.random() * 150 * (proba + 1)));
+    }
+    log.warn('[DB] recordPozewPobranie: gave up after repeated writes lost to another computer');
+  }
+
+  private static pozwyStawkaRow(r: any): PozwyStawkaZapis {
+    return {
+      id: r.id,
+      obowiazujeOd: String(r.obowiazuje_od ?? '').slice(0, 10),
+      stopaReferencyjna: Number(r.stopa_referencyjna),
+      stawka: Number(r.stawka),
+      zrodlo: r.zrodlo ?? 'nbp',
+      pobranoAt: r.pobrano_at ?? null,
+      sprawdzonoAt: r.sprawdzono_at ?? null,
+    };
+  }
+
+  /** The stored statutory-interest periods, oldest first. */
+  async getPozwyStawki(): Promise<PozwyStawkaZapis[]> {
+    const { data, error } = await getSupabase()
+      .from('pozwy_stawki')
+      .select('*')
+      .order('obowiazuje_od', { ascending: true });
+    if (error) throw new Error(`getPozwyStawki: ${error.message}`);
+    return (data ?? []).map(DatabaseService.pozwyStawkaRow);
+  }
+
+  /** The stored table with when NBP last confirmed it (the oldest confirmation among its rows). */
+  async getPozwyStawkiStan(): Promise<PozwyStawkiStan> {
+    const rows = await this.getPozwyStawki();
+    const potwierdzenia = rows.map((r) => r.sprawdzonoAt);
+    const sprawdzono = potwierdzenia.length > 0 && potwierdzenia.every(Boolean) ? (potwierdzenia as string[]).sort()[0] : null;
+    return {
+      stawki: rows.map(({ obowiazujeOd, stopaReferencyjna, stawka }) => ({ obowiazujeOd, stopaReferencyjna, stawka })),
+      sprawdzono,
+    };
+  }
+
+  /**
+   * Make the stored table NBP's, as just read: new periods added, changed ones
+   * corrected, ones NBP no longer gives removed — and every row stamped as
+   * confirmed now. A changed or removed period is logged (it should never happen).
+   */
+  async zapiszStawkiNbp(stawki: PozwyStawka[], at: string): Promise<PozwyStawkiStan> {
+    const stare = await this.getPozwyStawki();
+    const nowe = new Map(stawki.map((s) => [s.obowiazujeOd, s] as const));
+    for (const s of stare) {
+      const n = nowe.get(s.obowiazujeOd);
+      if (!n) log.warn(`[DB] pozwy_stawki: NBP no longer gives the period from ${s.obowiazujeOd} — removed`);
+      else if (n.stawka !== s.stawka || n.stopaReferencyjna !== s.stopaReferencyjna) {
+        log.warn(`[DB] pozwy_stawki: the period from ${s.obowiazujeOd} changed: ${s.stawka}% → ${n.stawka}%`);
+      }
+    }
+    const usun = stare.filter((s) => !nowe.has(s.obowiazujeOd)).map((s) => s.id);
+    if (usun.length > 0) {
+      const { error } = await getSupabase().from('pozwy_stawki').delete().in('id', usun);
+      if (error) throw new Error(`zapiszStawkiNbp: ${error.message}`);
+    }
+    const poprzednie = new Map(stare.map((s) => [s.obowiazujeOd, s] as const));
+    const { error } = await getSupabase()
+      .from('pozwy_stawki')
+      .upsert(
+        stawki.map((s) => {
+          const byl = poprzednie.get(s.obowiazujeOd);
+          const bezZmian = byl && byl.stawka === s.stawka && byl.stopaReferencyjna === s.stopaReferencyjna;
+          return {
+            obowiazuje_od: s.obowiazujeOd,
+            stopa_referencyjna: s.stopaReferencyjna,
+            stawka: s.stawka,
+            zrodlo: 'nbp',
+            pobrano_at: bezZmian ? byl!.pobranoAt ?? at : at,
+            sprawdzono_at: at,
+          };
+        }),
+        { onConflict: 'obowiazuje_od' },
+      );
+    if (error) throw new Error(`zapiszStawkiNbp: ${error.message}`);
+    return { stawki: [...stawki].sort((a, b) => a.obowiazujeOd.localeCompare(b.obowiazujeOd)), sprawdzono: at };
+  }
+
   /** Every library row with its statement — for the backup and the CIT dictionary review. */
   async getSprawozdaniaFull(): Promise<SprawozdanieZapisane[]> {
     const rows = await fetchAllPaged<any>('getSprawozdaniaFull', (from, to) =>
@@ -6356,6 +6614,8 @@ class DatabaseService {
       podatkiZusWysylki,
       podatkiCitUstawienia,
       podpisHistoria,
+      pozwySadowe,
+      pozwyStawki,
     ] = await Promise.all([
       this.getAllBanks(),
       this.getAllKontrahenci(),
@@ -6397,6 +6657,8 @@ class DatabaseService {
       optionalSection('podatkiZusWysylki', () => this.getZusWysylki()),
       optionalSection('podatkiCitUstawienia', () => this.getPodatkiCitUstawieniaRow()),
       optionalSection('podpisHistoria', () => this.getPodpisHistoria()),
+      optionalSection('pozwySadowe', () => this.getPozwy()),
+      optionalSection('pozwyStawki', () => this.getPozwyStawki()),
     ]);
     return {
       format: 'filefunky-backup',
@@ -6444,6 +6706,8 @@ class DatabaseService {
         podatkiZusWysylki,
         podatkiCitUstawienia,
         podpisHistoria,
+        pozwySadowe,
+        pozwyStawki,
         // The `app_users` ROWS are deliberately absent: they mirror the Supabase
         // auth accounts, rebuilt by a trigger, not data this app authors — and
         // the participants stored on each meeting carry their own snapshot. The
@@ -7159,6 +7423,42 @@ class DatabaseService {
           przerwano: h.przerwano ?? null,
         })),
       );
+    }
+    // Pozwy sądowe: keyed by the community's name, nothing that points elsewhere by id.
+    if (d.pozwySadowe) {
+      const ids = idsOf(d.pozwySadowe);
+      put(
+        'pozwy_sadowe',
+        d.pozwySadowe
+          .map((p, i) => ({ p, id: ids[i] }))
+          .filter(({ p }) => !!p.adresNazwa)
+          .map(({ p, id }) => ({
+            id,
+            adres_nazwa: p.adresNazwa,
+            dane: normalizePozewDane(p.dane),
+            created_at: p.createdAt || now,
+            created_by: p.createdBy ?? '',
+            updated_at: p.updatedAt || now,
+            updated_by: p.updatedBy ?? '',
+          })),
+      );
+    }
+    // The statutory-interest periods: one per start day.
+    if (d.pozwyStawki) {
+      const ids = idsOf(d.pozwyStawki);
+      const rows = d.pozwyStawki
+        .map((s, i) => ({ s, id: ids[i] }))
+        .filter(({ s }) => /^\d{4}-\d{2}-\d{2}$/.test(String(s.obowiazujeOd ?? '').slice(0, 10)) && Number.isFinite(s.stawka))
+        .map(({ s, id }) => ({
+          id,
+          obowiazuje_od: String(s.obowiazujeOd).slice(0, 10),
+          stopa_referencyjna: s.stopaReferencyjna,
+          stawka: s.stawka,
+          zrodlo: s.zrodlo || 'nbp',
+          pobrano_at: s.pobranoAt ?? null,
+          sprawdzono_at: s.sprawdzonoAt ?? null,
+        }));
+      put('pozwy_stawki', lastPer(rows, (r) => r.obowiazuje_od));
     }
 
     // Księgowania. Each key is absent in backups written before it existed.

@@ -11,6 +11,8 @@ export interface OverflowMenuItem {
   disabled?: boolean;
   /** Destructive (delete): red, and kept last behind a divider. */
   danger?: boolean;
+  /** The current choice, when the menu picks one value (a status): ticked on the right. */
+  checked?: boolean;
 }
 
 interface OverflowMenuProps {
@@ -18,6 +20,12 @@ interface OverflowMenuProps {
   /** The trigger's accessible name ("Więcej akcji"). */
   label: string;
   disabled?: boolean;
+  /**
+   * Instead of "⋯": what the trigger shows and its class — a value that opens
+   * its own choices (a status badge). The hover hint is then `triggerTip`.
+   */
+  trigger?: { content: React.ReactNode; className: string };
+  triggerTip?: string;
 }
 
 const MENU_GAP = 4;
@@ -30,7 +38,7 @@ const VIEWPORT_MARGIN = 8;
  * The menu is drawn on `document.body`, pinned to the trigger, so a scrolling
  * panel (the calendar's day list, a modal body) never clips it.
  */
-const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, label, disabled = false }) => {
+const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, label, disabled = false, trigger, triggerTip }) => {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -103,15 +111,17 @@ const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, label, disabled = fa
       key={item.label}
       type="button"
       role="menuitem"
-      className={`menu-popover__item${item.danger ? ' is-danger' : ''}`}
+      className={`menu-popover__item${item.danger ? ' is-danger' : ''}${item.checked ? ' is-checked' : ''}`}
       data-tip={item.title}
       disabled={item.disabled}
+      aria-checked={item.checked}
       onClick={() => {
         setOpen(false);
         item.onClick();
       }}
     >
       <Icon name={item.icon} size={14} /> {item.label}
+      {item.checked && <Icon name="check" size={14} className="menu-popover__check" />}
     </button>
   );
 
@@ -120,15 +130,15 @@ const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, label, disabled = fa
       <button
         ref={triggerRef}
         type="button"
-        className={`button button-ghost button-icon overflow-menu__trigger${open ? ' is-open' : ''}`}
+        className={`${trigger ? trigger.className : 'button button-ghost button-icon overflow-menu__trigger'}${open ? ' is-open' : ''}`}
         onClick={() => setOpen((v) => !v)}
         disabled={disabled}
-        data-tip={label}
+        data-tip={trigger ? triggerTip : label}
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <Icon name="more" size={16} />
+        {trigger ? trigger.content : <Icon name="more" size={16} />}
       </button>
       {open &&
         createPortal(

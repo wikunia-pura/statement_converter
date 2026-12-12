@@ -36,6 +36,7 @@ export type IconName =
   | 'download'
   | 'coins'
   | 'landmark'
+  | 'scale'
   | 'zap'
   | 'info'
   | 'edit'
@@ -357,6 +358,14 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M3 21h18M5 18v-7M9.5 18v-7M14.5 18v-7M19 18v-7" />
       <path d="M12 3l9 5H3z" />
+    </>
+  ),
+  // Scales of justice — court cases (Pozwy sądowe).
+  scale: (
+    <>
+      <path d="M12 3v18M7 21h10" />
+      <path d="M4 7h16M12 5.5c-2 1-5 1.5-8 1.5M12 5.5c2 1 5 1.5 8 1.5" />
+      <path d="M2 15l2-8 2 8a2.4 2.4 0 0 1-4 0zM18 15l2-8 2 8a2.4 2.4 0 0 1-4 0z" />
     </>
   ),
   zap: (

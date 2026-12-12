@@ -20,6 +20,7 @@ import type { PlanExpected, ZebranieStatusRow } from '../shared/types';
 import { Bank, Converter, AppSettings, ConversionHistory, ConversionSummary, Kontrahent, Adres, ApartmentMapping, ConversionReviewData, ReviewDecision, TransactionForReview, KontrahentTyp, KontoTyp, BackupCounts, OdczytyHistoryEntry, OdczytySkippedRow, ZgnJednostka, ZgnPelnomocnik, ZarzadOsoba, MailingPole, MailingPoleTyp, MailingSzablon, MailingHistoryEntry, MailingSmtpConfig, MailingSmtpStatus, MailingSendResult, MailingProgressEvent, AppUser, SpotkanieTyp, SpotkanieLokalizacja, Spotkanie, SpotkanieInput, KalendarzPdfRequest, SpotkanieMailing, SpotkanieTerminStatus, SpotkanieMaterialyStatus, SpotkanieMaterialyKrok, KsiegowaniePriorytet,
   KsiegowaniePrzypisanie, KsiegowanieNieksiegowalne, KsiegowanieUwaga, KsiegowaniePlik, ScanDecision, ScanProgress, ScanReport, Zadanie, ZadanieInput, ZadanieStatus, ZadanieZalacznik, ZadanieKomentarz, ZadanieKomentarzInput, ZadanieKomentarzPodsumowanie, ZadanieNotatka, MailingAdresaci, MailingTypDef, MailingKalendarzContext, MailingZebranieContext, MailingExportRequest, MailingExportResult, Zebranie, ZebranieInput, ZebranieDokumentKlucz, ZebranieWersja, ZebranieWersjaInput, SprawozdaniaImportResult, SprawozdanieExportRequest, PlanWlasny, PlanWlasnyExportRequest, PodatekNieruchomosci, PodatekNieruchomosciDane, PodatkiImportResult, PodatkiPdfWszystkieResult, PodatkiPodpisPostep, PodatkiPodpisWieleResult, PodatkiStawki, PodatkiStawkiDane, AdresIdentyfikacja, AdresPowierzchnie, AdresyZasilenieResult, PodatekCit, PodatekCitDane, PodatkiCitPlikiResult, PodatkiCitUpoResult, PodatkiCitUstawienia, CitAiPozycja, CitAiPrzyklad, CitAiWynik, PodpisKartaStan, PodpisSlad, PodpisWybor, PodpisPdfAnaliza, PodpisPdfWynik, PodpisHistoriaEntry, ZebraniePakietRequest, SprawozdanieZapisane, SprawozdanieWstepTekst, SprawozdanieLaczenie, SprawozdanieLaczeniePropozycja, SprawozdanieGrupowanie, SprawozdanieCel, PlanGospodarczy, PlanZaliczkaAiPropozycja, ZebraniaWspolnota, AdresUdzialy, ZebraniaUstawienia, ZebranieDokumentRequest } from '../shared/types';
 import type { BackupSectionKey, ZadaniePatch } from '../shared/types';
+import type { Pozew, PozewDane, PozewKsiegowania, PozewSkrot, PozewStatus, PozwyStawkiStan, PozwyXlsWynik } from '../shared/pozwy';
 
 // Zaliczki shared types (referenced by the main-process helpers)
 export type ZaliczkiCategory =
@@ -720,6 +721,25 @@ interface ElectronAPI {
   podpisPrzerwijPdf: () => Promise<boolean>;
   /** Progress of the run; returns the unsubscribe. */
   onPodpisPdfPostep: (callback: (postep: PodatkiPodpisPostep) => void) => () => void;
+  // Pozwy sądowe
+  pozwyLista: () => Promise<PozewSkrot[]>;
+  pozwyGet: (id: number) => Promise<Pozew>;
+  pozwyDodaj: (adresNazwa: string, dane: PozewDane) => Promise<Pozew>;
+  /** Refused with `pozewChangedMeanwhile` when the row is no longer as read at `wczytano` (its updatedAt). */
+  pozwyZapisz: (id: number, adresNazwa: string, dane: PozewDane, wczytano: string) => Promise<Pozew>;
+  pozwyUsun: (id: number) => Promise<boolean>;
+  /** The given paths, or (none given) the ones picked in a dialog; null when the dialog is cancelled. */
+  pozwyXls: (sciezki?: string[]) => Promise<PozwyXlsWynik | null>;
+  /** NBP's rates now, stored; rejects (`nbpUnavailable` / `nbpNotRecognized`) when NBP does not answer. */
+  pozwyStawkiNbp: () => Promise<PozwyStawkiStan>;
+  pozwyStawkiZapisane: () => Promise<PozwyStawkiStan>;
+  pozwyKsiegowania: (adresNazwa: string, lokal: string, lata: number[]) => Promise<PozewKsiegowania>;
+  /** The saved path, null when the save dialog was cancelled. */
+  pozwyDocx: (id: number) => Promise<string | null>;
+  /** The card as PDF; the saved path, null when the save dialog was cancelled. */
+  pozwyPdf: (id: number) => Promise<string | null>;
+  /** Set the case's status on its own (saved at once, with who and when); the entry as stored after. */
+  pozwyStatus: (id: number, status: PozewStatus) => Promise<Pozew>;
   podpisGetHistoria: () => Promise<PodpisHistoriaEntry[]>;
   podpisClearHistoria: () => Promise<boolean>;
 

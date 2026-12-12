@@ -92,6 +92,7 @@ const PodatkiCit = lazyView(() => import('./views/PodatkiCit'));
 const PodatkiPit = lazyView(() => import('./views/PodatkiPit'));
 const PodatkiZus = lazyView(() => import('./views/PodatkiZus'));
 const PodpisPdf = lazyView(() => import('./views/PodpisPdf'));
+const PozwySadowe = lazyView(() => import('./views/PozwySadowe'));
 const PodpisHistoria = lazyView(() => import('./views/PodpisHistoria'));
 
 /**
@@ -170,7 +171,7 @@ const DEFAULT_SIDEBAR_ORDER = [
   'sprawozdania',
   'plany',
   'podatki',
-  'podpis',
+  'pozwy',
   'divider',
   'converter',
   'podsumowanie',
@@ -179,6 +180,7 @@ const DEFAULT_SIDEBAR_ORDER = [
   'homebanking',
   'odczyty',
   'mailing',
+  'podpis',
   'divider',
   'adresy',
   'kontrahenci',
@@ -261,6 +263,7 @@ type View =
   | 'plany'
   | 'podatki'
   | 'podpis'
+  | 'pozwy'
   | 'zadania'
   | 'conowego';
 
@@ -832,6 +835,7 @@ const App: React.FC = () => {
       plany: t.planyGospodarcze,
       podatki: t.podatki,
       podpis: t.podpisTitle,
+      pozwy: t.pozTitle,
       zadania: t.zadania,
       conowego: t.whatsNew,
     };
@@ -918,6 +922,7 @@ const App: React.FC = () => {
       label: t.podpisTitle,
       onClick: () => setCurrentView('podpis'),
     },
+    pozwy: { id: 'pozwy', icon: 'scale', label: t.pozTitle, onClick: () => setCurrentView('pozwy') },
     zadania: {
       id: 'zadania',
       icon: 'clipboard',
@@ -1422,6 +1427,7 @@ const App: React.FC = () => {
             {podatkiTab === 'zus' && <PodatkiZus language={language} />}
           </>
         )}
+        {currentView === 'pozwy' && <PozwySadowe language={language} />}
         {currentView === 'podpis' && (
           <>
             <ModuleTabs

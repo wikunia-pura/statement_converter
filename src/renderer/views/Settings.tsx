@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Converter, ContractorSortOrder, BackupCounts, MailingSmtpStatus, SpotkanieMaterialyKrok } from '../../shared/types';
 import {
   NOTIFICATION_DEFS,
@@ -13,6 +13,7 @@ import Icon from '../components/Icon';
 import Select from '../components/Select';
 import Loader from '../components/Loader';
 import UsersCard from '../components/UsersCard';
+import AdminPasswordModal, { isAdminUnlocked } from '../components/AdminPasswordModal';
 import { FormField, FormRow, FormSection } from '../components/FormSection';
 import { PodpisKartaUstawienia } from '../components/PodpisKarta';
 import { AI_MODELS, DEFAULT_AI_MODEL } from '../../shared/ai-models';
@@ -50,6 +51,9 @@ const Settings: React.FC<SettingsProps> = ({
 }) => {
   const t = translations[language];
   const notify = useNotify();
+  // Administracja unfolds only after its password (AdminPasswordModal): the fold waits here meanwhile.
+  const [adminPrompt, setAdminPrompt] = useState(false);
+  const expandAdmin = useRef<(() => void) | null>(null);
   const [converters, setConverters] = useState<Converter[]>([]);
   const [outputFolder, setOutputFolder] = useState('');
   const [impexFolder, setImpexFolder] = useState('');
@@ -870,7 +874,21 @@ const Settings: React.FC<SettingsProps> = ({
             once and then left alone, and the switch at the bottom is one
             nobody should be looking for — putting any of it among the
             everyday settings invites a stray click. */}
-        <FormSection icon="shield" title={t.setSectionAdmin} description={t.adminSectionHint} collapsible defaultCollapsed>
+        <FormSection
+          icon="shield"
+          title={t.setSectionAdmin}
+          description={t.adminSectionHint}
+          collapsible
+          defaultCollapsed
+          expandGuard={
+            isAdminUnlocked(userEmail)
+              ? undefined
+              : (expand) => {
+                  expandAdmin.current = expand;
+                  setAdminPrompt(true);
+                }
+          }
+        >
           <UsersCard language={language} currentEmail={userEmail} onNamesChanged={onUserNamesChanged} />
 
           <FormSection icon="bot" title={t.aiModel} description={t.aiModelDesc}>
@@ -1063,6 +1081,21 @@ const Settings: React.FC<SettingsProps> = ({
           </div>
         </FormSection>
       </div>
+      {adminPrompt && (
+        <AdminPasswordModal
+          language={language}
+          userEmail={userEmail}
+          onUnlocked={() => {
+            setAdminPrompt(false);
+            expandAdmin.current?.();
+            expandAdmin.current = null;
+          }}
+          onClose={() => {
+            setAdminPrompt(false);
+            expandAdmin.current = null;
+          }}
+        />
+      )}
     </div>
   );
 };

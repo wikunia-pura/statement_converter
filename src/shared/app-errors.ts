@@ -55,6 +55,10 @@ export const APP_ERRORS = {
     pl: 'Brak zalogowanego użytkownika.',
     en: 'No user is signed in.',
   },
+  adminPasswordMissing: {
+    pl: 'Nie da się sprawdzić hasła do Administracji: w Supabase (tabela app_config) brakuje wpisu admin_password albo jest zapisany błędnie. Sekcja zostaje zamknięta.',
+    en: 'The Administration password cannot be checked: the admin_password entry in Supabase (table app_config) is missing or malformed. The section stays locked.',
+  },
 
   // ---------------- Banks, communities, files ----------------
   bankTaken: {

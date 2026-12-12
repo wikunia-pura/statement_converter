@@ -3297,6 +3297,7 @@ export const IPC_CHANNELS = {
   SET_SKIP_USER_APPROVAL: 'settings:set-skip-user-approval',
   SET_ALWAYS_USE_AI: 'settings:set-always-use-ai',
   SET_AI_MODEL: 'settings:set-ai-model',
+  VERIFY_ADMIN_PASSWORD: 'settings:verify-admin-password',
   SET_E_DEKLARACJE_SRODOWISKO: 'settings:set-e-deklaracje-srodowisko',
   SET_CONTRACTOR_SORT_ORDER: 'settings:set-contractor-sort-order',
   SET_SIDEBAR_COLLAPSED: 'settings:set-sidebar-collapsed',

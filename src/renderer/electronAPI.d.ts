@@ -309,6 +309,11 @@ interface ElectronAPI {
   setSkipUserApproval: (enabled: boolean) => Promise<boolean>;
   setAlwaysUseAI: (enabled: boolean) => Promise<boolean>;
   setAiModel: (model: string) => Promise<boolean>;
+  /**
+   * Check the password in front of Settings → Administracja against its hash in Supabase app_config:
+   * 'ok', 'wrong', or 'offline' when the server could not be reached. A missing or malformed row rejects.
+   */
+  verifyAdminPassword: (password: string) => Promise<'ok' | 'wrong' | 'offline'>;
   /** Switch the e-Deklaracje gateway of this computer ('test' / 'prod'); the value now in force. */
   setEDeklaracjeSrodowisko: (srodowisko: 'test' | 'prod') => Promise<'test' | 'prod'>;
   /** Switch ZUS's EWD service of this computer ('test' / 'prod'); the value now in force. */

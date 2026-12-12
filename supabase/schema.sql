@@ -109,6 +109,14 @@ where not exists (select 1 from public.konto_typy);
 --   insert into public.app_config (key, value)
 --     values ('anthropic_api_key', '<PASTE_FULL_KEY_HERE>')
 --     on conflict (key) do update set value = excluded.value, updated_at = now();
+--
+-- The password in front of Settings → Administracja is kept only as its scrypt
+-- hash (`scrypt$<salt>$<hash>`, never the password itself — the repo is public).
+-- Compute the value with the one-liner in src/main/adminPassword.ts, then:
+--
+--   insert into public.app_config (key, value)
+--     values ('admin_password', '<PASTE_SCRYPT_VALUE_HERE>')
+--     on conflict (key) do update set value = excluded.value, updated_at = now();
 create table if not exists public.app_config (
   key         text primary key,
   value       text        not null,

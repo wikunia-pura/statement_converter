@@ -132,6 +132,7 @@ import { planWZebraniach, planyZZebran } from '../shared/plany';
 import { eksportujPakiet } from './zebrania/pakiet';
 import { wersjaLabel } from '../shared/zebrania';
 import { AppError, localizeErrorMessage } from '../shared/app-errors';
+import { ADMIN_PASSWORD_KEY, checkAdminPassword, isServerUnreachable } from './adminPassword';
 import { isTransientUpdateError, type UpdateErrorEvent } from '../shared/update-errors';
 import { errorTextIn } from './errorText';
 import { dn1Pdf } from './podatki/dn1Pdf';
@@ -2672,6 +2673,30 @@ function setupIpcHandlers() {
     if (!AI_MODELS.some((m) => m.id === model)) return false;
     database.setSetting('aiModel', model);
     return true;
+  });
+
+  // Settings → Administracja opens only behind the password, whose hash lives in
+  // Supabase app_config (adminPassword.ts). The password is never logged. It fails
+  // closed: no row or a malformed one rejects, an unreachable server is 'offline'.
+  ipcMain.handle(IPC_CHANNELS.VERIFY_ADMIN_PASSWORD, async (_, password: unknown) => {
+    if (typeof password !== 'string' || !password) return 'wrong';
+    let stored: string | null;
+    try {
+      stored = await database.getAppConfigValue(ADMIN_PASSWORD_KEY);
+    } catch (error) {
+      const message = getErrorMessage(error);
+      if (isServerUnreachable(message)) {
+        log.warn(`[Admin] Password check: server unreachable — ${message}`);
+        return 'offline';
+      }
+      throw error;
+    }
+    const match = stored ? checkAdminPassword(password, stored) : null;
+    if (match === null) {
+      log.error(`[Admin] app_config.${ADMIN_PASSWORD_KEY} is ${stored ? 'malformed' : 'missing'} — Administracja stays locked`);
+      throw new AppError('adminPasswordMissing');
+    }
+    return match ? 'ok' : 'wrong';
   });
 
   ipcMain.handle(IPC_CHANNELS.SET_E_DEKLARACJE_SRODOWISKO, async (_, srodowisko: unknown) => {

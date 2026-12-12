@@ -24,6 +24,11 @@ interface FormSectionProps {
    * ("Zaznaczone: …"), so folding never hides the answer, only the controls.
    */
   collapsedSummary?: React.ReactNode;
+  /**
+   * Unfolding waits for this: it gets `expand` and calls it once the section may
+   * open (Settings → Administracja asks for its password first). Folding never asks.
+   */
+  expandGuard?: (expand: () => void) => void;
   children: React.ReactNode;
 }
 
@@ -55,24 +60,28 @@ export const FormSection: React.FC<FormSectionProps> = ({
   defaultCollapsed,
   persistKey,
   collapsedSummary,
+  expandGuard,
   children,
 }) => {
   const [collapsed, setCollapsed] = useState(() =>
     collapsible ? readCollapsed(persistKey, !!defaultCollapsed) : false,
   );
 
-  const toggle = () =>
-    setCollapsed((was) => {
-      const next = !was;
-      if (persistKey) {
-        try {
-          window.localStorage.setItem(storageKey(persistKey), next ? '1' : '0');
-        } catch {
-          // Storage unavailable — the fold just isn't remembered.
-        }
+  const setFold = (next: boolean) => {
+    setCollapsed(next);
+    if (persistKey) {
+      try {
+        window.localStorage.setItem(storageKey(persistKey), next ? '1' : '0');
+      } catch {
+        // Storage unavailable — the fold just isn't remembered.
       }
-      return next;
-    });
+    }
+  };
+
+  const toggle = () => {
+    if (collapsed && expandGuard) expandGuard(() => setFold(false));
+    else setFold(!collapsed);
+  };
 
   const shownDescription = collapsed && collapsedSummary != null ? collapsedSummary : description;
   const heading = (

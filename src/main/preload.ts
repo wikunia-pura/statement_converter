@@ -73,6 +73,7 @@ const IPC_CHANNELS = {
   SET_SKIP_USER_APPROVAL: 'settings:set-skip-user-approval',
   SET_ALWAYS_USE_AI: 'settings:set-always-use-ai',
   SET_AI_MODEL: 'settings:set-ai-model',
+  VERIFY_ADMIN_PASSWORD: 'settings:verify-admin-password',
   SET_E_DEKLARACJE_SRODOWISKO: 'settings:set-e-deklaracje-srodowisko',
   SET_ZUS_SRODOWISKO: 'settings:set-zus-srodowisko',
   SET_CONTRACTOR_SORT_ORDER: 'settings:set-contractor-sort-order',
@@ -495,6 +496,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.SET_ALWAYS_USE_AI, enabled),
   setAiModel: (model: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_AI_MODEL, model),
+  verifyAdminPassword: (password: string) => ipcRenderer.invoke(IPC_CHANNELS.VERIFY_ADMIN_PASSWORD, password),
   setEDeklaracjeSrodowisko: (srodowisko: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_E_DEKLARACJE_SRODOWISKO, srodowisko),
   setZusSrodowisko: (srodowisko: string) => ipcRenderer.invoke(IPC_CHANNELS.SET_ZUS_SRODOWISKO, srodowisko),

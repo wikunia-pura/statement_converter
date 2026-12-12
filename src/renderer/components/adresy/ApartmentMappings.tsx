@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Adres, ApartmentMapping } from '../../../shared/types';
 import { translations, Language } from '../../translations';
@@ -14,6 +14,7 @@ import { FormField, FormSection, RequiredNote } from '../FormSection';
 import Icon from '../Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { ipcErrorMessage } from '../../ipcError';
+import { foldText } from '../../../shared/text';
 
 const newMappingId = () =>
   (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
@@ -173,6 +174,20 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
   // null = closed; { editing: null } = add; { editing: <m> } = edit.
   const [formState, setFormState] = useState<{ editing: ApartmentMapping | null } | null>(null);
 
+  // Only narrows what is shown — `mappings` (what is saved, and in what order) is never touched.
+  const [search, setSearch] = useState('');
+  const visibleMappings = useMemo(() => {
+    const query = foldText(search);
+    if (!query) return mappings;
+    return mappings.filter((m) =>
+      [
+        m.matchText,
+        m.note ?? '',
+        ...mappingTargets(m).flatMap((target) => [target.apartmentNumber, target.kontoLokalu ?? '']),
+      ].some((field) => foldText(field).includes(query)),
+    );
+  }, [mappings, search]);
+
   const handleFormSubmit = async (entry: ApartmentMapping) => {
     const exists = mappings.some(m => m.id === entry.id);
     const next = exists
@@ -201,7 +216,7 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
 
   return (
     <>
-      {!inForm && <div className="panel-intro panel-intro--end">{addButton}</div>}
+      {!inForm && mappings.length === 0 && <div className="panel-intro panel-intro--end">{addButton}</div>}
 
       {error && (
         <div className="callout callout--danger" role="alert">
@@ -210,12 +225,37 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
         </div>
       )}
 
-      {mappings.length > 0 ? (
+      {mappings.length > 0 && (
+        <div className="list-filter">
+          <div className="input-icon">
+            <Icon name="search" size={15} />
+            <input
+              type="text"
+              placeholder={t.searchApartmentMappings}
+              value={search}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+              aria-label={t.searchApartmentMappings}
+            />
+          </div>
+          <span className="list-filter__count">
+            {t.apartmentMappingsCount}: <strong>{visibleMappings.length}</strong> / {mappings.length}
+          </span>
+          {/* In the modal the button shares the search row; inside a form it follows the list. */}
+          {!inForm && addButton}
+        </div>
+      )}
+
+      {mappings.length > 0 && visibleMappings.length === 0 ? (
+        <div className="form-empty">
+          <Icon name="search" size={16} />
+          {t.noApartmentMappingsFound}
+        </div>
+      ) : mappings.length > 0 ? (
         /* One card-row per rule: the phrase (a whole payer name plus address —
            it needs the width, so it gets the row's main line), then the
            apartments it points at, each with its account, and the note. */
         <ul className="record-list">
-          {mappings.map((m) => {
+          {visibleMappings.map((m) => {
             const targets = mappingTargets(m);
             return (
               <li key={m.id} className="record-row record-row--top">

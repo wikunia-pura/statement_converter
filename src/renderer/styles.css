@@ -2740,6 +2740,9 @@ body.dark-mode .modal-overlay {
 
 .modal-body--sectioned .panel-intro,
 .form-section__body .panel-intro { margin-bottom: 0; }
+/* The body's own gap already spaces the blocks — a search row adds no margin of its own on top. */
+.modal-body--sectioned > .list-filter,
+.form-section__body > .list-filter { margin-bottom: 0; }
 
 .panel-intro__text {
   flex: 1 1 320px;

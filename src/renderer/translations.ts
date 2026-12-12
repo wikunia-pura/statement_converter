@@ -451,6 +451,9 @@ export const translations = {
     apartmentMappingNotePlaceholder: 'np. wpłaca z konta austriackiego',
     addApartmentMapping: 'Dodaj regułę',
     noApartmentMappings: 'Brak reguł dla tego adresu.',
+    searchApartmentMappings: 'Szukaj po frazie lub lokalu...',
+    apartmentMappingsCount: 'Reguły',
+    noApartmentMappingsFound: 'Brak wyników.',
     apartmentMappingDuplicate: 'Reguła z tą frazą już istnieje.',
     // Reguła może wskazywać kilka lokali jednego płatnika — wtedy wyboru
     // dokonuje użytkownik na ekranie akceptacji.
@@ -4887,6 +4890,9 @@ export const translations = {
     apartmentMappingNotePlaceholder: 'e.g. pays from an Austrian account',
     addApartmentMapping: 'Add rule',
     noApartmentMappings: 'No rules for this address.',
+    searchApartmentMappings: 'Search by phrase or apartment...',
+    apartmentMappingsCount: 'Rules',
+    noApartmentMappingsFound: 'No results.',
     apartmentMappingDuplicate: 'A rule with this phrase already exists.',
     // A rule may name several apartments of one payer — then the user picks on
     // the acceptance screen.

@@ -84,6 +84,200 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '13.0.0',
+    date: '2026-12-12',
+    title: 'Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+    tagline:
+      'Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+    stats: [
+      { value: '6', label: 'nowych funkcji' },
+      { value: '4', label: 'usprawnienia' },
+    ],
+    highlights: [
+      {
+        id: 'pozwy-sadowe',
+        kind: 'new',
+        icon: 'scale',
+        title: 'Pozwy sądowe — zaległość lokalu z odsetkami ustawowymi',
+        summary:
+          'Nowy moduł w menu po lewej, pod Podatkami. Dodajesz wydruki konta lokalu (XLS), a aplikacja wylicza zaległość, odsetki ustawowe za opóźnienie na wybrany dzień i drukuje dokument zadłużenia (DOCX lub PDF). Każdy wpis zostaje z kompletem danych, żeby wracać do niego w toku sprawy.',
+        details: [
+          'Stawki odsetek aplikacja pobiera sama z NBP (stopa referencyjna + 5,5 p.p.). Gdy NBP nie odpowiada, wyliczenie czeka, a Ty decydujesz, czy użyć stawek zapisanych w programie — dokument to odnotuje.',
+          'Wpłaty idą na najstarszą zaległość, chyba że tytuł przelewu wskazuje miesiąc (np. „czynsz za luty”). Tytuły przelewów aplikacja bierze z plików księgowych zaksięgowanych w Księgowaniach.',
+        ],
+        where: ['Pozwy sądowe'],
+        steps: [
+          {
+            do: 'Kliknij „Nowy pozew”, w sekcji „Wierzyciel — wspólnota” wybierz wspólnotę, a w sekcji „Dłużnik” wpisz imię i nazwisko oraz numer lokalu.',
+            then: 'Nazwa, adres, NIP i REGON wspólnoty wypełniają się z Adresów. Brakujące dane wpiszesz ręcznie.',
+          },
+          {
+            do: 'W sekcji „Wydruki konta lokalu (XLS)” przeciągnij pliki wydruku konta (jeden na rok) albo kliknij, żeby je wybrać.',
+            then: 'Rok aplikacja bierze z nazwy pliku. Gdy nazwa go nie ma albo kilka plików ma ten sam rok, pod polem pojawia się prośba o wpisanie roku.',
+          },
+          {
+            do: 'W sekcji „Wpłaty miesiąc po miesiącu” kliknij „Sprawdź w Księgowaniach”.',
+            then: 'Aplikacja znajduje przelewy tego lokalu w zaksięgowanych wyciągach i po tytułach rozpoznaje, na który miesiąc była wpłata. Przy każdej wpłacie możesz zmienić „Zaliczyć na”. Filtr „Do sprawdzenia” pokazuje miesiące, które wymagają Twojej decyzji.',
+          },
+          {
+            do: 'Jeśli jest sekcja „Różnice w saldzie”, przy każdej różnicy wybierz „Zaksięgowane odsetki (pomiń)” albo „Inna należność” z nazwą i datą.',
+            then: 'Dopóki każda różnica nie jest rozstrzygnięta, dokumentu nie da się pobrać — sekcja „Rozliczenie” wymienia, co jeszcze blokuje.',
+          },
+          {
+            do: 'Kliknij „Utwórz pozew” (przy kolejnych zmianach przycisk nazywa się „Zapisz”), a potem „Pobierz DOCX” albo „Pobierz PDF”.',
+            then: 'Dokument zawiera należność główną, odsetki na wybrany dzień, okresy zaległości i użyte stawki. Lista „Pobrane dokumenty” zapamiętuje, kto i kiedy go pobrał.',
+          },
+        ],
+        expect: [
+          'Na liście pozwów przy każdym wpisie widać dłużnika, wspólnotę, kwotę razem i „Status” sprawy: „W przygotowaniu”, „Wysłane”, „Uzupełnienie”, „Nakaz” albo „Spłacone”. Status zmieniasz na liście albo we wpisie — zapisuje się od razu, z datą i osobą.',
+          '„Duplikuj” tworzy kopię wpisu bez danych sprawy — wygodne, gdy liczysz kolejny okres tego samego dłużnika.',
+          'Dokument drukuje zapisane wyliczenie: po zmianach najpierw kliknij „Zapisz”.',
+        ],
+        note: {
+          type: 'tip',
+          text: 'Tytuły przelewów są znane tylko dla miesięcy, których wyciąg wspólnoty zaksięgowano w aplikacji. W pozostałych miesiącach wpłata idzie na najstarszą zaległość — sprawdź tytuł w banku i wybierz miesiąc ręcznie.',
+        },
+      },
+      {
+        id: 'pulpit-banki',
+        kind: 'new',
+        icon: 'landmark',
+        title: 'Bank przy każdej wspólnocie na Pulpicie',
+        summary:
+          'Przy każdej wspólnocie na Pulpicie widać jej bank. Listę możesz posortować i przefiltrować po banku, a także pogrupować w sekcje po bankach albo po statusie.',
+        where: ['Pulpit'],
+        steps: [
+          {
+            do: 'W menu „Bank wspólnoty” nad listą wybierz bank, „Kilka banków” albo „Bez banku”.',
+            then: 'Lista pokazuje tylko te wspólnoty. „Wszystkie banki” wraca do pełnej listy.',
+          },
+          {
+            do: 'W menu sortowania wybierz „Bank”, a w menu „Grupowanie listy” — „Grupuj po bankach” albo „Grupuj po statusie”.',
+            then: 'Lista dzieli się na sekcje z nagłówkami. Sekcję zwiniesz i rozwiniesz kliknięciem w nagłówek.',
+          },
+        ],
+        expect: [
+          'Bank pochodzi z Adresów. Gdy wspólnota nie ma tam przypisanego banku, aplikacja bierze go z jej wyciągów — najedź na nazwę banku, żeby zobaczyć, skąd jest.',
+        ],
+      },
+      {
+        id: 'pulpit-nieksiegowalne',
+        kind: 'new',
+        icon: 'ban',
+        title: 'Wspólnota „nieksięgowalna” w danym miesiącu',
+        summary:
+          'Gdy w danym miesiącu nie ma czego księgować (np. bank nie przysłał wyciągu), oznacz wspólnotę jako nieksięgowalną. Przestaje wtedy wisieć wśród pracy do zrobienia i nie blokuje 100% postępu.',
+        where: ['Pulpit'],
+        steps: [
+          {
+            do: 'W wierszu wspólnoty, która nie ma jeszcze pliku, kliknij znak przekreślonego koła — w miejscu, gdzie zwykle są przyciski K / Z / ✓.',
+            then: 'Wspólnota dostaje oznaczenie „Nieksięgowalna” i trafia pod kafelek „Nieksięgowalne” nad listą.',
+          },
+          {
+            do: 'Żeby cofnąć oznaczenie, najedź na znak „Nieksięgowalna” w wierszu i kliknij.',
+            then: 'Wspólnota wraca do zwykłego stanu.',
+          },
+        ],
+        expect: [
+          'Oznaczenie dotyczy tylko wybranego miesiąca i widzą je wszyscy. Powód wpisz zwykłą uwagą księgowania.',
+        ],
+      },
+      {
+        id: 'pulpit-notatki',
+        kind: 'new',
+        icon: 'message-square',
+        title: 'Filtr „Z notatkami” na Pulpicie',
+        summary:
+          'Jednym kliknięciem zawęzisz listę do wspólnot, które mają notatkę — otwartą uwagę albo notatkę przy priorytecie.',
+        where: ['Pulpit'],
+        steps: [
+          {
+            do: 'Nad listą kliknij „Z notatkami”.',
+            then: 'Zostają tylko wspólnoty z notatką. Kliknij jeszcze raz, żeby wrócić do całej listy.',
+          },
+        ],
+      },
+      {
+        id: 'uciete-pola',
+        kind: 'new',
+        icon: 'alert-triangle',
+        title: 'Numer lokalu z pola uciętego przez bank',
+        summary:
+          'Bank zapisuje nazwę, adres i tytuł w polach o stałej długości i ucina to, co się nie mieści — np. „103M43” staje się „103M4”. Jeśli numer lokalu stoi na samym końcu takiego pola, wpłata nie idzie już automatycznie na lokal 4, tylko czeka na przegląd.',
+        where: ['Konwerter', 'Przegląd transakcji'],
+        steps: [
+          {
+            do: 'Otwórz wstrzymaną wpłatę i spójrz na brązową ramkę „Pole ucięte przez bank”.',
+            then: 'Jeśli do pliku dołączono PDF wyciągu, aplikacja odczytuje z niego pełne pole. Gdy wyciąg i PDF podają różne numery, w części „Który lokal?” widzisz dwa kafelki: „Z wyciągu” i „Z PDF”.',
+          },
+          {
+            do: 'Kliknij właściwy lokal.',
+            then: 'Wpłata trafi na wybrany lokal. Nic nie jest wybrane z góry — to zawsze Twoja decyzja.',
+          },
+          {
+            do: 'Dla stałego płatnika zapisz regułę: „Nowa reguła” albo „Dopisz do istniejącej”, gdy płatnik ma już regułę.',
+            then: 'Reguła może mieć kilka fraz i opcjonalny „Rozpoznany lokal”: np. odczytano 4, a lokal to 43. Taka reguła zadziała tylko wtedy, gdy z przelewu odczytano właśnie 4.',
+          },
+        ],
+        note: {
+          type: 'warning',
+          text: 'Wszyscy powinni zaktualizować aplikację: starsza wersja przy zapisie adresu gubi dodatkowe frazy i rozpoznany lokal w regułach.',
+        },
+      },
+      {
+        id: 'administracja-haslo',
+        kind: 'new',
+        icon: 'shield',
+        title: 'Administracja za hasłem',
+        summary:
+          'Sekcja Administracja w Ustawieniach otwiera się dopiero po podaniu hasła — żeby nikt przypadkiem nie zmienił ustawień, których nie należy ruszać.',
+        where: ['Ustawienia', 'Administracja'],
+        steps: [
+          {
+            do: 'Kliknij „Administracja”, wpisz hasło i kliknij „Otwórz”.',
+            then: 'Sekcja się rozwija. Aplikacja nie zapyta ponownie, dopóki działa — zamknięcie okna jej nie kończy, dopiero „Zamknij FileFunky” w zasobniku.',
+          },
+        ],
+        note: {
+          type: 'tip',
+          text: 'Hasło zna administrator biura. Bez internetu nie da się go sprawdzić — spróbuj ponownie, gdy połączenie wróci.',
+        },
+      },
+      {
+        id: 'wyszukiwanie-regul-i-zgn',
+        kind: 'improved',
+        icon: 'search',
+        title: 'Wyszukiwanie w regułach lokali i jednostkach ZGN',
+        summary:
+          'Lista „Reguły numeru lokalu” i zakładka „Jednostki ZGN” mają pole wyszukiwania z licznikiem wyników.',
+        where: ['Adresy'],
+        steps: [
+          {
+            do: 'W regułach numeru lokalu wpisz frazę, numer lokalu albo rozpoznany lokal; w zakładce „Jednostki ZGN” — nazwę jednostki, e-mail, pełnomocnika albo wspólnotę.',
+            then: 'Lista zawęża się od razu, a obok pola widać, ile pozycji pasuje.',
+          },
+        ],
+      },
+      {
+        id: 'scalanie-czyszczenie',
+        kind: 'improved',
+        icon: 'file-check',
+        title: 'Scalanie wpłat i Homebanking: lista czyści się po scaleniu',
+        summary:
+          'Po udanym scaleniu scalone pliki znikają z listy, więc nie scalisz ich drugi raz przez pomyłkę. Błąd scalania otwiera się w oknie z przyciskiem „Uruchom ponownie”.',
+        where: ['Scalanie wpłat / Homebanking'],
+      },
+      {
+        id: 'pulpit-drobne',
+        kind: 'improved',
+        icon: 'home',
+        title: 'Drobne usprawnienia nawigacji i Pulpitu',
+        summary:
+          'Kliknięcie logo FF w lewym górnym rogu otwiera Pulpit. „Podpis kwalifikowany” przeniesiono na koniec grupy Mailing w menu. Na Pulpicie osoba przypisana do wspólnoty stoi w stałej kolumnie, a długie imię i nazwisko jest skracane.',
+      },
+    ],
+  },
+  {
     version: '12.0.1',
     date: '2026-12-07',
     title: 'Spokojniejsze aktualizacje i błędy z przyciskiem „Uruchom ponownie”',

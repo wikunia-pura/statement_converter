@@ -23,7 +23,7 @@ import {
   apartmentWidthImplausible,
   HELD_BACK_CONFIDENCE,
 } from './apartment-account';
-import { mappingTargets } from './apartment-mapping';
+import { mappingPhrases, mappingTargets, normalizeRecognizedApartment, phraseNeedle } from './apartment-mapping';
 
 /**
  * The letter part of an apartment number — the `A` in `17A`.
@@ -247,7 +247,13 @@ interface CompiledMappingTarget {
 
 /** A precomputed apartment-mapping rule (street/building/apartments fixed at build time). */
 interface CompiledMapping {
-  needle: string;
+  /** Every phrase of the rule, normalized; the rule fires when any one occurs. */
+  needles: string[];
+  /**
+   * The reading this rule corrects (see ApartmentMapping.recognizedApartment), or
+   * null for a rule that applies on its phrase alone.
+   */
+  recognized: string | null;
   streetName: string;
   buildingNumber: string | null;
   /** Address without an apartment — used when the rule offers several. */
@@ -318,16 +324,17 @@ export class AddressMatcher {
     const mapBuilding = parsed ? parsed[2] : null;
     const mappings: CompiledMapping[] = (addr.apartmentMappings || [])
       .map(mapping => {
-        const needle = this.normalizePolishChars((mapping.matchText || '').trim().toLowerCase());
+        const needles = mappingPhrases(mapping).map(phraseNeedle);
         const targets: CompiledMappingTarget[] = mappingTargets(mapping)
           .map(target => ({
             apartment: this.normalizeApartment(target.apartmentNumber),
             accountOverride: (target.kontoLokalu || '').trim() || null,
           }))
           .filter(target => target.apartment.length > 0);
-        if (!needle || targets.length === 0) return null;
+        if (needles.length === 0 || targets.length === 0) return null;
         return {
-          needle,
+          needles,
+          recognized: normalizeRecognizedApartment(mapping.recognizedApartment),
           streetName: mapStreet,
           buildingNumber: mapBuilding,
           baseAddress: mapBuilding ? `${mapStreet} ${mapBuilding}` : mapStreet,
@@ -608,13 +615,21 @@ export class AddressMatcher {
   // ============================================================
   // USER-DEFINED APARTMENT MAPPINGS
   // Match the transaction text against each address's apartmentMappings.
-  // matchText is compared as a normalized (lowercase, no Polish diacritics)
-  // substring of the combined text + counterparty name.
+  // Each of a rule's phrases is compared as a normalized (lowercase, no Polish
+  // diacritics) substring of the combined text + counterparty name; any one
+  // occurring fires the rule.
   // ============================================================
 
+  /**
+   * The rule a payment matches, as an answer. `recognized` picks which rules take
+   * part: null asks the rules that apply on their phrase alone — before the text
+   * is read, see match() — and a number asks the rules that correct exactly that
+   * reading (see matchRecognizedApartmentRule).
+   */
   private matchApartmentMapping(
     combinedText: string,
-    counterpartyName?: string
+    counterpartyName?: string,
+    recognized: string | null = null,
   ): AddressMatchResult | null {
     const haystack = this.normalizePolishChars(
       `${combinedText} ${counterpartyName || ''}`.toLowerCase()
@@ -622,7 +637,8 @@ export class AddressMatcher {
 
     for (const compiled of this.compiled) {
       for (const mapping of compiled.mappings) {
-        if (!haystack.includes(mapping.needle)) continue;
+        if (mapping.recognized !== recognized) continue;
+        if (!mapping.needles.some(needle => haystack.includes(needle))) continue;
 
         const tenantName = this.extractTenantName(counterpartyName || combinedText);
 
@@ -703,6 +719,23 @@ export class AddressMatcher {
     }
 
     return null;
+  }
+
+  /**
+   * The rule that corrects this reading of a payment, as an answer — or null.
+   *
+   * Asked once the text has been read, by whatever read it (regex, AI, cache):
+   * a rule "JAN TESTOWY, read 4 → 43" exists because the bank cut the payer's
+   * "103M43" to "103M4", and it must fire only when the payment reads as 4 — the
+   * same payer paying for another apartment, its number whole, is left alone.
+   */
+  matchRecognizedApartmentRule(
+    combinedText: string,
+    counterpartyName: string | undefined,
+    apartmentNumber: string | null | undefined,
+  ): AddressMatchResult | null {
+    const recognized = normalizeRecognizedApartment(apartmentNumber);
+    return recognized ? this.matchApartmentMapping(combinedText, counterpartyName, recognized) : null;
   }
 
   // ============================================================

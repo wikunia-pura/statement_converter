@@ -12,6 +12,7 @@
  */
 
 import { PKOSAParser } from './parser';
+import { cutAtCapacity, ELIXIR_TEXT_CAPACITY } from '../shared/field-cut';
 import { RegexExtractor } from './regex-extractor';
 import { CsvExporter } from './csv-exporter';
 import {
@@ -26,6 +27,14 @@ import {
   ParseResult,
   ICsvExporter,
 } from '../../shared/base-converter';
+
+/**
+ * PKO SA (Pekao) writes at most 54 characters of the payer's name and address:
+ * the name padded to 35 and as much of the address as fits after it
+ * ("JAN TESTOWY ··· UL. TESTOWA 38  M.1"). A third of the incomes in the
+ * test files fill it, and the PDF statement prints the rest ("M.1" → "M.11").
+ */
+const COUNTERPARTY_CAPACITY = 54;
 
 export class PKOSAConverter extends BaseConverter<PKOSATransaction> {
   private parser: PKOSAParser;
@@ -81,6 +90,10 @@ export class PKOSAConverter extends BaseConverter<PKOSATransaction> {
     return {
       descBase: transaction.description,
       descOpt,
+      cutFields: [
+        ...cutAtCapacity(transaction.raw.fields[2], COUNTERPARTY_CAPACITY),
+        ...cutAtCapacity(transaction.raw.fields[1], ELIXIR_TEXT_CAPACITY),
+      ],
       exeDate: transaction.dateFormatted,
       creatDate: transaction.dateFormatted, // PKO SA doesn't distinguish execution vs creation date
       value,

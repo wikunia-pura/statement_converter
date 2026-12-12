@@ -10,6 +10,12 @@
  */
 
 import type { DroppedStatementLine } from '../../shared/types';
+import { cutAtCapacity, cutLines } from './field-cut';
+
+/** camt's Max140Text: the longest a <Nm> or an <Ustrd> line can be. */
+const CAMT_TEXT_CAPACITY = 140;
+/** camt's Max70Text: the longest an <AdrLine> can be. */
+const CAMT_ADDRESS_LINE_CAPACITY = 70;
 
 /** The element as a list, whether xml2js gave one object, an array, or nothing. */
 export function asArray<T = any>(node: T | T[] | null | undefined): T[] {
@@ -62,6 +68,21 @@ export interface CamtEntryDetails {
   description: string;
   /** More than one counterparty in a batch entry — see readEntryDetails. */
   batchCounterparties: boolean;
+  /** Name, address and title lines the bank cut off at their limit (see field-cut.ts). */
+  cutFields: string[];
+}
+
+/** Every occurrence of an element's text, untrimmed — field-cut needs the raw end. */
+function rawTextsOf(node: unknown): string[] {
+  return asArray(node)
+    .map((item) => {
+      if (item === null || item === undefined) return '';
+      if (typeof item === 'object') {
+        return '_' in (item as Record<string, unknown>) ? String((item as Record<string, unknown>)._) : '';
+      }
+      return String(item);
+    })
+    .filter((text) => text.trim() !== '');
 }
 
 /**
@@ -77,7 +98,14 @@ export interface CamtEntryDetails {
 export function readEntryDetails(
   ntry: any,
   indicator: 'CRDT' | 'DBIT',
-  opts: { txIdAsInstrId?: boolean } = {},
+  opts: {
+    txIdAsInstrId?: boolean;
+    /**
+     * How long a <Nm> the bank writes before it cuts — camt's 140 unless the bank
+     * puts less of the payer's lines there (see cutFields below).
+     */
+    nameCapacity?: number;
+  } = {},
 ): CamtEntryDetails {
   const details = asArray(ntry?.ntrydtls).flatMap((d: any) => asArray(d?.txdtls));
   const partyKey = indicator === 'CRDT' ? 'dbtr' : 'cdtr';
@@ -88,11 +116,19 @@ export function readEntryDetails(
     const party = rltdPties[partyKey] || {};
     const pstlAdr = party.pstladr || {};
     const account = rltdPties[accountKey]?.id?.othr?.id;
+    const rawName = rawTextsOf(party.nm).join(' ');
+    const rawAddress = rawTextsOf(pstlAdr.adrline);
     return {
       name: textAt(party, 'nm'),
       address: asArray(pstlAdr.adrline).map(textOf).filter(Boolean).join(' ').trim(),
       country: textAt(pstlAdr, 'ctry'),
       account: account === undefined || account === null || typeof account === 'object' ? '' : String(account),
+      // The name goes on in the address lines when there are any, so a full name
+      // lost text only with none after it; the last address line, when full.
+      cutFields: [
+        ...cutLines([rawName, rawAddress.join(' ')], [opts.nameCapacity ?? CAMT_TEXT_CAPACITY, Infinity]),
+        ...cutLines(rawAddress, CAMT_ADDRESS_LINE_CAPACITY),
+      ],
     };
   });
 
@@ -107,7 +143,11 @@ export function readEntryDetails(
     new Set(parties.map((p) => `${p.name}|${p.account}`).filter((key) => key !== '|')),
   );
   const batchCounterparties = details.length > 1 && distinct.length > 1;
-  const named = parties.find((p) => p.name || p.account) ?? { name: '', address: '', country: '', account: '' };
+  const named = parties.find((p) => p.name || p.account)
+    ?? { name: '', address: '', country: '', account: '', cutFields: [] as string[] };
+  const cutTitles = details.flatMap((tx: any) =>
+    rawTextsOf(tx?.rmtinf?.ustrd).flatMap((line) => cutAtCapacity(line, CAMT_TEXT_CAPACITY)),
+  );
 
   return {
     instrId: textAt(refs, 'instrid') || (opts.txIdAsInstrId ? textAt(refs, 'txid') : ''),
@@ -120,6 +160,7 @@ export function readEntryDetails(
     counterpartyAccount: batchCounterparties ? '' : named.account,
     description,
     batchCounterparties,
+    cutFields: [...(batchCounterparties ? [] : named.cutFields), ...cutTitles],
   };
 }
 

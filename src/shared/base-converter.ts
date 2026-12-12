@@ -19,7 +19,7 @@ import * as path from 'path';
 import { AIExtractor } from './ai-extractor';
 import { ExtractionCache, extractionCacheScope } from './extraction-cache';
 import { MatchCache } from './match-cache';
-import { AddressMatcher } from './address-matcher';
+import { AddressMatcher, AddressMatchResult } from './address-matcher';
 import { ContractorMatcher, MatchedContractor, GLUED_MATCH_CONFIDENCE, SHORT_MATCH_CONFIDENCE } from './contractor-matcher';
 import {
   EXPENSE_MATCH_TYPES,
@@ -34,6 +34,7 @@ import {
   apartmentGlueInText,
   apartmentSplitInText,
   apartmentWidthImplausible,
+  apartmentAtCut,
   isAccountSymbol,
   HELD_BACK_CONFIDENCE,
 } from './apartment-account';
@@ -56,6 +57,7 @@ const HOLD_WARNINGS: Record<ReviewHoldReason, string> = {
   'short-name': 'Contractor found only by a two-character name - confirm the contractor',
   'foreign-address': 'Apartment number taken from an address on another street (the payer\'s own home?) - confirm the apartment',
   'virtual-account-debit': 'Debit marked as a virtual-account (SWRK) movement - check it before booking',
+  'truncated-field': 'The apartment number ends where the bank cut the field off at its length limit - it may be longer, check the PDF statement',
 };
 
 /**
@@ -98,6 +100,15 @@ export interface NormalizedTransaction {
   accValue: number;
   realValue: number;
   trnCode: string;
+  /**
+   * The text fields the bank cut off at the format's length limit in the middle
+   * of a token, each as it reads in descBase / descOpt. Whatever stood past the
+   * limit is gone, so the last token of each may be the head of a longer one
+   * ("…103M4" of "103M43"). Set by every converter from the raw fields, which
+   * alone show where the cut fell (see converters/shared/field-cut.ts); absent
+   * when nothing was cut or the format has no fixed limit.
+   */
+  cutFields?: string[];
 }
 
 /**
@@ -161,6 +172,13 @@ export interface BaseExtractedData {
   needsAccount?: boolean;
   /** Why the row is held for review whatever its confidence (storno, batch entry…). */
   holdReason?: ReviewHoldReason;
+  /** The cut field the apartment number was read from the end of (see apartmentAtCut). */
+  truncatedField?: string | null;
+  /**
+   * The number the text was read as, when an apartment rule then corrected that
+   * reading (ApartmentMapping.recognizedApartment): "4", where the rule booked 43.
+   */
+  recognizedApartment?: string | null;
 }
 
 /**
@@ -1118,6 +1136,18 @@ export abstract class BaseConverter<TRaw> {
     const normalized = this.normalize(transaction);
 
     if (transactionType === 'income') {
+      // A rule that corrects one reading ("JAN TESTOWY, read 4 → 43") is asked
+      // here, once the number is known — whoever read it, regex, AI or the cache —
+      // so it fires on exactly the reading it was written against. A rule's own
+      // answer and a "Pozostałe przychody" entry's account are not readings.
+      if (!extracted.matchedByManualMapping && !extracted.accountOverride) {
+        const corrected = this.addressMatcher.matchRecognizedApartmentRule(
+          `${normalized.descBase} ${normalized.descOpt}`,
+          normalized.descOpt,
+          extracted.apartmentNumber,
+        );
+        if (corrected) extracted = this.correctedByRule(extracted, corrected);
+      }
       // Whatever produced the number — regex, AI, cache — an apartment that has no
       // account the convention can derive (17A, "12-14") is not booked unasked.
       // Re-read here, the one place every income row passes, so the exporter's
@@ -1137,6 +1167,31 @@ export abstract class BaseConverter<TRaw> {
           ...extracted,
           holdReason: hold,
           warnings: extracted.holdReason ? extracted.warnings : [...(extracted.warnings ?? []), HOLD_WARNINGS[hold]],
+          confidence: {
+            ...extracted.confidence,
+            apartment: Math.min(extracted.confidence.apartment, HELD_BACK_CONFIDENCE),
+            overall: Math.min(extracted.confidence.overall, HELD_BACK_CONFIDENCE),
+          },
+        };
+      }
+      // And an apartment number read off the very end of a field the bank cut at
+      // its length limit ("…103M4" of "103M43") is held, whoever read it. The cut
+      // field travels with the row, so the review card can look the number up in
+      // the PDF statement, which prints the field whole.
+      const truncatedField = ruleDecided
+        ? null
+        : apartmentAtCut(normalized.cutFields, text, extracted.apartmentNumber);
+      if (truncatedField) {
+        const hold = extracted.holdReason ?? this.holdReason(transaction) ?? 'truncated-field';
+        // The cut is said even when another reason holds the row first.
+        const warnings = [...(extracted.warnings ?? [])];
+        if (!extracted.holdReason) warnings.push(HOLD_WARNINGS[hold]);
+        if (hold !== 'truncated-field') warnings.push(HOLD_WARNINGS['truncated-field']);
+        extracted = {
+          ...extracted,
+          truncatedField,
+          holdReason: hold,
+          warnings,
           confidence: {
             ...extracted.confidence,
             apartment: Math.min(extracted.confidence.apartment, HELD_BACK_CONFIDENCE),
@@ -1272,6 +1327,33 @@ export abstract class BaseConverter<TRaw> {
       rawData: this.buildRawData(transaction),
       accountOverride: account,
       ...(valid ? {} : { holdReason: 'invalid-account' as const }),
+    };
+  }
+
+  /**
+   * A reading replaced by the answer of the rule that corrects it. The reading is
+   * kept as `recognizedApartment`, so the card can say "read 4, the rule says 43";
+   * anything that holds the row for another reason (a storno) still holds it.
+   */
+  private correctedByRule(extracted: BaseExtractedData, rule: AddressMatchResult): BaseExtractedData {
+    const read = extracted.apartmentNumber;
+    return {
+      ...extracted,
+      streetName: rule.streetName,
+      buildingNumber: rule.buildingNumber,
+      apartmentNumber: rule.apartmentNumber,
+      fullAddress: rule.fullAddress,
+      tenantName: rule.tenantName ?? extracted.tenantName,
+      confidence: rule.confidence,
+      warnings: [
+        ...(extracted.warnings ?? []),
+        `Read as apartment ${read} - an apartment rule corrects that reading`,
+        ...rule.warnings,
+      ],
+      matchedByManualMapping: true,
+      accountOverride: rule.accountOverride,
+      needsAccount: rule.needsAccount,
+      recognizedApartment: read,
     };
   }
 

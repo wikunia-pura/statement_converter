@@ -1083,6 +1083,57 @@ body.dark-mode .welcome__rule {
   color: var(--text-secondary);
 }
 
+/* Inside the cut-field callout: the callout's frame and colour, the halves within. */
+.mapping-choice--embedded,
+.mapping-choice--embedded.mapping-choice--resolved {
+  margin-top: var(--s-3);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.mapping-choice--embedded .mapping-choice__label {
+  color: var(--warning);
+}
+
+.mapping-choice--embedded.mapping-choice--resolved .mapping-choice__label {
+  color: var(--accent);
+}
+
+.mapping-choice--embedded .mapping-choice__option:hover:not(:disabled) {
+  border-color: var(--warning);
+}
+
+/* Two answers to one question — the bank's reading and the PDF's: the number box
+   in two equal halves across the whole row, picked left or right. */
+.mapping-choice--split .mapping-choice__options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-3);
+}
+
+.mapping-choice--split .mapping-choice__option {
+  width: 100%;
+  min-width: 0;
+  padding: var(--s-3) var(--s-4);
+}
+
+.mapping-choice--split .mapping-choice__number {
+  font-size: 24px;
+}
+
+.mapping-choice__caption {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.mapping-choice__option.is-selected .mapping-choice__caption {
+  color: var(--accent);
+}
+
 .mapping-choice__footer {
   margin-top: var(--s-2);
   display: flex;
@@ -3945,6 +3996,15 @@ body.dark-mode .loading-overlay {
 .review-card__block-title .form-section__badge { text-transform: none; letter-spacing: 0; }
 .review-card__amount { font-variant-numeric: tabular-nums; font-weight: 650; }
 .review-card__reasoning { margin-top: var(--s-3); }
+/* A field cut by the bank: what the PDF has there, and the apartment it proposes. */
+.review-card__cut-pdf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.review-card__cut-pdf > svg { color: var(--text-tertiary); flex-shrink: 0; }
 
 /* Description / counterparty that look the entry up in the statement's PDF. */
 .pdf-lookup {

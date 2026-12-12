@@ -164,6 +164,7 @@ export class BosXmlParser {
         counterpartyCountry: '',
         counterpartyAccount: details.counterpartyAccount,
         description: details.description,
+        cutFields: details.cutFields,
         ...(details.batchCounterparties ? { batchCounterparties: true } : {}),
         ...(isReversalEntry(ntry) ? { reversal: true } : {}),
       });

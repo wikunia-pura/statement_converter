@@ -36,6 +36,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { AddressMatcher } from '../src/shared/address-matcher';
 import {
+  apartmentAtCut,
   apartmentSplitInText,
   composeApartmentAccount,
   isAccountSymbol,
@@ -61,6 +62,7 @@ import { RegexExtractor as INGRegexExtractor } from '../src/converters/ing/regex
 import { INGMT940Parser } from '../src/converters/ing/parser';
 import { INGConverter } from '../src/converters/ing';
 import { readFileWithEncoding } from '../src/shared/encoding';
+import { checkCutInPdf } from '../src/shared/pdf-cut-check';
 import { Adres } from '../src/shared/types';
 
 const VERBOSE = process.argv.includes('--verbose');
@@ -470,13 +472,13 @@ console.log('\n1b. Wybór lokalu z reguły');
 
   // Storage shape: one apartment stays exactly what it always was, so old readers
   // and old exports keep working.
-  const single = buildApartmentMapping({ id: 'x', matchText: 'A B' }, [{ apartmentNumber: '25' }]);
+  const single = buildApartmentMapping({ id: 'x', phrases: ['A B'] }, [{ apartmentNumber: '25' }]);
   check('jeden lokal → bez additionalApartments', single, {
     id: 'x',
     matchText: 'A B',
     apartmentNumber: '25',
   });
-  const many = buildApartmentMapping({ id: 'y', matchText: 'A B', note: 'dwa lokale' }, [
+  const many = buildApartmentMapping({ id: 'y', phrases: ['A B'], note: 'dwa lokale' }, [
     { apartmentNumber: ' 25 ' },
     { apartmentNumber: '25' },
     { apartmentNumber: '31', kontoLokalu: '17A' },
@@ -489,7 +491,7 @@ console.log('\n1b. Wybór lokalu z reguły');
     additionalApartments: [{ apartmentNumber: '31' }],
     note: 'dwa lokale',
   });
-  check('reguła bez lokalu nie powstaje', buildApartmentMapping({ id: 'z', matchText: 'A B' }, []), null);
+  check('reguła bez lokalu nie powstaje', buildApartmentMapping({ id: 'z', phrases: ['A B'] }, []), null);
 }
 
 // ── 1c. Eksport i import adresów do TXT ────────────────────────────────────
@@ -527,6 +529,17 @@ console.log('\n1c. Format MAP: w eksporcie adresów');
   // must still come back as a note rather than as an account.
   check('stary plik — notatka w miejscu konta', parseApartmentMappingLine('  MAP: JAN K => 12 | wpłaca z Austrii'),
     { id: '', matchText: 'JAN K', apartmentNumber: '12', note: 'wpłaca z Austrii' });
+  // A rule that corrects one reading: FF read apartment 4 for this payer, the payment is for 43.
+  const recognized = { id: 'd', matchText: 'JAN TESTOWY', recognizedApartment: '4', apartmentNumber: '43', note: 'bank ucina adres' };
+  check('rozpoznany lokal — postać linii', formatApartmentMappingLine(recognized as any),
+    'MAP: JAN TESTOWY => 43 | ROZPOZNANY: 4 | bank ucina adres');
+  check('rozpoznany lokal — powrót z pliku', roundTrip(recognized), { ...recognized, id: '' });
+
+  // A rule with several phrases: the same payer as the bank writes them in other transfers.
+  const phrases = { id: 'e', matchText: 'JAN TESTOWY 00-001 WARSZAWA', additionalMatchTexts: ['TESTOWY JAN AL TESTOWA 103M4'], apartmentNumber: '43' };
+  check('kilka fraz — postać linii', formatApartmentMappingLine(phrases as any),
+    'MAP: JAN TESTOWY 00-001 WARSZAWA => 43 | FRAZA: TESTOWY JAN AL TESTOWA 103M4');
+  check('kilka fraz — powrót z pliku', roundTrip(phrases), { ...phrases, id: '' });
   check('linia bez lokalu jest odrzucana', parseApartmentMappingLine('MAP: JAN K => '), null);
   check('linia, która nie jest regułą', parseApartmentMappingLine('  ACCT: 12345'), null);
 }
@@ -626,6 +639,51 @@ const auditMatch = (descBase: string) =>
 check('nazwa "-" nie pasuje do wszystkiego', auditMatch('CZYNSZ LOKAL 12'), null);
 check('"FV" nie pasuje w "FVSERWIS"', auditMatch('ZAPLATA FVSERWIS 12/2026'), null);
 check('"Usługi Wodne" pasuje do "USLUGI WODNE"', auditMatch('PRZELEW USLUGI WODNE SP Z O O'), 2);
+
+// ── 2d. The cut guard: an apartment read off a field the bank cut ─────────
+//
+// PKO BP keeps 2 × 27 characters of the payer's name and address, so
+// "…ALEJA TESTOWA 103M43" arrives as "…103M4" and reads as apartment 4. Whoever
+// answered "4" — regex, AI or the cache — the row is held, and the PDF, which
+// prints the field whole, proposes the rest.
+
+console.log('\n2d. Strażnik ucięcia: lokal z końca pola uciętego przez bank');
+const CUT_FIELD = 'MOKOTOW ALEJA TESTOWA 103M4';
+const CUT_TEXT = `OPLATA ZA MIESZKANIE PROBNY JAN 00-001 WARSZAWA ${CUT_FIELD}`;
+check('lokal 4 z końca uciętego pola → wstrzymane', apartmentAtCut([CUT_FIELD], CUT_TEXT, '4'), CUT_FIELD);
+check('lokal 4 podany w tytule → rozstrzygnięte', apartmentAtCut([CUT_FIELD], `LOK. 4 ${CUT_TEXT}`, '4'), null);
+check('"103/4" w tytule → rozstrzygnięte', apartmentAtCut([CUT_FIELD], `TESTOWA 103/4 ${CUT_TEXT}`, '4'), null);
+check('"lok 43" w tytule nie potwierdza 4', apartmentAtCut([CUT_FIELD], `LOK 43 ${CUT_TEXT}`, '4'), CUT_FIELD);
+check('inny numer na końcu pola to nie dowód', apartmentAtCut([CUT_FIELD], CUT_TEXT, '7'), null);
+check('pole bez ucięcia → nic', apartmentAtCut([], CUT_TEXT, '4'), null);
+check(
+  'PDF PKO BP: pełne pole → lokal 43',
+  checkCutInPdf(
+    ['09.11.2026 PRZELEW 765,88 1 765,88', 'PROBNY JAN', 'MOKOTOW ALEJA TESTOWA 103M43 00-001 WARSZAWA'],
+    { amount: 765.88, cutField: CUT_FIELD, apartment: '4', counterparty: `PROBNY JAN 00-001 WARSZAWA ${CUT_FIELD}` },
+  )?.kind === 'longer',
+  true,
+);
+check(
+  'PDF Pekao: zawinięcie wiersza zaraz po numerze → niejednoznaczne',
+  checkCutInPdf(['09/11/2026765,881 765,88', 'PROBNY JAN UL. TESTOWA 38 M.1', '1 CZYNSZ'], {
+    amount: 765.88,
+    cutField: 'PROBNY JAN UL. TESTOWA 38 M.1',
+    apartment: '1',
+    counterparty: 'PROBNY JAN UL. TESTOWA 38 M.1',
+  })?.kind,
+  'unclear',
+);
+
+// The answer to the cut the user writes once: this payer read as 4 is apartment 43. It fires on
+// the reading, never on the phrase alone, and never on another reading.
+{
+  const read4 = { id: 'r4', matchText: 'PROBNY JAN', recognizedApartment: '4', apartmentNumber: '43' };
+  const matcher = new AddressMatcher([{ id: 1, nazwa: 'Al. Testowa 103', apartmentMappings: [read4] } as unknown as Adres]);
+  check('reguła „odczytano 4” → lokal 43', matcher.matchRecognizedApartmentRule(CUT_TEXT, undefined, '4')?.apartmentNumber, '43');
+  check('reguła „odczytano 4” nie rusza odczytu 7', matcher.matchRecognizedApartmentRule(CUT_TEXT, undefined, '7'), null);
+  check('reguła „odczytano 4” nie działa na samą frazę', matcher.match(CUT_TEXT)?.apartmentNumber !== '43', true);
+}
 
 if (CASES_ONLY) {
   console.log(`\n${failures === 0 ? '✓ wszystkie sprawdzenia przeszły' : `✗ nieudanych sprawdzeń: ${failures}`}\n`);

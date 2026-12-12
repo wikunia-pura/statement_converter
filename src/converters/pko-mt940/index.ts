@@ -26,6 +26,23 @@ import {
   ICsvExporter,
 } from '../../shared/base-converter';
 import type { ReviewHoldReason } from '../../shared/types';
+import { cutStream, mt940RawSubfields } from '../shared/field-cut';
+
+/**
+ * The fields PKO BP cut off at their length limit (see field-cut.ts). Both are
+ * re-chunked streams: the name and address in `~32`/`~33`, 27 characters each,
+ * and the title in `~20`…`~25` — five slots of 27 and a last one of 5, 140 in
+ * all, the payer's 4 × 35. Measured on 4 342 credits of PKO BP and PKO Biznes
+ * files: `~33` is full in about a third of them, and the PDF statement prints
+ * the rest ("103M4" → "103M43", "20 11" → "20 114", "14AM1" → "14AM17A").
+ */
+function cutFieldsOf(transaction: MT940Transaction): string[] {
+  const sub = mt940RawSubfields(transaction.raw.field86, '~');
+  return [
+    ...cutStream([sub.get('32'), sub.get('33')], 27),
+    ...cutStream(['20', '21', '22', '23', '24', '25'].map((tag) => sub.get(tag)), 5),
+  ];
+}
 
 export class PKOBPMT940Converter extends BaseConverter<MT940Transaction> {
   private parser: PKOBPMT940Parser;
@@ -94,6 +111,7 @@ export class PKOBPMT940Converter extends BaseConverter<MT940Transaction> {
       descOpt: transaction.details.counterpartyName,
       descBaseParts: transaction.details.description,
       descOptParts: transaction.details.counterpartyNameParts,
+      cutFields: cutFieldsOf(transaction),
       exeDate: transaction.valueDate,
       creatDate: transaction.entryDate,
       value: transaction.amount,

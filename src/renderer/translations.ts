@@ -451,10 +451,20 @@ export const translations = {
     apartmentMappingNotePlaceholder: 'np. wpłaca z konta austriackiego',
     addApartmentMapping: 'Dodaj regułę',
     noApartmentMappings: 'Brak reguł dla tego adresu.',
-    searchApartmentMappings: 'Szukaj po frazie lub lokalu...',
+    apartmentMappingDuplicate: 'Fraza „{phrase}” jest już w regule „{rule}” z tym samym rozpoznanym lokalem.',
+    apartmentMappingPhrases: 'Frazy',
+    apartmentMappingPhrasesHint:
+      'Fragmenty przelewu tego płatnika (np. nazwa z adresem). Reguła zadziała, gdy w przelewie wystąpi którakolwiek z fraz — dodaj kolejną, gdy bank zapisze płatnika inaczej. Enter dodaje frazę.',
+    apartmentMappingAltPhrase: 'lub: {phrase}',
+    apartmentMappingRecognized: 'Rozpoznany lokal (opcjonalnie)',
+    apartmentMappingRecognizedPlaceholder: 'np. 4',
+    apartmentMappingRecognizedHint:
+      'Reguła zadziała tylko wtedy, gdy aplikacja odczyta z przelewu ten numer. Np. bank ucina adres „103M43” do „103M4”: rozpoznany lokal 4, lokal 43. Gdy ten płatnik zapłaci za inny lokal z pełnym numerem, reguła go nie zmieni. Puste — reguła działa przy każdej wpłacie z tą frazą.',
+    apartmentMappingRecognizedInvalid: 'Rozpoznany lokal to sam numer, np. 4 albo 17A.',
+    apartmentMappingRecognizedShort: 'Tylko gdy odczytano lokal {apartment}',
+    searchApartmentMappings: 'Szukaj po frazie, lokalu lub rozpoznanym lokalu...',
     apartmentMappingsCount: 'Reguły',
     noApartmentMappingsFound: 'Brak wyników.',
-    apartmentMappingDuplicate: 'Reguła z tą frazą już istnieje.',
     // Reguła może wskazywać kilka lokali jednego płatnika — wtedy wyboru
     // dokonuje użytkownik na ekranie akceptacji.
     apartmentMappingApartments: 'Lokale',
@@ -471,6 +481,23 @@ export const translations = {
     mappingChoiceNoAccountHint: 'Ten lokal ma literę, a reguła nie podaje dla niego konta — dopisz je w regule („Edytuj powiązanie”) albo wpisz konto ręcznie w polu „Konto lokalu”.',
     mappingChoiceClear: 'Wyczyść wybór lokalu',
     matchedByMapping: 'Dopasowano regułą',
+    revRuleCorrectedReading: 'odczytano lokal {apartment}',
+    ruleModeNew: 'Nowa reguła',
+    ruleModeNewHint: 'Zapamiętaj tego płatnika jako osobną regułę.',
+    ruleModeAppend: 'Dopisz do istniejącej',
+    ruleModeAppendHint: 'Płatnik ma już regułę — dopisz do niej frazę z tego przelewu.',
+    ruleAppendPick: 'Reguła, do której dopisać frazę',
+    ruleAppendPickPlaceholder: 'Wybierz regułę…',
+    ruleAppendSearch: 'Szukaj po frazie, lokalu lub notatce…',
+    ruleAppendPickMissing: 'Wybierz regułę, do której dopisać frazę.',
+    ruleAppendSave: 'Dopisz frazę',
+    rulePhraseCount: 'fraz: {count}',
+    ruleMissesRow:
+      'Ta reguła nie złapie tego przelewu: żadna z jej fraz nie występuje w jego tekście. Dodaj frazę przepisaną z przelewu, np. całą nazwę płatnika z adresem.',
+    ruleMissesReading:
+      'Ta reguła nie złapie tego przelewu: działa tylko, gdy z przelewu odczytano lokal {recognized}, a tu odczytano {read}.',
+    ruleMissesReadingNone:
+      'Ta reguła nie złapie tego przelewu: działa tylko, gdy z przelewu odczytano lokal {recognized}, a tu nie odczytano żadnego.',
     linkApartment: 'Powiąż lokal',
     editApartmentLink: 'Edytuj powiązanie',
     saveApartmentMappingRule: 'Zapisz regułę lokalu',
@@ -4380,6 +4407,25 @@ export const translations = {
     revHoldVirtualAccountDebit:
       'Obciążenie oznaczone jako ruch na rachunku wirtualnym (SWRK), np. zwrot wpłaty mieszkańcowi. Wpłaty SWRK rozlicza moduł Scalanie wpłat, ale obciążeń nie obejmuje — sprawdź, czego dotyczy, zanim je zaksięgujesz.',
     // E-perf: error boundary and load failures
+    revHoldTruncatedField:
+      'Numer lokalu stoi na samym końcu pola, które bank uciął na limicie długości — może być dłuższy.',
+    revCutTitle: 'Pole ucięte przez bank',
+    revCutText:
+      'Lokal {apartment} odczytano z samego końca pola, które bank uciął na limicie długości: „…{field}”. Numer może być dłuższy.',
+    revCutPdfLonger: 'W PDF: „…{pdf}” — lokal {apartment}.',
+    revCutPdfSame: 'W PDF to samo: „…{pdf}” — PDF nie pokazuje dłuższego numeru.',
+    revCutPdfUnclear: 'W PDF: „…{pdf}” — nie da się tego jednoznacznie odczytać, sprawdź podgląd.',
+    revCutPdfNotFound: 'Nie znaleziono tej wpłaty w PDF — sprawdź podgląd albo zapytaj płatnika.',
+    revCutNoPdf: 'Dołącz PDF wyciągu do pliku, a pokażemy tu pełne pole.',
+    revCutChoiceLabel: 'Który lokal?',
+    revCutChoiceHint: 'Wyciąg i PDF podają różne numery. Kliknij właściwy lokal — nic nie jest wybrane z góry.',
+    revCutChoiceSelected: 'Wybrany lokal',
+    revCutChoiceSelectedHint: 'Wpłata trafi na wybrany lokal. Kliknij go jeszcze raz, aby cofnąć wybór.',
+    revCutChoiceRead: 'Z wyciągu',
+    revCutChoicePdf: 'Z PDF',
+    revCutChoiceStatus: 'Wybrano lokal',
+    revCutChoiceNoAccount: 'brak konta',
+    revCutChoiceNoAccountHint: 'Ten lokal ma literę, więc konta nie da się wyliczyć — wpisz je w polu „Konto lokalu”.',
     errBoundaryTitle: 'Ten widok napotkał błąd',
     errBoundaryText:
       'Coś poszło nie tak podczas wyświetlania tego ekranu. Reszta aplikacji działa dalej — przeładuj widok, a jeśli błąd wróci, przekaż jego treść poniżej.',
@@ -4890,10 +4936,20 @@ export const translations = {
     apartmentMappingNotePlaceholder: 'e.g. pays from an Austrian account',
     addApartmentMapping: 'Add rule',
     noApartmentMappings: 'No rules for this address.',
-    searchApartmentMappings: 'Search by phrase or apartment...',
+    apartmentMappingDuplicate: 'The phrase "{phrase}" is already in the rule "{rule}" with the same recognized apartment.',
+    apartmentMappingPhrases: 'Phrases',
+    apartmentMappingPhrasesHint:
+      'Fragments of this payer\'s transfers (e.g. the name with the address). The rule applies when any of them occurs in a transfer — add another when the bank writes the payer differently. Enter adds a phrase.',
+    apartmentMappingAltPhrase: 'or: {phrase}',
+    apartmentMappingRecognized: 'Recognized apartment (optional)',
+    apartmentMappingRecognizedPlaceholder: 'e.g. 4',
+    apartmentMappingRecognizedHint:
+      'The rule applies only when the app reads this number from the transfer. E.g. the bank cuts the address "103M43" to "103M4": recognized apartment 4, apartment 43. When this payer pays for another apartment with its number whole, the rule leaves it alone. Empty — the rule applies to every payment with this phrase.',
+    apartmentMappingRecognizedInvalid: 'The recognized apartment is just the number, e.g. 4 or 17A.',
+    apartmentMappingRecognizedShort: 'Only when read as apartment {apartment}',
+    searchApartmentMappings: 'Search by phrase, apartment or recognized apartment...',
     apartmentMappingsCount: 'Rules',
     noApartmentMappingsFound: 'No results.',
-    apartmentMappingDuplicate: 'A rule with this phrase already exists.',
     // A rule may name several apartments of one payer — then the user picks on
     // the acceptance screen.
     apartmentMappingApartments: 'Apartments',
@@ -4910,6 +4966,23 @@ export const translations = {
     mappingChoiceNoAccountHint: 'This apartment carries a letter and the rule gives no account for it — add one to the rule ("Edit link"), or type an account in "Apartment account".',
     mappingChoiceClear: 'Clear the apartment choice',
     matchedByMapping: 'Matched by rule',
+    revRuleCorrectedReading: 'read as apartment {apartment}',
+    ruleModeNew: 'New rule',
+    ruleModeNewHint: 'Remember this payer as a rule of its own.',
+    ruleModeAppend: 'Add to an existing one',
+    ruleModeAppendHint: 'The payer already has a rule — add this transfer\'s phrase to it.',
+    ruleAppendPick: 'Rule to add the phrase to',
+    ruleAppendPickPlaceholder: 'Choose a rule…',
+    ruleAppendSearch: 'Search by phrase, apartment or note…',
+    ruleAppendPickMissing: 'Choose the rule to add the phrase to.',
+    ruleAppendSave: 'Add phrase',
+    rulePhraseCount: 'phrases: {count}',
+    ruleMissesRow:
+      'This rule would not catch this transfer: none of its phrases occurs in its text. Add a phrase copied from the transfer, e.g. the whole payer name with the address.',
+    ruleMissesReading:
+      'This rule would not catch this transfer: it applies only when the transfer reads as apartment {recognized}, and this one reads as {read}.',
+    ruleMissesReadingNone:
+      'This rule would not catch this transfer: it applies only when the transfer reads as apartment {recognized}, and this one reads as none.',
     linkApartment: 'Link apartment',
     editApartmentLink: 'Edit link',
     saveApartmentMappingRule: 'Save apartment rule',
@@ -8808,6 +8881,25 @@ export const translations = {
     revHoldVirtualAccountDebit:
       'A debit marked as a virtual-account (SWRK) movement, e.g. a payment returned to a resident. “Merge deposits” settles SWRK payments in, but not debits — check what it refers to before booking it.',
     // E-perf: error boundary and load failures
+    revHoldTruncatedField:
+      'The apartment number stands at the very end of a field the bank cut off at its length limit — it may be longer.',
+    revCutTitle: 'Field cut off by the bank',
+    revCutText:
+      'Apartment {apartment} was read off the very end of a field the bank cut off at its length limit: “…{field}”. The number may be longer.',
+    revCutPdfLonger: 'In the PDF: “…{pdf}” — apartment {apartment}.',
+    revCutPdfSame: 'The PDF shows the same: “…{pdf}” — no longer number there.',
+    revCutPdfUnclear: 'In the PDF: “…{pdf}” — this cannot be read with certainty, check the preview.',
+    revCutPdfNotFound: 'This payment was not found in the PDF — check the preview or ask the payer.',
+    revCutNoPdf: 'Attach the PDF statement to the file and the whole field will show here.',
+    revCutChoiceLabel: 'Which apartment?',
+    revCutChoiceHint: 'The statement and the PDF give different numbers. Click the right apartment — nothing is picked in advance.',
+    revCutChoiceSelected: 'Apartment picked',
+    revCutChoiceSelectedHint: 'The payment goes to the picked apartment. Click it again to undo the pick.',
+    revCutChoiceRead: 'From the statement',
+    revCutChoicePdf: 'From the PDF',
+    revCutChoiceStatus: 'Apartment picked',
+    revCutChoiceNoAccount: 'no account',
+    revCutChoiceNoAccountHint: 'This apartment carries a letter, so its account cannot be derived — type it in "Apartment account".',
     errBoundaryTitle: 'This view ran into an error',
     errBoundaryText:
       'Something went wrong while showing this screen. The rest of the app keeps working — reload the view, and if the error comes back, pass on its message below.',

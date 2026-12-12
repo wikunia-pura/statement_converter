@@ -45,6 +45,11 @@ describe('rozloz — DN-1 monthly rates', () => {
     return out;
   };
 
+  // Both sweeps below check every amount up to 3000 zł for every month count —
+  // 36 000 splits, a few expects each — which takes ~5 s on a busy machine, over
+  // vitest's default 5 s.
+  const SWEEP_TIMEOUT = 30_000;
+
   it('every split is exact, whole-złoty and never negative', () => {
     for (let kwota = 0; kwota <= 3000; kwota++) {
       for (let ile = 1; ile <= 12; ile++) {
@@ -54,7 +59,7 @@ describe('rozloz — DN-1 monthly rates', () => {
         expect(raty.every((r) => Number.isInteger(r) && r >= 0)).toBe(true);
       }
     }
-  });
+  }, SWEEP_TIMEOUT);
 
   it('keeps the filed split wherever it had no negative rate', () => {
     for (let kwota = 0; kwota <= 3000; kwota++) {
@@ -64,7 +69,7 @@ describe('rozloz — DN-1 monthly rates', () => {
       }
     }
     expect(rozloz(1000, 12)).toEqual([...Array(11).fill(83), 87]);
-  });
+  }, SWEEP_TIMEOUT);
 
   it('where the filed split would go negative, the rates differ by at most 1 zł', () => {
     const raty = rozloz(9, 6);

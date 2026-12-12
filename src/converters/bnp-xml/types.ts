@@ -35,6 +35,8 @@ export interface BnpTransaction {
   counterpartyAccount: string;
   /** Remittance information (description) */
   description: string;
+  /** Name, address and title lines the bank cut off at their limit (see field-cut.ts). */
+  cutFields?: string[];
   /**
    * True for a batch entry whose transaction details name more than one
    * counterparty — no single one can be booked, so the row is held for review.

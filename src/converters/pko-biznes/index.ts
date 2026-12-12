@@ -12,6 +12,7 @@
  */
 
 import { PKOBiznesParser } from './parser';
+import { cutLines } from '../shared/field-cut';
 import { RegexExtractor } from './regex-extractor';
 import { CsvExporter } from './csv-exporter';
 import {
@@ -27,6 +28,26 @@ import {
   ICsvExporter,
   ConvertOptions,
 } from '../../shared/base-converter';
+
+/** An ELIXIR line of name, address or title: at most 35 characters, `|` between lines. */
+const ELIXIR_LINE_WIDTH = 35;
+
+/**
+ * The lines of the ELIXIR file the payer's bank cut off at 35 characters (see
+ * field-cut.ts): a full line with no line after it to carry the rest. The file
+ * keeps each line as the payer's bank sent it, `|` between them, so the name
+ * (field 8) and the title (field 12) are read line by line.
+ *
+ * Written from the ELIXIR layout; no ELIXIR export is among the test files yet.
+ */
+function cutFieldsOf(transaction: PKOBiznesTransaction): string[] {
+  const lines = (field: string | undefined) =>
+    (field ?? '').trim().replace(/["']/g, '').split('|');
+  return [
+    ...cutLines(lines(transaction.raw.fields[7]), ELIXIR_LINE_WIDTH),
+    ...cutLines(lines(transaction.raw.fields[11]), ELIXIR_LINE_WIDTH),
+  ];
+}
 
 export class PKOBiznesConverter extends BaseConverter<PKOBiznesTransaction> {
   private parser: PKOBiznesParser;
@@ -103,6 +124,7 @@ export class PKOBiznesConverter extends BaseConverter<PKOBiznesTransaction> {
     return {
       descBase: transaction.description,
       descOpt,
+      cutFields: cutFieldsOf(transaction),
       exeDate: formattedDate,
       creatDate: formattedDate, // PKO Biznes doesn't distinguish execution vs creation date
       value,

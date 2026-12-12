@@ -33,6 +33,36 @@ import {
   ICsvExporter,
 } from '../../shared/base-converter';
 import type { ReviewHoldReason } from '../../shared/types';
+import {
+  cutStream,
+  cutStreamAtCapacity,
+  ELIXIR_TEXT_CAPACITY,
+  mt940RawSubfields,
+} from '../shared/field-cut';
+
+/**
+ * The fields ING cut off at their length limit (see field-cut.ts). The name and
+ * address is one re-chunked stream of 27-character slots, `~32` `~33` `~62`
+ * `~63`, so a full slot followed by another lost nothing. It can end full in two
+ * places: at `~63`, ING's own limit, and at `~33`, when the payer's side had no
+ * more than 2 × 27 to send — a cash payment at a post office arrives as 54
+ * characters with `~62` empty, and the PDF statement prints it as short. In
+ * 1 193 credits of the test files a full `~33` went on in `~62` 527 times and
+ * ended there 103 times. The title's slots are not of one width, so only a title
+ * as long as the payer's bank can send counts as cut.
+ */
+function cutFieldsOf(transaction: INGTransaction): string[] {
+  const sub = mt940RawSubfields(transaction.raw.field86, '~');
+  const name = ['32', '33', '62', '63'].map((tag) => sub.get(tag));
+  const goesOn = name.slice(2).some((slot) => (slot ?? '').trim());
+  return [
+    ...cutStream(goesOn ? name : name.slice(0, 2), 27),
+    ...cutStreamAtCapacity(
+      ['20', '21', '22', '23', '24', '25', '26', '27'].map((tag) => sub.get(tag)),
+      ELIXIR_TEXT_CAPACITY,
+    ),
+  ];
+}
 
 export class INGConverter extends BaseConverter<INGTransaction> {
   private parser: INGMT940Parser;
@@ -83,7 +113,7 @@ export class INGConverter extends BaseConverter<INGTransaction> {
   }
 
   protected normalize(transaction: INGTransaction): NormalizedTransaction {
-    // Counterparty info for descOpt: name + ~62 continuation
+    // Counterparty info for descOpt: name + ~62/~63 continuation
     const descOpt = [transaction.details.counterpartyName, transaction.details.additionalInfo]
       .filter(Boolean)
       .join(' ');
@@ -97,6 +127,7 @@ export class INGConverter extends BaseConverter<INGTransaction> {
         ...(transaction.details.counterpartyNameParts ?? [transaction.details.counterpartyName]),
         transaction.details.additionalInfo,
       ].filter(Boolean),
+      cutFields: cutFieldsOf(transaction),
       exeDate: transaction.valueDate,
       creatDate: transaction.entryDate,
       value: transaction.debitCredit === 'C' ? transaction.amount : -transaction.amount,

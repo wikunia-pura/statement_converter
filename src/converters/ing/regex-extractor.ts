@@ -5,9 +5,9 @@
  * Combines description + counterparty name + additional info (~62) for matching.
  *
  * In ING MT940 the relevant text fields are:
- *   - description (~20-~25)          → payment description, often contains address
+ *   - description (~20-~27)          → payment description, often contains address
  *   - counterpartyName (~32+~33)     → payer/payee name, sometimes includes address
- *   - additionalInfo (~62)           → continuation of counterparty name/address
+ *   - additionalInfo (~62 + ~63)     → continuation of counterparty name/address
  */
 
 import { ExtractedData, INGTransaction } from './types';
@@ -30,7 +30,7 @@ export class RegexExtractor {
     const counterpartyName = transaction.details.counterpartyName;
     const additionalInfo = transaction.details.additionalInfo;
 
-    // Build combined text: description + counterparty name + ~62 continuation
+    // Build combined text: description + counterparty name + ~62/~63 continuation
     const combinedText = [description, counterpartyName, additionalInfo]
       .filter(Boolean)
       .join(' ');

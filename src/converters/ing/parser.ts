@@ -269,15 +269,14 @@ export class INGMT940Parser {
    *
    * Subfields:
    *   ~00 — transaction type info
-   *   ~20..~25 — description
+   *   ~20..~27 — description (~26/~27 carry the end of a long title)
    *   ~29 — counterparty account (raw)
    *   ~30 — bank code
    *   ~31 — account number
    *   ~32, ~33 — counterparty name
    *   ~34 — transaction code
    *   ~38 — counterparty IBAN (PL prefix)
-   *   ~62 — continuation of address/name
-   *   ~63 — additional info
+   *   ~62, ~63 — continuation of the name and address after ~33
    */
   private parseTransactionDetails(field86: string): INGTransaction['details'] {
     // Join all lines and extract ~XX subfields
@@ -304,9 +303,11 @@ export class INGMT940Parser {
       }
     }
 
-    // Description fields: ~20 to ~25
+    // Description fields: ~20 to ~27. A title too long for ~20..~25 goes on in
+    // ~26 and ~27 ("… F.REMONT 83,8" + "4)", "… W TYM FUNDUSZ REMONTOWY" +
+    // "34,45ZŁ"); reading only up to ~25 cut those off ourselves.
     const descriptionParts: string[] = [];
-    for (let i = 20; i <= 25; i++) {
+    for (let i = 20; i <= 27; i++) {
       const tag = i.toString();
       if (subfields[tag] && subfields[tag].trim()) {
         descriptionParts.push(subfields[tag].trim());
@@ -318,8 +319,11 @@ export class INGMT940Parser {
     if (subfields['32']) counterpartyParts.push(subfields['32'].trim());
     if (subfields['33']) counterpartyParts.push(subfields['33'].trim());
 
-    // ~62 often contains continuation of counterparty name/address
-    let additionalInfo = subfields['62']?.trim() || '';
+    // ~62 and ~63 carry on the name and address past ~33, cut where the 27-
+    // character slots end ("…00-001 WAR" + "SZAWA", "UL.TESTOWA" + " 1/343"):
+    // glued raw, so a space the bank wrote stays and none is invented. ~63 used
+    // to be left out, and with it the end of the payer's address.
+    const additionalInfo = `${subfields['62'] ?? ''}${subfields['63'] ?? ''}`.trim();
 
     return {
       transactionCode: subfields['00'] || '',

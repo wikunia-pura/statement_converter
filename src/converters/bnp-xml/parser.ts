@@ -167,7 +167,9 @@ export class BnpXmlParser {
 
       // Related parties (Dbtr for CRDT, Cdtr for DBIT) and remittance info, read
       // from every <TxDtls> of the entry — see readEntryDetails.
-      const details = readEntryDetails(ntry, indicator);
+      // BNP puts the payer's first two lines into <Nm>, joined with a space
+      // (35 + 1 + 35), and the rest into <AdrLine>.
+      const details = readEntryDetails(ntry, indicator, { nameCapacity: 71 });
 
       transactions.push({
         amount,
@@ -184,6 +186,7 @@ export class BnpXmlParser {
         counterpartyCountry: details.counterpartyCountry,
         counterpartyAccount: details.counterpartyAccount,
         description: details.description,
+        cutFields: details.cutFields,
         ...(details.batchCounterparties ? { batchCounterparties: true } : {}),
         ...(isReversalEntry(ntry) ? { reversal: true } : {}),
       });

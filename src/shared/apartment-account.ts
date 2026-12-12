@@ -233,6 +233,79 @@ export function apartmentWidthImplausible(
 }
 
 /**
+ * Where an apartment number is stated as one — after a slash or a marker, or
+ * glued behind a building number ("103M4"), which APARTMENT_MARKER's `\bm` does
+ * not reach.
+ */
+const STATED_APARTMENT = String.raw`(?:${APARTMENT_MARKER}|(?<=\d)m\.?\s*)`;
+
+/**
+ * The cut field the recognized apartment number rests on, or null when it does
+ * not rest on one.
+ *
+ * Every bank writes the payer's name, address and title into fields of a fixed
+ * length and drops whatever does not fit: PKO BP's MT940 keeps 54 characters of
+ * name and address, and "TESTOWY JAN 00-001 WARSZAWA AL TESTOWA 103M43"
+ * arrives as "…103M4". Apartment 4 is then read at full confidence, and the
+ * payment for 43 goes onto another owner's account. The converter knows its
+ * format's limits and hands over `cutFields` — the fields filled to the last
+ * character with the text going on (see NormalizedTransaction.cutFields); this
+ * only decides whether the apartment number is what the cut ended on.
+ *
+ * Like the glue and split guards it never guesses the rest of the number; it
+ * holds the row so the user — or the PDF statement, which prints the field
+ * whole — can say. Two things keep it off correct readings:
+ *
+ *  - The number must be the whole digit run at the very end of a cut field,
+ *    letter included ("4", "17A"). A cut field ending in a postal code, a street
+ *    or another number is no evidence about the apartment.
+ *  - The same number stated as an apartment anywhere else in the text — the
+ *    title saying "lok. 4", "103/4" — settles it: that copy was not cut.
+ */
+export function apartmentAtCut(
+  cutFields: readonly string[] | null | undefined,
+  text: string | null | undefined,
+  apartmentNumber: string | null | undefined
+): string | null {
+  const apartment = (apartmentNumber ?? '').trim();
+  // Digits plus at most one letter — safe to interpolate into a pattern for that reason.
+  if (!/^\d+[A-Za-z]?$/.test(apartment) || !cutFields?.length) return null;
+
+  for (const raw of cutFields) {
+    const field = (raw ?? '').trim();
+    const tail = field.match(/(\d+[A-Za-z]?)$/)?.[1];
+    if (!tail || tail.toUpperCase() !== apartment.toUpperCase()) continue;
+
+    // Everything but the number at the cut — the rest of the field included — is
+    // what may state the apartment independently.
+    const rest = withoutCutNumber(text ?? '', field, tail.length);
+    const stated = new RegExp(`${STATED_APARTMENT}${apartment}(?![0-9])`, 'i');
+    if (stated.test(stripAddressCodes(rest))) continue;
+    return field;
+  }
+  return null;
+}
+
+/**
+ * The text with the number at the end of the cut field taken out. Matched with
+ * whitespace collapsed, because a format may re-space a field when it joins its
+ * parts. When the field cannot be found at all, nothing is returned: with no
+ * text to corroborate the number, the row is held — the safe side.
+ */
+function withoutCutNumber(text: string, field: string, tailLength: number): string {
+  const at = text.lastIndexOf(field);
+  if (at >= 0) return text.slice(0, at) + field.slice(0, -tailLength) + text.slice(at + field.length);
+  const squash = (s: string) => s.replace(/\s+/g, ' ');
+  const flat = squash(text);
+  const flatField = squash(field);
+  const flatAt = flat.lastIndexOf(flatField);
+  if (flatAt >= 0) {
+    return flat.slice(0, flatAt) + flatField.slice(0, -tailLength) + flat.slice(flatAt + flatField.length);
+  }
+  return '';
+}
+
+/**
  * Confidence a doubtful reading is capped at — under every review threshold, so
  * such a transaction reaches the user instead of the books.
  */

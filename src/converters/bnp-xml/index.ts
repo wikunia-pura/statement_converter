@@ -90,6 +90,7 @@ export class BnpXmlConverter extends BaseConverter<BnpTransaction> {
     return {
       descBase: transaction.description,
       descOpt,
+      cutFields: transaction.cutFields,
       exeDate: transaction.bookingDate,
       creatDate: transaction.valueDate,
       value: transaction.creditDebitIndicator === 'CRDT' ? transaction.amount : -transaction.amount,

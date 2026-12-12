@@ -878,6 +878,8 @@ class ConverterRegistry {
         accountOverride: trn.extracted.accountOverride ?? null,
         needsAccount: this.needsAccountDecision(trn),
         holdReason: trn.extracted.holdReason ?? null,
+        truncatedField: trn.extracted.truncatedField ?? null,
+        recognizedApartment: trn.extracted.recognizedApartment ?? null,
       },
     };
 

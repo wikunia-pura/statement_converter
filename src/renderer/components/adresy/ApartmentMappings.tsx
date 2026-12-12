@@ -3,7 +3,13 @@ import { createPortal } from 'react-dom';
 import { Adres, ApartmentMapping } from '../../../shared/types';
 import { translations, Language } from '../../translations';
 import { useNotify } from '../Notifications';
-import { buildApartmentMapping, mappingTargets } from '../../../shared/apartment-mapping';
+import {
+  buildApartmentMapping,
+  conflictingRule,
+  mappingPhrases,
+  mappingTargets,
+  normalizeRecognizedApartment,
+} from '../../../shared/apartment-mapping';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
   apartmentTargetDrafts,
@@ -12,6 +18,7 @@ import ApartmentTargetsEditor, {
 } from '../ApartmentTargetsEditor';
 import { FormField, FormSection, RequiredNote } from '../FormSection';
 import Icon from '../Icon';
+import TagInput from '../TagInput';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { ipcErrorMessage } from '../../ipcError';
 import { foldText } from '../../../shared/text';
@@ -25,7 +32,7 @@ interface ApartmentMappingFormModalProps {
   language: Language;
   /** Mapping being edited, or null when adding a new one. */
   editing: ApartmentMapping | null;
-  /** Existing mappings — used to block duplicate matchText. */
+  /** Existing mappings — used to block a phrase another rule already answers. */
   existing: ApartmentMapping[];
   isSaving: boolean;
   onSubmit: (entry: ApartmentMapping) => void;
@@ -45,24 +52,34 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
   onCancel,
 }) => {
   const t = translations[language];
-  const [matchText, setMatchText] = useState(editing?.matchText || '');
+  /** Every phrase the rule fires on — the same payer as the bank writes them. */
+  const [phrases, setPhrases] = useState<string[]>(editing ? mappingPhrases(editing) : []);
   const [targets, setTargets] = useState<ApartmentTargetDraft[]>(
     apartmentTargetDrafts(editing ? mappingTargets(editing) : []),
   );
+  const [recognized, setRecognized] = useState(editing?.recognizedApartment || '');
   const [note, setNote] = useState(editing?.note || '');
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = () => {
-    const mt = matchText.trim();
-    if (!mt) {
+    // The phrase list commits a typed-in phrase when the field loses focus, which
+    // happens before this click, so `phrases` already holds it.
+    if (phrases.every(phrase => !phrase.trim())) {
       setError(t.fillAllFields);
       return;
     }
-    const duplicate = existing.some(
-      m => m.id !== editing?.id && m.matchText.toLowerCase() === mt.toLowerCase(),
+    const recognizedApartment = normalizeRecognizedApartment(recognized);
+    if (recognized.trim() && !recognizedApartment) {
+      setError(t.apartmentMappingRecognizedInvalid);
+      return;
+    }
+    const conflict = conflictingRule(
+      existing,
+      { matchText: phrases[0] ?? '', additionalMatchTexts: phrases.slice(1), recognizedApartment: recognizedApartment ?? undefined },
+      editing?.id,
     );
-    if (duplicate) {
-      setError(t.apartmentMappingDuplicate);
+    if (conflict) {
+      setError(t.apartmentMappingDuplicate.replace('{phrase}', conflict.phrase).replace('{rule}', conflict.rule.matchText));
       return;
     }
     const targetsError = validateApartmentTargets(targets, language);
@@ -71,7 +88,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
       return;
     }
     const mapping = buildApartmentMapping(
-      { id: editing?.id || newMappingId(), matchText: mt, note },
+      { id: editing?.id || newMappingId(), phrases, note, recognizedApartment },
       apartmentTargetsFromDrafts(targets),
     );
     if (!mapping) {
@@ -92,14 +109,27 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
         />
         <div className="modal-body modal-body--sectioned">
           <FormSection icon="search" title={t.apartmentMappingSectionMatch} description={t.apartmentMappingSectionMatchDesc}>
-            <FormField label={t.apartmentMappingMatchText} htmlFor="apt-rule-match" required>
-              <input
+            <FormField label={t.apartmentMappingPhrases} htmlFor="apt-rule-match" hint={t.apartmentMappingPhrasesHint} required>
+              <TagInput
                 id="apt-rule-match"
-                type="text"
-                value={matchText}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setMatchText(e.target.value); if (error) setError(null); }}
+                values={phrases}
+                onChange={(next) => { setPhrases(next); if (error) setError(null); }}
                 placeholder={t.apartmentMappingMatchTextPlaceholder}
-                autoFocus
+                addLabel={t.add}
+                removeLabel={t.remove}
+              />
+            </FormField>
+            <FormField
+              label={t.apartmentMappingRecognized}
+              htmlFor="apt-rule-recognized"
+              hint={t.apartmentMappingRecognizedHint}
+            >
+              <input
+                id="apt-rule-recognized"
+                type="text"
+                value={recognized}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setRecognized(e.target.value); if (error) setError(null); }}
+                placeholder={t.apartmentMappingRecognizedPlaceholder}
               />
             </FormField>
             <FormField label={t.apartmentMappingNote} htmlFor="apt-rule-note">
@@ -136,7 +166,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
           onSubmit={handleSubmit}
           submitLabel={editing ? t.save : t.addApartmentMapping}
           submitIcon={editing ? 'save' : 'plus'}
-          submitDisabled={!matchText.trim() || apartmentTargetsFromDrafts(targets).length === 0}
+          submitDisabled={apartmentTargetsFromDrafts(targets).length === 0}
           submitTitle={t.fillAllFields}
           busy={isSaving}
         />
@@ -173,7 +203,6 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
   const notify = useNotify();
   // null = closed; { editing: null } = add; { editing: <m> } = edit.
   const [formState, setFormState] = useState<{ editing: ApartmentMapping | null } | null>(null);
-
   // Only narrows what is shown — `mappings` (what is saved, and in what order) is never touched.
   const [search, setSearch] = useState('');
   const visibleMappings = useMemo(() => {
@@ -181,7 +210,8 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
     if (!query) return mappings;
     return mappings.filter((m) =>
       [
-        m.matchText,
+        ...mappingPhrases(m),
+        m.recognizedApartment ?? '',
         m.note ?? '',
         ...mappingTargets(m).flatMap((target) => [target.apartmentNumber, target.kontoLokalu ?? '']),
       ].some((field) => foldText(field).includes(query)),
@@ -257,6 +287,7 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
         <ul className="record-list">
           {visibleMappings.map((m) => {
             const targets = mappingTargets(m);
+            const [firstPhrase, ...morePhrases] = mappingPhrases(m);
             return (
               <li key={m.id} className="record-row record-row--top">
                 {/* The apartment leads the row, in a column of its own, so the numbers line up and the long phrase does not push them around. */}
@@ -270,7 +301,17 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
                   ))}
                 </div>
                 <div className="record-row__main">
-                  <div className="record-row__title record-row__title--wrap">{m.matchText}</div>
+                  <div className="record-row__title record-row__title--wrap">{firstPhrase ?? m.matchText}</div>
+                  {morePhrases.map((phrase) => (
+                    <div key={phrase} className="record-row__note">
+                      {t.apartmentMappingAltPhrase.replace('{phrase}', phrase)}
+                    </div>
+                  ))}
+                  {m.recognizedApartment && (
+                    <div className="record-row__note">
+                      {t.apartmentMappingRecognizedShort.replace('{apartment}', m.recognizedApartment)}
+                    </div>
+                  )}
                   {m.note && <div className="record-row__note">{m.note}</div>}
                 </div>
                 <div className="row-actions">

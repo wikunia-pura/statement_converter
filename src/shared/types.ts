@@ -79,6 +79,28 @@ export interface ApartmentMapping {
   id: string;
   /** Phrase to look for in the transaction text (substring, normalized). */
   matchText: string;
+  /**
+   * More phrases for the same rule: the same payer as the bank writes them in other
+   * transfers — another cut of the address, the postal code where `matchText` has
+   * none. The rule fires when any of its phrases occurs. Absent for a one-phrase
+   * rule, so those rows stay what they were; a build that predates the field
+   * matches on `matchText` alone. Read through `mappingPhrases`
+   * (shared/apartment-mapping.ts), never directly.
+   */
+  additionalMatchTexts?: string[];
+  /**
+   * The apartment number read from the text that this rule corrects — the rule
+   * applies only when one of its phrases matches *and* the payment reads as this number,
+   * whoever read it (regex, AI, cache). The bank cuts the payer's address at its
+   * length limit, so "103M43" arrives as "103M4": "JAN TESTOWY", read 4 → 43.
+   * The same payer paying for another apartment, with its number whole, is left
+   * alone.
+   *
+   * Absent ⇒ the rule applies whenever a phrase matches, before the text is
+   * read, exactly as before this field existed. Normalized by
+   * `normalizeRecognizedApartment` (shared/apartment-mapping.ts).
+   */
+  recognizedApartment?: string;
   apartmentNumber: string;
   /**
    * Account symbol to book this apartment to, overriding the default
@@ -317,6 +339,17 @@ export interface TransactionForReview {
     needsAccount?: boolean;
     /** Why the row was held for review although it may look matched; shown on its card. */
     holdReason?: ReviewHoldReason | null;
+    /**
+     * The bank field the apartment number was read from the very end of, when the
+     * bank had cut that field off at its length limit — "…AL TESTOWA 103M4"
+     * of "103M43". The number may be longer; the card looks it up in the PDF.
+     */
+    truncatedField?: string | null;
+    /**
+     * The number the text was read as, when an apartment rule then corrected that
+     * reading — "4" on a row the rule booked to 43 (ApartmentMapping.recognizedApartment).
+     */
+    recognizedApartment?: string | null;
   };
   // For expenses
   matchedContractor?: {
@@ -350,7 +383,9 @@ export const CLARIFICATION_ACCOUNT = '235-1';
  *  - foreign-address: the apartment number is the "m."/"lok." of a street
  *    address that is not the community's — the payer's own home;
  *  - virtual-account-debit: a PKO MT940 debit marked as a virtual-account (SWRK)
- *    movement — money leaving such an account, e.g. a returned payment.
+ *    movement — money leaving such an account, e.g. a returned payment;
+ *  - truncated-field: the apartment number ends exactly where the bank cut the
+ *    field off at its length limit, so it may be the head of a longer number.
  */
 export type ReviewHoldReason =
   | 'reversal'
@@ -360,7 +395,8 @@ export type ReviewHoldReason =
   | 'glued-name'
   | 'short-name'
   | 'foreign-address'
-  | 'virtual-account-debit';
+  | 'virtual-account-debit'
+  | 'truncated-field';
 
 /**
  * A statement line the parser could not turn into a transaction. Such a line is

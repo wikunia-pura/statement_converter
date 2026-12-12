@@ -39,8 +39,8 @@ export interface INGTransaction {
     counterpartyNameParts?: string[];
     transactionCodeField: string; // ~34 field (transaction code)
     counterpartyIBAN: string;  // ~38 field (PL-prefixed IBAN)
-    additionalInfo: string;    // ~62 field (continuation of name/address)
-    additionalInfo2: string;   // ~63 field
+    additionalInfo: string;    // ~62 + ~63 (continuation of name/address past ~33)
+    additionalInfo2: string;   // ~63 field alone
   };
 
   // Raw data for debugging

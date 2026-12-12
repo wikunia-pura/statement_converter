@@ -15,6 +15,9 @@ import { AliorStatement, AliorTransaction } from './types';
 import { DroppedStatementLine } from '../../shared/types';
 import { line61Excerpt, parseLine61, walkMt940Entries } from '../shared/mt940';
 
+/** `<27`…`<29` hold the payer's bank's lines of name and address, 35 characters each. */
+export const ADDRESS_LINE_WIDTH = 35;
+
 export class AliorMT940Parser {
   /**
    * Parse MT940 file content
@@ -260,11 +263,22 @@ export class AliorMT940Parser {
     if (subfields['27']) counterpartyParts.push(subfields['27'].trim());
     if (subfields['28']) counterpartyParts.push(subfields['28'].trim());
 
+    // <60 carries on the address of <29 — "…00-001 Te" + "stowo", "…UL. TESTOWA
+    // DLUGA NAZ" + "WA 41" — when <29 is full, and holds a line of its own
+    // ("00-001 WARSZAWA") when it is not. It used to be left out of the address.
+    const addressLine = subfields['29'] ?? '';
+    const addressMore = subfields['60'] ?? '';
+    const counterpartyAddress = (
+      addressLine.length >= ADDRESS_LINE_WIDTH
+        ? addressLine + addressMore
+        : `${addressLine.trimEnd()} ${addressMore.trim()}`
+    ).trim();
+
     return {
       transactionCode: subfields['00'] || '',
       description: descriptionParts,
       counterpartyName: counterpartyParts.join(' '),
-      counterpartyAddress: subfields['29']?.trim() || '',
+      counterpartyAddress,
       counterpartyShortName: subfields['32']?.trim() || '',
       bankCode: subfields['30'] || '',
       accountNumber: subfields['31'] || '',

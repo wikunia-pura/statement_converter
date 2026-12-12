@@ -1,7 +1,14 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ConversionReviewData, ReviewDecision, TransactionForReview, Kontrahent, KontrahentTyp, ApartmentMapping, ApartmentMappingTarget, ContractorSortOrder, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine, ReviewHoldReason } from '../../shared/types';
 import { composeApartmentAccount, isLetteredApartment, resolveApartmentAccount } from '../../shared/apartment-account';
-import { buildApartmentMapping, mappingTargets } from '../../shared/apartment-mapping';
+import {
+  buildApartmentMapping,
+  conflictingRule,
+  mappingPhrases,
+  mappingTargets,
+  normalizeRecognizedApartment,
+  phraseNeedle,
+} from '../../shared/apartment-mapping';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
   apartmentTargetDrafts,
@@ -10,9 +17,12 @@ import ApartmentTargetsEditor, {
 } from './ApartmentTargetsEditor';
 import { translations, Language } from '../translations';
 import { searchTransactionInPdf, PdfSearchMatch } from '../../shared/pdf-search';
+import { checkCutInPdf } from '../../shared/pdf-cut-check';
 import { useNotify } from './Notifications';
 import Icon from './Icon';
 import SearchableSelect, { SearchableOption } from './SearchableSelect';
+import TagInput from './TagInput';
+import ChoiceCards from './ChoiceCards';
 import { ModalFooter, ModalHeader } from './Modal';
 import { FormField, FormRow, FormSection } from './FormSection';
 import { ipcErrorMessage } from '../ipcError';
@@ -28,6 +38,7 @@ const HOLD_REASON_KEYS = {
   'short-name': 'revHoldShortName',
   'foreign-address': 'revHoldForeignAddress',
   'virtual-account-debit': 'revHoldVirtualAccountDebit',
+  'truncated-field': 'revHoldTruncatedField',
 } as const satisfies Record<ReviewHoldReason, string>;
 
 /** Why a statement line could not be read, as listed above the review. */
@@ -39,14 +50,34 @@ const DROPPED_REASON_KEYS = {
   error: 'revDroppedReasonError',
 } as const satisfies Record<DroppedStatementLine['reason'], string>;
 
-// Normalize like AddressMatcher (lowercase + strip Polish diacritics) so we can
-// find which apartment-mapping rule produced a match in the acceptance view.
-const normalizeForMapping = (s: string): string =>
-  s
-    .toLowerCase()
-    .replace(/[ąĄ]/g, 'a').replace(/[ćĆ]/g, 'c').replace(/[ęĘ]/g, 'e')
-    .replace(/[łŁ]/g, 'l').replace(/[ńŃ]/g, 'n').replace(/[óÓ]/g, 'o')
-    .replace(/[śŚ]/g, 's').replace(/[źŹżŻ]/g, 'z');
+/**
+ * Whether one of these phrases occurs in the row's text, as the matcher looks for
+ * it. Some converters glue MT940 continuation lines together without a separator
+ * and others join them with a space, so a phrase straddling a line break can
+ * differ from this text by whitespace alone: it is retried without whitespace
+ * before giving up.
+ */
+const phraseOccursIn = (trn: TransactionForReview, phrases: string[]): boolean => {
+  // Normalized as the matcher normalizes, so the answer is the matcher's.
+  const hay = phraseNeedle(`${trn.original.description} ${trn.original.counterparty}`);
+  const squeezed = hay.replace(/\s+/g, '');
+  return phrases.some((phrase) => {
+    const needle = phraseNeedle(phrase);
+    return !!needle && (hay.includes(needle) || squeezed.includes(needle.replace(/\s+/g, '')));
+  });
+};
+
+/**
+ * The apartment number this row was read as before any rule took part — what a
+ * rule's "rozpoznany lokal" is compared with: null when it was read as none, and
+ * undefined when it is not known. A row a rule on its phrase alone answered was
+ * never read (the rule fires first), so what it would read as cannot be said here.
+ */
+const rowReading = (trn: TransactionForReview): string | null | undefined => {
+  if (trn.extracted.recognizedApartment) return normalizeRecognizedApartment(trn.extracted.recognizedApartment);
+  if (trn.extracted.matchedByManualMapping) return undefined;
+  return normalizeRecognizedApartment(trn.extracted.apartmentNumber);
+};
 
 // Sort a contractor pick-list per the user's preferred order. Names use a
 // True when a contractor holds the given role. Missing/empty typy ⇒ ['Kontrahent'].
@@ -275,15 +306,34 @@ const PdfPanel: React.FC<PdfPanelProps> = ({ language, searchResult, searching, 
 
 interface ApartmentChoicePanelProps {
   language: Language;
-  /** The rule's apartments, in the order the rule lists them. */
+  /** The apartments to pick from, in the order they are offered. */
   targets: ApartmentMappingTarget[];
   /** Fixed part of every apartment account in this conversion ("204"). */
   apartmentPrefix: string;
   /** The phrase that matched, shown so the user can tell which rule this is. */
-  matchText: string;
+  matchText?: string;
   note?: string;
   selected: ApartmentMappingTarget | undefined;
   onSelect: (target: ApartmentMappingTarget | null) => void;
+  /**
+   * The panel's own words, when the choice is not a rule's: the label and hint
+   * while nothing is picked. Defaults to the multi-apartment rule's.
+   */
+  pendingLabel?: string;
+  pendingHint?: string;
+  /** The same, once an apartment is picked. */
+  selectedLabel?: string;
+  selectedHint?: string;
+  /** Where each option comes from, shown above its number ("Z wyciągu", "Z PDF"). */
+  captions?: string[];
+  /** The options as equal halves of the box — for two answers to one question. */
+  split?: boolean;
+  /** Inside another box (the cut-field callout): no frame of its own. */
+  embedded?: boolean;
+  /** Why an option with no account cannot be picked. Defaults to the rule's wording. */
+  noAccountHint?: string;
+  /** Shown on such an option in place of its account. */
+  noAccountLabel?: string;
 }
 
 /**
@@ -304,6 +354,15 @@ const ApartmentChoicePanel: React.FC<ApartmentChoicePanelProps> = ({
   note,
   selected,
   onSelect,
+  pendingLabel,
+  pendingHint,
+  selectedLabel,
+  selectedHint,
+  captions,
+  split = false,
+  embedded = false,
+  noAccountHint,
+  noAccountLabel,
 }) => {
   const t = translations[language];
   const resolved = selected
@@ -317,16 +376,18 @@ const ApartmentChoicePanel: React.FC<ApartmentChoicePanelProps> = ({
   );
 
   return (
-    <div className={`mapping-choice${selected ? ' mapping-choice--resolved' : ''}`}>
+    <div
+      className={`mapping-choice${selected ? ' mapping-choice--resolved' : ''}${split ? ' mapping-choice--split' : ''}${embedded ? ' mapping-choice--embedded' : ''}`}
+    >
       <div className="mapping-choice__label">
         <Icon name={selected ? 'check-circle' : 'map-pin'} size={12} />
-        {selected ? t.mappingChoiceSelectedLabel : t.mappingChoicePending}
+        {selected ? (selectedLabel ?? t.mappingChoiceSelectedLabel) : (pendingLabel ?? t.mappingChoicePending)}
       </div>
       <div className="mapping-choice__hint">
-        {selected ? t.mappingChoiceLabel : t.mappingChoiceHint}
+        {selected ? (selectedHint ?? t.mappingChoiceLabel) : (pendingHint ?? t.mappingChoiceHint)}
       </div>
       <div className="mapping-choice__options">
-        {targets.map((target) => {
+        {targets.map((target, i) => {
           const account = resolveApartmentAccount(
             target.apartmentNumber,
             target.kontoLokalu ?? null,
@@ -340,37 +401,42 @@ const ApartmentChoicePanel: React.FC<ApartmentChoicePanelProps> = ({
               className={`mapping-choice__option${isSelected ? ' is-selected' : ''}`}
               onClick={() => onSelect(isSelected ? null : target)}
               disabled={!account}
-              data-tip={account ? `${target.apartmentNumber} → ${account}` : t.mappingChoiceNoAccountHint}
+              data-tip={account ? `${target.apartmentNumber} → ${account}` : (noAccountHint ?? t.mappingChoiceNoAccountHint)}
             >
+              {captions?.[i] && <span className="mapping-choice__caption">{captions[i]}</span>}
               <span className="mapping-choice__number">{target.apartmentNumber}</span>
-              <span className="mapping-choice__account">{account || t.mappingChoiceNoAccount}</span>
+              <span className="mapping-choice__account">{account || (noAccountLabel ?? t.mappingChoiceNoAccount)}</span>
             </button>
           );
         })}
       </div>
-      <div className="mapping-choice__footer">
-        <span>
-          <Icon name="map-pin" size={11} /> {matchText}
-          {note ? ` — ${note}` : ''}
-        </span>
-        {selected && resolved && (
-          <>
-            <strong className="mapping-choice__resolved">
-              {t.manualApartmentAccountPreview}: {resolved}
-            </strong>
-            <button
-              type="button"
-              className="button button-small button-secondary"
-              onClick={() => onSelect(null)}
-            >
-              <Icon name="x" size={12} /> {t.mappingChoiceClear}
-            </button>
-          </>
-        )}
-      </div>
+      {(matchText || (selected && resolved)) && (
+        <div className="mapping-choice__footer">
+          {matchText && (
+            <span>
+              <Icon name="map-pin" size={11} /> {matchText}
+              {note ? ` — ${note}` : ''}
+            </span>
+          )}
+          {selected && resolved && (
+            <>
+              <strong className="mapping-choice__resolved">
+                {t.manualApartmentAccountPreview}: {resolved}
+              </strong>
+              <button
+                type="button"
+                className="button button-small button-secondary"
+                onClick={() => onSelect(null)}
+              >
+                <Icon name="x" size={12} /> {t.mappingChoiceClear}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {unbookable.length > 0 && (
         <div className="review-card__manual-hint review-card__manual-hint--warning">
-          <Icon name="alert-triangle" size={12} /> {t.mappingChoiceNoAccountHint}
+          <Icon name="alert-triangle" size={12} /> {noAccountHint ?? t.mappingChoiceNoAccountHint}
         </div>
       )}
     </div>
@@ -413,8 +479,9 @@ interface TransactionCardProps {
    *  given transaction as matched by it. Pass editId to update an existing rule. */
   onSaveApartmentMapping: (
     index: number,
-    matchText: string,
+    phrases: string[],
     targets: ApartmentMappingTarget[],
+    recognizedApartment: string | null,
     editId?: string,
   ) => Promise<void>;
   /** Which of a multi-apartment rule's apartments the user picked for this row. */
@@ -470,7 +537,15 @@ const TransactionCard = React.memo(function TransactionCard({
 
   // Apartment-mapping rule form (income only)
   const [ruleFormOpen, setRuleFormOpen] = useState(false);
-  const [ruleMatchText, setRuleMatchText] = useState('');
+  /** Every phrase the rule fires on — the same payer as the bank writes them. */
+  const [rulePhrases, setRulePhrases] = useState<string[]>([]);
+  /**
+   * For a row no rule caught: a rule of its own, or this row's phrase added to a
+   * rule the payer already has (another spelling of the same payer).
+   */
+  const [ruleMode, setRuleMode] = useState<'new' | 'append'>('new');
+  /** The rule the phrase is added to, in 'append' mode ('' until one is picked). */
+  const [ruleAppendId, setRuleAppendId] = useState('');
   /**
    * The rule's apartments, each with its optional account symbol. A list rather
    * than a single field because one payer can own several apartments — and because
@@ -479,6 +554,8 @@ const TransactionCard = React.memo(function TransactionCard({
   const [ruleTargetDrafts, setRuleTargetDrafts] = useState<ApartmentTargetDraft[]>(
     apartmentTargetDrafts([]),
   );
+  /** The reading the rule corrects ("4" for 43), or '' for a rule on its phrase alone. */
+  const [ruleRecognized, setRuleRecognized] = useState('');
   const [ruleSaving, setRuleSaving] = useState(false);
   const [ruleSaved, setRuleSaved] = useState(false);
   const [ruleError, setRuleError] = useState<string | null>(null);
@@ -498,16 +575,16 @@ const TransactionCard = React.memo(function TransactionCard({
   const existingRule = React.useMemo<ApartmentMapping | null>(() => {
     if (trn.transactionType !== 'income') return null;
     if (!trn.extracted.matchedByManualMapping) return null;
-    const hay = normalizeForMapping(`${trn.original.description} ${trn.original.counterparty}`);
-    // Some converters glue MT940 continuation lines together without a separator
-    // and others join them with a space, so a phrase straddling a line break can
-    // differ from this text by whitespace alone. Retry without it before giving up:
-    // failing to recognize the rule here would cost the user the apartment picker.
-    const squeezed = hay.replace(/\s+/g, '');
-    return addressMappings.find(m => {
-      const needle = normalizeForMapping(m.matchText.trim());
-      return hay.includes(needle) || squeezed.includes(needle.replace(/\s+/g, ''));
-    }) || null;
+    // Failing to recognize the rule here would cost the user the apartment picker,
+    // so every phrase of every rule is tried, whitespace aside (phraseOccursIn).
+    const byPhrase = addressMappings.filter(m => phraseOccursIn(trn, mappingPhrases(m)));
+    // One phrase may have several rules, each correcting another reading: the one
+    // that fired is the one for the number this row was read as (none, for a
+    // rule on its phrase alone).
+    const read = normalizeRecognizedApartment(trn.extracted.recognizedApartment);
+    return byPhrase.find(m => normalizeRecognizedApartment(m.recognizedApartment) === read)
+      || byPhrase[0]
+      || null;
   }, [addressMappings, trn]);
 
   /**
@@ -522,35 +599,124 @@ const TransactionCard = React.memo(function TransactionCard({
   );
   const needsApartmentChoice = trn.transactionType === 'income' && ruleTargets.length > 1;
 
+  /** The phrase this row offers a rule: the payer as the bank wrote them here. */
+  const rowPhrase = (trn.original.counterparty || '').trim();
+
+  /** Load a rule into the form — the matched one, or the one the phrase is added to. */
+  const loadRule = (rule: ApartmentMapping, extraPhrase?: string) => {
+    setRulePhrases(mappingPhrases({
+      matchText: rule.matchText,
+      additionalMatchTexts: [...(rule.additionalMatchTexts ?? []), ...(extraPhrase ? [extraPhrase] : [])],
+    }));
+    setRuleTargetDrafts(apartmentTargetDrafts(mappingTargets(rule)));
+    setRuleRecognized(rule.recognizedApartment ?? '');
+  };
+
   const openRuleForm = () => {
+    setRuleMode('new');
+    setRuleAppendId('');
     if (existingRule) {
-      setRuleMatchText(existingRule.matchText);
-      setRuleTargetDrafts(apartmentTargetDrafts(mappingTargets(existingRule)));
+      loadRule(existingRule);
     } else {
-      setRuleMatchText(trn.original.counterparty || '');
-      // Carry over what the user already stated for this row — the apartment they
-      // typed, or the account — so "assign it once, then make it stick" needs no
-      // retyping.
-      const typedAccount = manualAccount && composeApartmentAccount(apartmentPrefix, manualAccount);
-      setRuleTargetDrafts(
-        apartmentTargetDrafts([
-          {
-            apartmentNumber:
-              (manualInput && manualInput.trim()) || trn.extracted.apartmentNumber || '',
-            kontoLokalu: typedAccount || trn.extracted.accountOverride || '',
-          },
-        ]),
-      );
+      loadNewRule();
     }
     setRuleError(null);
     setRuleSaved(false);
     setRuleFormOpen(true);
   };
 
+  /** A rule of this row's own, from what the row and the user already say. */
+  const loadNewRule = () => {
+    setRulePhrases(rowPhrase ? [rowPhrase] : []);
+    // What the user already stated for this row — the apartment they typed or
+    // picked, or the account — so "assign it once, then make it stick" needs no
+    // retyping.
+    const stated = (manualInput && manualInput.trim()) || mappingChoice?.apartmentNumber || '';
+    // The number the text was read as is offered as the reading to correct when
+    // the bank cut it ("103M4" of "103M43") or the user has just set another
+    // apartment: then the rule should fire on that reading only.
+    const read = normalizeRecognizedApartment(trn.extracted.apartmentNumber);
+    const typed = normalizeRecognizedApartment(stated);
+    setRuleRecognized(
+      read && (trn.extracted.truncatedField || (typed && typed !== read)) ? read : '',
+    );
+    const typedAccount = manualAccount && composeApartmentAccount(apartmentPrefix, manualAccount);
+    setRuleTargetDrafts(
+      apartmentTargetDrafts([
+        {
+          apartmentNumber: stated || trn.extracted.apartmentNumber || '',
+          kontoLokalu: typedAccount || mappingChoice?.kontoLokalu || trn.extracted.accountOverride || '',
+        },
+      ]),
+    );
+  };
+
+  /** New rule, or this row's phrase added to one the payer already has. */
+  const switchRuleMode = (mode: 'new' | 'append') => {
+    if (mode === ruleMode) return;
+    setRuleMode(mode);
+    setRuleAppendId('');
+    setRuleError(null);
+    if (mode === 'new') loadNewRule();
+  };
+
+  const pickAppendRule = (id: string) => {
+    const rule = addressMappings.find((m) => m.id === id);
+    setRuleAppendId(rule ? id : '');
+    setRuleError(null);
+    if (rule) loadRule(rule, rowPhrase || undefined);
+  };
+
+  /** The address's rules to add a phrase to, searchable by any phrase, apartment or note. */
+  const appendOptions = React.useMemo<SearchableOption[]>(
+    () => addressMappings.map((m) => {
+      const phrases = mappingPhrases(m);
+      const apartments = mappingTargets(m).map((target) => target.apartmentNumber);
+      const hint = [
+        `→ ${apartments.join(', ')}`,
+        ...(m.recognizedApartment ? [t.apartmentMappingRecognizedShort.replace('{apartment}', m.recognizedApartment)] : []),
+        ...(phrases.length > 1 ? [t.rulePhraseCount.replace('{count}', String(phrases.length))] : []),
+      ].join(' · ');
+      return {
+        value: m.id,
+        label: phrases[0] ?? m.matchText,
+        hint,
+        keywords: [...phrases, ...apartments, m.note ?? ''].join(' '),
+      };
+    }),
+    [addressMappings, t],
+  );
+
   const submitRule = async () => {
-    const mt = ruleMatchText.trim();
-    if (!mt) {
+    const phrases = rulePhrases.map((phrase) => phrase.trim()).filter(Boolean);
+    const editId = existingRule?.id ?? (ruleMode === 'append' ? ruleAppendId : undefined);
+    if (ruleMode === 'append' && !existingRule && !ruleAppendId) {
+      setRuleError(t.ruleAppendPickMissing);
+      return;
+    }
+    if (phrases.length === 0) {
       setRuleError(t.fillAllFields);
+      return;
+    }
+    const recognizedApartment = normalizeRecognizedApartment(ruleRecognized);
+    if (ruleRecognized.trim() && !recognizedApartment) {
+      setRuleError(t.apartmentMappingRecognizedInvalid);
+      return;
+    }
+    // Saved from this row, the rule has to catch this row — on the next run, not
+    // only on this screen, which marks the row matched at once. A phrase that is
+    // not in the transfer, or a reading the row was not read as, would look
+    // booked here and miss next month.
+    if (!phraseOccursIn(trn, phrases)) {
+      setRuleError(t.ruleMissesRow);
+      return;
+    }
+    const read = rowReading(trn);
+    if (recognizedApartment && read !== undefined && recognizedApartment !== read) {
+      setRuleError(
+        (read ? t.ruleMissesReading.replace('{read}', read) : t.ruleMissesReadingNone)
+          .replace('{recognized}', recognizedApartment),
+      );
       return;
     }
     const targetsError = validateApartmentTargets(ruleTargetDrafts, language);
@@ -563,9 +729,10 @@ const TransactionCard = React.memo(function TransactionCard({
     try {
       await onSaveApartmentMapping(
         trn.index,
-        mt,
+        phrases,
         apartmentTargetsFromDrafts(ruleTargetDrafts),
-        existingRule?.id,
+        recognizedApartment,
+        editId || undefined,
       );
       setRuleSaved(true);
       setRuleFormOpen(false);
@@ -607,7 +774,7 @@ const TransactionCard = React.memo(function TransactionCard({
     }
   };
 
-  const handlePdfLookup = (field: 'opis' | 'kontrahent') => {
+  const handlePdfLookup = (field: 'opis' | 'kontrahent', extraTokens: string[] = []) => {
     if (!pdfLines || pdfLines.length === 0) return;
     
     // If already showing for the same field, toggle off
@@ -625,6 +792,7 @@ const TransactionCard = React.memo(function TransactionCard({
     const tokens = text.replace(/[˙�]/g, '').split(/\s+/).filter(w => w.length >= 3).slice(0, 6);
     // Also add amount as highlight
     tokens.push(trn.original.amount.toFixed(2).replace('.', ','));
+    tokens.push(...extraTokens.filter(Boolean));
     setPdfHighlightTokens(tokens);
     
     // Run search (synchronous but wrap in setTimeout to show loading state)
@@ -653,6 +821,48 @@ const TransactionCard = React.memo(function TransactionCard({
           : ' is-manual';
 
   const hasPdf = !!pdfLines && pdfLines.length > 0;
+
+  // An apartment number read off the very end of a field the bank cut at its
+  // length limit: the PDF statement prints the field whole, so it is looked up
+  // there and shown at once. Only a proposal — the user sets it with a click.
+  const truncatedField = trn.transactionType === 'income' ? trn.extracted.truncatedField ?? null : null;
+  const cutApartment = trn.extracted.apartmentNumber ?? '';
+  const cutCheck = useMemo(
+    () => truncatedField && pdfLines?.length
+      ? checkCutInPdf(pdfLines, {
+          amount: trn.original.amount,
+          cutField: truncatedField,
+          apartment: cutApartment,
+          counterparty: trn.original.counterparty,
+        })
+      : null,
+    [truncatedField, pdfLines, trn.original.amount, trn.original.counterparty, cutApartment],
+  );
+  // The bank's reading and the PDF's longer number are two answers to one question,
+  // and only the user can say which is right: both are offered, neither is picked
+  // for them, and picking one is the decision — there is nothing to accept.
+  const cutOptions = React.useMemo<ApartmentMappingTarget[] | null>(
+    () => cutCheck?.kind === 'longer' && cutApartment && cutCheck.apartment !== cutApartment
+      ? [
+          { apartmentNumber: cutApartment, ...(trn.extracted.accountOverride ? { kontoLokalu: trn.extracted.accountOverride } : {}) },
+          { apartmentNumber: cutCheck.apartment },
+        ]
+      : null,
+    [cutCheck, cutApartment, trn.extracted.accountOverride],
+  );
+  const cutChoiceShown = !!cutOptions && !needsApartmentChoice
+    && !(manualInput && manualInput.trim()) && !(manualAccount && manualAccount.trim());
+  const cutInCounterparty = !!truncatedField
+    && trn.original.counterparty.replace(/\s+/g, '').includes(truncatedField.replace(/\s+/g, ''));
+  const cutAutoOpened = useRef(false);
+  useEffect(() => {
+    if (!truncatedField || !hasPdf || cutAutoOpened.current) return;
+    cutAutoOpened.current = true;
+    const pdfToken = cutCheck && cutCheck.pdfText ? cutCheck.pdfText.split(/\s+/).pop() ?? '' : '';
+    handlePdfLookup(cutInCounterparty ? 'kontrahent' : 'opis', [pdfToken]);
+    // Once per card, on the first render that has the PDF.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [truncatedField, hasPdf]);
   const lookup = (field: 'opis' | 'kontrahent', text: string) =>
     hasPdf ? (
       <button
@@ -713,6 +923,9 @@ const TransactionCard = React.memo(function TransactionCard({
             {trn.extracted.matchedByManualMapping && (
               <span className="form-section__badge is-accent">
                 <Icon name="check-circle" size={11} /> {t.matchedByMapping}
+                {trn.extracted.recognizedApartment && (
+                  <> · {t.revRuleCorrectedReading.replace('{apartment}', trn.extracted.recognizedApartment)}</>
+                )}
               </span>
             )}
           </h4>
@@ -770,7 +983,7 @@ const TransactionCard = React.memo(function TransactionCard({
       </div>
     )}
 
-    {trn.extracted.holdReason && (
+    {trn.extracted.holdReason && !(trn.extracted.holdReason === 'truncated-field' && truncatedField) && (
       <div className="callout callout--warning review-card__reasoning" role="note">
         <Icon name="alert-triangle" size={16} />
         <div className="callout__body">
@@ -778,6 +991,50 @@ const TransactionCard = React.memo(function TransactionCard({
         </div>
       </div>
     )}
+
+    {truncatedField && (() => {
+      const shownField = truncatedField.length > 36 ? truncatedField.slice(-36).trimStart() : truncatedField;
+      let pdfNote: string;
+      if (!hasPdf) pdfNote = t.revCutNoPdf;
+      else if (!cutCheck || (cutCheck.kind === 'unclear' && !cutCheck.pdfText)) pdfNote = t.revCutPdfNotFound;
+      else if (cutCheck.kind === 'longer') {
+        pdfNote = t.revCutPdfLonger.replace('{pdf}', cutCheck.pdfText).replace('{apartment}', cutCheck.apartment);
+      } else if (cutCheck.kind === 'same') pdfNote = t.revCutPdfSame.replace('{pdf}', cutCheck.pdfText);
+      else pdfNote = t.revCutPdfUnclear.replace('{pdf}', cutCheck.pdfText);
+      return (
+        <div className="callout callout--warning review-card__reasoning" role="note">
+          <Icon name="alert-triangle" size={16} />
+          <div className="callout__body">
+            <span className="callout__title">{t.revCutTitle}:</span>{' '}
+            {t.revCutText.replace('{apartment}', cutApartment).replace('{field}', shownField)}
+            <div className="review-card__cut-pdf">
+              <Icon name="file-text" size={12} />
+              <span>{pdfNote}</span>
+            </div>
+            {/* The bank's reading and the PDF's, side by side in this same box: the
+                callout says why there are two, the halves are the answer. */}
+            {cutChoiceShown && cutOptions && (
+              <ApartmentChoicePanel
+                language={language}
+                targets={cutOptions}
+                apartmentPrefix={apartmentPrefix}
+                selected={mappingChoice}
+                onSelect={(target) => onChooseMappingTarget(trn.index, target)}
+                pendingLabel={t.revCutChoiceLabel}
+                pendingHint={t.revCutChoiceHint}
+                selectedLabel={t.revCutChoiceSelected}
+                selectedHint={t.revCutChoiceSelectedHint}
+                captions={[t.revCutChoiceRead, t.revCutChoicePdf]}
+                split
+                embedded
+                noAccountHint={t.revCutChoiceNoAccountHint}
+                noAccountLabel={t.revCutChoiceNoAccount}
+              />
+            )}
+          </div>
+        </div>
+      );
+    })()}
 
     {/* Highlighted Apartment Number Box (for income) */}
     {trn.transactionType === 'income' && (() => {
@@ -796,6 +1053,11 @@ const TransactionCard = React.memo(function TransactionCard({
           />
         );
       }
+
+      // The bank's reading and the PDF's are offered in the cut-field callout above,
+      // which stands in for this box until the user picks one. A number typed by
+      // hand below replaces both.
+      if (cutChoiceShown) return null;
 
       const extractedApt = trn.extracted.apartmentNumber;
       const manualApt = manualInput?.trim();
@@ -908,9 +1170,11 @@ const TransactionCard = React.memo(function TransactionCard({
           <div className="review-card__actions-row">
             {/* No "Akceptuj" for an apartment with no account: accepting would look
                 like a decision while the payment still ends up unrecognized. Such a
-                row is resolved by giving an account, not by confirming the number. */}
+                row is resolved by giving an account, not by confirming the number.
+                Nor while the bank's reading and the PDF's are offered side by side:
+                picking one of them is the decision. */}
             {((trn.transactionType === 'expense' && trn.matchedContractor?.contractorName)
-              || (trn.transactionType === 'income' && trn.extracted.apartmentNumber && trn.extracted.needsAccount !== true)) && (
+              || (trn.transactionType === 'income' && trn.extracted.apartmentNumber && trn.extracted.needsAccount !== true && !cutChoiceShown)) && (
               <button
                 type="button"
                 onClick={() => handleDecision(trn.index, 'accept')}
@@ -1030,51 +1294,99 @@ const TransactionCard = React.memo(function TransactionCard({
 
           {/* Save apartment-mapping rule (only for income) — remembers this payer
               for future statements under the address this acceptance concerns. */}
-          {trn.transactionType === 'income' && ruleFormOpen && (
-            <div className="inline-form">
-              <div className="form-field__hint">{t.apartmentMappingsHint}</div>
-              <FormField label={t.apartmentMappingMatchText}>
-                <input
-                  type="text"
-                  value={ruleMatchText}
-                  onChange={(e) => { setRuleMatchText((e.target as HTMLInputElement).value); if (ruleError) setRuleError(null); }}
-                  placeholder={t.apartmentMappingMatchTextPlaceholder}
-                />
-              </FormField>
-              <FormField
-                label={t.apartmentMappingApartments}
-                hint={<>{t.apartmentMappingApartmentsHint} {t.apartmentMappingAccountHint}</>}
-                error={ruleError}
-              >
-                <ApartmentTargetsEditor
-                  language={language}
-                  drafts={ruleTargetDrafts}
-                  onChange={(next) => { setRuleTargetDrafts(next); if (ruleError) setRuleError(null); }}
-                  accountPlaceholder={`np. ${apartmentPrefix}-00017A`}
-                  disabled={ruleSaving}
-                />
-              </FormField>
-              <div className="inline-form__actions">
-                <button
-                  type="button"
-                  className="button button-small button-secondary"
-                  onClick={() => setRuleFormOpen(false)}
-                  disabled={ruleSaving}
-                >
-                  {t.cancel}
-                </button>
-                <button
-                  type="button"
-                  className="button button-small button-success"
-                  onClick={submitRule}
-                  disabled={ruleSaving || !ruleMatchText.trim() || apartmentTargetsFromDrafts(ruleTargetDrafts).length === 0}
-                >
-                  <Icon name={ruleSaving ? 'loader' : 'check'} size={13} className={ruleSaving ? 'icon-spin' : undefined} />{' '}
-                  {existingRule ? t.save : t.saveApartmentMappingRule}
-                </button>
+          {trn.transactionType === 'income' && ruleFormOpen && (() => {
+            // A row no rule caught may belong to a payer who already has one, written
+            // the way the bank spelled them another month: then this row's phrase is
+            // added to that rule rather than starting a second one.
+            const offerAppend = !existingRule && addressMappings.length > 0;
+            const awaitingPick = offerAppend && ruleMode === 'append' && !ruleAppendId;
+            return (
+              <div className="inline-form">
+                <div className="form-field__hint">{t.apartmentMappingsHint}</div>
+                {offerAppend && (
+                  <ChoiceCards
+                    single
+                    options={[
+                      { value: 'new', label: t.ruleModeNew, hint: t.ruleModeNewHint },
+                      { value: 'append', label: t.ruleModeAppend, hint: t.ruleModeAppendHint },
+                    ]}
+                    selected={[ruleMode]}
+                    onToggle={switchRuleMode}
+                    disabled={ruleSaving}
+                  />
+                )}
+                {offerAppend && ruleMode === 'append' && (
+                  <FormField label={t.ruleAppendPick}>
+                    <SearchableSelect
+                      value={ruleAppendId || null}
+                      options={appendOptions}
+                      onChange={pickAppendRule}
+                      placeholder={t.ruleAppendPickPlaceholder}
+                      searchPlaceholder={t.ruleAppendSearch}
+                      emptyText={t.noApartmentMappingsFound}
+                      disabled={ruleSaving}
+                      overlay
+                      menuMinWidth={420}
+                      menuMaxWidth={720}
+                    />
+                  </FormField>
+                )}
+                {!awaitingPick && (
+                  <>
+                    <FormField label={t.apartmentMappingPhrases} hint={t.apartmentMappingPhrasesHint}>
+                      <TagInput
+                        values={rulePhrases}
+                        onChange={(next) => { setRulePhrases(next); if (ruleError) setRuleError(null); }}
+                        placeholder={t.apartmentMappingMatchTextPlaceholder}
+                        addLabel={t.add}
+                        removeLabel={t.remove}
+                      />
+                    </FormField>
+                    <FormField label={t.apartmentMappingRecognized} hint={t.apartmentMappingRecognizedHint}>
+                      <input
+                        type="text"
+                        value={ruleRecognized}
+                        onChange={(e) => { setRuleRecognized((e.target as HTMLInputElement).value); if (ruleError) setRuleError(null); }}
+                        placeholder={t.apartmentMappingRecognizedPlaceholder}
+                      />
+                    </FormField>
+                    <FormField
+                      label={t.apartmentMappingApartments}
+                      hint={<>{t.apartmentMappingApartmentsHint} {t.apartmentMappingAccountHint}</>}
+                      error={ruleError}
+                    >
+                      <ApartmentTargetsEditor
+                        language={language}
+                        drafts={ruleTargetDrafts}
+                        onChange={(next) => { setRuleTargetDrafts(next); if (ruleError) setRuleError(null); }}
+                        accountPlaceholder={`np. ${apartmentPrefix}-00017A`}
+                        disabled={ruleSaving}
+                      />
+                    </FormField>
+                  </>
+                )}
+                <div className="inline-form__actions">
+                  <button
+                    type="button"
+                    className="button button-small button-secondary"
+                    onClick={() => setRuleFormOpen(false)}
+                    disabled={ruleSaving}
+                  >
+                    {t.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button-small button-success"
+                    onClick={submitRule}
+                    disabled={ruleSaving || awaitingPick || apartmentTargetsFromDrafts(ruleTargetDrafts).length === 0}
+                  >
+                    <Icon name={ruleSaving ? 'loader' : 'check'} size={13} className={ruleSaving ? 'icon-spin' : undefined} />{' '}
+                    {existingRule ? t.save : ruleMode === 'append' ? t.ruleAppendSave : t.saveApartmentMappingRule}
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
           {trn.transactionType === 'income' && ruleSaved && !ruleFormOpen && (
             <div className="inline-status is-success">
               <Icon name="check-circle" size={14} /> {t.apartmentMappingSaved}
@@ -1191,7 +1503,7 @@ const TransactionCard = React.memo(function TransactionCard({
                   mappingChoice.kontoLokalu ?? null,
                   apartmentPrefix,
                 );
-                label = `${t.mappingChoiceStatus}: ${mappingChoice.apartmentNumber}${account ? ` → ${account}` : ''}`;
+                label = `${cutOptions && !needsApartmentChoice ? t.revCutChoiceStatus : t.mappingChoiceStatus}: ${mappingChoice.apartmentNumber}${account ? ` → ${account}` : ''}`;
               } else if (trn.transactionType === 'income' && currentDecision.manualApartmentNumber) {
                 label = `${t.revStatusManualApartment}: ${currentDecision.manualApartmentNumber}`;
               } else if (trn.transactionType === 'expense' && currentDecision.manualRemainingCostId) {
@@ -1744,8 +2056,9 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
 
   const handleSaveApartmentMapping = useCallback(async (
     index: number,
-    matchText: string,
+    phrases: string[],
     targets: ApartmentMappingTarget[],
+    recognizedApartment: string | null,
     editId?: string,
   ) => {
     if (reviewData.adresId == null) throw new Error(t.apartmentMappingNeedsAddress);
@@ -1753,10 +2066,15 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     const adres = adresy.find(a => a.id === reviewData.adresId);
     if (!adres) throw new Error('Address not found');
     const current = adres.apartmentMappings || [];
-    // Block duplicate phrase (case-insensitive) against *other* rules.
-    const normalized = matchText.trim().toLowerCase();
-    if (current.some(m => m.id !== editId && m.matchText.trim().toLowerCase() === normalized)) {
-      throw new Error(t.apartmentMappingDuplicate);
+    // Block a duplicate against *other* rules: one of the phrases (case and
+    // diacritics aside) another rule already answers for the same reading.
+    const conflict = conflictingRule(
+      current,
+      { matchText: phrases[0] ?? '', additionalMatchTexts: phrases.slice(1), recognizedApartment: recognizedApartment ?? undefined },
+      editId,
+    );
+    if (conflict) {
+      throw new Error(t.apartmentMappingDuplicate.replace('{phrase}', conflict.phrase).replace('{rule}', conflict.rule.matchText));
     }
     // Editing rebuilds the rule from the form, so clearing an account or removing an
     // apartment actually takes effect; only the note (which this form has no field
@@ -1768,8 +2086,9 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
           || ((typeof crypto !== 'undefined' && 'randomUUID' in crypto)
             ? crypto.randomUUID()
             : `m-${Date.now()}-${Math.random().toString(36).slice(2)}`),
-        matchText,
+        phrases,
         note: edited?.note,
+        recognizedApartment,
       },
       targets,
     );
@@ -1807,6 +2126,12 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
                 apartmentNumber: single ? single.apartmentNumber : null,
                 accountOverride: single?.kontoLokalu ?? null,
                 needsAccount: false,
+                // The reading the rule corrects, so the card finds this very rule.
+                recognizedApartment: mapping.recognizedApartment ?? null,
+                // A rule's answer is not checked against the cut field — the same
+                // as on the next run, where the guard leaves rule matches alone.
+                truncatedField: null,
+                holdReason: trn.extracted.holdReason === 'truncated-field' ? null : trn.extracted.holdReason,
               },
             }
           : trn,

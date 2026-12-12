@@ -23,6 +23,30 @@ import {
   ICsvExporter,
 } from '../../shared/base-converter';
 import type { ReviewHoldReason } from '../../shared/types';
+import {
+  cutStream,
+  cutStreamAtCapacity,
+  ELIXIR_TEXT_CAPACITY,
+  mt940RawSubfields,
+} from '../shared/field-cut';
+
+/**
+ * The fields Bank Pocztowy cut off at their length limit (see field-cut.ts).
+ * The payer's name and address is a re-chunked stream of `<32`/`<33`, 27
+ * characters each, and so 54 in all, as at PKO BP — it is full in some of the
+ * test files. The title's chunks `<20`…`<26` hold more than the payer's bank can
+ * send, so only a title as long as that limit counts as cut.
+ */
+function cutFieldsOf(transaction: PocztowyTransaction): string[] {
+  const sub = mt940RawSubfields(transaction.raw.field86, '<');
+  return [
+    ...cutStream([sub.get('32'), sub.get('33')], 27),
+    ...cutStreamAtCapacity(
+      ['20', '21', '22', '23', '24', '25', '26'].map((tag) => sub.get(tag)),
+      ELIXIR_TEXT_CAPACITY,
+    ),
+  ];
+}
 
 export class PocztowyConverter extends BaseConverter<PocztowyTransaction> {
   private parser: PocztowyMT940Parser;
@@ -80,6 +104,7 @@ export class PocztowyConverter extends BaseConverter<PocztowyTransaction> {
       // The description chunks are cuts of one string — join without a separator.
       descBase: transaction.details.description.join(''),
       descOpt: transaction.details.counterpartyName,
+      cutFields: cutFieldsOf(transaction),
       exeDate: transaction.valueDate,
       creatDate: transaction.entryDate,
       value: transaction.debitCredit === 'C' ? transaction.amount : -transaction.amount,

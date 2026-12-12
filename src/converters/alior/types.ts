@@ -32,7 +32,7 @@ export interface AliorTransaction {
     transactionCode: string;   // <00 field (e.g., "p. przychodzacy krajowy/wewnetrzny")
     description: string[];     // <20-<25 fields combined
     counterpartyName: string;  // <27 + <28 fields combined
-    counterpartyAddress: string; // <29 field
+    counterpartyAddress: string; // <29 + its continuation in <60
     counterpartyShortName: string; // <32 field
     bankCode: string;          // <30 field
     accountNumber: string;     // <31 field

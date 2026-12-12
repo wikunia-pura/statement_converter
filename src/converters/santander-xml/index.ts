@@ -9,6 +9,7 @@
  */
 
 import { SantanderXmlParser } from './parser';
+import { cutAtCapacity, ELIXIR_TEXT_CAPACITY } from '../shared/field-cut';
 import { RegexExtractor } from './regex-extractor';
 import { CsvExporter } from './csv-exporter';
 import {
@@ -25,6 +26,22 @@ import {
   ParseResult,
   ICsvExporter,
 } from '../../shared/base-converter';
+
+/** What the bank appends to the payer's name and address: " ELIXIR 01-09-2026". */
+const CLEARING_SUFFIX = /\s+ELIXIR\s+\d{2}-\d{2}-\d{4}\s*$/;
+
+/**
+ * The fields cut off at their length limit (see field-cut.ts). This XML keeps the
+ * payer's title and name-and-address as single strings, with no limit of its own
+ * seen in the test files (130 and 90 characters at most), so the payer's bank's
+ * 4 × 35 is the only one that can have cut them.
+ */
+function cutFieldsOf(transaction: XmlTransaction): string[] {
+  return [
+    ...cutAtCapacity(transaction.descBase, ELIXIR_TEXT_CAPACITY),
+    ...cutAtCapacity(transaction.descOpt.replace(CLEARING_SUFFIX, ''), ELIXIR_TEXT_CAPACITY),
+  ];
+}
 
 export class SantanderXmlConverter extends BaseConverter<XmlTransaction> {
   private parser: SantanderXmlParser;
@@ -74,6 +91,7 @@ export class SantanderXmlConverter extends BaseConverter<XmlTransaction> {
     return {
       descBase: transaction.descBase,
       descOpt: transaction.descOpt,
+      cutFields: cutFieldsOf(transaction),
       exeDate: transaction.exeDate,
       creatDate: transaction.creatDate,
       value: transaction.value,

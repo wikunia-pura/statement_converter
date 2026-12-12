@@ -13,6 +13,9 @@
  * back. The database sanitizer, both rule forms and the matcher all go through
  * these two functions, which is what keeps one apartment and five apartments
  * from being two different code paths.
+ *
+ * The phrases are stored the same way — the first in `matchText`, the rest in
+ * `additionalMatchTexts` — and read the same way, through `mappingPhrases`.
  */
 
 import { ApartmentMapping, ApartmentMappingTarget } from './types';
@@ -20,6 +23,93 @@ import { isAccountSymbol } from './apartment-account';
 
 /** Case-insensitive identity of an apartment number, for dedupe. */
 const key = (apartmentNumber: string): string => apartmentNumber.trim().toUpperCase();
+
+/**
+ * The number a rule's `recognizedApartment` holds, as the pipeline compares it:
+ * trimmed and upper-cased — or null when the value is empty or no apartment
+ * number at all. Only what the text can be read as fits: digits, at most one
+ * letter after them ("4", "17A").
+ */
+export function normalizeRecognizedApartment(raw: string | null | undefined): string | null {
+  const value = (raw ?? '').trim().toUpperCase();
+  return /^\d{1,4}[A-Z]?$/.test(value) ? value : null;
+}
+
+/**
+ * A phrase as the matcher looks for it in a transfer: trimmed, lower-cased, the
+ * Polish letters without their marks — and nothing else, spacing included. The
+ * one definition the matcher, the duplicate checks and the review card share, so
+ * two phrases are "the same" exactly when the matcher cannot tell them apart.
+ */
+export function phraseNeedle(phrase: string): string {
+  return phrase
+    .trim()
+    .toLowerCase()
+    .replace(/ą/g, 'a')
+    .replace(/ć/g, 'c')
+    .replace(/ę/g, 'e')
+    .replace(/ł/g, 'l')
+    .replace(/ń/g, 'n')
+    .replace(/ó/g, 'o')
+    .replace(/ś/g, 's')
+    .replace(/[źż]/g, 'z');
+}
+
+/**
+ * A list of phrases as a rule keeps them: trimmed, empty ones dropped, and each
+ * phrase once — compared as the matcher compares them (phraseNeedle), so
+ * "LAKOWA" and "Łąkowa" are one phrase.
+ */
+function cleanPhrases(raw: ReadonlyArray<string | null | undefined>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const value of raw) {
+    const phrase = (typeof value === 'string' ? value : '').trim();
+    if (!phrase || seen.has(phraseNeedle(phrase))) continue;
+    seen.add(phraseNeedle(phrase));
+    out.push(phrase);
+  }
+  return out;
+}
+
+/** Every phrase the rule fires on, the primary (`matchText`) first. */
+export function mappingPhrases(mapping: Pick<ApartmentMapping, 'matchText' | 'additionalMatchTexts'>): string[] {
+  return cleanPhrases([mapping.matchText, ...(mapping.additionalMatchTexts ?? [])]);
+}
+
+type RuleIdentity = Pick<ApartmentMapping, 'matchText' | 'additionalMatchTexts' | 'recognizedApartment'>;
+
+/**
+ * What a rule answers, one key per phrase: the phrase (case and diacritics
+ * aside) with the number it corrects. One payer may have two rules with one
+ * phrase — read 4 → 43 and read 5 → 51 — but never two that answer the same
+ * payment. In the order of `mappingPhrases`.
+ */
+export function mappingRuleKeys(mapping: RuleIdentity): string[] {
+  const reading = normalizeRecognizedApartment(mapping.recognizedApartment) ?? '';
+  return mappingPhrases(mapping).map((phrase) => `${phraseNeedle(phrase)}|${reading}`);
+}
+
+/**
+ * The other rule that already answers one of this rule's phrases for the same
+ * reading, with that phrase — or null. Saving both would leave the matcher to
+ * pick whichever comes first.
+ */
+export function conflictingRule(
+  rules: ReadonlyArray<ApartmentMapping>,
+  candidate: RuleIdentity,
+  ignoreId?: string,
+): { rule: ApartmentMapping; phrase: string } | null {
+  const phrases = mappingPhrases(candidate);
+  const keys = mappingRuleKeys(candidate);
+  for (const rule of rules) {
+    if (ignoreId !== undefined && rule.id === ignoreId) continue;
+    const taken = new Set(mappingRuleKeys(rule));
+    const index = keys.findIndex((k) => taken.has(k));
+    if (index >= 0) return { rule, phrase: phrases[index] };
+  }
+  return null;
+}
 
 /**
  * Every apartment the rule points at, primary first: trimmed, deduplicated, and
@@ -58,18 +148,21 @@ export function hasApartmentChoice(mapping: ApartmentMapping): boolean {
 }
 
 /**
- * Assemble a storable rule from a phrase and a list of apartments, or null when
- * the list holds no usable apartment (then there is no rule to save).
+ * Assemble a storable rule from its phrases and a list of apartments, or null
+ * when there is no phrase or no usable apartment (then there is no rule to save).
  *
- * The first usable apartment becomes the primary one; the rest go to
- * `additionalApartments`, which is omitted entirely for a single-apartment rule
- * so those rows stay byte-for-byte what they were before this feature.
+ * The first phrase becomes `matchText` and the rest `additionalMatchTexts`; the
+ * first usable apartment becomes the primary one and the rest go to
+ * `additionalApartments`. Both lists are omitted entirely when empty, so a rule
+ * with one phrase and one apartment stays byte-for-byte what it was before these
+ * features. The same goes for `recognizedApartment`, kept only when it is a
+ * usable number.
  */
 export function buildApartmentMapping(
-  base: { id: string; matchText: string; note?: string },
+  base: { id: string; phrases: ReadonlyArray<string>; note?: string; recognizedApartment?: string | null },
   targets: ApartmentMappingTarget[],
 ): ApartmentMapping | null {
-  const matchText = base.matchText.trim();
+  const [matchText, ...morePhrases] = cleanPhrases(base.phrases);
   if (!matchText) return null;
 
   const cleaned = mappingTargets({
@@ -83,9 +176,12 @@ export function buildApartmentMapping(
   if (!primary) return null;
 
   const note = (base.note ?? '').trim();
+  const recognizedApartment = normalizeRecognizedApartment(base.recognizedApartment);
   return {
     id: base.id,
     matchText,
+    ...(morePhrases.length > 0 ? { additionalMatchTexts: morePhrases } : {}),
+    ...(recognizedApartment ? { recognizedApartment } : {}),
     apartmentNumber: primary.apartmentNumber,
     ...(primary.kontoLokalu ? { kontoLokalu: primary.kontoLokalu } : {}),
     ...(extras.length > 0 ? { additionalApartments: extras } : {}),
@@ -93,9 +189,58 @@ export function buildApartmentMapping(
   };
 }
 
+/**
+ * An address's rules as they are stored: blank entries dropped, every rule with a
+ * stable id and trimmed fields. A rule needs a phrase and at least one apartment
+ * to be usable. Every field is rebuilt by name, so a field missing here is a
+ * field every save strips — the phrases after the first included.
+ *
+ * The apartment list (one or many) is normalized by buildApartmentMapping: it
+ * trims, deduplicates and keeps only real account symbols — a bare "17A" in the
+ * account field would name the apartment while claiming to be its account, and
+ * the exporters would have no way to tell the difference.
+ */
+export function sanitizeApartmentMappings(raw: ReadonlyArray<ApartmentMapping> | undefined): ApartmentMapping[] {
+  if (!raw || raw.length === 0) return [];
+  const out: ApartmentMapping[] = [];
+  const seen = new Set<string>();
+  for (const m of raw) {
+    const base = {
+      id: m.id || `${Date.now()}-${out.length}`,
+      note: m.note,
+      recognizedApartment: m.recognizedApartment,
+    };
+    const built = buildApartmentMapping(
+      {
+        ...base,
+        phrases: mappingPhrases({
+          matchText: m.matchText ?? '',
+          additionalMatchTexts: Array.isArray(m.additionalMatchTexts) ? m.additionalMatchTexts : undefined,
+        }),
+      },
+      mappingTargets(m),
+    );
+    if (!built) continue;
+    // Guard against duplicate rules within one address: a phrase (case and
+    // diacritics aside) an earlier rule already answers for the same reading is
+    // dropped, and a rule left with no phrase with it — one payer may still have
+    // a rule for "read 4" and another for "read 5".
+    const keys = mappingRuleKeys(built);
+    const phrases = mappingPhrases(built).filter((_, i) => !seen.has(keys[i]));
+    if (phrases.length === 0) continue;
+    const mapping = phrases.length === keys.length
+      ? built
+      : buildApartmentMapping({ ...base, phrases }, mappingTargets(built));
+    if (!mapping) continue;
+    for (const key of mappingRuleKeys(mapping)) seen.add(key);
+    out.push(mapping);
+  }
+  return out;
+}
+
 // ── Address-book TXT format ────────────────────────────────────────────────
 //
-//   MAP: <phrase> => <apartments> [| KONTO: <symbol>] [| <note>]
+//   MAP: <phrase> => <apartments> [| FRAZA: <phrase>]… [| KONTO: <symbol>] [| ROZPOZNANY: <number>] [| <note>]
 //
 // <apartments> is one apartment, or several separated by ";", each able to carry
 // its own account after "=":
@@ -108,6 +253,20 @@ export function buildApartmentMapping(
 // still import into older ones, and files exported by older ones still import
 // here. The account segment is recognised by its tag rather than by position,
 // because in files older still that slot holds the note.
+//
+// A rule that corrects one reading carries it in a "ROZPOZNANY:" segment:
+//
+//   MAP: JAN TESTOWY => 43 | ROZPOZNANY: 4 | bank ucina adres do „103M4”
+//
+// A build that predates the field reads that segment as part of the note, and the
+// rule as a plain phrase rule — the phrase names one payer, so it still books
+// that payer's apartment.
+//
+// Every phrase after the first has a "FRAZA:" segment of its own:
+//
+//   MAP: JAN TESTOWY 00-001 WARSZAWA => 43 | FRAZA: TESTOWY JAN UL TESTOWA 1M4 | KONTO: 204-000043
+//
+// A build that predates them reads them as note too, and matches on the first.
 
 const MAPPING_LINE = /^\s*MAP:\s*(.+)=>\s*([^|]+?)((?:\s*\|\s*[^|]+)*)$/;
 
@@ -120,12 +279,16 @@ export function formatApartmentMappingLine(mapping: ApartmentMapping): string {
         .map(t => (t.kontoLokalu ? `${t.apartmentNumber}=${t.kontoLokalu}` : t.apartmentNumber))
         .join('; ')
     : targets[0]?.apartmentNumber ?? mapping.apartmentNumber;
+  const recognized = normalizeRecognizedApartment(mapping.recognizedApartment);
+  const [first, ...morePhrases] = mappingPhrases(mapping);
   const segments = [
+    ...morePhrases.map((phrase) => `FRAZA: ${phrase}`),
     ...(!multi && targets[0]?.kontoLokalu ? [`KONTO: ${targets[0].kontoLokalu}`] : []),
+    ...(recognized ? [`ROZPOZNANY: ${recognized}`] : []),
     ...(mapping.note ? [mapping.note] : []),
   ];
   const suffix = segments.length > 0 ? ` | ${segments.join(' | ')}` : '';
-  return `MAP: ${mapping.matchText} => ${apartments}${suffix}`;
+  return `MAP: ${first ?? mapping.matchText} => ${apartments}${suffix}`;
 }
 
 /**
@@ -143,7 +306,14 @@ export function parseApartmentMappingLine(line: string): ApartmentMapping | null
     .filter(part => part.length > 0);
   const kontoSegment = segments.find(part => /^KONTO:/i.test(part));
   const kontoLokalu = kontoSegment?.replace(/^KONTO:\s*/i, '').trim();
-  const note = segments.filter(part => part !== kontoSegment).join(' | ').trim();
+  const recognizedSegment = segments.find(part => /^ROZPOZNANY:/i.test(part));
+  const recognizedApartment = recognizedSegment?.replace(/^ROZPOZNANY:\s*/i, '').trim();
+  const phraseSegments = segments.filter(part => /^FRAZA:/i.test(part));
+  const morePhrases = phraseSegments.map(part => part.replace(/^FRAZA:\s*/i, '').trim());
+  const note = segments
+    .filter(part => part !== kontoSegment && part !== recognizedSegment && !phraseSegments.includes(part))
+    .join(' | ')
+    .trim();
 
   const targets: ApartmentMappingTarget[] = match[2]
     .split(';')
@@ -159,5 +329,8 @@ export function parseApartmentMappingLine(line: string): ApartmentMapping | null
     targets[0] = { ...targets[0], kontoLokalu };
   }
 
-  return buildApartmentMapping({ id: '', matchText: match[1].trim(), note }, targets);
+  return buildApartmentMapping(
+    { id: '', phrases: [match[1].trim(), ...morePhrases], note, recognizedApartment },
+    targets,
+  );
 }

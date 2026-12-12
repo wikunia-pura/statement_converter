@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   HELD_BACK_CONFIDENCE,
+  apartmentAtCut,
   apartmentGlueInText,
   apartmentSplitInText,
   apartmentWidthImplausible,
@@ -178,5 +179,65 @@ describe('width guard', () => {
 
   it('a held-back reading sits under any review threshold', () => {
     expect(HELD_BACK_CONFIDENCE).toBeLessThan(50);
+  });
+});
+
+describe('cut guard — the apartment read off the end of a field the bank cut', () => {
+  // PKO BP keeps 27 characters per ~32/~33: "…AL TESTOWA 103M43" arrives as "…103M4".
+  const ADDRESS = 'XXXXXXXXX A AL TESTOWA 103M4';
+  const TEXT = `OPLATA ZA MIESZKANIE TESTOWY JAN 00-001 WARSZAWA ${ADDRESS}`;
+
+  it('the number at the very end of a cut field is held', () => {
+    expect(apartmentAtCut([ADDRESS], TEXT, '4')).toBe(ADDRESS);
+  });
+
+  it('a lettered number at the cut is held, case-insensitively', () => {
+    const field = 'UL TESTOWA 7 LOK 12a';
+    expect(apartmentAtCut([field], `CZYNSZ ${field}`, '12A')).toBe(field);
+  });
+
+  it('a different number at the cut is no evidence about the apartment', () => {
+    expect(apartmentAtCut([ADDRESS], TEXT, '7')).toBeNull();
+    // "4" is only part of the digit run at the cut.
+    expect(apartmentAtCut(['UL TESTOWA 7 LOK 14'], 'UL TESTOWA 7 LOK 14', '4')).toBeNull();
+  });
+
+  it('a cut field ending in a word or a postal code is not about the apartment', () => {
+    expect(apartmentAtCut(['TESTOWY JAN 00-001 WARSZAW'], 'TESTOWY JAN 00-001 WARSZAW LOK 4', '4')).toBeNull();
+  });
+
+  it('the same apartment stated anywhere else settles it', () => {
+    expect(apartmentAtCut([ADDRESS], `CZYNSZ LOK. 4 LISTOPAD ${ADDRESS}`, '4')).toBeNull();
+    expect(apartmentAtCut([ADDRESS], `CZYNSZ TESTOWA 103/4 ${ADDRESS}`, '4')).toBeNull();
+    expect(apartmentAtCut([ADDRESS], `CZYNSZ M. 4 ${ADDRESS}`, '4')).toBeNull();
+  });
+
+  it('a longer number stated elsewhere does not settle it', () => {
+    expect(apartmentAtCut([ADDRESS], `CZYNSZ LOK 43 ${ADDRESS}`, '4')).toBe(ADDRESS);
+  });
+
+  it('a postal code glued to the stated number is split off first', () => {
+    // "M.400-001" is apartment 4 in 00-001, as the glue guard reads it.
+    expect(apartmentAtCut([ADDRESS], `TESTOWA 5 M.400-001 WARSZAWA ${ADDRESS}`, '4')).toBeNull();
+    // "/40-001" is a postal code, not apartment 4.
+    expect(apartmentAtCut([ADDRESS], `TESTOWA 5/40-001 WARSZAWA ${ADDRESS}`, '4')).toBe(ADDRESS);
+  });
+
+  it('a field re-spaced in the text is still found', () => {
+    expect(apartmentAtCut(['A AL TESTOWA  103M4'], 'TESTOWY JAN A AL TESTOWA 103M4', '4')).toBe(
+      'A AL TESTOWA  103M4'
+    );
+  });
+
+  it('a field missing from the text holds the row — nothing can corroborate it', () => {
+    expect(apartmentAtCut([ADDRESS], 'CZYNSZ LOK 4', '4')).toBe(ADDRESS);
+  });
+
+  it('no cut fields, no number or a non-number apartment is never held', () => {
+    expect(apartmentAtCut([], TEXT, '4')).toBeNull();
+    expect(apartmentAtCut(undefined, TEXT, '4')).toBeNull();
+    expect(apartmentAtCut([ADDRESS], TEXT, null)).toBeNull();
+    expect(apartmentAtCut([ADDRESS], TEXT, 'ZGN')).toBeNull();
+    expect(apartmentAtCut([ADDRESS], TEXT, '12-14')).toBeNull();
   });
 });

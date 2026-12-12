@@ -159,7 +159,7 @@ import { ZADANIE_ATTACHMENT_MAX_BYTES, ZADANIE_STORAGE_KEY, isValidDayKey } from
 import { NOTIFICATION_DEFS } from '../shared/notifications';
 import type { NotificationId, NotificationPrefs } from '../shared/notifications';
 import { normalizeAccount } from '../shared/account-extractor';
-import { buildApartmentMapping, mappingTargets } from '../shared/apartment-mapping';
+import { sanitizeApartmentMappings } from '../shared/apartment-mapping';
 import { DEFAULT_AI_MODEL, resolveAiModel } from '../shared/ai-models';
 import { EDeklaracjeSrodowisko, EDeklaracjeWysylka, normalizeSrodowisko } from '../shared/e-deklaracje';
 import { WysylkaRozstrzygniecie, czekaNaUpo, niepewnaOtwarta } from '../shared/e-deklaracje';
@@ -930,34 +930,9 @@ class DatabaseService {
     return canonical;
   }
 
-  /**
-   * Drop blank entries and ensure every mapping has a stable id and trimmed
-   * fields. A mapping needs a matchText and at least one apartment to be usable.
-   *
-   * The apartment list (one or many) is normalized by buildApartmentMapping: it
-   * trims, deduplicates and keeps only real account symbols — a bare "17A" in the
-   * account field would name the apartment while claiming to be its account, and
-   * the exporters would have no way to tell the difference.
-   */
+  /** See sanitizeApartmentMappings (shared/apartment-mapping.ts). */
   private sanitizeApartmentMappings(raw: ApartmentMapping[] | undefined): ApartmentMapping[] {
-    if (!raw || raw.length === 0) return [];
-    const out: ApartmentMapping[] = [];
-    const seen = new Set<string>();
-    for (const m of raw) {
-      const matchText = (m.matchText ?? '').trim();
-      if (!matchText) continue;
-      // Guard against duplicate phrases (case-insensitive) within one address.
-      const key = matchText.toLowerCase();
-      if (seen.has(key)) continue;
-      const mapping = buildApartmentMapping(
-        { id: m.id || `${Date.now()}-${out.length}`, matchText, note: m.note },
-        mappingTargets(m),
-      );
-      if (!mapping) continue;
-      seen.add(key);
-      out.push(mapping);
-    }
-    return out;
+    return sanitizeApartmentMappings(raw);
   }
 
   /**

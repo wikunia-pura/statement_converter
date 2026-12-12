@@ -11,7 +11,7 @@
  *   - Regex extraction via shared AddressMatcher
  */
 
-import { AliorMT940Parser } from './parser';
+import { AliorMT940Parser, ADDRESS_LINE_WIDTH } from './parser';
 import { RegexExtractor } from './regex-extractor';
 import { CsvExporter } from './csv-exporter';
 import {
@@ -27,6 +27,34 @@ import {
   ICsvExporter,
 } from '../../shared/base-converter';
 import type { ReviewHoldReason } from '../../shared/types';
+import {
+  cutLines,
+  cutStreamAtCapacity,
+  ELIXIR_TEXT_CAPACITY,
+  mt940RawSubfields,
+} from '../shared/field-cut';
+
+/**
+ * The fields Alior cut off at their length limit (see field-cut.ts). Alior keeps
+ * the payer's bank's lines of name and address as they came, `<27` `<28` `<29`
+ * of 35 characters, with `<60` (27) going on where `<29` is full; a full line
+ * with nothing after it lost its end ("…UL. TESTOWA 4/67 00"). The title's
+ * subfields are 35 or 27 wide depending on the sender, so only a title as long
+ * as the payer's bank can send counts as cut.
+ */
+function cutFieldsOf(transaction: AliorTransaction): string[] {
+  const sub = mt940RawSubfields(transaction.raw.field86, '<');
+  return [
+    ...cutLines(
+      ['27', '28', '29', '60'].map((tag) => sub.get(tag)),
+      [ADDRESS_LINE_WIDTH, ADDRESS_LINE_WIDTH, ADDRESS_LINE_WIDTH, 27],
+    ),
+    ...cutStreamAtCapacity(
+      ['20', '21', '22', '23', '24', '25'].map((tag) => sub.get(tag)),
+      ELIXIR_TEXT_CAPACITY,
+    ),
+  ];
+}
 
 export class AliorConverter extends BaseConverter<AliorTransaction> {
   private parser: AliorMT940Parser;
@@ -85,6 +113,7 @@ export class AliorConverter extends BaseConverter<AliorTransaction> {
     return {
       descBase: transaction.details.description.join(' '),
       descOpt,
+      cutFields: cutFieldsOf(transaction),
       exeDate: transaction.valueDate,
       creatDate: transaction.entryDate,
       value: transaction.debitCredit === 'C' ? transaction.amount : -transaction.amount,

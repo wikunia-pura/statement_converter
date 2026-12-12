@@ -437,6 +437,7 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{ksiegowaniaPriorytety}', String(counts.ksiegowaniaPriorytety))
       .replace('{ksiegowaniaUwagi}', String(counts.ksiegowaniaUwagi))
       .replace('{ksiegowaniaPrzypisania}', String(counts.ksiegowaniaPrzypisania))
+      .replace('{ksiegowaniaNieksiegowalne}', String(counts.ksiegowaniaNieksiegowalne))
       .replace('{ksiegowaniaPliki}', String(counts.ksiegowaniaPliki))
       .replace('{ksiegowaniaKonwersje}', String(counts.ksiegowaniaKonwersje))
       .replace('{mailingTypy}', String(counts.mailingTypy))

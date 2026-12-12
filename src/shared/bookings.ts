@@ -15,7 +15,16 @@
  * without another round trip.
  */
 
-import { Adres, Bank, ConversionHistory, KontoTyp, KsiegowaniePlik, KsiegowaniePriorytet, KsiegowanieUwaga } from './types';
+import {
+  Adres,
+  Bank,
+  ConversionHistory,
+  KontoTyp,
+  KsiegowanieNieksiegowalne,
+  KsiegowaniePlik,
+  KsiegowaniePriorytet,
+  KsiegowanieUwaga,
+} from './types';
 import { adresPartOfOutputPath, sanitizeForFilename } from './outputPaths';
 import { pdfForStatement } from './statement-scan';
 import { normalizeName } from './text';
@@ -510,6 +519,12 @@ export interface AddressBookingGroup {
   priorityRank: number | null;
   /** The priority row behind `priorityRank`, for editing and removing it. */
   priority: KsiegowaniePriorytet | null;
+  /**
+   * Marked "nieksięgowalna" for this month (nothing to post — the bank sent no
+   * statement…); null when posted as usual. The mark wins: the community counts
+   * only under the "Nieksięgowalne" tile, whatever its files.
+   */
+  nieksiegowalne: KsiegowanieNieksiegowalne | null;
   /** Every note on this community, newest first — open and resolved. */
   uwagi: KsiegowanieUwaga[];
   /** …of which still open: what the Converter warns about. */
@@ -593,13 +608,16 @@ export type BookingGrouping = 'none' | 'bank' | 'status';
  *   statement waits for its conversion;
  * - `missing` "Niezaksięgowane" (the tile of that name): no accounting file and
  *   no statement waiting;
- * - `done` "Zaksięgowane": every file ticked in DOM, nothing waiting.
+ * - `done` "Zaksięgowane": every file ticked in DOM, nothing waiting;
+ * - `excluded` "Nieksięgowalne": marked as having nothing to post this month —
+ *   the mark wins over the files, as it does in the tiles.
  * A community with both a file for DOM and a statement to convert is `todo`:
  * the work already half done comes first.
  */
-export type StatusSection = 'todo' | 'ready' | 'missing' | 'done';
+export type StatusSection = 'todo' | 'ready' | 'missing' | 'done' | 'excluded';
 
 export function statusSectionOf(group: AddressBookingGroup): StatusSection {
+  if (group.nieksiegowalne) return 'excluded';
   if (group.state === 'todo' || group.state === 'partial') return 'todo';
   if (group.ready > 0) return 'ready';
   if (group.state === 'done') return 'done';
@@ -616,7 +634,7 @@ export function sectionOf(group: AddressBookingGroup, grouping: 'bank' | 'status
   return { grouping, key: `status:${status}`, status };
 }
 
-const STATUS_ORDER: Record<StatusSection, number> = { todo: 0, ready: 1, missing: 2, done: 3 };
+const STATUS_ORDER: Record<StatusSection, number> = { todo: 0, ready: 1, missing: 2, done: 3, excluded: 4 };
 
 /** Section order: banks by name (then several, then none); statuses as the work goes. */
 export function compareSections(a: BookingSection, b: BookingSection, locale: string): number {
@@ -684,9 +702,13 @@ export interface BookingTotals {
    * The month's denominator: every community on the list. That is the address
    * book, plus any community that has work this month but has since been
    * removed from the book — its work is real and still shown, so counting it
-   * keeps `dom` a subset of this and the progress bar inside 100%.
+   * keeps `dom` a subset of this and the progress bar inside 100%. Communities
+   * marked "nieksięgowalna" for the month are left out — of this and of every
+   * community count below — and counted in `excluded` alone.
    */
   addresses: number;
+  /** Communities marked "nieksięgowalna" for the month. */
+  excluded: number;
   /** Communities with no accounting file at all this month. */
   unbooked: number;
   /** Communities whose file is generated but not (fully) ticked in DOM. */
@@ -747,6 +769,7 @@ export function groupByAddress(
   uwagi: KsiegowanieUwaga[] = [],
   pliki: KsiegowaniePlik[] = [],
   banks: Bank[] = [],
+  nieksiegowalne: KsiegowanieNieksiegowalne[] = [],
 ): { groups: AddressBookingGroup[]; totals: BookingTotals } {
   const inMonth = new Map<string, BookingRow[]>();
   const lastBookingEver = new Map<string, string>();
@@ -787,6 +810,13 @@ export function groupByAddress(
     const key = groupKeyOfAdresRef(p, refIndex);
     // Unique per community and month in the table; keep the first if not.
     if (!priorityByKey.has(key)) priorityByKey.set(key, p);
+  }
+  // This month's "nieksięgowalna" marks, the same way.
+  const excludedByKey = new Map<string, KsiegowanieNieksiegowalne>();
+  for (const n of nieksiegowalne) {
+    if (n.monthKey !== monthKey) continue;
+    const key = groupKeyOfAdresRef(n, refIndex);
+    if (!excludedByKey.has(key)) excludedByKey.set(key, n);
   }
   const uwagiByKey = new Map<string, KsiegowanieUwaga[]>();
   for (const u of uwagi) {
@@ -900,6 +930,7 @@ export function groupByAddress(
       // The rank is settled for the whole list below, once every group exists.
       priorityRank: null,
       priority: unassigned ? null : priorityByKey.get(key) ?? null,
+      nieksiegowalne: unassigned ? null : excludedByKey.get(key) ?? null,
       uwagi: unassigned ? [] : newestFirst(uwagiByKey.get(key) ?? []),
       openUwagi: unassigned ? 0 : (uwagiByKey.get(key) ?? []).filter((u) => !u.resolvedAt).length,
       statements,
@@ -953,13 +984,21 @@ export function groupByAddress(
   // wherever they are shown. The catch-all bucket is a row, not a community, so
   // it never inflates the community counters, but its files are real accounting
   // files and do count as such.
-  const communities = groups.filter((g) => !g.unassigned);
+  //
+  // A community marked "nieksięgowalna" leaves every community count and the
+  // progress bar: it has nothing to post this month, so it must not stand among
+  // the work still to do, nor keep the bar from 100%. It counts in `excluded`
+  // alone — the tile that lists it. (Its files, if any came anyway, stay in the
+  // file counters: they are real files.)
+  const listed = groups.filter((g) => !g.unassigned);
+  const communities = listed.filter((g) => !g.nieksiegowalne);
   const generated = groups.reduce((sum, g) => sum + g.generated, 0);
   const booked = groups.reduce((sum, g) => sum + g.booked, 0);
 
   const totals: BookingTotals = {
     rows: groups.length,
     addresses: communities.length,
+    excluded: listed.length - communities.length,
     unbooked: communities.filter((g) => g.state === 'missing').length,
     waiting: communities.filter((g) => g.todo > 0).length,
     dom: communities.filter((g) => g.state === 'done').length,
@@ -1003,7 +1042,8 @@ export type BookingFilter =
   | 'errors'
   | 'ready'
   | 'nofiles'
-  | 'nopdf';
+  | 'nopdf'
+  | 'excluded';
 
 /**
  * The dashboard's filter tiles, left to right, until the person arranges them:
@@ -1018,6 +1058,7 @@ export const DEFAULT_BOOKING_TILE_ORDER: readonly BookingFilter[] = [
   'nofiles',
   'nopdf',
   'errors',
+  'excluded',
 ];
 
 /**
@@ -1034,7 +1075,12 @@ export function resolveBookingTileOrder(saved: readonly string[] | null | undefi
 }
 
 export function matchesBookingFilter(group: AddressBookingGroup, filter: BookingFilter): boolean {
+  // A "nieksięgowalna" community is under its own tile only (and "Wszystkie") —
+  // the same rule as the counts in `groupByAddress`.
+  if (group.nieksiegowalne) return filter === 'all' || filter === 'excluded';
   switch (filter) {
+    case 'excluded':
+      return false;
     case 'unbooked':
       return group.state === 'missing' && !group.unassigned;
     case 'waiting':
@@ -1099,10 +1145,13 @@ export function sortGroups(groups: AddressBookingGroup[], sort: BookingSort, loc
       return bt - at || byName(a, b);
     });
   }
+  // A "nieksięgowalna" community has nothing to do this month: below them all.
+  const rankOf = (g: AddressBookingGroup) => (g.nieksiegowalne ? 4 : rank[g.state]);
+  const failed = (g: AddressBookingGroup) => g.errors > 0 && !g.nieksiegowalne;
   return copy.sort((a, b) => {
     // Errors bubble to the very top: they mean nothing was generated at all.
-    if ((a.errors > 0) !== (b.errors > 0)) return a.errors > 0 ? -1 : 1;
-    if (rank[a.state] !== rank[b.state]) return rank[a.state] - rank[b.state];
+    if (failed(a) !== failed(b)) return failed(a) ? -1 : 1;
+    if (rankOf(a) !== rankOf(b)) return rankOf(a) - rankOf(b);
     return byName(a, b);
   });
 }

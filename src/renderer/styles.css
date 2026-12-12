@@ -7417,9 +7417,13 @@ body.dark-mode .month-art {
 
 /* --------------------------- Category tiles ----------------------------- */
 
+/* One row, always: the tiles share the width however many there are, and a
+   long label or hint wraps inside its tile — a tile never drops to a second
+   row. */
 .ksieg-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--s-3);
 }
 
@@ -7428,7 +7432,9 @@ body.dark-mode .month-art {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: var(--s-4) var(--s-4) var(--s-4) var(--s-5);
+  min-width: 0;
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  overflow-wrap: break-word;
   text-align: left;
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
@@ -9963,6 +9969,50 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   background: var(--warning-bg);
   border-color: var(--warning-border);
   color: var(--warning);
+}
+
+/* "Nieksięgowalna": nothing to post this month — the bank sent no statement…
+   Slate, not a state colour (it is neither done nor late), and struck through
+   like its icon: the row stays on the list but plainly out of the month's work. */
+.ksieg-row--excluded {
+  --excl-stripes: repeating-linear-gradient(
+    135deg,
+    transparent 0 10px,
+    color-mix(in srgb, var(--text-secondary) 7%, transparent) 10px 20px
+  );
+  border-left-color: var(--text-secondary);
+  border-left-style: dashed;
+  background-image: var(--excl-stripes);
+}
+/* The row's hover repaints the whole background — keep the stripes under it. */
+.ksieg-row--excluded:hover { background-image: var(--excl-stripes); }
+.ksieg-row--excluded .ksieg-row__glyph {
+  background: color-mix(in srgb, var(--text-secondary) 14%, transparent);
+  color: var(--text-secondary);
+}
+.ksieg-row--excluded .ksieg-row__name-text { color: var(--text-secondary); }
+
+.ksieg-excl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--text-secondary);
+  border-radius: var(--r-pill);
+  background: var(--text-secondary);
+  color: var(--bg-surface);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+/* One box with the other badges beside the name. */
+.ksieg-row__name > .ksieg-excl-badge {
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 8px;
+  line-height: 1;
+  letter-spacing: 0;
 }
 
 /* Under the row's head, across both columns: what is written about this
@@ -15077,6 +15127,34 @@ body.dark-mode .ksieg-act--book { color: #0b1a12; }
   color: var(--text-tertiary);
   cursor: default;
 }
+
+/* "Nieksięgowalna" in the slot. Offered where the row has nothing else to do —
+   quiet and dashed, like the "–" it replaces — and, once marked, a slate square
+   in the chip's colour that turns into the undo glyph on hover, as ✓ does,
+   since a click takes the mark off. */
+.ksieg-act--excl-mark {
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--text-tertiary);
+}
+.ksieg-act--excl-mark:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--text-secondary);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+.ksieg-act--excl {
+  background: var(--text-secondary);
+  border-color: var(--text-secondary);
+  color: var(--bg-surface);
+}
+.ksieg-act--excl:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+.ksieg-act--excl:hover:not(:disabled) .ksieg-act__done { display: none; }
+.ksieg-act--excl:hover:not(:disabled) .ksieg-act__undo { display: inline; }
 
 
 /* The priority queue is reordered on the dashboard itself: grab a queue row's

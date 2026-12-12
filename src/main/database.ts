@@ -57,6 +57,7 @@ import {
   ZADANIE_KOMENTARZ_MAX_LENGTH,
   KsiegowaniePriorytet,
   KsiegowaniePrzypisanie,
+  KsiegowanieNieksiegowalne,
   KsiegowanieUwaga,
   KsiegowaniePlik,
   MailingAdresaci,
@@ -272,6 +273,8 @@ const KS_PRIORYTET_COLS =
   'id, monthKey:month_key, adresId:adres_id, adresNazwa:adres_nazwa, position, notatka, notatkaBy:notatka_by, mentions, createdBy:created_by, createdAt:created_at';
 const KS_PRZYPISANIE_COLS =
   'id, monthKey:month_key, adresId:adres_id, adresNazwa:adres_nazwa, email, assignedBy:assigned_by, assignedAt:assigned_at';
+const KS_NIEKSIEGOWALNE_COLS =
+  'id, monthKey:month_key, adresId:adres_id, adresNazwa:adres_nazwa, createdBy:created_by, createdAt:created_at';
 const KS_PLIK_COLS =
   'id, monthKey:month_key, kind, status, errorMessage:error_message, adresId:adres_id, adresNazwa:adres_nazwa, ' +
   'accountNumber:account_number, accountTypeName:account_type_name, bankId:bank_id, bankName:bank_name, ' +
@@ -5787,6 +5790,65 @@ class DatabaseService {
     return unwrap(data, error, 'setKsiegowaniePrzypisanie') as unknown as KsiegowaniePrzypisanie;
   }
 
+  async getKsiegowaniaNieksiegowalne(): Promise<KsiegowanieNieksiegowalne[]> {
+    const rows = await fetchAllPaged<any>('getKsiegowaniaNieksiegowalne', (from, to) =>
+      getSupabase()
+        .from('ksiegowania_nieksiegowalne')
+        .select(KS_NIEKSIEGOWALNE_COLS)
+        .order('month_key', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    return rows.map(r => DatabaseService.nieksiegowalneRow(r));
+  }
+
+  private static nieksiegowalneRow(r: any): KsiegowanieNieksiegowalne {
+    return { ...r, adresId: r.adresId ?? null, createdBy: r.createdBy ?? '' } as KsiegowanieNieksiegowalne;
+  }
+
+  /**
+   * Mark a community "nieksięgowalna" for a month. One row per (month,
+   * community): one somebody has just marked keeps their mark — two people
+   * marking at once is not an error.
+   */
+  async addKsiegowanieNieksiegowalne(
+    monthKey: string,
+    adresId: number | null,
+    adresNazwa: string,
+    by: string,
+  ): Promise<KsiegowanieNieksiegowalne> {
+    const nazwa = adresNazwa.trim();
+    if (!/^\d{4}-\d{2}$/.test(monthKey)) throw new AppError('monthInvalid');
+    if (!nazwa) throw new AppError('ksNieksiegowalneNeedsAdres');
+    const { data, error } = await getSupabase()
+      .from('ksiegowania_nieksiegowalne')
+      .insert({ month_key: monthKey, adres_id: adresId, adres_nazwa: nazwa, created_by: by })
+      .select(KS_NIEKSIEGOWALNE_COLS)
+      .single();
+    if (error && (error as { code?: string }).code === '23505') {
+      const existing = await getSupabase()
+        .from('ksiegowania_nieksiegowalne')
+        .select(KS_NIEKSIEGOWALNE_COLS)
+        .eq('month_key', monthKey)
+        .eq('adres_nazwa', nazwa)
+        .single();
+      return DatabaseService.nieksiegowalneRow(
+        unwrap(existing.data, existing.error, 'addKsiegowanieNieksiegowalne (już oznaczona)'),
+      );
+    }
+    return DatabaseService.nieksiegowalneRow(unwrap(data, error, 'addKsiegowanieNieksiegowalne'));
+  }
+
+  /** Take the mark off — the community is posted as usual that month again. */
+  async removeKsiegowanieNieksiegowalne(monthKey: string, adresNazwa: string): Promise<void> {
+    const { error } = await getSupabase()
+      .from('ksiegowania_nieksiegowalne')
+      .delete()
+      .eq('month_key', monthKey)
+      .eq('adres_nazwa', adresNazwa.trim());
+    if (error) throw new Error(`removeKsiegowanieNieksiegowalne: ${error.message}`);
+  }
+
   /**
    * Flag a community for a month. It joins the END of that month's queue — the
    * first one flagged is first, the next is second — which is the whole rule the
@@ -6305,6 +6367,7 @@ class DatabaseService {
       mailingTypy,
       zebrania,
       ksiegowaniaPrzypisania,
+      ksiegowaniaNieksiegowalne,
       zebraniaSprawozdania,
       zebraniaWspolnoty,
       zebraniaUstawienia,
@@ -6345,6 +6408,7 @@ class DatabaseService {
       this.getMailingTypy(),
       this.getZebrania(),
       optionalSection('ksiegowaniaPrzypisania', () => this.getKsiegowaniaPrzypisania()),
+      optionalSection('ksiegowaniaNieksiegowalne', () => this.getKsiegowaniaNieksiegowalne()),
       optionalSection('zebraniaSprawozdania', () => this.getSprawozdaniaFull()),
       optionalSection('zebraniaWspolnoty', () => this.getZebraniaWspolnoty()),
       optionalSection('zebraniaUstawienia', () => this.getZebraniaUstawieniaRow()),
@@ -6386,6 +6450,7 @@ class DatabaseService {
         ksiegowaniaPriorytety,
         ksiegowaniaUwagi,
         ksiegowaniaPrzypisania,
+        ksiegowaniaNieksiegowalne,
         ksiegowaniaPliki,
         ksiegowaniaKonwersje,
         notificationPrefs,
@@ -7153,6 +7218,19 @@ class DatabaseService {
         assigned_at: p.assignedAt,
       }));
       put('ksiegowania_przypisania', lastPer(rows, (r) => `${r.month_key}|${r.adres_nazwa}`));
+    }
+    // Communities marked "nieksięgowalna" for a month.
+    if (d.ksiegowaniaNieksiegowalne) {
+      const ids = idsOf(d.ksiegowaniaNieksiegowalne);
+      const rows = d.ksiegowaniaNieksiegowalne.map((n, i) => ({
+        id: ids[i],
+        month_key: n.monthKey,
+        adres_id: adresIdOf(n.adresNazwa),
+        adres_nazwa: n.adresNazwa,
+        created_by: n.createdBy || null,
+        created_at: n.createdAt,
+      }));
+      put('ksiegowania_nieksiegowalne', lastPer(rows, (r) => `${r.month_key}|${r.adres_nazwa}`));
     }
     if (d.ksiegowaniaUwagi) {
       const ids = idsOf(d.ksiegowaniaUwagi);

@@ -511,6 +511,24 @@ export interface KsiegowaniePriorytet {
 }
 
 /**
+ * A community with nothing to post in one month — "nieksięgowalna": the bank
+ * sent no statement, the account was closed… The dashboard counts it only under
+ * its own tile and leaves it out of the month's progress. No row for a month =
+ * the community is posted as usual that month. Why goes in an ordinary posting
+ * note (`KsiegowanieUwaga`), not on the mark.
+ */
+export interface KsiegowanieNieksiegowalne {
+  id: number;
+  /** `YYYY-MM`, the dashboard's month key. */
+  monthKey: string;
+  adresId: number | null;
+  adresNazwa: string;
+  /** Who marked it, and when. */
+  createdBy: string;
+  createdAt: string;
+}
+
+/**
  * Who posts one community in one month — the dashboard's person picker and its
  * "Kto" filter. No row for a month = unassigned that month.
  */
@@ -2902,7 +2920,9 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  *   3. `DatabaseService.exportFullBackup` — read the rows.
  *   4. `DatabaseService.importFullBackup` — restore them, in an order that
  *      keeps foreign keys valid (see the insert/remap dance for adresy).
- *   5. `backupCounts` in renderer/translations.ts (pl + en).
+ *   5. `backupCounts` in renderer/translations.ts (pl + en) — and its
+ *      `{placeholder}` replaced in `views/Settings.tsx`, which fills the
+ *      summary by hand (a missing one prints the placeholder itself).
  * A table that a migration may not have created yet is read through
  * `optionalSection` in `exportFullBackup`: a missing table is then left out and
  * named in `meta.skippedSections` (shown in the backup summary) — any other
@@ -2993,6 +3013,8 @@ export interface BackupData {
     ksiegowaniaUwagi?: KsiegowanieUwaga[];
     /** Who posts which community in which month. Absent in backups written before it existed. */
     ksiegowaniaPrzypisania?: KsiegowaniePrzypisanie[];
+    /** Communities marked "nieksięgowalna" for a month. Absent in backups written before it existed. */
+    ksiegowaniaNieksiegowalne?: KsiegowanieNieksiegowalne[];
     /**
      * Files the folder scan pinned to communities. Only the records travel —
      * the files stay in the statements folder. Absent in backups written
@@ -3088,6 +3110,7 @@ export interface BackupCounts {
   ksiegowaniaPriorytety: number;
   ksiegowaniaUwagi: number;
   ksiegowaniaPrzypisania: number;
+  ksiegowaniaNieksiegowalne: number;
   ksiegowaniaPliki: number;
   ksiegowaniaKonwersje: number;
   mailingTypy: number;
@@ -3132,6 +3155,7 @@ export function countBackup(data: BackupData): BackupCounts {
     ksiegowaniaPriorytety: data.data.ksiegowaniaPriorytety?.length ?? 0,
     ksiegowaniaUwagi: data.data.ksiegowaniaUwagi?.length ?? 0,
     ksiegowaniaPrzypisania: data.data.ksiegowaniaPrzypisania?.length ?? 0,
+    ksiegowaniaNieksiegowalne: data.data.ksiegowaniaNieksiegowalne?.length ?? 0,
     ksiegowaniaPliki: data.data.ksiegowaniaPliki?.length ?? 0,
     ksiegowaniaKonwersje: data.data.ksiegowaniaKonwersje?.length ?? 0,
     mailingTypy: data.data.mailingTypy?.length ?? 0,
@@ -3512,6 +3536,9 @@ export const IPC_CHANNELS = {
   GET_KS_PRIORYTETY: 'ksiegowania:get-priorytety',
   GET_KS_PRZYPISANIA: 'ksiegowania:get-przypisania',
   SET_KS_PRZYPISANIE: 'ksiegowania:set-przypisanie',
+  GET_KS_NIEKSIEGOWALNE: 'ksiegowania:get-nieksiegowalne',
+  ADD_KS_NIEKSIEGOWALNE: 'ksiegowania:add-nieksiegowalne',
+  REMOVE_KS_NIEKSIEGOWALNE: 'ksiegowania:remove-nieksiegowalne',
   ADD_KS_PRIORYTET: 'ksiegowania:add-priorytet',
   SET_KS_PRIORYTET_NOTATKA: 'ksiegowania:set-priorytet-notatka',
   REMOVE_KS_PRIORYTET: 'ksiegowania:remove-priorytet',

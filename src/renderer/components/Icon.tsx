@@ -70,7 +70,8 @@ export type IconName =
   | 'grip'
   | 'copy'
   | 'more'
-  | 'minus';
+  | 'minus'
+  | 'ban';
 
 interface IconProps {
   name: IconName;
@@ -196,6 +197,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   minus: <path d="M5 12h14" />,
+  // A circle struck through: "not this one" — a community with nothing to post.
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M5.6 5.6l12.8 12.8" />
+    </>
+  ),
   more: (
     <>
       <circle cx="5" cy="12" r="1.2" />

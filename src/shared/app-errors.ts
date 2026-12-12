@@ -543,6 +543,10 @@ export const APP_ERRORS = {
     pl: 'Przypisanie musi dotyczyć wspólnoty.',
     en: 'An assignment must concern a community.',
   },
+  ksNieksiegowalneNeedsAdres: {
+    pl: 'Oznaczenie „nieksięgowalna” musi dotyczyć wspólnoty.',
+    en: 'A "not to post" mark must concern a community.',
+  },
   ksPriorytetNeedsAdres: {
     pl: 'Priorytet musi dotyczyć wspólnoty.',
     en: 'A priority must concern a community.',

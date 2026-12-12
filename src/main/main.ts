@@ -5490,6 +5490,21 @@ function setupIpcHandlers() {
       database.setKsiegowaniePrzypisanie(monthKey, adresId, adresNazwa, email, await sessionEmail()),
   );
 
+  // Communities with nothing to post in a month. A failed read is the view's to
+  // handle: its first load shows none (the migration not run yet), and a re-read
+  // after a write keeps what is on screen instead of wiping every mark.
+  ipcMain.handle(IPC_CHANNELS.GET_KS_NIEKSIEGOWALNE, async () => database.getKsiegowaniaNieksiegowalne());
+
+  ipcMain.handle(
+    IPC_CHANNELS.ADD_KS_NIEKSIEGOWALNE,
+    async (_, monthKey: string, adresId: number | null, adresNazwa: string) =>
+      database.addKsiegowanieNieksiegowalne(monthKey, adresId, adresNazwa, await sessionEmail()),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.REMOVE_KS_NIEKSIEGOWALNE, async (_, monthKey: string, adresNazwa: string) =>
+    database.removeKsiegowanieNieksiegowalne(monthKey, adresNazwa),
+  );
+
   ipcMain.handle(
     IPC_CHANNELS.ADD_KS_PRIORYTET,
     async (_, monthKey: string, adresId: number | null, adresNazwa: string, notatka: string) =>

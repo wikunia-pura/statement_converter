@@ -9,6 +9,7 @@ import {
   KsiegowaniePlik,
   KsiegowaniePriorytet,
   KsiegowaniePrzypisanie,
+  KsiegowanieNieksiegowalne,
   KsiegowanieUwaga,
   Spotkanie,
   SpotkanieTyp,
@@ -383,6 +384,8 @@ const Ksiegowania: React.FC<Props> = ({
   const [noteBusy, setNoteBusy] = useState<Set<string>>(new Set());
   // Who posts which community, every month; the view picks its own month.
   const [przypisania, setPrzypisania] = useState<KsiegowaniePrzypisanie[]>([]);
+  // Communities marked "nieksięgowalna", every month; `groupByAddress` picks the month.
+  const [nieksiegowalne, setNieksiegowalne] = useState<KsiegowanieNieksiegowalne[]>([]);
   const [users, setUsers] = useState<AppUser[]>([]);
   // Remembered on this computer — the filter one person uses every day.
   const [whoFilter, setWhoFilterState] = useState<WhoFilter>(() => {
@@ -473,6 +476,7 @@ const Ksiegowania: React.FC<Props> = ({
         przypisaniaData,
         usersData,
         banksData,
+        nieksiegowalneData,
       ] = await Promise.all([
           // The dashboard's own records — the history log may be cleared.
           window.electronAPI.getKsiegowaniaKonwersje(),
@@ -490,6 +494,8 @@ const Ksiegowania: React.FC<Props> = ({
           window.electronAPI.getAppUsers().catch(() => [] as AppUser[]),
           // Only names the rows' bank — the dashboard works without it.
           window.electronAPI.getBanks().catch(() => [] as Bank[]),
+          // An extra like the priorities: no table yet (migration not run) = no marks.
+          window.electronAPI.getKsiegowaniaNieksiegowalne().catch(() => [] as KsiegowanieNieksiegowalne[]),
         ]);
       if (!loadSeq.isLatest(ticket)) return;
       setHistory(historyData);
@@ -504,6 +510,7 @@ const Ksiegowania: React.FC<Props> = ({
       setPrzypisania(przypisaniaData);
       setUsers(usersData);
       setBanks(banksData);
+      setNieksiegowalne(nieksiegowalneData);
     } catch (err: unknown) {
       // Said out loud: a dashboard quietly showing stale numbers is worse than none.
       if (loadSeq.isLatest(ticket)) {
@@ -551,8 +558,8 @@ const Ksiegowania: React.FC<Props> = ({
   );
   const months = useMemo(() => monthsWithData(rows), [rows]);
   const { groups, totals } = useMemo(
-    () => groupByAddress(rows, adresy, monthKey, priorities, uwagi, pliki, banks),
-    [rows, adresy, monthKey, priorities, uwagi, pliki, banks],
+    () => groupByAddress(rows, adresy, monthKey, priorities, uwagi, pliki, banks, nieksiegowalne),
+    [rows, adresy, monthKey, priorities, uwagi, pliki, banks, nieksiegowalne],
   );
   /** The month's flagged communities, in queue order — the order dialog's list. */
   const priorityGroups = useMemo(
@@ -758,14 +765,16 @@ const Ksiegowania: React.FC<Props> = ({
 
   /* ----------------------- Priorities and notes ------------------------- */
 
-  /** Re-read the two small tables; the lists are short and the team shares them. */
+  /** Re-read the small tables of a row's extras; the lists are short and the team shares them. */
   const loadNotes = async () => {
-    const [priorityData, uwagiData] = await Promise.all([
+    const [priorityData, uwagiData, nieksiegowalneData] = await Promise.all([
       window.electronAPI.getKsiegowaniaPriorytety().catch(() => null),
       window.electronAPI.getKsiegowaniaUwagi().catch(() => null),
+      window.electronAPI.getKsiegowaniaNieksiegowalne().catch(() => null),
     ]);
     if (priorityData) setPriorities(priorityData);
     if (uwagiData) setUwagi(uwagiData);
+    if (nieksiegowalneData) setNieksiegowalne(nieksiegowalneData);
   };
 
   /**
@@ -869,6 +878,24 @@ const Ksiegowania: React.FC<Props> = ({
       if (!ok) return false;
       return runNoteAction(group.key, () => window.electronAPI.deleteKsiegowanieUwaga(id), t.ksUwagaError);
     },
+    // No confirmation either way, like the DOM tick: the slot that marks it is
+    // the slot that takes the mark off. Why goes in an ordinary posting note.
+    markExcluded: (group) =>
+      runNoteAction(
+        group.key,
+        () => window.electronAPI.addKsiegowanieNieksiegowalne(monthKey, group.adresId, group.nazwa),
+        t.ksExclError,
+      ),
+    unmarkExcluded: async (group) => {
+      const current = group.nieksiegowalne;
+      if (!current) return false;
+      // By the name it was stored under — the community may have been renamed since.
+      return runNoteAction(
+        group.key,
+        () => window.electronAPI.removeKsiegowanieNieksiegowalne(current.monthKey, current.adresNazwa),
+        t.ksExclError,
+      );
+    },
   };
   // One object for the view's life: each method runs the latest render's code.
   const notePriority = useStableCallback(noteActionsImpl.togglePriority);
@@ -878,6 +905,8 @@ const Ksiegowania: React.FC<Props> = ({
   const noteUpdate = useStableCallback(noteActionsImpl.updateUwaga);
   const noteResolve = useStableCallback(noteActionsImpl.setUwagaResolved);
   const noteDelete = useStableCallback(noteActionsImpl.deleteUwaga);
+  const noteMarkExcluded = useStableCallback(noteActionsImpl.markExcluded);
+  const noteUnmarkExcluded = useStableCallback(noteActionsImpl.unmarkExcluded);
   const noteActions = useMemo<NoteActionsFor>(
     () => ({
       togglePriority: notePriority,
@@ -887,6 +916,8 @@ const Ksiegowania: React.FC<Props> = ({
       updateUwaga: noteUpdate,
       setUwagaResolved: noteResolve,
       deleteUwaga: noteDelete,
+      markExcluded: noteMarkExcluded,
+      unmarkExcluded: noteUnmarkExcluded,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -1318,6 +1349,8 @@ const Ksiegowania: React.FC<Props> = ({
   const errorsOnlyInFiles = totals.withErrors === 0 && totals.errors > 0;
   if (totals.withErrors > 0) facts.push(`${totals.withErrors} ${t.ksFactsErrors}`);
   else if (errorsOnlyInFiles) facts.push(`${totals.errors} ${t.ksFactsErrorFiles}`);
+  // Said, because they are out of the progress bar's "{done} z {total}".
+  if (totals.excluded > 0) facts.push(t.ksFactsExcluded.replace('{n}', String(totals.excluded)));
 
   /**
    * The banner's last line is about priorities and nothing else: which
@@ -1845,6 +1878,7 @@ function sectionColor(section: BookingSection): string {
     ready: 'var(--info)',
     missing: 'var(--text-tertiary)',
     done: 'var(--success)',
+    excluded: 'var(--text-secondary)',
   };
   return colors[section.status];
 }
@@ -1854,6 +1888,7 @@ const STATUS_SECTION_ICON: Record<StatusSection, React.ComponentProps<typeof Ico
   ready: 'zap',
   missing: 'file-text',
   done: 'check-circle',
+  excluded: 'ban',
 };
 
 function sectionIcon(section: BookingSection): React.ComponentProps<typeof Icon>['name'] {
@@ -1866,6 +1901,7 @@ function sectionLabel(section: BookingSection, t: Trans): string {
     if (section.status === 'todo') return t.ksStatusTodo;
     if (section.status === 'ready') return t.ksStatusReady;
     if (section.status === 'missing') return t.ksStatusMissing;
+    if (section.status === 'excluded') return t.ksStatusExcluded;
     return t.ksStatusDone;
   }
   if (section.bank.kind === 'multi') return t.ksBankMulti;
@@ -1879,6 +1915,7 @@ function sectionHint(section: BookingSection, t: Trans): string | null {
   if (section.status === 'todo') return t.ksStatusTodoHint;
   if (section.status === 'ready') return t.ksStatusReadyHint;
   if (section.status === 'missing') return t.ksStatusMissingHint;
+  if (section.status === 'excluded') return t.ksStatusExcludedHint;
   return t.ksStatusDoneHint;
 }
 
@@ -1936,6 +1973,8 @@ function bookingTileLooks(
     nofiles: { icon: 'folder', tone: 'neutral', label: t.ksTileNoFiles, hint: t.ksTileNoFilesHint },
     nopdf: { icon: 'file-text', tone: 'warning', label: t.ksTileNoPdf, hint: t.ksTileNoPdfHint },
     errors: { icon: 'alert-triangle', tone: 'danger', label: t.ksTileErrors, hint: t.ksTileErrorsHint },
+    // Marked by hand: nothing to post this month (no statement from the bank…).
+    excluded: { icon: 'ban', tone: 'neutral', label: t.ksTileExcluded, hint: t.ksTileExcludedHint },
   };
 }
 
@@ -1958,6 +1997,7 @@ function tileCount(totals: BookingTotals, id: BookingFilter): number {
     nofiles: totals.noFiles,
     nopdf: totals.noPdf,
     errors: totals.withErrors,
+    excluded: totals.excluded,
   }[id];
 }
 
@@ -2057,6 +2097,10 @@ interface NoteActionsFor {
   updateUwaga: (group: AddressBookingGroup, id: number, text: string, mentions: string[]) => Promise<boolean>;
   setUwagaResolved: (group: AddressBookingGroup, id: number, resolved: boolean) => Promise<boolean>;
   deleteUwaga: (group: AddressBookingGroup, id: number) => Promise<boolean>;
+  /** Mark the community "nieksięgowalna" this month. */
+  markExcluded: (group: AddressBookingGroup) => Promise<boolean>;
+  /** Take the mark off — the community is posted as usual this month again. */
+  unmarkExcluded: (group: AddressBookingGroup) => Promise<boolean>;
 }
 
 /** Dragging a queue row onto another — keyed by the rows' group keys. */
@@ -2078,6 +2122,8 @@ interface NoteActions {
   updateUwaga: (id: number, text: string, mentions: string[]) => Promise<boolean>;
   setUwagaResolved: (id: number, resolved: boolean) => Promise<boolean>;
   deleteUwaga: (id: number) => Promise<boolean>;
+  markExcluded: () => Promise<boolean>;
+  unmarkExcluded: () => Promise<boolean>;
 }
 
 /**
@@ -2168,6 +2214,8 @@ const CommunityRow = React.memo(function CommunityRow({
       updateUwaga: (id, text, mentions) => noteActions.updateUwaga(group, id, text, mentions),
       setUwagaResolved: (id, resolved) => noteActions.setUwagaResolved(group, id, resolved),
       deleteUwaga: (id) => noteActions.deleteUwaga(group, id),
+      markExcluded: () => noteActions.markExcluded(group),
+      unmarkExcluded: () => noteActions.unmarkExcluded(group),
     }),
     [noteActions, group, noteBusy],
   );
@@ -2197,10 +2245,17 @@ const CommunityRow = React.memo(function CommunityRow({
   const [editingPrioNote, setEditingPrioNote] = useState(false);
   const [composing, setComposing] = useState(false);
   const [editingUwagaId, setEditingUwagaId] = useState<number | null>(null);
+  const excluded = group.nieksiegowalne;
   const openUwagi = group.uwagi.filter((u) => !u.resolvedAt);
   const resolvedUwagi = group.uwagi.filter((u) => u.resolvedAt);
   const canNote = !group.unassigned;
   const showExtras = canNote && (group.priority !== null || openUwagi.length > 0 || composing);
+  // Who marked it and when — the chip's hint.
+  const excludedMeta = excluded
+    ? excluded.createdBy
+      ? t.ksExclMeta.replace('{date}', formatDateTime(excluded.createdAt)).replace('{who}', excluded.createdBy)
+      : t.ksExclMetaNoWho.replace('{date}', formatDateTime(excluded.createdAt))
+    : '';
   const bookings = group.rows.filter((r) => r.isBooking);
   const pendingIds = bookings.filter((r) => !r.bookedInDom).map((r) => r.entry.id);
   // "Cofnij wszystko" unticks real conversions only: a manual mark is taken back
@@ -2266,7 +2321,7 @@ const CommunityRow = React.memo(function CommunityRow({
     <article
       className={`ksieg-row ksieg-row--${group.state} ${open ? 'is-open' : ''}${
         group.priorityRank !== null ? ' ksieg-row--priority' : ''
-      }${reorder ? ' is-reorderable' : ''}${reorder?.dragging ? ' is-dragging' : ''}${reorder?.over ? ' is-drop-target' : ''}`}
+      }${excluded ? ' ksieg-row--excluded' : ''}${reorder ? ' is-reorderable' : ''}${reorder?.dragging ? ' is-dragging' : ''}${reorder?.over ? ' is-drop-target' : ''}`}
       draggable={reorder !== undefined && dragArmed && !reorder.busy}
       onDragStart={
         reorder
@@ -2341,7 +2396,7 @@ const CommunityRow = React.memo(function CommunityRow({
         data-tip={reorder ? `${open ? t.ksCollapseRow : t.ksExpandRow} · ${t.ksPrioDragHint}` : open ? t.ksCollapseRow : t.ksExpandRow}
       >
         <span className="ksieg-row__glyph">
-          <Icon name={STATE_ICON[group.state]} size={17} className="ksieg-row__glyph-state" />
+          <Icon name={excluded ? 'ban' : STATE_ICON[group.state]} size={17} className="ksieg-row__glyph-state" />
           {/* A queue row shows it can be grabbed when the pointer is on it. */}
           {reorder && <Icon name="grip" size={17} className="ksieg-row__glyph-grip" />}
         </span>
@@ -2364,7 +2419,17 @@ const CommunityRow = React.memo(function CommunityRow({
             )}
             {/* "Brak pliku" means no booking file yet — but a statement found in
                 the folder is that file's way in, so say what is next instead. */}
-            {group.state === 'missing' && group.statements.length > 0 ? (
+            {/* The mark wins over the files, as in the tiles: the row says it
+                has nothing to post, and the hint says who said so and when. */}
+            {excluded ? (
+              <span
+                className="ksieg-excl-badge"
+                data-tip={`${t.ksExclBadgeHint}\n${excludedMeta}`}
+              >
+                <Icon name="ban" size={11} />
+                {t.ksExclBadge}
+              </span>
+            ) : group.state === 'missing' && group.statements.length > 0 ? (
               <span className="status-badge ksieg-state ksieg-state--ready">{t.ksStateReady}</span>
             ) : (
               <span className={`status-badge ksieg-state ksieg-state--${group.state}`}>
@@ -2473,7 +2538,10 @@ const CommunityRow = React.memo(function CommunityRow({
             in the order the work is done: K = convert what the scan pinned (how many: the dot beside it) —
             its file then goes to DOM in the same sitting as the rest — Z = post
             in DOM, ✓ = done (a click takes the mark off; hovering shows the undo
-            glyph first). A row never shows K beside ✓: that row is not done. */}
+            glyph first). A row never shows K beside ✓: that row is not done.
+            With nothing at all — no file, no statement — the slot offers to mark
+            the month "nieksięgowalna"; a marked row shows that mark here, whatever
+            its files (the mark wins), and a click takes it off. */}
         <span className="ksieg-row__count">
           <Metrics
             items={[
@@ -2487,7 +2555,19 @@ const CommunityRow = React.memo(function CommunityRow({
             progressLabel={t.ksProgressLabel}
           />
         </span>
-        {group.ready > 0 ? (
+        {excluded ? (
+          <button
+            type="button"
+            className="ksieg-act ksieg-act--excl"
+            disabled={notes.busy}
+            onClick={() => void notes.unmarkExcluded()}
+            data-tip={`${t.ksExclBadge} — ${t.ksActUndoHint}`}
+            aria-label={`${t.ksExclUnmark}: ${group.nazwa}`}
+          >
+            <Icon name="ban" size={16} className="ksieg-act__done" />
+            <Icon name="undo" size={15} className="ksieg-act__undo" />
+          </button>
+        ) : group.ready > 0 ? (
           <button
             type="button"
             className="ksieg-act ksieg-act--convert"
@@ -2526,6 +2606,17 @@ const CommunityRow = React.memo(function CommunityRow({
               <Icon name="check" size={16} />
             </span>
           )
+        ) : canNote ? (
+          <button
+            type="button"
+            className="ksieg-act ksieg-act--excl-mark"
+            disabled={notes.busy}
+            onClick={() => void notes.markExcluded()}
+            data-tip={`${t.ksNoFileYet}. ${t.ksExclMark}`}
+            aria-label={`${t.ksExclMark}: ${group.nazwa}`}
+          >
+            <Icon name="ban" size={16} />
+          </button>
         ) : (
           <span className="ksieg-act ksieg-act--none" data-tip={t.ksNoFileYet} aria-label={t.ksNoFileYet}>
             –

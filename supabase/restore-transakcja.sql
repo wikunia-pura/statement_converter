@@ -112,6 +112,7 @@ declare
     ['podpisy_historia', 'zastap'],
     ['ksiegowania_priorytety', 'zastap'],
     ['ksiegowania_przypisania', 'zastap'],
+    ['ksiegowania_nieksiegowalne', 'zastap'],
     ['ksiegowania_uwagi', 'zastap'],
     ['ksiegowania_konwersje', 'zastap'],
     ['ksiegowania_pliki', 'zastap'],

@@ -9,6 +9,7 @@ import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { plural } from '../../plural';
 import { foldSummary } from './adresyShared';
 import { ipcErrorMessage } from '../../ipcError';
+import { foldText } from '../../../shared/text';
 
 /** An e-mail that wraps after its "@" first, rather than at an arbitrary letter, in a narrow column. */
 const breakableEmail = (email: string): React.ReactNode => {
@@ -465,6 +466,23 @@ export const ZgnUnitsPanel: React.FC<ZgnUnitsPanelProps> = ({
   const proxiesOf = (jednostkaId: number) =>
     pelnomocnicy.filter((p) => p.jednostkaId === jednostkaId);
 
+  // Only narrows what is shown — `jednostki` is never touched, and every action works on the row's own record.
+  const [search, setSearch] = useState('');
+  const visibleJednostki = useMemo(() => {
+    const query = foldText(search);
+    if (!query) return jednostki;
+    return jednostki.filter((j) =>
+      [
+        j.nazwa,
+        j.email,
+        ...pelnomocnicy
+          .filter((p) => p.jednostkaId === j.id)
+          .flatMap((p) => [p.imieNazwisko, p.email ?? '']),
+        ...adresy.filter((a) => a.zgnJednostkaId === j.id).map((a) => a.nazwa),
+      ].some((field) => foldText(field).includes(query)),
+    );
+  }, [jednostki, pelnomocnicy, adresy, search]);
+
   const handleProxySubmit = async (data: { imieNazwisko: string; email: string }) => {
     if (!proxyForm) return;
     setIsSaving(true);
@@ -559,18 +577,23 @@ export const ZgnUnitsPanel: React.FC<ZgnUnitsPanelProps> = ({
     }
   };
 
+  const addButton = (
+    <button
+      type="button"
+      className="button button-primary"
+      onClick={() => { setError(null); setFormState({ editing: null }); }}
+      disabled={isSaving}
+    >
+      <Icon name="plus" size={14} />{' '}{t.zgnUnitAdd}
+    </button>
+  );
+
   return (
     <>
       <div className="panel-intro">
         <p className="panel-intro__text">{t.zgnUnitsHint}</p>
-        <button
-          type="button"
-          className="button button-primary"
-          onClick={() => { setError(null); setFormState({ editing: null }); }}
-          disabled={isSaving}
-        >
-          <Icon name="plus" size={14} />{' '}{t.zgnUnitAdd}
-        </button>
+        {/* With units listed the button shares the search row; with none there is no search, so it stays here. */}
+        {jednostki.length === 0 && addButton}
       </div>
 
       {error && !formState && !proxyForm && (
@@ -580,7 +603,31 @@ export const ZgnUnitsPanel: React.FC<ZgnUnitsPanelProps> = ({
         </div>
       )}
 
-      {jednostki.length > 0 ? (
+      {jednostki.length > 0 && (
+        <div className="list-filter">
+          <div className="input-icon">
+            <Icon name="search" size={15} />
+            <input
+              type="text"
+              placeholder={t.zgnUnitsSearch}
+              value={search}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearch(e.target.value)}
+              aria-label={t.zgnUnitsSearch}
+            />
+          </div>
+          <span className="list-filter__count">
+            {t.zgnUnitsCount}: <strong>{visibleJednostki.length}</strong> / {jednostki.length}
+          </span>
+          {addButton}
+        </div>
+      )}
+
+      {jednostki.length > 0 && visibleJednostki.length === 0 ? (
+        <div className="form-empty">
+          <Icon name="search" size={16} />
+          {t.zgnUnitsNoResults}
+        </div>
+      ) : jednostki.length > 0 ? (
         <table className="data-table zgn-table">
           <thead>
             <tr>
@@ -592,7 +639,7 @@ export const ZgnUnitsPanel: React.FC<ZgnUnitsPanelProps> = ({
             </tr>
           </thead>
           <tbody>
-            {jednostki.map((j) => {
+            {visibleJednostki.map((j) => {
               const used = adresy.filter((a) => a.zgnJednostkaId === j.id).length;
               const proxies = proxiesOf(j.id);
               return (

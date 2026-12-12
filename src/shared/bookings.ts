@@ -676,6 +676,16 @@ export function matchesBankFilter(group: AddressBookingGroup, filter: string): b
   return group.bank.names.some((name) => `bank:${normalizeName(name)}` === filter);
 }
 
+/**
+ * The "Z notatkami" filter: the community has a note on the Pulpit — an open
+ * note (`uwaga`) or a written note on this month's priority. A resolved note is
+ * history and does not count; a "nieksięgowalna" community keeps its notes, so
+ * it counts too.
+ */
+export function hasCommunityNotes(group: AddressBookingGroup): boolean {
+  return group.openUwagi > 0 || (group.priority?.notatka ?? '').trim().length > 0;
+}
+
 /** The banks the list's communities bank with — the bank filter's choices. */
 export function banksOnList(
   groups: AddressBookingGroup[],

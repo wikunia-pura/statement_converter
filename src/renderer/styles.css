@@ -7655,6 +7655,39 @@ body.dark-mode .month-art {
   font-weight: 600;
 }
 
+/* "Z notatkami": a toggle among the filters, marked while it narrows. */
+.ksieg-toolbar__notes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: 0 0 auto;
+  height: var(--control-h);
+  padding: 0 var(--s-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.ksieg-toolbar__notes:hover { border-color: var(--accent-border); color: var(--text-primary); }
+.ksieg-toolbar__notes:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ksieg-toolbar__notes.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+  color: var(--accent);
+  font-weight: 600;
+}
+.ksieg-toolbar__notes-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+.ksieg-toolbar__notes.is-active .ksieg-toolbar__notes-count { color: inherit; }
+
 /* Only shown while the list is out of order on purpose (a tick changed a
    community's state but its row was held in place) — see Ksiegowania.tsx. */
 .ksieg-resort {
@@ -12330,6 +12363,14 @@ body.dark-mode .mve-subject .ff-chip__missing {
 }
 
 .zeb-toolbar .ksieg-search { flex: 1 1 260px; }
+
+/* Search + range dropdown share one full-width row (search takes the rest, fixed-width dropdown);
+   the segmented tabs sit below. A narrow window wraps the row instead of cutting. */
+.zeb-toolbar--split { flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.zeb-toolbar__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); width: 100%; }
+.zeb-toolbar__row > .ksieg-search { flex: 1 1 220px; height: var(--control-h); }
+.zeb-toolbar__row > .ui-select { flex: 0 0 230px; width: 230px; }
+.zeb-toolbar__row > .ui-select .ui-select__trigger { height: var(--control-h); }
 
 /* ---- "Zebranie-szablon": the community every new meeting starts from ---- */
 .zeb-szablon {

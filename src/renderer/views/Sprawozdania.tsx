@@ -635,31 +635,33 @@ const Sprawozdania: React.FC<{
         </div>
       ) : (
         <>
-          <div className="zeb-toolbar">
-            <div className="ksieg-search">
-              <Icon name="search" size={15} />
-              <input
-                type="text"
-                placeholder={t.sprawSearch}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+          <div className="zeb-toolbar zeb-toolbar--split">
+            <div className="zeb-toolbar__row">
+              <div className="ksieg-search">
+                <Icon name="search" size={15} />
+                <input
+                  type="text"
+                  placeholder={t.sprawSearch}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {search.trim() && (
+                  <button type="button" onClick={() => setSearch('')} data-tip={t.close} aria-label={t.close}>
+                    <Icon name="x" size={14} />
+                  </button>
+                )}
+              </div>
+              <Select
+                value={okresActive}
+                options={[
+                  ...okresy.map((o) => ({ value: o.key, label: o.label })),
+                  { value: '', label: t.sprawAllPeriods },
+                ]}
+                onChange={setOkres}
+                ariaLabel={t.sprawSwitchOkres}
+                title={t.sprawSwitchOkres}
               />
-              {search.trim() && (
-                <button type="button" onClick={() => setSearch('')} data-tip={t.close} aria-label={t.close}>
-                  <Icon name="x" size={14} />
-                </button>
-              )}
             </div>
-            <Select
-              value={okresActive}
-              options={[
-                ...okresy.map((o) => ({ value: o.key, label: o.label })),
-                { value: '', label: t.sprawAllPeriods },
-              ]}
-              onChange={setOkres}
-              ariaLabel={t.sprawSwitchOkres}
-              title={t.sprawSwitchOkres}
-            />
             <div className="zad-seg" role="group" aria-label={t.sprawFilterPowiazanie}>
               {powiazanieOptions.map((o) => (
                 <button

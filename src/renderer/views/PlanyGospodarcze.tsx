@@ -1010,31 +1010,33 @@ const PlanyGospodarcze: React.FC<{
         </div>
       ) : (
         <>
-          <div className="zeb-toolbar">
-            <div className="ksieg-search">
-              <Icon name="search" size={15} />
-              <input
-                type="text"
-                placeholder={t.sprawSearch}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
+          <div className="zeb-toolbar zeb-toolbar--split">
+            <div className="zeb-toolbar__row">
+              <div className="ksieg-search">
+                <Icon name="search" size={15} />
+                <input
+                  type="text"
+                  placeholder={t.sprawSearch}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+                {search.trim() && (
+                  <button type="button" onClick={() => setSearch('')} data-tip={t.close} aria-label={t.close}>
+                    <Icon name="x" size={14} />
+                  </button>
+                )}
+              </div>
+              <Select
+                value={rokActive}
+                options={[
+                  ...lata.map((r) => ({ value: String(r), label: t.planyYearOption.replace('{rok}', String(r)) })),
+                  { value: '', label: t.planyAllYears },
+                ]}
+                onChange={setRokFilter}
+                ariaLabel={t.planyYear}
+                title={t.planyYear}
               />
-              {search.trim() && (
-                <button type="button" onClick={() => setSearch('')} data-tip={t.close} aria-label={t.close}>
-                  <Icon name="x" size={14} />
-                </button>
-              )}
             </div>
-            <Select
-              value={rokActive}
-              options={[
-                ...lata.map((r) => ({ value: String(r), label: t.planyYearOption.replace('{rok}', String(r)) })),
-                { value: '', label: t.planyAllYears },
-              ]}
-              onChange={setRokFilter}
-              ariaLabel={t.planyYear}
-              title={t.planyYear}
-            />
             <div className="zad-seg" role="group" aria-label={t.sprawFilterZrodlo}>
               {zrodloOptions.map((o) => (
                 <button

@@ -5,13 +5,14 @@ import {
   banksOnList,
   communityBankOf,
   groupByAddress,
+  hasCommunityNotes,
   matchesBankFilter,
   sectionOf,
   sortGroups,
   statusSectionOf,
   toBookingRows,
 } from './bookings';
-import { Adres, Bank, ConversionHistory, KsiegowaniePlik } from './types';
+import { Adres, Bank, ConversionHistory, KsiegowanieUwaga, KsiegowaniePlik, KsiegowaniePriorytet } from './types';
 
 const MONTH = '2026-11';
 
@@ -170,6 +171,56 @@ describe('the bank filter', () => {
       multi: true,
       none: true,
     });
+  });
+});
+
+describe('the notes filter', () => {
+  const adresy = [adres(1, 'Akacjowa'), adres(2, 'Brzozowa'), adres(3, 'Cisowa'), adres(4, 'Dębowa'), adres(5, 'Jesionowa')];
+  const uwaga = (id: number, adresId: number, resolved: boolean): KsiegowanieUwaga => ({
+    id,
+    adresId,
+    adresNazwa: adresy[adresId - 1].nazwa,
+    tresc: 'Sprawdź saldo',
+    createdBy: 'a@b.pl',
+    createdAt: '2026-11-02T00:00:00Z',
+    resolvedAt: resolved ? '2026-11-03T00:00:00Z' : null,
+    resolvedBy: resolved ? 'a@b.pl' : null,
+  });
+  const priorytet = (id: number, adresId: number, notatka: string): KsiegowaniePriorytet => ({
+    id,
+    monthKey: MONTH,
+    adresId,
+    adresNazwa: adresy[adresId - 1].nazwa,
+    position: id,
+    notatka,
+  });
+  const { groups } = groupByAddress(
+    [],
+    adresy,
+    MONTH,
+    [priorytet(1, 2, 'najpierw ta'), priorytet(2, 3, '   '), priorytet(3, 5, 'ta też')],
+    [uwaga(1, 1, false), uwaga(2, 4, true)],
+    [],
+    banks,
+    [
+      {
+        id: 1,
+        monthKey: MONTH,
+        adresId: 5,
+        adresNazwa: 'Jesionowa',
+        createdBy: 'a@b.pl',
+        createdAt: '2026-11-02T00:00:00Z',
+      },
+    ],
+  );
+
+  it('counts an open note and a written priority note — not a resolved note or an empty one', () => {
+    expect(groups.filter(hasCommunityNotes).map((g) => g.nazwa)).toEqual(['Akacjowa', 'Brzozowa', 'Jesionowa']);
+  });
+
+  it('keeps a community marked "nieksięgowalna" when it has notes', () => {
+    expect(byName(groups, 'Jesionowa').nieksiegowalne).not.toBeNull();
+    expect(hasCommunityNotes(byName(groups, 'Jesionowa'))).toBe(true);
   });
 });
 

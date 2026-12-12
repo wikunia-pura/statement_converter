@@ -63,6 +63,7 @@ import {
   sectionOf,
   currentMonthKey,
   groupByAddress,
+  hasCommunityNotes,
   isBookingFinished,
   matchesBookingFilter,
   matchesBookingSearch,
@@ -86,6 +87,7 @@ const WHO_FILTER_KEY = 'ksiegowania.whoFilter';
 /** The list's grouping, bank filter and folded sections — kept on this computer, like "Kto". */
 const GROUPING_KEY = 'ksiegowania.grouping';
 const BANK_FILTER_KEY = 'ksiegowania.bankFilter';
+const NOTES_FILTER_KEY = 'ksiegowania.notesOnly';
 const EXPANDED_SECTIONS_KEY = 'ksiegowania.expandedSections';
 
 function readLocal(key: string): string | null {
@@ -415,6 +417,12 @@ const Ksiegowania: React.FC<Props> = ({
     setBankFilterState(value);
     writeLocal(BANK_FILTER_KEY, value);
   };
+  // Only communities with a note (an open note, or a note on the priority).
+  const [notesOnly, setNotesOnlyState] = useState<boolean>(() => readLocal(NOTES_FILTER_KEY) === '1');
+  const setNotesOnly = (value: boolean) => {
+    setNotesOnlyState(value);
+    writeLocal(NOTES_FILTER_KEY, value ? '1' : '0');
+  };
   // Sections start folded — the grouped list is an overview, one line per bank
   // or status — so what is kept is the ones opened, by section key
   // (`bank:ing`, `status:done`…).
@@ -598,7 +606,7 @@ const Ksiegowania: React.FC<Props> = ({
     return sameMailbox(email, whoFilter.email);
   };
 
-  const orderKey = `${monthKey}|${filter}|${sort}|${search.trim().toLowerCase()}|${whoFilterValue(whoFilter)}|${grouping}|${bankFilter}|${settleId}`;
+  const orderKey = `${monthKey}|${filter}|${sort}|${search.trim().toLowerCase()}|${whoFilterValue(whoFilter)}|${grouping}|${bankFilter}|${notesOnly}|${settleId}`;
   const settled = useRef<{ key: string; keys: string[] }>({ key: '', keys: [] });
 
   const { visible, orderStale } = useMemo(() => {
@@ -607,7 +615,8 @@ const Ksiegowania: React.FC<Props> = ({
         matchesBookingFilter(g, filter) &&
         matchesBookingSearch(g, search) &&
         matchesWho(g) &&
-        matchesBankFilter(g, bankFilter),
+        matchesBankFilter(g, bankFilter) &&
+        (!notesOnly || hasCommunityNotes(g)),
     );
     // The chosen sort decides the order; the priority queue is stuck on top of it
     // afterwards (`pinPriorities`) rather than being a sort of its own.
@@ -681,6 +690,8 @@ const Ksiegowania: React.FC<Props> = ({
     return keys;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sections, expandedSections, searchActive]);
+  /** The month's communities with a note — the toggle's count (like the tiles, whatever else is filtered). */
+  const notesCount = useMemo(() => groups.filter(hasCommunityNotes).length, [groups]);
   /** The bank filter's choices: the banks of the month's communities. */
   const bankChoices = useMemo(() => banksOnList(groups, locale), [groups, locale]);
   /** A lone result needs no second click; searching surfaces every hit. */
@@ -1612,6 +1623,18 @@ const Ksiegowania: React.FC<Props> = ({
             ariaLabel={t.ksBankFilterLabel}
             title={t.ksBankFilterLabel}
           />
+          {/* Only communities with a note — a toggle, counted like the tiles. */}
+          <button
+            type="button"
+            className={`ksieg-toolbar__notes${notesOnly ? ' is-active' : ''}`}
+            aria-pressed={notesOnly}
+            onClick={() => setNotesOnly(!notesOnly)}
+            data-tip={t.ksNotesFilterHint}
+          >
+            <Icon name="message-square" size={14} />
+            <span>{t.ksNotesFilter}</span>
+            <span className="ksieg-toolbar__notes-count">{notesCount}</span>
+          </button>
           {/* A view, not a filter: every community stays, cut into sections. */}
           <Select
             size="sm"

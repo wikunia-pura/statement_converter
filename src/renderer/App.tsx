@@ -1101,7 +1101,7 @@ const App: React.FC = () => {
             </button>
             <HeaderNav />
           </div>
-          <Logo />
+          <Logo onClick={() => setCurrentView('pulpit')} label={t.goToPulpit} />
           {/* The welcome, right under the logo: the first thing read on opening
               the app, and the one place that addresses the person rather than
               the data. Held back until the name is known, so it cannot greet a

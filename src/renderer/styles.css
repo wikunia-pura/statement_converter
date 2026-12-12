@@ -363,6 +363,33 @@ body.dark-mode ::-webkit-resizer {
   justify-content: center;
 }
 
+/* The sidebar's logo is a button home (the Pulpit). It keeps the look of the
+   plain picture: no chrome, full opacity on hover, a press on click, the ring on focus. */
+.logo-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  transition: transform var(--t-fast), box-shadow var(--t-fast);
+}
+
+.logo-button:hover .logo-image {
+  opacity: 1;
+}
+
+.logo-button:active {
+  transform: scale(0.97);
+}
+
+.logo-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
 /* The asset is square (1024×1024), so this width is also its height — at 200px
    the mark alone took a quarter of the sidebar before a single nav item, and
    the header pushed the list towards its scrollbar. */

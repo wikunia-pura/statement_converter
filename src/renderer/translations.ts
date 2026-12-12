@@ -8,6 +8,7 @@ export const translations = {
     goBack: 'Powrót',
     collapseSidebar: 'Zwiń menu',
     expandSidebar: 'Rozwiń menu',
+    goToPulpit: 'Przejdź na Pulpit',
 
     // Co nowego (release notes) — chrome only; treść zmian jest w shared/release-notes.ts
     whatsNew: 'Co nowego',
@@ -4406,6 +4407,7 @@ export const translations = {
     goBack: 'Go Back',
     collapseSidebar: 'Collapse menu',
     expandSidebar: 'Expand menu',
+    goToPulpit: 'Go to the Dashboard',
 
     // What's new (release notes) — chrome only; the change log itself lives in shared/release-notes.ts
     whatsNew: "What's new",

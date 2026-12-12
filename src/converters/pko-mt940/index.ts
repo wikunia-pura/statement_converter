@@ -36,11 +36,17 @@ import { cutStream, mt940RawSubfields } from '../shared/field-cut';
  * files: `~33` is full in about a third of them, and the PDF statement prints
  * the rest ("103M4" → "103M43", "20 11" → "20 114", "14AM1" → "14AM17A").
  */
+/** Characters of the title's tail reported as cut — at least what the PDF check looks a field up by. */
+const TITLE_TAIL = 16;
+
 function cutFieldsOf(transaction: MT940Transaction): string[] {
   const sub = mt940RawSubfields(transaction.raw.field86, '~');
   return [
     ...cutStream([sub.get('32'), sub.get('33')], 27),
-    ...cutStream(['20', '21', '22', '23', '24', '25'].map((tag) => sub.get(tag)), 5),
+    // The title's last slot holds 5 characters — too few to find the payment in the
+    // PDF by, or to tell the cut number from the same digits elsewhere: its tail
+    // comes with the slot before it.
+    ...cutStream(['20', '21', '22', '23', '24', '25'].map((tag) => sub.get(tag)), 5, TITLE_TAIL),
   ];
 }
 

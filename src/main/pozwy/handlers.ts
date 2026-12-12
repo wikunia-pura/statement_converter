@@ -27,7 +27,7 @@ import { safeFileName } from '../pathGuards';
 import { showOpenDialog } from '../dialogs';
 import { pobierzStawkiNbp } from './nbp';
 import { czytajPlikPozwu } from './xls';
-import { przelewyLokalu } from './ksiegowania';
+import { DOMYSLNE_KONTA_LOKALI, przelewyLokalu } from './ksiegowania';
 import { kartaDocx } from './docx';
 import { kartaPdf } from './pdf';
 
@@ -133,12 +133,26 @@ export function registerPozwyHandlers(deps: PozwyDeps): void {
   ipcMain.handle(
     IPC_CHANNELS.POZWY_KSIEGOWANIA,
     async (_, adresNazwa: string, lokal: string, lata: number[]): Promise<PozewKsiegowania> => {
-      const [konwersje, historia, adresy] = await Promise.all([
+      const [konwersje, historia, adresy, typy] = await Promise.all([
         database.getKsiegowaniaKonwersje(),
         database.getAllHistory(),
         database.getAllAdresy(),
+        database.getKontoTypy(),
       ]);
-      const wynik = przelewyLokalu([...konwersje, ...historia], adresy, adresNazwa, lokal, lata, await deps.who(), deps.sprawdzSciezke);
+      // Only accounts under an apartment prefix are flats' accounts — never the bank symbol every expense credits.
+      const konta = typy.length
+        ? { prefiksy: typy.map((t) => t.apartmentPrefix), bankowe: typy.map((t) => t.bankAccountSymbol) }
+        : DOMYSLNE_KONTA_LOKALI;
+      const wynik = przelewyLokalu(
+        [...konwersje, ...historia],
+        adresy,
+        adresNazwa,
+        lokal,
+        lata,
+        await deps.who(),
+        deps.sprawdzSciezke,
+        konta,
+      );
       log.info(
         `[POZWY] Księgowania of ${adresNazwa}, flat ${lokal}: ${wynik.przelewy.length} transfers, ` +
           `${wynik.miesiace.length} months booked, ${wynik.nieczytelne.length} unreadable here`,

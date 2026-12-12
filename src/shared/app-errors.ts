@@ -1051,6 +1051,10 @@ export const APP_ERRORS = {
     pl: 'W pliku „{file}” brakuje miesiąca {month} — potrzebne są miesiące 0–12.',
     en: 'The file “{file}” lacks month {month} — months 0–12 are needed.',
   },
+  pozwyXlsMonthRepeated: {
+    pl: 'W pliku „{file}” miesiąc {month} występuje więcej niż raz — każdy z miesięcy 0–12 musi być jeden.',
+    en: 'The file “{file}” lists month {month} more than once — each of months 0–12 must appear once.',
+  },
   pozwyXlsBadValue: {
     pl: 'W pliku „{file}” wiersz {row}, kolumna {column} nie jest liczbą.',
     en: 'In the file “{file}”, row {row}, column {column} is not a number.',

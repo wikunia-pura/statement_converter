@@ -270,6 +270,15 @@ describe('obliczPozew — allocation', () => {
       { pozycjaId: 'saldo:2025-12', kwota: 1450 },
     ]);
   });
+
+  it('a payment held for a month with no rent goes to the oldest debts, and says so', () => {
+    const bezCzynszuWMaju = MIESIACE.map((m, i) => (i === 5 ? ([0, m[1], m[2], m[3]] as typeof m) : m));
+    const w = obliczPozew(wejscie({ pliki: [plik(2026, bezCzynszuWMaju)], przypisania: { '2026-04': '2026-05' } }));
+    const wplata = w.wplaty.find((x) => x.id === '2026-04')!;
+    expect(wplata.celNiedostepny).toBe(true);
+    expect(w.problemy).toContainEqual({ kod: 'celNiedostepny', wplataId: '2026-04', cel: '2026-05', blokuje: false });
+    expect(wplata.zaliczono.reduce((s, z) => s + z.kwota, 0)).toBe(47000);
+  });
 });
 
 describe('obliczPozew — the card', () => {
@@ -447,6 +456,15 @@ describe('miesiaceZTytulu', () => {
     expect(t('czynsz za maja', '2026-06')).toEqual(['2026-05']);
     expect(t('Maj 2026')).toEqual(['2026-05']);
   });
+  it('takes no quarter, half-year or amount for a month or a year', () => {
+    expect(t('fundusz remontowy za IV kwartał')).toEqual([]);
+    expect(t('za II półrocze 2025')).toEqual([]);
+    expect(t('za IV kw. 2025')).toEqual([]);
+    expect(t('czynsz za luty 50 zł')).toEqual(['2026-02']);
+    expect(t('czynsz luty/25')).toEqual(['2025-02']);
+    expect(t('czynsz luty 25r.')).toEqual(['2025-02']);
+    expect(t('za XII')).toEqual(['2025-12']);
+  });
   it('gives every month of a title that names several', () => {
     expect(t('za styczeń i luty')).toEqual(['2026-01', '2026-02']);
     expect(t('czynsz lok 7 i media')).toEqual([]);
@@ -470,6 +488,16 @@ describe('the file', () => {
     expect('podsumowanie' in r && r.podsumowanie?.saldoNar).toBe(220);
     expect(parsujArkusz([['a', 'b']])).toEqual({ kod: 'brakNaglowka' });
     expect(parsujArkusz([rows[0], rows[1]])).toEqual({ kod: 'brakMiesiaca', mies: 1 });
+  });
+
+  it('refuses a month listed twice, and skips a row with no month', () => {
+    const rows: unknown[][] = [
+      ['mies', 'wn', 'wn_r', 'ma', 'saldo', 'saldo_nar'],
+      ...Array.from({ length: 13 }, (_, m) => [m, 10, 0, 0, 10, 10 * (m + 1)]),
+    ];
+    expect(parsujArkusz([...rows, [5, 99, 0, 0, 99, 99]])).toEqual({ kod: 'powtorzonyMiesiac', mies: 5 });
+    const zEtykieta = parsujArkusz([...rows.slice(0, 2), ['', 5, 0, 0, 5, 5], ...rows.slice(2)]);
+    expect('wiersze' in zEtykieta && zEtykieta.wiersze[0].wn).toBe(10);
   });
 });
 
@@ -539,7 +567,9 @@ describe('the record', () => {
     d.pobrania = [{ at: 'x', by: 'y', plik: 'z' }];
     d.status = 'splacone';
     d.statusy = [{ status: 'splacone', at: 'x', by: 'y' }];
+    d.wezwanieData = '2026-11-02';
     const k = duplikatPozwu(d);
+    expect(k.wezwanieData).toBe('');
     expect(k.postepowanie.sadSygnatura).toBe('');
     expect(k.pobrania).toEqual([]);
     expect(k.status).toBe('przygotowanie');

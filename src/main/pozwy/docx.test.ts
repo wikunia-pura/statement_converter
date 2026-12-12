@@ -84,4 +84,20 @@ describe('przelewyZPliku', () => {
     expect(przelewyZPliku(PLIK, '07', 'a.txt')).toHaveLength(1);
     expect(przelewyZPliku(PLIK, '7a', 'a.txt').map((p) => p.konto)).toEqual(['204-00007A']);
   });
+
+  it("never reads the bank's symbol or an income account as a flat's account", () => {
+    const plik = [
+      'nr_dok\tnr_poz\tdata_p\ttresc\tkwota\tk_wn\tk_ma',
+      'BNK/0003\t1\t5.03.2026\tPRAD\t120,00\t201-0015\t131-1',
+      'BNK/0003\t2\t5.03.2026\tNIEROZPOZNANY KONTRAHENT #1 x\t80,00\t   -\t142-2',
+      'BNK/0003\t3\t6.03.2026\tnajem\t50,00\t   -\t750-1',
+      'BNK/0003\t4\t7.03.2026\tczynsz lok 1\t300,00\t   -\t204-000001',
+      'BNK/0003\t5\t8.03.2026\tczynsz lok 2\t310,00\t   -\t205-000002',
+    ].join('\n');
+    expect(przelewyZPliku(plik, '1', 'a.txt').map((p) => p.konto)).toEqual(['204-000001']);
+    // Only the default type's prefix unless the account types say otherwise.
+    expect(przelewyZPliku(plik, '2', 'a.txt')).toEqual([]);
+    const konta = { prefiksy: ['204', '205'], bankowe: ['131-1', '142-2'] };
+    expect(przelewyZPliku(plik, '2', 'a.txt', konta).map((p) => p.konto)).toEqual(['205-000002']);
+  });
 });

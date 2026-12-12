@@ -58,6 +58,14 @@ describe('cutStream — a re-chunked stream loses text only past its last slot',
   it('a missing last slot means nothing was cut', () => {
     expect(cutStream([full, undefined], 27)).toEqual([]);
   });
+
+  it('a last slot too short to look up comes with the slots before it, joined as the parser joins them', () => {
+    const title = ['CZYNSZ ZA LUTY WSPOLNOTA  ', 'MIESZKANIOWA UL TESTOWA 1 ', 'LOKA', 'L 43'.padEnd(5, '7')];
+    // 'L 437' fills the 5-character slot; the tail takes the slots before it until 16 characters.
+    expect(cutStream(title, 5, 16)).toEqual(['MIESZKANIOWA UL TESTOWA 1LOKAL 437']);
+    expect(cutStream(title, 5)).toEqual(['L 437']);
+    expect(cutStream([...title.slice(0, 3), 'L 4'], 5, 16)).toEqual([]);
+  });
 });
 
 describe('cutStreamAtCapacity — a stream that reached the sender’s total', () => {

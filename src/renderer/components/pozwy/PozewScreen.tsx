@@ -87,11 +87,16 @@ const Powod: React.FC<{ tresc: string | null; children: React.ReactNode }> = ({ 
 
 type Busy = null | 'save' | 'docx' | 'pdf' | 'status' | 'delete' | 'dup' | 'xls' | 'ks';
 
-/** A file whose name carries no year: waits for the user to type it. */
+/**
+ * A file whose year is not settled: its name carries none, or several files chosen
+ * together carry the same one (`zNazwy`). It waits for the user to type the year.
+ */
 interface BezRoku {
   plik: PozwyXlsPlik;
   kto: string;
   rok: string;
+  /** The year the name gave, when other files of the same pick gave it too. */
+  zNazwy?: number;
 }
 
 /**
@@ -224,8 +229,21 @@ export const PozewScreen: React.FC<{
     try {
       const teraz = new Date().toISOString();
       const zrodlo = zrodloStawek(stawki, teraz);
-      // The result goes with exactly the inputs it was made from; without confirmed rates there is none.
-      const doZapisu: PozewDane = { ...dane, wynik: wynik && zrodlo ? { obliczono: teraz, stawkiZrodlo: zrodlo, wynik } : null };
+      // The result goes with exactly the inputs it was made from. Without confirmed rates
+      // (still loading, NBP down) there is no new one: the saved result stays when its
+      // inputs are unchanged — a note or a court reference does not undo a ready card —
+      // and is dropped only when the inputs it was made from changed.
+      const wejscie = wejscieZPozwu(dane, []);
+      const wejscieBezZmian = !!rekord && structuralEqual(wejscie, wejscieZPozwu(rekord.dane, []));
+      const doZapisu: PozewDane = {
+        ...dane,
+        wynik:
+          wynik && zrodlo
+            ? { obliczono: teraz, stawkiZrodlo: zrodlo, wynik }
+            : wejscieBezZmian
+              ? (rekord?.dane.wynik ?? null)
+              : null,
+      };
       const saved = rekord
         ? await window.electronAPI.pozwyZapisz(rekord.id, adresNazwa, doZapisu, rekord.updatedAt)
         : await window.electronAPI.pozwyDodaj(adresNazwa, doZapisu);
@@ -317,8 +335,9 @@ export const PozewScreen: React.FC<{
 
   /* ----------------------------------- Files ----------------------------------- */
 
-  const dolacz = async (pliki: { plik: PozwyXlsPlik; rok: number }[], kto: string) => {
-    if (pliki.length === 0) return;
+  /** Adds the files under their years; false when the user declined to replace a year already loaded. */
+  const dolacz = async (pliki: { plik: PozwyXlsPlik; rok: number }[], kto: string): Promise<boolean> => {
+    if (pliki.length === 0) return true;
     const obecne = new Set(daneRef.current.pliki.map((p) => p.rok));
     const zastepowane = [...new Set(pliki.filter((p) => obecne.has(p.rok)).map((p) => p.rok))].sort();
     if (
@@ -327,7 +346,7 @@ export const PozewScreen: React.FC<{
         confirmLabel: t.pozXlsReplace,
       }))
     ) {
-      return;
+      return false;
     }
     const teraz = new Date().toISOString();
     zmienZKontrola((d) => {
@@ -337,6 +356,7 @@ export const PozewScreen: React.FC<{
       }
       return { ...d, pliki: [...wg.values()].sort((a, b) => a.rok - b.rok) };
     });
+    return true;
   };
 
   const dodajXls = async (sciezki?: string[]) => {
@@ -345,12 +365,21 @@ export const PozewScreen: React.FC<{
       const res = await window.electronAPI.pozwyXls(sciezki);
       if (!res) return;
       if (res.bledy.length > 0) notify.error(res.bledy.join('\n'), t.pozXlsErrorTitle);
+      // The name's stamp may be the export's date, not the year the sheet covers: files
+      // of one pick that share a year would replace one another, so each is asked for.
+      const ileWRoku = new Map<number, number>();
+      for (const p of res.pliki) if (p.rok !== null) ileWRoku.set(p.rok, (ileWRoku.get(p.rok) ?? 0) + 1);
+      const pewne = res.pliki.filter((p) => p.rok !== null && ileWRoku.get(p.rok) === 1);
+      const doPytania: BezRoku[] = res.pliki
+        .filter((p) => !pewne.includes(p))
+        .map((plik) =>
+          plik.rok === null ? { plik, kto: res.kto, rok: '' } : { plik, kto: res.kto, rok: String(plik.rok), zNazwy: plik.rok },
+        );
+      if (doPytania.length > 0) setBezRoku((prev) => [...prev, ...doPytania]);
       await dolacz(
-        res.pliki.filter((p) => p.rok !== null).map((p) => ({ plik: p, rok: p.rok as number })),
+        pewne.map((p) => ({ plik: p, rok: p.rok as number })),
         res.kto,
       );
-      const bez = res.pliki.filter((p) => p.rok === null);
-      if (bez.length > 0) setBezRoku((prev) => [...prev, ...bez.map((plik) => ({ plik, kto: res.kto, rok: '' }))]);
     } catch (err: unknown) {
       notify.error(ipcErrorMessage(err, t.pozXlsError));
     } finally {
@@ -372,8 +401,8 @@ export const PozewScreen: React.FC<{
     const b = bezRoku[i];
     const rok = Number(b.rok);
     if (!Number.isInteger(rok) || rok < 2000 || rok > 2100) return;
-    setBezRoku((prev) => prev.filter((_, j) => j !== i));
-    await dolacz([{ plik: b.plik, rok }], b.kto);
+    // Taken off the list only once added: a declined "replace?" leaves it waiting.
+    if (await dolacz([{ plik: b.plik, rok }], b.kto)) setBezRoku((prev) => prev.filter((x) => x !== b));
   };
 
   const usunPlik = async (p: PozewPlik) => {
@@ -846,7 +875,11 @@ export const PozewScreen: React.FC<{
             {bezRoku.map((b, i) => (
               <div key={`${b.plik.nazwa}-${i}`} className="callout callout--warning poz-year-ask">
                 <Icon name="calendar" size={16} />
-                <div className="callout__body">{t.pozFilesNoYear.replace('{file}', b.plik.nazwa)}</div>
+                <div className="callout__body">
+                  {b.zNazwy !== undefined
+                    ? t.pozFilesSameYear.replace('{rok}', String(b.zNazwy)).replace('{file}', b.plik.nazwa)
+                    : t.pozFilesNoYear.replace('{file}', b.plik.nazwa)}
+                </div>
                 <input
                   type="number"
                   className="poz-year-ask__input"

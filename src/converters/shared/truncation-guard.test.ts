@@ -113,10 +113,11 @@ describe('PKO BP MT940 — ~32/~33 is one stream of 27-character slots', () => {
     expect(trn.cutFields).toEqual([]);
   });
 
-  it('the title is cut when its last slot ~25 (5 characters) is full', async () => {
+  it('the title is cut when its last slot ~25 (5 characters) is full — reported with the slot before it', async () => {
     const title = [fill('A', 27), fill('B', 27), fill('C', 27), fill('D', 27), fill('E', 27), 'LOK 4'];
     const trn = await inspect(pko({ title, name: 'TESTOWY JAN', address: 'UL TESTOWA 1' }));
-    expect(trn.cutFields).toEqual(['LOK 4']);
+    // Five characters are too few to find the payment in the PDF by; the tail is long enough.
+    expect(trn.cutFields).toEqual([fill('E', 27) + 'LOK 4']);
   });
 });
 

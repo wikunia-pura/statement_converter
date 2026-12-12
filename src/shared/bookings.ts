@@ -669,9 +669,12 @@ export function arrangeBySection(
 /**
  * The bank filter: `all`, `multi` (several banks), `none` (no bank known) or
  * `bank:<normalised name>` — a community with several banks counts under each.
+ * The "Nieprzypisane" bucket is no community: only `all` shows it, as
+ * `banksOnList` offers `none` for real communities only.
  */
 export function matchesBankFilter(group: AddressBookingGroup, filter: string): boolean {
   if (filter === 'all') return true;
+  if (group.unassigned) return false;
   if (filter === 'multi' || filter === 'none') return group.bank.kind === filter;
   return group.bank.names.some((name) => `bank:${normalizeName(name)}` === filter);
 }

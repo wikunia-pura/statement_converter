@@ -13,6 +13,7 @@ import fs from 'fs';
 import path from 'path';
 import iconv from 'iconv-lite';
 import { toBookingRows } from '../../shared/bookings';
+import { DEFAULT_ACCOUNT_CONFIG } from '../../shared/types';
 import type { Adres, ConversionHistory } from '../../shared/types';
 import { MiesiacKey, PozewKsiegowania, PozewPrzelew } from '../../shared/pozwy';
 import { normalizeName } from '../../shared/text';
@@ -22,10 +23,29 @@ function kluczLokalu(v: string): string {
   return v.trim().toUpperCase().replace(/^0+(?=\w)/, '');
 }
 
-/** The flat an account symbol is for: "204-000022" → "22", "204-00017A" → "17A". */
-function lokalKonta(konto: string): string | null {
-  const m = /^\s*\d{2,4}-([0-9A-Za-z]+)\s*$/.exec(konto);
-  return m ? kluczLokalu(m[1]) : null;
+/**
+ * Which account symbols are flats' accounts: those under an apartment prefix of
+ * the account types ("204", "205"), never a community's own bank symbol
+ * ("131-1", "142-2"), which every expense line credits.
+ */
+export interface KontaLokali {
+  prefiksy: string[];
+  bankowe: string[];
+}
+
+/** The historical symbols, for when no account type is configured. */
+export const DOMYSLNE_KONTA_LOKALI: KontaLokali = {
+  prefiksy: [DEFAULT_ACCOUNT_CONFIG.apartmentPrefix],
+  bankowe: [DEFAULT_ACCOUNT_CONFIG.bankAccountSymbol],
+};
+
+/** The flat an account symbol is for: "204-000022" → "22", "204-00017A" → "17A"; null for any other account. */
+function lokalKonta(konto: string, konta: KontaLokali): string | null {
+  const t = konto.trim();
+  if (konta.bankowe.some((b) => b.trim().toUpperCase() === t.toUpperCase())) return null;
+  const m = /^(\d{2,4})-([0-9A-Za-z]+)$/.exec(t);
+  if (!m || !konta.prefiksy.some((p) => p.trim() === m[1])) return null;
+  return kluczLokalu(m[2]);
 }
 
 /** "5.03.2026", "05/03/2026", "2026-03-05" → "2026-03-05". */
@@ -41,7 +61,12 @@ function dataIso(v: string): string | null {
  * The payments an accounting file books onto `lokal`: the lines crediting a flat's
  * account (`k_ma`) — `nr_dok nr_poz data_p tresc kwota k_wn k_ma`, tab-separated.
  */
-export function przelewyZPliku(tresc: string, lokal: string, plik: string): PozewPrzelew[] {
+export function przelewyZPliku(
+  tresc: string,
+  lokal: string,
+  plik: string,
+  konta: KontaLokali = DOMYSLNE_KONTA_LOKALI,
+): PozewPrzelew[] {
   const szukany = kluczLokalu(lokal);
   const linie = tresc.split(/\r?\n/);
   const naglowek = (linie[0] ?? '').split('\t').map((c) => c.trim().toLowerCase());
@@ -52,7 +77,7 @@ export function przelewyZPliku(tresc: string, lokal: string, plik: string): Poze
     const c = linia.split('\t');
     if (c.length <= cKma) continue;
     const konto = c[cKma].trim();
-    if (lokalKonta(konto) !== szukany) continue;
+    if (lokalKonta(konto, konta) !== szukany) continue;
     const data = dataIso(c[cData] ?? '');
     const kwota = Number(String(c[cKwota] ?? '').replace(/\s/g, '').replace(',', '.'));
     if (!data || !Number.isFinite(kwota) || kwota <= 0) continue;
@@ -86,6 +111,7 @@ export function przelewyLokalu(
   kto: string,
   /** The path as safe to read, or null — paths come from rows any account may write. */
   sprawdzSciezke: (sciezka: string) => string | null,
+  konta: KontaLokali = DOMYSLNE_KONTA_LOKALI,
 ): PozewKsiegowania {
   const nazwa = normalizeName(adresNazwa);
   const rows = toBookingRows(rekordy, adresy).filter(
@@ -100,7 +126,10 @@ export function przelewyLokalu(
   const czytelne = new Set<MiesiacKey>();
   const nieczytelne = new Set<MiesiacKey>();
   const pliki = new Set<string>();
-  const przelewy = new Map<string, PozewPrzelew>();
+  // Per transfer key, the lines of the one file that has most of them: two equal
+  // payments in one statement are two payments, the same one in a re-converted
+  // statement is still one.
+  const przelewy = new Map<string, PozewPrzelew[]>();
   for (const r of rows) {
     miesiace.add(r.monthKey);
     const sciezka = r.entry.outputPath ? sprawdzSciezke(r.entry.outputPath) : null;
@@ -120,12 +149,16 @@ export function przelewyLokalu(
     }
     pliki.add(klucz);
     czytelne.add(r.monthKey);
-    for (const p of przelewyZPliku(tresc, lokal, path.basename(sciezka))) {
-      // The same transfer from a re-converted statement is one transfer.
-      przelewy.set(`${p.data}|${p.kwota}|${p.tytul}|${p.konto}`, p);
+    const wPliku = new Map<string, PozewPrzelew[]>();
+    for (const p of przelewyZPliku(tresc, lokal, path.basename(sciezka), konta)) {
+      const k = `${p.data}|${p.kwota}|${p.tytul}|${p.konto}`;
+      wPliku.set(k, [...(wPliku.get(k) ?? []), p]);
       // The statement's own month, whatever month the record was filed under.
       miesiace.add(p.data.slice(0, 7));
       czytelne.add(p.data.slice(0, 7));
+    }
+    for (const [k, lista] of wPliku) {
+      if (lista.length > (przelewy.get(k)?.length ?? 0)) przelewy.set(k, lista);
     }
   }
   return {
@@ -134,7 +167,7 @@ export function przelewyLokalu(
     adresNazwa,
     lokal,
     lata: [...new Set(lata)].sort((a, b) => a - b),
-    przelewy: [...przelewy.values()].sort((a, b) => a.data.localeCompare(b.data) || a.kwota - b.kwota),
+    przelewy: [...przelewy.values()].flat().sort((a, b) => a.data.localeCompare(b.data) || a.kwota - b.kwota),
     // A month with one readable file and one unreadable re-conversion is readable.
     nieczytelne: [...nieczytelne].filter((m) => !czytelne.has(m)).sort(),
     miesiace: [...miesiace].sort(),

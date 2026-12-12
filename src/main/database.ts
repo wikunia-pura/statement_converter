@@ -5679,9 +5679,33 @@ class DatabaseService {
   }
 
   async getPozew(id: number): Promise<Pozew | null> {
+    return (await this.getPozewZRewizja(id))?.pozew ?? null;
+  }
+
+  /**
+   * The entry with its write revision — `dane.rev`, raised by every write (the
+   * form, the status, a download). `updated_at` is the form's own stamp and a
+   * status or a download leaves it alone, so it cannot tell two such writes
+   * apart; the revision can. Null on a row no write has touched since it was made.
+   */
+  private async getPozewZRewizja(id: number): Promise<{ pozew: Pozew; rev: number | null } | null> {
     const { data, error } = await getSupabase().from('pozwy_sadowe').select('*').eq('id', id).maybeSingle();
     if (error) throw new Error(`getPozew: ${error.message}`);
-    return data ? DatabaseService.pozewRow(data) : null;
+    if (!data) return null;
+    const rev = data.dane && typeof data.dane.rev === 'number' && Number.isFinite(data.dane.rev) ? data.dane.rev : null;
+    return { pozew: DatabaseService.pozewRow(data), rev };
+  }
+
+  /** The update only lands on the row still at revision `rev`. */
+  private static naRewizji<Q extends { eq: (c: string, v: string) => Q; is: (c: string, v: null) => Q }>(
+    query: Q,
+    rev: number | null,
+  ): Q {
+    return rev === null ? query.is('dane->rev', null) : query.eq('dane->>rev', String(rev));
+  }
+
+  private static czekajPrzedPonowieniem(proba: number): Promise<void> {
+    return new Promise((r) => setTimeout(r, 50 + Math.random() * 150 * (proba + 1)));
   }
 
   async addPozew(adresNazwa: string, dane: PozewDane, who: string): Promise<Pozew> {
@@ -5709,27 +5733,40 @@ class DatabaseService {
    * kept from the stored row.
    */
   async setPozew(id: number, adresNazwa: string, dane: PozewDane, wczytano: string, who: string): Promise<Pozew> {
-    const stored = await this.getPozew(id);
-    if (!stored) throw new AppError('pozewGone');
-    if (stored.updatedAt !== wczytano) throw new AppError('pozewChangedMeanwhile');
-    let teraz = new Date().toISOString();
-    const byl = Date.parse(stored.updatedAt);
-    if (Number.isFinite(byl) && Date.parse(teraz) <= byl) teraz = new Date(byl + 1).toISOString();
-    const { data, error } = await getSupabase()
-      .from('pozwy_sadowe')
-      .update({
-        adres_nazwa: adresNazwa,
-        // Downloads and the status are written on their own (recordPozewPobranie, setPozewStatus), never by the form.
-        dane: { ...normalizePozewDane(dane), pobrania: stored.dane.pobrania, status: stored.dane.status, statusy: stored.dane.statusy },
-        updated_at: teraz,
-        updated_by: who,
-      })
-      .eq('id', id)
-      .eq('updated_at', stored.updatedAt)
-      .select('*');
-    if (error) throw new Error(`setPozew: ${error.message}`);
-    if (!data || data.length === 0) throw new AppError('pozewChangedMeanwhile');
-    return DatabaseService.pozewRow(data[0]);
+    for (let proba = 0; proba < 5; proba += 1) {
+      const odczyt = await this.getPozewZRewizja(id);
+      if (!odczyt) throw new AppError('pozewGone');
+      const { pozew: stored, rev } = odczyt;
+      if (stored.updatedAt !== wczytano) throw new AppError('pozewChangedMeanwhile');
+      let teraz = new Date().toISOString();
+      const byl = Date.parse(stored.updatedAt);
+      if (Number.isFinite(byl) && Date.parse(teraz) <= byl) teraz = new Date(byl + 1).toISOString();
+      const { data, error } = await DatabaseService.naRewizji(
+        getSupabase()
+          .from('pozwy_sadowe')
+          .update({
+            adres_nazwa: adresNazwa,
+            // Downloads and the status are written on their own (recordPozewPobranie, setPozewStatus), never by the form.
+            dane: {
+              ...normalizePozewDane(dane),
+              pobrania: stored.dane.pobrania,
+              status: stored.dane.status,
+              statusy: stored.dane.statusy,
+              rev: (rev ?? 0) + 1,
+            },
+            updated_at: teraz,
+            updated_by: who,
+          })
+          .eq('id', id)
+          .eq('updated_at', stored.updatedAt),
+        rev,
+      ).select('*');
+      if (error) throw new Error(`setPozew: ${error.message}`);
+      if (data && data.length > 0) return DatabaseService.pozewRow(data[0]);
+      // A status or a download slipped in (the form's stamp is checked again on the next read).
+      await DatabaseService.czekajPrzedPonowieniem(proba);
+    }
+    throw new AppError('pozewChangedMeanwhile');
   }
 
   async deletePozew(id: number): Promise<void> {
@@ -5745,23 +5782,23 @@ class DatabaseService {
    */
   async setPozewStatus(id: number, status: PozewStatus, who: string): Promise<Pozew> {
     for (let proba = 0; proba < 5; proba += 1) {
-      const stored = await this.getPozew(id);
-      if (!stored) throw new AppError('pozewGone');
+      const odczyt = await this.getPozewZRewizja(id);
+      if (!odczyt) throw new AppError('pozewGone');
+      const { pozew: stored, rev } = odczyt;
       if (stored.dane.status === status) return stored;
-      const dane: PozewDane = {
+      const dane = {
         ...stored.dane,
         status,
         statusy: [...stored.dane.statusy, { status, at: new Date().toISOString(), by: who }],
+        rev: (rev ?? 0) + 1,
       };
-      const { data, error } = await getSupabase()
-        .from('pozwy_sadowe')
-        .update({ dane })
-        .eq('id', id)
-        .eq('updated_at', stored.updatedAt)
-        .select('*');
+      const { data, error } = await DatabaseService.naRewizji(
+        getSupabase().from('pozwy_sadowe').update({ dane }).eq('id', id),
+        rev,
+      ).select('*');
       if (error) throw new Error(`setPozewStatus: ${error.message}`);
       if (data && data.length > 0) return DatabaseService.pozewRow(data[0]);
-      await new Promise((r) => setTimeout(r, 50 + Math.random() * 150 * (proba + 1)));
+      await DatabaseService.czekajPrzedPonowieniem(proba);
     }
     throw new AppError('pozewChangedMeanwhile');
   }
@@ -5769,18 +5806,21 @@ class DatabaseService {
   /** Note a downloaded card — appended to what is stored now, retried when another write slipped in. */
   async recordPozewPobranie(id: number, plik: string, who: string): Promise<void> {
     for (let proba = 0; proba < 5; proba += 1) {
-      const stored = await this.getPozew(id);
-      if (!stored) return;
-      const dane = { ...stored.dane, pobrania: [...stored.dane.pobrania, { at: new Date().toISOString(), by: who, plik }] };
-      const { data, error } = await getSupabase()
-        .from('pozwy_sadowe')
-        .update({ dane })
-        .eq('id', id)
-        .eq('updated_at', stored.updatedAt)
-        .select('id');
+      const odczyt = await this.getPozewZRewizja(id);
+      if (!odczyt) return;
+      const { pozew: stored, rev } = odczyt;
+      const dane = {
+        ...stored.dane,
+        pobrania: [...stored.dane.pobrania, { at: new Date().toISOString(), by: who, plik }],
+        rev: (rev ?? 0) + 1,
+      };
+      const { data, error } = await DatabaseService.naRewizji(
+        getSupabase().from('pozwy_sadowe').update({ dane }).eq('id', id),
+        rev,
+      ).select('id');
       if (error) throw new Error(`recordPozewPobranie: ${error.message}`);
       if (data && data.length > 0) return;
-      await new Promise((r) => setTimeout(r, 50 + Math.random() * 150 * (proba + 1)));
+      await DatabaseService.czekajPrzedPonowieniem(proba);
     }
     log.warn('[DB] recordPozewPobranie: gave up after repeated writes lost to another computer');
   }

@@ -493,6 +493,8 @@ export function duplikatPozwu(dane: PozewDane): PozewDane {
     ...kopia,
     status: 'przygotowanie',
     statusy: [],
+    // The demand for payment is the case's own; the card prints its date.
+    wezwanieData: '',
     postepowanie: { sadSygnatura: '', dataPozwu: '', wystawienieNoty: '', nakazZaplaty: '', wowe: '', notatki: '' },
     wynik: null,
     pobrania: [],
@@ -520,6 +522,7 @@ export function rokZNazwyPliku(nazwa: string): number | null {
 export type XlsBlad =
   | { kod: 'brakNaglowka' }
   | { kod: 'brakMiesiaca'; mies: number }
+  | { kod: 'powtorzonyMiesiac'; mies: number }
   | { kod: 'zlaWartosc'; wiersz: number; kolumna: string };
 
 const KOLUMNY = ['mies', 'wn', 'wn_r', 'ma', 'saldo', 'saldo_nar'] as const;
@@ -550,8 +553,13 @@ export function parsujArkusz(rows: unknown[][]): { wiersze: PozewWierszXls[]; po
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const r = rows[i];
     if (!Array.isArray(r) || r.every((c) => c === null || c === undefined || String(c).trim() === '')) continue;
-    const mies = liczba(r[col.mies]);
+    // A row with no month (a label, a "Razem" line) is not a month row — never month 0.
+    const surowyMies = r[col.mies];
+    if (surowyMies === null || surowyMies === undefined || String(surowyMies).trim() === '') continue;
+    const mies = liczba(surowyMies);
     if (mies === null || !Number.isInteger(mies) || mies < 0 || mies > 13) continue;
+    // A repeated month (a doubled block, a stray subtotal) would silently replace the first.
+    if (byMies.has(mies)) return { kod: 'powtorzonyMiesiac', mies };
     const vals: Record<string, number> = {};
     for (const k of ['wn', 'wn_r', 'ma', 'saldo', 'saldo_nar'] as const) {
       const v = liczba(r[col[k]]);
@@ -627,24 +635,34 @@ export function miesiaceZTytulu(tytul: string, miesiacWplaty: MiesiacKey): Miesi
     found.add(miesiacKey(rok, mies));
   };
 
-  // Month names, inflected, optionally with a year.
+  // Month names, inflected, optionally with a year. A two-digit year only with a
+  // separator ("luty/26", "luty '26") or "r."/"roku" after it ("luty 26r.") — never
+  // a bare number, which is as likely the amount ("czynsz za luty 50 zł").
   for (const { re, mies, kontekst } of NAZWY) {
-    const full = new RegExp(`(^|[^a-z])(${re.source})(?![a-z])(?:\\s*${ROK_RE}(?!\\d)\\s*(?:r\\.?|roku)?)?`, 'g');
+    const full = new RegExp(
+      `(^|[^a-z])(${re.source})(?![a-z])` +
+        `(?:\\s*(20\\d{2})(?!\\d)\\s*(?:r\\.?|roku)?|\\s*[/.'-]\\s*(\\d{2})(?!\\d)|\\s*(\\d{2})(?!\\d)\\s*(?:roku|r\\.?)(?![a-z]))?`,
+      'g',
+    );
     let m: RegExpExecArray | null;
     while ((m = full.exec(t))) {
-      if (kontekst && !m[3]) {
+      const rok = m[3] ?? m[4] ?? m[5];
+      if (kontekst && !rok) {
         const przed = t.slice(Math.max(0, m.index - 24), m.index + m[1].length);
         if (!/(za|czynsz|oplata|oplaty|m-?c|mc|miesiac|mies\.?)\s*$/.test(przed)) continue;
       }
-      zRokiem(mies, m[3]);
+      zRokiem(mies, rok);
     }
   }
   // Roman numerals after a "month" word: "m-c VII", "mc. XII/2025".
   for (const m of t.matchAll(new RegExp(`(?:^|[^a-z])${ZNACZNIK}\\s*${RZYMSKIE_RE}(?![a-z])(?:\\s*[/.-]\\s*${ROK_RE}(?!\\d))?`, 'g'))) {
     zRokiem(RZYMSKIE.indexOf(m[1]) + 1, m[2]);
   }
-  // "za VII/2026" — after "za" only with a year or two letters and more ("za i" is Polish for "for and").
-  for (const m of t.matchAll(new RegExp(`(?:^|[^a-z])za\\s+${RZYMSKIE_RE}(?![a-z])(?:\\s*[/.-]\\s*${ROK_RE}(?!\\d))?`, 'g'))) {
+  // "za VII/2026" — after "za" only with a year or two letters and more ("za i" is Polish for "for and"),
+  // and never a quarter or a half-year ("za IV kwartał", "za II półrocze").
+  for (const m of t.matchAll(
+    new RegExp(`(?:^|[^a-z])za\\s+${RZYMSKIE_RE}(?![a-z])(?!\\s*\\.?\\s*(?:kw|polr))(?:\\s*[/.-]\\s*${ROK_RE}(?!\\d))?`, 'g'),
+  )) {
     if (!m[2] && m[1].length < 2) continue;
     zRokiem(RZYMSKIE.indexOf(m[1]) + 1, m[2]);
   }
@@ -1148,6 +1166,11 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
         const cel = czynszMiesiaca.get(klucz);
         for (const r of rez) {
           const ile = cel ? zalicz(r.wplata, cel, r.kwota) : 0;
+          if (ile === 0 && r.kwota > 0) {
+            // The month it was earmarked for has no rent: it goes to the oldest debts, and the card says so.
+            r.wplata.celNiedostepny = true;
+            problemy.push({ kod: 'celNiedostepny', wplataId: r.wplata.id, cel: r.wplata.cel as MiesiacKey, blokuje: false });
+          }
           if (r.kwota - ile > 0) kredyt.push({ wplata: r.wplata, kwota: r.kwota - ile });
         }
       }

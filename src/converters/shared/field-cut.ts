@@ -46,11 +46,19 @@ export function cutAtCapacity(raw: string | null | undefined, capacity: number):
  * whose continuation can be lost.
  *
  * `slots` are the raw values in stream order (missing slots as undefined or ''),
- * `width` the capacity of the last one.
+ * `width` the capacity of the last one. A last slot too short to be looked up on
+ * its own (PKO BP's title ends in a slot of 5) comes back with the slots before
+ * it, until the tail holds `minTail` characters other than spaces — joined as the
+ * parsers join them, each slot trimmed, so the tail is found in the text as read.
  */
-export function cutStream(slots: Array<string | null | undefined>, width: number): string[] {
+export function cutStream(slots: Array<string | null | undefined>, width: number, minTail = 0): string[] {
   const last = slots[slots.length - 1];
-  return fillsWidth(last, width) ? [asRead(last ?? '')] : [];
+  if (!fillsWidth(last, width)) return [];
+  let tail = asRead(last ?? '');
+  for (let i = slots.length - 2; i >= 0 && tail.replace(/\s/g, '').length < minTail; i--) {
+    tail = asRead((slots[i] ?? '').replace(/[\r\n]/g, '')) + tail;
+  }
+  return [tail];
 }
 
 /**

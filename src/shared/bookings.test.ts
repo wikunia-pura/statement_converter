@@ -162,6 +162,15 @@ describe('the bank filter', () => {
     expect(groups.filter((g) => matchesBankFilter(g, 'all'))).toHaveLength(3);
   });
 
+  it("shows the catch-all bucket only under 'all', never as a community with no bank", () => {
+    const stray: ConversionHistory = { ...conversion(99, 'ING'), adresId: null, adresNazwa: null, outputPath: '' };
+    const withBucket = groupsFor(adresy, [conversion(2, 'ING'), conversion(2, 'PKO BP'), stray]);
+    const bucket = withBucket.find((g) => g.unassigned)!;
+    expect(matchesBankFilter(bucket, 'all')).toBe(true);
+    expect(matchesBankFilter(bucket, 'none')).toBe(false);
+    expect(withBucket.filter((g) => matchesBankFilter(g, 'none')).map((g) => g.nazwa)).toEqual(['Cisowa']);
+  });
+
   it("offers the banks on the list, and 'several' and 'none' only when there are such", () => {
     expect(banksOnList(groups, 'pl')).toEqual({
       banks: [

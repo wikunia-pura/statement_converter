@@ -19,6 +19,7 @@ export function czytajPlikPozwu(sciezka: string): PozwyXlsPlik {
   const wynik = parsujArkusz(rows);
   if ('kod' in wynik) {
     if (wynik.kod === 'brakMiesiaca') throw new AppError('pozwyXlsMonthMissing', { file: nazwa, month: wynik.mies });
+    if (wynik.kod === 'powtorzonyMiesiac') throw new AppError('pozwyXlsMonthRepeated', { file: nazwa, month: wynik.mies });
     if (wynik.kod === 'zlaWartosc') {
       throw new AppError('pozwyXlsBadValue', { file: nazwa, row: wynik.wiersz, column: wynik.kolumna });
     }

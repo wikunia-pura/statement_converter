@@ -42,5 +42,8 @@ describe('kartaHtml', () => {
     expect(html).not.toMatch(/break-before:\s*page/);
     expect(html).toContain(`<div class="notes-block"><h4>${KARTA_NAGLOWKI.notatki}</h4>`);
     for (const k of model.kwoty) expect(html).toContain(k.wartosc);
+    // The period the claim covers: the opening balance still unpaid, to the last month the file charges.
+    expect(model.fakty).toContainEqual(['Zaległość za okres', '12.2025 – 12.2026 r.']);
+    expect(html).toContain('12.2025 – 12.2026 r.');
   });
 });

@@ -253,6 +253,13 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
   if (wynik.nadplata > 0) uwagi.push(`Nadpłata niezaliczona na żadną zaległość: ${zl(wynik.nadplata)}.`);
 
   const tryb = dane.tryb ? TRYB_ETYKIETA[dane.tryb] : '—';
+  // From the oldest unpaid month to the last one the files charge — a later claim for the arrears that follow
+  // starts the month after; one month when the two are the same.
+  const okres = !wynik.odKiedy
+    ? '—'
+    : !wynik.doKiedy || wynik.doKiedy === wynik.odKiedy
+      ? `${miesiacLabel(wynik.odKiedy)} r.`
+      : `${miesiacLabel(wynik.odKiedy)} – ${miesiacLabel(wynik.doKiedy)} r.`;
   return {
     wspolnota: pusty(wz.nazwa) === '—' ? adresNazwa : wz.nazwa.trim(),
     tytul: 'Karta zadłużenia lokalu',
@@ -275,7 +282,7 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
       { etykieta: 'Razem', wartosc: zl(wynik.razem), wyroznienie: true },
     ],
     fakty: [
-      ['Zaległość od', wynik.odKiedy ? `${miesiacLabel(wynik.odKiedy)} r.` : '—'],
+      ['Zaległość za okres', okres],
       ['Wezwanie do zapłaty z dnia', dane.wezwanieData ? dataLabel(dane.wezwanieData) : '—'],
       ['Tryb postępowania', tryb],
     ],

@@ -260,6 +260,18 @@ const IPC_CHANNELS = {
   PODPIS_PDF_ANALIZA: 'podpis:pdf-analiza',
   PODPIS_PDF_PODPISZ: 'podpis:pdf-podpisz',
   PODPIS_PDF_PRZERWIJ: 'podpis:pdf-przerwij',
+  POZWY_LISTA: 'pozwy:lista',
+  POZWY_GET: 'pozwy:get',
+  POZWY_DODAJ: 'pozwy:dodaj',
+  POZWY_ZAPISZ: 'pozwy:zapisz',
+  POZWY_USUN: 'pozwy:usun',
+  POZWY_XLS: 'pozwy:xls',
+  POZWY_STAWKI_NBP: 'pozwy:stawki-nbp',
+  POZWY_STAWKI_ZAPISANE: 'pozwy:stawki-zapisane',
+  POZWY_KSIEGOWANIA: 'pozwy:ksiegowania',
+  POZWY_DOCX: 'pozwy:docx',
+  POZWY_PDF: 'pozwy:pdf',
+  POZWY_STATUS: 'pozwy:status',
   PODPIS_HISTORIA_GET: 'podpis:historia-get',
   PODPIS_HISTORIA_CLEAR: 'podpis:historia-clear',
   KALENDARZ_PDF_EXPORT: 'kalendarz:pdf-export',
@@ -880,6 +892,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('podpis:pdf-postep', listener);
     return () => ipcRenderer.off('podpis:pdf-postep', listener);
   },
+  // Pozwy sądowe
+  pozwyLista: () => ipcRenderer.invoke(IPC_CHANNELS.POZWY_LISTA),
+  pozwyGet: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_GET, id),
+  pozwyDodaj: (adresNazwa: string, dane: unknown) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_DODAJ, adresNazwa, dane),
+  pozwyZapisz: (id: number, adresNazwa: string, dane: unknown, wczytano: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POZWY_ZAPISZ, id, adresNazwa, dane, wczytano),
+  pozwyUsun: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_USUN, id),
+  pozwyXls: (sciezki?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_XLS, sciezki),
+  pozwyStawkiNbp: () => ipcRenderer.invoke(IPC_CHANNELS.POZWY_STAWKI_NBP),
+  pozwyStawkiZapisane: () => ipcRenderer.invoke(IPC_CHANNELS.POZWY_STAWKI_ZAPISANE),
+  pozwyKsiegowania: (adresNazwa: string, lokal: string, lata: number[]) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POZWY_KSIEGOWANIA, adresNazwa, lokal, lata),
+  pozwyDocx: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_DOCX, id),
+  pozwyPdf: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_PDF, id),
+  pozwyStatus: (id: number, status: string) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_STATUS, id, status),
   podpisGetHistoria: () => ipcRenderer.invoke(IPC_CHANNELS.PODPIS_HISTORIA_GET),
   podpisClearHistoria: () => ipcRenderer.invoke(IPC_CHANNELS.PODPIS_HISTORIA_CLEAR),
   recordZebraniePobranie: (wersjaId: number, materialId: string, pliki: string[]) =>

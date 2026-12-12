@@ -249,4 +249,24 @@ describe('planRestore', () => {
     );
     expect(rows(plan, 'kontrahenci')!.map((r) => r.id)).toEqual([5, 6]);
   });
+
+  it('restores Pozwy sądowe by community name and the rate periods once per start day', () => {
+    const plan = DatabaseService.planRestore(
+      backup({
+        pozwySadowe: [
+          { id: 3, adresNazwa: 'Lipowa 1', dane: { dluznik: { imieNazwisko: 'Jan Testowy' } }, createdAt: T, createdBy: 'a', updatedAt: T, updatedBy: 'a' },
+          { id: 4, adresNazwa: '', dane: {}, createdAt: T, createdBy: '', updatedAt: T, updatedBy: '' },
+        ],
+        pozwyStawki: [
+          { id: 1, obowiazujeOd: '2016-01-01', stopaReferencyjna: 1.5, stawka: 7, zrodlo: 'nbp', pobranoAt: T, sprawdzonoAt: T },
+          { id: 2, obowiazujeOd: '2016-01-01', stopaReferencyjna: 1.5, stawka: 7, zrodlo: 'nbp', pobranoAt: T, sprawdzonoAt: T },
+        ],
+      }),
+      NO_LOOKUPS,
+    );
+    const pozwy = rows(plan, 'pozwy_sadowe')!;
+    expect(pozwy.map((r) => [r.id, r.adres_nazwa])).toEqual([[3, 'Lipowa 1']]);
+    expect((pozwy[0].dane as { dluznik: { imieNazwisko: string; pesel: string } }).dluznik).toMatchObject({ imieNazwisko: 'Jan Testowy', pesel: '' });
+    expect(rows(plan, 'pozwy_stawki')!.map((r) => [r.id, r.obowiazuje_od])).toEqual([[2, '2016-01-01']]);
+  });
 });

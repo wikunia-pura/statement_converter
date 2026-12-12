@@ -158,6 +158,7 @@ import { analizujPlik, podpiszPliki } from './podpis/podpiszPliki';
 import { parsePodatkiXlsx } from './podatki/importXlsx';
 import { registerPitHandlers } from './podatki/pitHandlers';
 import { registerZusHandlers } from './podatki/zusHandlers';
+import { registerPozwyHandlers } from './pozwy/handlers';
 import { opisProblemu, problemyDN1, zDataPodpisu } from '../shared/podatki';
 import { opisProblemuCit, przegladPozycjiCit, problemyCIT8Xml } from '../shared/podatki-cit';
 
@@ -165,7 +166,9 @@ import { opisProblemuCit, przegladPozycjiCit, problemyCIT8Xml } from '../shared/
 log.debug('[MAIN] TEST_AI_BILLING_ERROR =', process.env.TEST_AI_BILLING_ERROR);
 log.debug('[MAIN] TEST_AI_GENERIC_ERROR =', process.env.TEST_AI_GENERIC_ERROR);
 
-const DEV_SERVER_PORT = 3000;
+// A second development copy beside the running one (a worktree) points FF_DEV_PORT at its
+// own renderer server; with its own --user-data-dir it also gets its own single-instance lock.
+const DEV_SERVER_PORT = Number(process.env.FF_DEV_PORT) || 3000;
 const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
 
 let mainWindow: BrowserWindow | null = null;
@@ -4330,6 +4333,18 @@ function setupIpcHandlers() {
     podpisBiblioteka: () => database.getSettings().podpisBiblioteka ?? '',
     // Electron's network stack for the e-Deklaracje gateway, as the CIT-8's sends use it.
     fetch: (url, init) => net.fetch(url, init),
+  });
+
+  // ---- Pozwy sądowe ----
+
+  registerPozwyHandlers({
+    getMainWindow: () => mainWindow,
+    database,
+    who: zebraniaWho,
+    // Accounting-file paths come from rows any account writes, dropped files from the renderer:
+    // local, or under a folder configured here — never a network host nobody set up.
+    sprawdzSciezke: (sciezka) => checkLocalPathString(sciezka, { networkRoots: configuredFolders() }),
+    downloads: app.getPath('downloads'),
   });
 
   // ---- Podatki: ZUS ----

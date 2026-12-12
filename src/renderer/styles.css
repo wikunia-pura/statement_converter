@@ -3552,6 +3552,9 @@ body.dark-mode .loading-overlay {
 .overflow-menu__divider { height: 1px; margin: 2px var(--s-1); background: var(--border-subtle); }
 .overflow-menu__trigger.is-open { background: var(--bg-surface-hover); color: var(--text-primary); }
 .menu-popover__item > svg { color: var(--text-tertiary); }
+/* A menu that picks one value: the current one ticked on the right. */
+.menu-popover__item.is-checked { font-weight: 600; }
+.menu-popover__item > svg.menu-popover__check { margin-left: auto; padding-left: var(--s-2); box-sizing: content-box; color: var(--accent); }
 
 /* A wide table that scrolls sideways inside its section instead of the page. */
 .table-scroll { overflow-x: auto; }

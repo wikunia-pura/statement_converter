@@ -5,6 +5,7 @@ import type { PodatekPit } from './podatki-pit';
 import type { PodatekZusPlatnik, PodatekZusRozliczenie } from './podatki-zus';
 import type { ZusSrodowisko, ZusWysylka } from './zus-ewd';
 import type { EDeklaracjeSrodowisko, EDeklaracjeWysylka } from './e-deklaracje';
+import type { Pozew, PozwyStawkaZapis } from './pozwy';
 
 export interface Bank {
   id: number;
@@ -3065,6 +3066,10 @@ export interface BackupData {
     podatkiCitUstawienia?: PodatkiCitUstawienia | null;
     /** Runs of the Podpis module (signing any PDF). Absent in backups written before it existed. */
     podpisHistoria?: PodpisHistoriaEntry[];
+    /** Entries of Pozwy sądowe, each with its whole data and last result. Absent in backups written before it existed. */
+    pozwySadowe?: Pozew[];
+    /** The statutory-interest periods taken from NBP. Absent in backups written before it existed. */
+    pozwyStawki?: PozwyStawkaZapis[];
     /**
      * Only the `PORTABLE_SETTINGS`. Backups written before the list existed carry
      * every setting, the machine-local ones too — a restore ignores those.
@@ -3129,6 +3134,8 @@ export interface BackupCounts {
   podatkiZusWysylki: number;
   podatkiCitUstawienia: number;
   podpisHistoria: number;
+  pozwySadowe: number;
+  pozwyStawki: number;
 }
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -3174,6 +3181,8 @@ export function countBackup(data: BackupData): BackupCounts {
     podatkiZusWysylki: data.data.podatkiZusWysylki?.length ?? 0,
     podatkiCitUstawienia: data.data.podatkiCitUstawienia ? 1 : 0,
     podpisHistoria: data.data.podpisHistoria?.length ?? 0,
+    pozwySadowe: data.data.pozwySadowe?.length ?? 0,
+    pozwyStawki: data.data.pozwyStawki?.length ?? 0,
   };
 }
 
@@ -3482,6 +3491,18 @@ export const IPC_CHANNELS = {
   PODPIS_PDF_ANALIZA: 'podpis:pdf-analiza',
   PODPIS_PDF_PODPISZ: 'podpis:pdf-podpisz',
   PODPIS_PDF_PRZERWIJ: 'podpis:pdf-przerwij',
+  POZWY_LISTA: 'pozwy:lista',
+  POZWY_GET: 'pozwy:get',
+  POZWY_DODAJ: 'pozwy:dodaj',
+  POZWY_ZAPISZ: 'pozwy:zapisz',
+  POZWY_USUN: 'pozwy:usun',
+  POZWY_XLS: 'pozwy:xls',
+  POZWY_STAWKI_NBP: 'pozwy:stawki-nbp',
+  POZWY_STAWKI_ZAPISANE: 'pozwy:stawki-zapisane',
+  POZWY_KSIEGOWANIA: 'pozwy:ksiegowania',
+  POZWY_DOCX: 'pozwy:docx',
+  POZWY_PDF: 'pozwy:pdf',
+  POZWY_STATUS: 'pozwy:status',
   PODPIS_HISTORIA_GET: 'podpis:historia-get',
   PODPIS_HISTORIA_CLEAR: 'podpis:historia-clear',
   KALENDARZ_PDF_EXPORT: 'kalendarz:pdf-export',

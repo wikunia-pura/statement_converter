@@ -455,7 +455,9 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{podatkiZus}', String(counts.podatkiZus))
       .replace('{podatkiZusRozliczenia}', String(counts.podatkiZusRozliczenia))
       .replace('{podatkiZusWysylki}', String(counts.podatkiZusWysylki))
-      .replace('{podatkiCitUstawienia}', String(counts.podatkiCitUstawienia));
+      .replace('{podatkiCitUstawienia}', String(counts.podatkiCitUstawienia))
+      .replace('{pozwySadowe}', String(counts.pozwySadowe))
+      .replace('{pozwyStawki}', String(counts.pozwyStawki));
   };
 
   const handleDownloadInstaller = async () => {

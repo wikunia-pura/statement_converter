@@ -9921,18 +9921,22 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 .ksieg-row__tools { display: inline-flex; align-items: center; gap: var(--s-1); }
 
 /* Who posts the community this month: avatar + name, the name is the picker
-   (the task card's control). Capped, so a long name does not push the row. */
+   (the task card's control). A fixed-width column, left-aligned: the beads of
+   every row line up whatever the length of the name, and a long name is cut
+   with an ellipsis (full name in the tip) rather than wrapping or pushing the
+   tools. An unassigned row keeps the same column, so nothing jumps. */
 .ksieg-who {
   display: inline-flex;
   align-items: center;
-  /* Centred in its slot, so it sits midway between the gauge and the flag
-     whatever the length of the name. */
-  justify-content: center;
+  justify-content: flex-start;
+  flex: 0 0 160px;
   gap: 4px;
   width: 160px;
   min-width: 0;
+  white-space: nowrap;
 }
 .ksieg-who .ui-select.ksieg-who__select { flex: 0 1 auto; min-width: 0; }
+.ksieg-who .zad-who-select .ui-select__trigger { max-width: 100%; }
 .ksieg-tool {
   display: inline-flex;
   align-items: center;

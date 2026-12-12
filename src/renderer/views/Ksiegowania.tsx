@@ -2186,6 +2186,12 @@ const CommunityRow = React.memo(function CommunityRow({
   // buttons must keep their own clicks and text selection.
   const [dragArmed, setDragArmed] = useState(false);
   const assigneeUser = assignee ? users.find((u) => sameMailbox(u.email, assignee)) : undefined;
+  // The tip on the name cut short with an ellipsis: the full name and mailbox.
+  const whoTip = assignee
+    ? assigneeUser
+      ? `${personLabel(assigneeUser)} (${assignee})`
+      : assignee
+    : t.ksAssignHint;
   // Which editor is open on this row. Local on purpose: it is a draft, and the
   // row below the one being typed in must not care.
   const [editingPrioNote, setEditingPrioNote] = useState(false);
@@ -2404,7 +2410,7 @@ const CommunityRow = React.memo(function CommunityRow({
         {canNote && (
           <span className="ksieg-row__tools">
             {/* Who posts it this month: the person IS the control, as on a task card. */}
-            <span className="ksieg-who" data-tip={assignee ?? t.ksAssignHint}>
+            <span className="ksieg-who" data-tip={whoTip}>
               <span
                 className={`zad-avatar${assignee ? '' : ' zad-avatar--none'}`}
                 style={
@@ -2433,7 +2439,7 @@ const CommunityRow = React.memo(function CommunityRow({
                 searchPlaceholder={t.zadSearchPerson}
                 emptyText={t.zadNoPersonFound}
                 ariaLabel={`${t.ksAssignLabel}: ${group.nazwa}`}
-                title={t.ksAssignHint}
+                title={whoTip}
               />
             </span>
             <button

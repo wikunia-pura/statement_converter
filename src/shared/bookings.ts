@@ -15,7 +15,7 @@
  * without another round trip.
  */
 
-import { Adres, ConversionHistory, KontoTyp, KsiegowaniePlik, KsiegowaniePriorytet, KsiegowanieUwaga } from './types';
+import { Adres, Bank, ConversionHistory, KontoTyp, KsiegowaniePlik, KsiegowaniePriorytet, KsiegowanieUwaga } from './types';
 import { adresPartOfOutputPath, sanitizeForFilename } from './outputPaths';
 import { pdfForStatement } from './statement-scan';
 import { normalizeName } from './text';
@@ -498,7 +498,10 @@ export interface AddressBookingGroup {
   lastAt: string | null;
   /** Newest booking in ANY month — the answer to "when was it last done?". */
   lastBookingEverAt: string | null;
+  /** Banks of the month's rows (conversions and errors), by the name they were made with. */
   banks: string[];
+  /** The community's bank — what the row's chip shows and the bank sort and sections use. */
+  bank: CommunityBank;
   /**
    * Place in this month's priority queue — 1 for the first community to do, 2
    * for the next — or null when it is not flagged. The number is the place in
@@ -527,6 +530,151 @@ export interface AddressBookingGroup {
   noPdf: number;
   /** Pinned files no converter could read (still unresolved) — part of `errors`. */
   fileErrors: KsiegowaniePlik[];
+}
+
+/**
+ * The bank a community banks with, as the Pulpit names, sorts and groups it.
+ *
+ * Read from the address first: `Adres.bankId` is set by hand and is what the
+ * Converter itself trusts. A community without one takes the banks of its files
+ * — the month's pinned statements and conversions, or, in a month with none
+ * yet, the bank of its newest conversion of any month. Nothing is guessed from
+ * account numbers.
+ */
+export interface CommunityBank {
+  /** One bank, several (accounts in more than one bank), or none known. */
+  kind: 'bank' | 'multi' | 'none';
+  /** The section key: `bank:<normalised name>`, `multi` or `none`. */
+  key: string;
+  /** The bank names, sorted — one for `bank`, two or more for `multi`. */
+  names: string[];
+  /** Where it was read from: the address's own bank, or its files. Null when none. */
+  source: 'adres' | 'files' | null;
+}
+
+const NO_BANK: CommunityBank = { kind: 'none', key: 'none', names: [], source: null };
+
+/** Names → the community's bank; duplicates (case, spacing) count once. */
+export function communityBankOf(
+  names: (string | null | undefined)[],
+  source: 'adres' | 'files',
+  locale = 'pl',
+): CommunityBank {
+  const byKey = new Map<string, string>();
+  for (const raw of names) {
+    const name = raw?.trim();
+    if (!name) continue;
+    const key = normalizeName(name);
+    if (!byKey.has(key)) byKey.set(key, name);
+  }
+  const unique = [...byKey.values()].sort((a, b) => a.localeCompare(b, locale));
+  if (unique.length === 0) return NO_BANK;
+  if (unique.length === 1) return { kind: 'bank', key: `bank:${normalizeName(unique[0])}`, names: unique, source };
+  return { kind: 'multi', key: 'multi', names: unique, source };
+}
+
+/** Bank order: by name, then "several banks", then "no bank". */
+export function compareCommunityBanks(a: CommunityBank, b: CommunityBank, locale: string): number {
+  const rank = { bank: 0, multi: 1, none: 2 } as const;
+  if (a.kind !== b.kind) return rank[a.kind] - rank[b.kind];
+  return a.names.join(', ').localeCompare(b.names.join(', '), locale);
+}
+
+/* -------------------------- Sections of the list -------------------------- */
+
+/** How the Pulpit cuts its list: not at all, one section per bank, or per status. */
+export type BookingGrouping = 'none' | 'bank' | 'status';
+
+/**
+ * A status section — the community's next step, in the dashboard's own words:
+ * - `todo` "Oczekujące na DOM" (the tile of that name): an accounting file
+ *   waits for its DOM tick;
+ * - `ready` "Do zaksięgowania" (the tile "Gotowe do zaksięgowania"): a pinned
+ *   statement waits for its conversion;
+ * - `missing` "Niezaksięgowane" (the tile of that name): no accounting file and
+ *   no statement waiting;
+ * - `done` "Zaksięgowane": every file ticked in DOM, nothing waiting.
+ * A community with both a file for DOM and a statement to convert is `todo`:
+ * the work already half done comes first.
+ */
+export type StatusSection = 'todo' | 'ready' | 'missing' | 'done';
+
+export function statusSectionOf(group: AddressBookingGroup): StatusSection {
+  if (group.state === 'todo' || group.state === 'partial') return 'todo';
+  if (group.ready > 0) return 'ready';
+  if (group.state === 'done') return 'done';
+  return 'missing';
+}
+
+export type BookingSection =
+  | { grouping: 'bank'; key: string; bank: CommunityBank }
+  | { grouping: 'status'; key: string; status: StatusSection };
+
+export function sectionOf(group: AddressBookingGroup, grouping: 'bank' | 'status'): BookingSection {
+  if (grouping === 'bank') return { grouping, key: group.bank.key, bank: group.bank };
+  const status = statusSectionOf(group);
+  return { grouping, key: `status:${status}`, status };
+}
+
+const STATUS_ORDER: Record<StatusSection, number> = { todo: 0, ready: 1, missing: 2, done: 3 };
+
+/** Section order: banks by name (then several, then none); statuses as the work goes. */
+export function compareSections(a: BookingSection, b: BookingSection, locale: string): number {
+  if (a.grouping === 'bank' && b.grouping === 'bank') return compareCommunityBanks(a.bank, b.bank, locale);
+  if (a.grouping === 'status' && b.grouping === 'status') return STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+  return 0;
+}
+
+/**
+ * The list cut into sections: sections in their order (see `compareSections`),
+ * the rows inside each in the order they came in — so the chosen sort, or the
+ * order the list is being held in, still decides within a section.
+ * `sectionFor` lets the caller hold a row in the section it was settled in.
+ */
+export function arrangeBySection(
+  groups: AddressBookingGroup[],
+  locale: string,
+  sectionFor: (g: AddressBookingGroup) => BookingSection,
+): AddressBookingGroup[] {
+  const sections = new Map<string, { section: BookingSection; groups: AddressBookingGroup[] }>();
+  for (const g of groups) {
+    const section = sectionFor(g);
+    const bucket = sections.get(section.key);
+    if (bucket) bucket.groups.push(g);
+    else sections.set(section.key, { section, groups: [g] });
+  }
+  return [...sections.values()]
+    .sort((a, b) => compareSections(a.section, b.section, locale))
+    .flatMap((s) => s.groups);
+}
+
+/**
+ * The bank filter: `all`, `multi` (several banks), `none` (no bank known) or
+ * `bank:<normalised name>` — a community with several banks counts under each.
+ */
+export function matchesBankFilter(group: AddressBookingGroup, filter: string): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'multi' || filter === 'none') return group.bank.kind === filter;
+  return group.bank.names.some((name) => `bank:${normalizeName(name)}` === filter);
+}
+
+/** The banks the list's communities bank with — the bank filter's choices. */
+export function banksOnList(
+  groups: AddressBookingGroup[],
+  locale: string,
+): { banks: { key: string; name: string }[]; multi: boolean; none: boolean } {
+  const byKey = new Map<string, string>();
+  for (const g of groups) {
+    for (const name of g.bank.names) {
+      const key = `bank:${normalizeName(name)}`;
+      if (!byKey.has(key)) byKey.set(key, name);
+    }
+  }
+  return {
+    banks: [...byKey].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, locale)),
+    multi: groups.some((g) => g.bank.kind === 'multi'),
+    none: groups.some((g) => g.bank.kind === 'none' && !g.unassigned),
+  };
 }
 
 export interface BookingTotals {
@@ -598,9 +746,12 @@ export function groupByAddress(
   priorities: KsiegowaniePriorytet[] = [],
   uwagi: KsiegowanieUwaga[] = [],
   pliki: KsiegowaniePlik[] = [],
+  banks: Bank[] = [],
 ): { groups: AddressBookingGroup[]; totals: BookingTotals } {
   const inMonth = new Map<string, BookingRow[]>();
   const lastBookingEver = new Map<string, string>();
+  /** The bank of each community's newest conversion, any month — the last fallback. */
+  const lastBankEver = new Map<string, { at: string; name: string }>();
   const unassignedRows: BookingRow[] = [];
 
   const keyOf = (row: BookingRow): string =>
@@ -611,6 +762,12 @@ export function groupByAddress(
     if (row.isBooking) {
       const best = lastBookingEver.get(key);
       if (!best || row.entry.convertedAt > best) lastBookingEver.set(key, row.entry.convertedAt);
+    }
+    if (row.entry.bankName) {
+      const last = lastBankEver.get(key);
+      if (!last || row.entry.convertedAt > last.at) {
+        lastBankEver.set(key, { at: row.entry.convertedAt, name: row.entry.bankName });
+      }
     }
     if (row.monthKey !== monthKey) continue;
     if (key === 'unassigned') {
@@ -639,6 +796,29 @@ export function groupByAddress(
     else uwagiByKey.set(key, [u]);
   }
   const accountsById = new Map(adresy.map((a) => [a.id, (a.accountNumbers ?? []).length]));
+  // The banks table names a bank as it is called today; a file carries the
+  // name it had then. A statement knows its bank's id, so it takes today's name.
+  const bankNameById = new Map(banks.map((b) => [b.id, b.name]));
+  const bankIdByAdres = new Map(adresy.map((a) => [a.id, a.bankId ?? null]));
+  const bankOfGroup = (
+    key: string,
+    adresId: number | null,
+    groupRows: BookingRow[],
+    statements: KsiegowaniePlik[],
+  ): CommunityBank => {
+    const ownId = adresId != null ? bankIdByAdres.get(adresId) : null;
+    const own = ownId != null ? bankNameById.get(ownId) : undefined;
+    if (own) return communityBankOf([own], 'adres');
+    const fromFiles = communityBankOf(
+      [
+        ...statements.map((p) => (p.bankId != null ? bankNameById.get(p.bankId) : undefined) ?? p.bankName),
+        ...groupRows.map((r) => r.entry.bankName),
+      ],
+      'files',
+    );
+    if (fromFiles.kind !== 'none') return fromFiles;
+    return communityBankOf([lastBankEver.get(key)?.name], 'files');
+  };
   // Every pinned statement's conversion (any month), and the month's files
   // under the key of their community's row.
   const { byPlik: conversions, allByPlik: allConversions } = linkConversions(pliki, rows);
@@ -714,6 +894,9 @@ export function groupByAddress(
       lastAt: sorted[0]?.entry.convertedAt ?? null,
       lastBookingEverAt: lastBookingEver.get(key) ?? null,
       banks: [...new Set(sorted.map((r) => r.entry.bankName).filter(Boolean))],
+      // The catch-all bucket is no community, so it has no bank: in the bank
+      // sort and in the bank sections it goes last, with "Bez banku".
+      bank: unassigned ? NO_BANK : bankOfGroup(key, adresId, sorted, statements.map((s) => s.plik)),
       // The rank is settled for the whole list below, once every group exists.
       priorityRank: null,
       priority: unassigned ? null : priorityByKey.get(key) ?? null,
@@ -879,6 +1062,7 @@ export function matchesBookingSearch(group: AddressBookingGroup, query: string):
   const haystack = [
     group.nazwa,
     ...group.banks,
+    ...group.bank.names,
     ...group.uwagi.map((u) => u.tresc),
     group.priority?.notatka ?? '',
     ...group.rows.map((r) => `${r.entry.fileName} ${r.entry.converterName} ${r.entry.outputPath}`),
@@ -890,7 +1074,7 @@ export function matchesBookingSearch(group: AddressBookingGroup, query: string):
   return q.split(/\s+/).every((term) => haystack.includes(term));
 }
 
-export type BookingSort = 'todo-first' | 'name' | 'recent';
+export type BookingSort = 'todo-first' | 'name' | 'recent' | 'bank';
 
 /** Comparators kept here so the list order is part of the tested logic. */
 export function sortGroups(groups: AddressBookingGroup[], sort: BookingSort, locale: string): AddressBookingGroup[] {
@@ -901,6 +1085,13 @@ export function sortGroups(groups: AddressBookingGroup[], sort: BookingSort, loc
   const rank: Record<AddressBookingState, number> = { todo: 0, partial: 1, missing: 2, done: 3 };
   const copy = [...groups];
   if (sort === 'name') return copy.sort(byName);
+  if (sort === 'bank') {
+    // The catch-all bucket is no community: last, whatever its files' bank.
+    return copy.sort((a, b) => {
+      if (a.unassigned !== b.unassigned) return a.unassigned ? 1 : -1;
+      return compareCommunityBanks(a.bank, b.bank, locale) || byName(a, b);
+    });
+  }
   if (sort === 'recent') {
     return copy.sort((a, b) => {
       const at = a.lastAt ? new Date(a.lastAt).getTime() : 0;

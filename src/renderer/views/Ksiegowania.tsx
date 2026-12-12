@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Adres,
   AppUser,
+  Bank,
   ConversionHistory,
   FileEntry,
   KontoTyp,
@@ -49,8 +50,16 @@ import {
   conversionsByAccount,
   BookingSort,
   BookingTotals,
+  BookingGrouping,
+  BookingSection,
+  CommunityBank,
   PlikStatus,
+  StatusSection,
+  arrangeBySection,
   attributeToStatementMonths,
+  banksOnList,
+  matchesBankFilter,
+  sectionOf,
   currentMonthKey,
   groupByAddress,
   isBookingFinished,
@@ -73,6 +82,39 @@ import { ipcErrorMessage } from '../ipcError';
 type WhoFilter = { kind: 'all' } | { kind: 'mine' } | { kind: 'none' } | { kind: 'person'; email: string };
 
 const WHO_FILTER_KEY = 'ksiegowania.whoFilter';
+/** The list's grouping, bank filter and folded sections — kept on this computer, like "Kto". */
+const GROUPING_KEY = 'ksiegowania.grouping';
+const BANK_FILTER_KEY = 'ksiegowania.bankFilter';
+const EXPANDED_SECTIONS_KEY = 'ksiegowania.expandedSections';
+
+function readLocal(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeLocal(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // a convenience only
+  }
+}
+
+function parseGrouping(value: string | null): BookingGrouping {
+  return value === 'bank' || value === 'status' ? value : 'none';
+}
+
+function parseSectionKeys(value: string | null): Set<string> {
+  try {
+    const keys: unknown = JSON.parse(value ?? '[]');
+    return new Set(Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
 
 function whoFilterValue(f: WhoFilter): string {
   return f.kind === 'person' ? `p:${f.email}` : f.kind;
@@ -326,6 +368,8 @@ const Ksiegowania: React.FC<Props> = ({
   // this machine's statements folder and the account types (for the Converter).
   const [pliki, setPliki] = useState<KsiegowaniePlik[]>([]);
   const [kontoTypy, setKontoTypy] = useState<KontoTyp[]>([]);
+  // The banks table: a community's own bank (`Adres.bankId`) and today's names.
+  const [banks, setBanks] = useState<Bank[]>([]);
   const [statementsFolder, setStatementsFolder] = useState('');
   const [showScan, setShowScan] = useState(false);
   // The conversion dialog's files, and the communities ticked for converting together.
@@ -355,6 +399,33 @@ const Ksiegowania: React.FC<Props> = ({
     } catch {
       // a convenience only
     }
+  };
+  // The list cut into sections — per bank or per status — a view mode.
+  const [grouping, setGroupingState] = useState<BookingGrouping>(() => parseGrouping(readLocal(GROUPING_KEY)));
+  const setGrouping = (value: BookingGrouping) => {
+    setGroupingState(value);
+    writeLocal(GROUPING_KEY, value);
+  };
+  // Only one bank's communities: `all`, `multi`, `none` or `bank:<name>`.
+  const [bankFilter, setBankFilterState] = useState<string>(() => readLocal(BANK_FILTER_KEY) ?? 'all');
+  const setBankFilter = (value: string) => {
+    setBankFilterState(value);
+    writeLocal(BANK_FILTER_KEY, value);
+  };
+  // Sections start folded — the grouped list is an overview, one line per bank
+  // or status — so what is kept is the ones opened, by section key
+  // (`bank:ing`, `status:done`…).
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(() =>
+    parseSectionKeys(readLocal(EXPANDED_SECTIONS_KEY)),
+  );
+  const toggleSection = (key: string) => {
+    setExpandedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      writeLocal(EXPANDED_SECTIONS_KEY, JSON.stringify([...next]));
+      return next;
+    });
   };
   const [isLoading, setIsLoading] = useState(true);
   // A refresh must not blank the dashboard — only the first load shows a loader.
@@ -401,6 +472,7 @@ const Ksiegowania: React.FC<Props> = ({
         settings,
         przypisaniaData,
         usersData,
+        banksData,
       ] = await Promise.all([
           // The dashboard's own records — the history log may be cleared.
           window.electronAPI.getKsiegowaniaKonwersje(),
@@ -416,6 +488,8 @@ const Ksiegowania: React.FC<Props> = ({
           window.electronAPI.getSettings().catch(() => null),
           window.electronAPI.getKsiegowaniaPrzypisania().catch(() => [] as KsiegowaniePrzypisanie[]),
           window.electronAPI.getAppUsers().catch(() => [] as AppUser[]),
+          // Only names the rows' bank — the dashboard works without it.
+          window.electronAPI.getBanks().catch(() => [] as Bank[]),
         ]);
       if (!loadSeq.isLatest(ticket)) return;
       setHistory(historyData);
@@ -429,6 +503,7 @@ const Ksiegowania: React.FC<Props> = ({
       setStatementsFolder(settings?.statementsFolder ?? '');
       setPrzypisania(przypisaniaData);
       setUsers(usersData);
+      setBanks(banksData);
     } catch (err: unknown) {
       // Said out loud: a dashboard quietly showing stale numbers is worse than none.
       if (loadSeq.isLatest(ticket)) {
@@ -476,8 +551,8 @@ const Ksiegowania: React.FC<Props> = ({
   );
   const months = useMemo(() => monthsWithData(rows), [rows]);
   const { groups, totals } = useMemo(
-    () => groupByAddress(rows, adresy, monthKey, priorities, uwagi, pliki),
-    [rows, adresy, monthKey, priorities, uwagi, pliki],
+    () => groupByAddress(rows, adresy, monthKey, priorities, uwagi, pliki, banks),
+    [rows, adresy, monthKey, priorities, uwagi, pliki, banks],
   );
   /** The month's flagged communities, in queue order — the order dialog's list. */
   const priorityGroups = useMemo(
@@ -516,19 +591,29 @@ const Ksiegowania: React.FC<Props> = ({
     return sameMailbox(email, whoFilter.email);
   };
 
-  const orderKey = `${monthKey}|${filter}|${sort}|${search.trim().toLowerCase()}|${whoFilterValue(whoFilter)}|${settleId}`;
+  const orderKey = `${monthKey}|${filter}|${sort}|${search.trim().toLowerCase()}|${whoFilterValue(whoFilter)}|${grouping}|${bankFilter}|${settleId}`;
   const settled = useRef<{ key: string; keys: string[] }>({ key: '', keys: [] });
 
   const { visible, orderStale } = useMemo(() => {
     const matching = groups.filter(
-      (g) => matchesBookingFilter(g, filter) && matchesBookingSearch(g, search) && matchesWho(g),
+      (g) =>
+        matchesBookingFilter(g, filter) &&
+        matchesBookingSearch(g, search) &&
+        matchesWho(g) &&
+        matchesBankFilter(g, bankFilter),
     );
     // The chosen sort decides the order; the priority queue is stuck on top of it
     // afterwards (`pinPriorities`) rather than being a sort of its own.
-    const sortedPlain = sortGroups(matching, sort, locale);
+    // Grouped: the sections in their order, the chosen sort inside each.
+    const sectionNow = (g: AddressBookingGroup) => sectionOf(g, grouping === 'status' ? 'status' : 'bank');
+    const sortedPlain =
+      grouping === 'none'
+        ? sortGroups(matching, sort, locale)
+        : arrangeBySection(sortGroups(matching, sort, locale), locale, sectionNow);
     const sorted = pinPriorities(sortedPlain);
     // A different key means the user asked for a new order — settle it afresh.
-    const remembered = settled.current.key === orderKey ? settled.current.keys : [];
+    const sameOrder = settled.current.key === orderKey;
+    const remembered = sameOrder ? settled.current.keys : [];
     const byKey = new Map(groups.map((g) => [g.key, g]));
     // Held in their settled places, filter or no filter — a row the user has
     // just worked on must not vanish from under the cursor.
@@ -539,7 +624,12 @@ const Ksiegowania: React.FC<Props> = ({
     // Rows that were not on screen yet: the whole list on the first load, or
     // whatever a later load added. They take their sorted places at the end.
     const fresh = sortedPlain.filter((g) => !heldKeys.has(g.key));
-    const heldOrder = [...held, ...fresh];
+    // Grouped, the sections are live: a row whose status (or bank) changes —
+    // ticked in DOM, converted — moves to its new section at once, which is the
+    // point of grouping by it. Only the order INSIDE a section is held, and a
+    // row new to the list joins the end of its own section.
+    const heldOrder =
+      grouping === 'none' ? [...held, ...fresh] : arrangeBySection([...held, ...fresh], locale, sectionNow);
     // Remember what is actually on screen, every time — remembering only at
     // settle time would freeze the empty list of the very first render, and the
     // list would go on re-sorting itself under every tick. The order is kept
@@ -556,6 +646,36 @@ const Ksiegowania: React.FC<Props> = ({
   /** How many of the rows on screen are the queue (they are pinned to the top). */
   const queueLength = visible.filter((g) => g.priorityRank !== null).length;
   const searchActive = search.trim().length > 0;
+  /**
+   * Grouped: the rows under the queue cut into their sections, in list order.
+   * The queue stays one block above them — it is the month's order of work,
+   * across banks and states, and is reordered by dragging within itself.
+   */
+  const sections = useMemo(() => {
+    const out: { section: BookingSection; groups: AddressBookingGroup[]; start: number }[] = [];
+    if (grouping === 'none') return out;
+    visible.forEach((g, index) => {
+      if (index < queueLength) return;
+      const section = sectionOf(g, grouping);
+      const last = out[out.length - 1];
+      if (last && last.section.key === section.key) last.groups.push(g);
+      else out.push({ section, groups: [g], start: index });
+    });
+    return out;
+  }, [grouping, visible, queueLength]);
+  /** A folded section's rows are off screen — a search shows every hit regardless. */
+  const isSectionCollapsed = (key: string) => !searchActive && !expandedSections.has(key);
+  const hiddenKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const s of sections) {
+      if (!isSectionCollapsed(s.section.key)) continue;
+      for (const g of s.groups) keys.add(g.key);
+    }
+    return keys;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sections, expandedSections, searchActive]);
+  /** The bank filter's choices: the banks of the month's communities. */
+  const bankChoices = useMemo(() => banksOnList(groups, locale), [groups, locale]);
   /** A lone result needs no second click; searching surfaces every hit. */
   const openByDefault = visible.length === 1;
 
@@ -978,7 +1098,8 @@ const Ksiegowania: React.FC<Props> = ({
 
   // What can be ticked: every community on screen — under the current filter and
   // search. A tick serves both batch actions: converting and assigning.
-  const selectable = visible.filter((g) => !g.unassigned);
+  // A folded section's rows are not on screen, so they are not ticked with the rest.
+  const selectable = visible.filter((g) => !g.unassigned && !hiddenKeys.has(g.key));
   const selectedVisible = selectable.filter((g) => selected.has(g.key)).length;
   const allVisibleSelected = selectable.length > 0 && selectedVisible === selectable.length;
 
@@ -1414,6 +1535,7 @@ const Ksiegowania: React.FC<Props> = ({
               { value: 'todo-first', label: t.ksSortTodo },
               { value: 'name', label: t.ksSortName },
               { value: 'recent', label: t.ksSortRecent },
+              { value: 'bank', label: t.ksSortBank },
             ]}
             onChange={(value) => setSort(value as BookingSort)}
             className="ksieg-toolbar__sort"
@@ -1436,6 +1558,40 @@ const Ksiegowania: React.FC<Props> = ({
             emptyText={t.zadNoPersonFound}
             ariaLabel={t.ksWhoLabel}
             title={t.ksWhoLabel}
+          />
+          {/* Bank: only one bank's communities — a filter like "Kto". */}
+          <Select
+            size="sm"
+            className={`ksieg-toolbar__bank${bankFilter === 'all' ? '' : ' is-active'}`}
+            value={bankFilter}
+            options={[
+              { value: 'all', label: t.ksBankFilterAll },
+              ...bankChoices.banks.map((b) => ({ value: b.key, label: b.name })),
+              ...(bankChoices.multi || bankFilter === 'multi' ? [{ value: 'multi', label: t.ksBankMulti }] : []),
+              ...(bankChoices.none || bankFilter === 'none' ? [{ value: 'none', label: t.ksBankNone }] : []),
+              // A remembered bank no longer on the list stays choosable, so the
+              // picker never shows an empty value while it still filters.
+              ...(bankFilter.startsWith('bank:') && !bankChoices.banks.some((b) => b.key === bankFilter)
+                ? [{ value: bankFilter, label: bankFilter.slice('bank:'.length) }]
+                : []),
+            ]}
+            onChange={setBankFilter}
+            ariaLabel={t.ksBankFilterLabel}
+            title={t.ksBankFilterLabel}
+          />
+          {/* A view, not a filter: every community stays, cut into sections. */}
+          <Select
+            size="sm"
+            className={`ksieg-toolbar__group${grouping === 'none' ? '' : ' is-active'}`}
+            value={grouping}
+            options={[
+              { value: 'none', label: t.ksGroupNone },
+              { value: 'bank', label: t.ksGroupBank },
+              { value: 'status', label: t.ksGroupStatus },
+            ]}
+            onChange={(value) => setGrouping(value as BookingGrouping)}
+            ariaLabel={t.ksGroupLabel}
+            title={t.ksGroupLabel}
           />
           {orderStale && (
             <button
@@ -1489,24 +1645,10 @@ const Ksiegowania: React.FC<Props> = ({
                 <span className="ksieg-selall__hint">{t.ksSelectRangeHint}</span>
               </div>
             )}
-            {visible.map((group, index) => (
-              <React.Fragment key={group.key}>
-                {/* The queue is set apart from the rest by a heading above it
-                    and a divider under it — the numbers on the rows say WHICH
-                    order, these say WHERE the queue ends. */}
-                {index === 0 && queueLength > 0 && (
-                  <div className="ksieg-queue-head">
-                    <Icon name="flag" size={14} />
-                    <b>{t.ksPrioQueueTitle}</b>
-                    <span>{t.ksPrioQueueSub}</span>
-                  </div>
-                )}
-                {index === queueLength && queueLength > 0 && (
-                  <div className="ksieg-queue-divider">
-                    <span>{t.ksPrioRest}</span>
-                  </div>
-                )}
+            {(() => {
+              const renderRow = (group: AddressBookingGroup, index: number) => (
                 <CommunityRow
+                  key={group.key}
                   group={group}
                   language={language}
                   locale={locale}
@@ -1537,8 +1679,75 @@ const Ksiegowania: React.FC<Props> = ({
                   reorderActions={reorderActions}
                   onReorderDrop={reorderDrop}
                 />
-              </React.Fragment>
-            ))}
+              );
+              const rest = visible.slice(queueLength);
+              return (
+                <>
+                  {/* The queue is set apart from the rest by a heading above it
+                      and a divider (or the sections) under it — the numbers on
+                      the rows say WHICH order, these say WHERE the queue ends. */}
+                  {queueLength > 0 && (
+                    <div className="ksieg-queue-head">
+                      <Icon name="flag" size={14} />
+                      <b>{t.ksPrioQueueTitle}</b>
+                      <span>{t.ksPrioQueueSub}</span>
+                    </div>
+                  )}
+                  {visible.slice(0, queueLength).map((group, i) => renderRow(group, i))}
+                  {grouping === 'none' ? (
+                    <>
+                      {queueLength > 0 && rest.length > 0 && (
+                        <div className="ksieg-queue-divider">
+                          <span>{t.ksPrioRest}</span>
+                        </div>
+                      )}
+                      {rest.map((group, i) => renderRow(group, queueLength + i))}
+                    </>
+                  ) : (
+                    // One framed, tinted block per bank or status; its head folds it.
+                    sections.map(({ section, groups: sectionGroups, start }) => {
+                      const collapsed = isSectionCollapsed(section.key);
+                      const hint = sectionHint(section, t);
+                      return (
+                        <section
+                          key={section.key}
+                          className={`ksieg-section${collapsed ? ' is-collapsed' : ''}`}
+                          style={{ ['--section-color' as string]: sectionColor(section) }}
+                        >
+                          <button
+                            type="button"
+                            className="ksieg-section__head"
+                            onClick={() => toggleSection(section.key)}
+                            aria-expanded={!collapsed}
+                            data-tip={collapsed ? t.ksSectionExpand : t.ksSectionCollapse}
+                          >
+                            <Icon
+                              name={collapsed ? 'chevron-right' : 'chevron-down'}
+                              size={16}
+                              className="ksieg-section__chevron"
+                            />
+                            <span className="ksieg-section__icon">
+                              <Icon name={sectionIcon(section)} size={14} />
+                            </span>
+                            <b>{sectionLabel(section, t)}</b>
+                            <span className="ksieg-section__count">
+                              {plural(
+                                sectionGroups.length,
+                                language,
+                                ['wspólnota', 'wspólnoty', 'wspólnot'],
+                                ['community', 'communities'],
+                              )}
+                            </span>
+                            {hint && <span className="ksieg-section__hint">{hint}</span>}
+                          </button>
+                          {!collapsed && sectionGroups.map((group, i) => renderRow(group, start + i))}
+                        </section>
+                      );
+                    })
+                  )}
+                </>
+              );
+            })()}
           </div>
         )}
 
@@ -1622,6 +1831,63 @@ const Ksiegowania: React.FC<Props> = ({
     </div>
   );
 };
+
+/* ---------------------------- Banks and sections ---------------------------- */
+
+/**
+ * A section's colour: grey for every bank — a bank is not a state, and a colour
+ * per bank turned the list into a rainbow — and its status's as the rows show it.
+ */
+function sectionColor(section: BookingSection): string {
+  if (section.grouping === 'bank') return 'var(--text-tertiary)';
+  const colors: Record<StatusSection, string> = {
+    todo: 'var(--warning)',
+    ready: 'var(--info)',
+    missing: 'var(--text-tertiary)',
+    done: 'var(--success)',
+  };
+  return colors[section.status];
+}
+
+const STATUS_SECTION_ICON: Record<StatusSection, React.ComponentProps<typeof Icon>['name']> = {
+  todo: 'clipboard',
+  ready: 'zap',
+  missing: 'file-text',
+  done: 'check-circle',
+};
+
+function sectionIcon(section: BookingSection): React.ComponentProps<typeof Icon>['name'] {
+  return section.grouping === 'bank' ? 'landmark' : STATUS_SECTION_ICON[section.status];
+}
+
+/** A section's heading: the bank (or what stands for one), or the status. */
+function sectionLabel(section: BookingSection, t: Trans): string {
+  if (section.grouping === 'status') {
+    if (section.status === 'todo') return t.ksStatusTodo;
+    if (section.status === 'ready') return t.ksStatusReady;
+    if (section.status === 'missing') return t.ksStatusMissing;
+    return t.ksStatusDone;
+  }
+  if (section.bank.kind === 'multi') return t.ksBankMulti;
+  if (section.bank.kind === 'none') return t.ksBankNone;
+  return section.bank.names[0];
+}
+
+/** What a status section holds, in a few words; banks need none. */
+function sectionHint(section: BookingSection, t: Trans): string | null {
+  if (section.grouping !== 'status') return null;
+  if (section.status === 'todo') return t.ksStatusTodoHint;
+  if (section.status === 'ready') return t.ksStatusReadyHint;
+  if (section.status === 'missing') return t.ksStatusMissingHint;
+  return t.ksStatusDoneHint;
+}
+
+/** The chip's hint: which bank, and where the app knows it from. */
+function bankTip(bank: CommunityBank, t: Trans): string {
+  if (bank.kind === 'none') return t.ksBankNoneHint;
+  if (bank.kind === 'multi') return t.ksBankMultiHint.replace('{banks}', bank.names.join(', '));
+  return bank.source === 'adres' ? t.ksBankFromAdresHint : t.ksBankFromFilesHint;
+}
 
 /* ---------------------------- Category tiles ------------------------------ */
 
@@ -1976,8 +2242,8 @@ const CommunityRow = React.memo(function CommunityRow({
     />
   );
 
+  // The bank is the chip beside the name — not repeated here.
   const subtitle = [
-    group.banks.length > 0 ? group.banks.join(', ') : null,
     group.lastAt
       ? `${t.ksLastActivity} ${formatDateTime(group.lastAt)}`
       : group.lastBookingEverAt
@@ -2078,6 +2344,18 @@ const CommunityRow = React.memo(function CommunityRow({
             <span className="ksieg-row__name-text">
               {group.unassigned ? t.ksUnassigned : group.nazwa}
             </span>
+            {/* The bank right beside the name — the catch-all bucket is no community and has none. */}
+            {!group.unassigned && (
+              <span
+                className={`ksieg-bank-badge ksieg-bank-badge--${group.bank.kind}`}
+                data-tip={bankTip(group.bank, t)}
+              >
+                <Icon name="landmark" size={11} />
+                <span className="ksieg-bank-badge__text">
+                  {group.bank.kind === 'none' ? t.ksBankNone : group.bank.names.join(' · ')}
+                </span>
+              </span>
+            )}
             {/* "Brak pliku" means no booking file yet — but a statement found in
                 the folder is that file's way in, so say what is next instead. */}
             {group.state === 'missing' && group.statements.length > 0 ? (

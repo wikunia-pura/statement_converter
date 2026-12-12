@@ -7492,13 +7492,16 @@ body.dark-mode .month-art {
 
 .ksieg-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
 }
 
 .ksieg-search {
   flex: 1 1 auto;
-  min-width: 0;
+  /* With the sort, "Kto", bank and grouping beside it the toolbar wraps
+     rather than squeezing the search box to nothing. */
+  min-width: 220px;
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -7567,6 +7570,15 @@ body.dark-mode .month-art {
   min-width: 170px;
   max-width: 240px;
 }
+.ksieg-toolbar__bank,
+.ksieg-toolbar__group {
+  width: auto;
+  flex: 0 0 auto;
+  min-width: 170px;
+  max-width: 240px;
+}
+.ksieg-toolbar__bank.is-active .ui-select__trigger,
+.ksieg-toolbar__group.is-active .ui-select__trigger,
 .ksieg-toolbar__who.is-active .ui-select__trigger {
   border-color: var(--accent-border);
   background-color: var(--accent-subtle);
@@ -7581,7 +7593,9 @@ body.dark-mode .month-art {
   align-items: center;
   gap: var(--s-2);
   flex: 0 0 auto;
-  height: 32px;
+  /* As tall as the selects beside it, whatever their size. */
+  align-self: stretch;
+  min-height: 32px;
   padding: 0 var(--s-3);
   border: 1px solid var(--accent-border);
   border-radius: var(--r-md);
@@ -7727,7 +7741,8 @@ body.dark-mode .month-art {
 .ksieg-row__name > .status-badge,
 .ksieg-row__name > .ksieg-prio-badge,
 .ksieg-row__name > .ksieg-uwaga-badge,
-.ksieg-row__name > .ksieg-files-badge {
+.ksieg-row__name > .ksieg-files-badge,
+.ksieg-row__name > .ksieg-bank-badge {
   box-sizing: border-box;
   height: 22px;
   padding: 0 8px;
@@ -9812,6 +9827,94 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   border: 1px solid var(--warning-border);
   color: var(--warning);
 }
+
+/* The community's bank beside its name — neutral: identity, not a state.
+   "Bez banku" is dashed: something to set, not a bank of its own. */
+.ksieg-bank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  max-width: 260px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface-sunken);
+  color: var(--text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.ksieg-bank-badge svg { flex-shrink: 0; }
+.ksieg-bank-badge__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ksieg-bank-badge--none {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-tertiary);
+}
+
+/* A list section (grouped by bank or by status): a framed, tinted block in
+   the section's own colour, its head a button that folds it. The rows inside
+   keep their cards; the frame says which of them belong together. */
+.ksieg-section {
+  --section-color: var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3) var(--s-3);
+  border: 1px solid color-mix(in srgb, var(--section-color) 35%, var(--border-default));
+  border-left: 4px solid var(--section-color);
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--section-color) 7%, var(--bg-surface-sunken));
+}
+.ksieg-section.is-collapsed { padding-bottom: var(--s-2); }
+.ksieg-section__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--s-1);
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.ksieg-section__head:hover { background: color-mix(in srgb, var(--section-color) 10%, transparent); }
+.ksieg-section__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ksieg-section__chevron { flex-shrink: 0; color: var(--text-tertiary); }
+.ksieg-section__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--section-color) 16%, transparent);
+  color: var(--section-color);
+}
+.ksieg-section__head b { font-size: var(--fs-md); font-weight: 650; }
+.ksieg-section__count {
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.ksieg-section__hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+}
+.ksieg-section__hint::before { content: '·'; margin-right: var(--s-2); }
 
 /* Two small icon buttons, left of the row's one big action. */
 .ksieg-row__cta { gap: var(--s-3); }
@@ -14073,7 +14176,8 @@ input[type='text'].zplan-input--rate { width: 84px; }
    leave a gutter for the ticks; the tick hangs in it, past the 4px left border. */
 .ksieg-rows > .ksieg-row,
 .ksieg-rows > .ksieg-queue-head,
-.ksieg-rows > .ksieg-queue-divider { margin-left: 32px; }
+.ksieg-rows > .ksieg-queue-divider,
+.ksieg-rows > .ksieg-section { margin-left: 32px; }
 .ksieg-row__headwrap > .ksieg-row__select {
   position: absolute;
   top: 0;
@@ -14082,6 +14186,11 @@ input[type='text'].zplan-input--rate { width: 84px; }
   width: 32px;
   padding-left: 0;
   justify-content: flex-start;
+}
+/* Inside a section the card sits further right (the frame's 4px border and
+   its padding), so its tick reaches back past them into the same gutter. */
+.ksieg-section .ksieg-row__headwrap > .ksieg-row__select {
+  left: calc(-36px - 4px - var(--s-3));
 }
 
 /* A styled checkbox: the native input stays (keyboard, screen readers), drawn over. */

@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AddressBookingGroup,
+  arrangeBySection,
+  banksOnList,
+  communityBankOf,
+  groupByAddress,
+  matchesBankFilter,
+  sectionOf,
+  sortGroups,
+  statusSectionOf,
+  toBookingRows,
+} from './bookings';
+import { Adres, Bank, ConversionHistory, KsiegowaniePlik } from './types';
+
+const MONTH = '2026-11';
+
+const adres = (id: number, nazwa: string, bankId: number | null = null): Adres => ({
+  id,
+  nazwa,
+  bankId,
+  createdAt: '2026-01-01T00:00:00Z',
+});
+
+const bank = (id: number, name: string): Bank => ({ id, name, converterId: 'x', createdAt: '2026-01-01T00:00:00Z' });
+
+let nextId = 1;
+const conversion = (adresId: number, bankName: string, monthKey = MONTH): ConversionHistory => ({
+  id: nextId++,
+  fileName: `wyciag-${nextId}.xml`,
+  bankName,
+  converterName: 'conv',
+  status: 'success',
+  inputPath: '/in',
+  outputPath: `/out/${nextId}.txt`,
+  convertedAt: `${monthKey}-15T10:00:00Z`,
+  adresId,
+  monthKey,
+});
+
+const statement = (adresId: number, nazwa: string, bankId: number | null, bankName: string | null): KsiegowaniePlik => ({
+  id: nextId++,
+  monthKey: MONTH,
+  kind: 'statement',
+  status: 'ok',
+  errorMessage: null,
+  adresId,
+  adresNazwa: nazwa,
+  accountNumber: '1'.repeat(26),
+  accountTypeName: null,
+  bankId,
+  bankName,
+  converterId: null,
+  relPath: `x/${nextId}.xml`,
+  fileName: `${nextId}.xml`,
+  originalName: null,
+  fileSize: 1,
+  fileMtime: '2026-11-01T00:00:00Z',
+  fileHash: `h${nextId}`,
+  ignoredHashes: [],
+  periodFrom: '2026-11-01',
+  periodTo: '2026-11-30',
+  scannedAt: '2026-12-01T00:00:00Z',
+  scannedBy: null,
+});
+
+const banks = [bank(1, 'ING'), bank(2, 'PKO BP'), bank(3, 'Millennium')];
+
+function groupsFor(adresy: Adres[], history: ConversionHistory[], pliki: KsiegowaniePlik[] = []): AddressBookingGroup[] {
+  return groupByAddress(toBookingRows(history, adresy), adresy, MONTH, [], [], pliki, banks).groups;
+}
+
+const byName = (groups: AddressBookingGroup[], nazwa: string) => groups.find((g) => g.nazwa === nazwa)!;
+
+describe('communityBankOf', () => {
+  it('counts a bank once whatever its case and spacing', () => {
+    expect(communityBankOf(['PKO BP', 'pko  bp', null, ''], 'files')).toEqual({
+      kind: 'bank',
+      key: 'bank:pko bp',
+      names: ['PKO BP'],
+      source: 'files',
+    });
+  });
+
+  it('names several banks and none', () => {
+    expect(communityBankOf(['PKO BP', 'ING'], 'files')).toMatchObject({ kind: 'multi', key: 'multi', names: ['ING', 'PKO BP'] });
+    expect(communityBankOf([], 'files')).toMatchObject({ kind: 'none', key: 'none', names: [], source: null });
+  });
+});
+
+describe('the community bank on the Pulpit', () => {
+  it("takes the address's own bank over its files", () => {
+    const groups = groupsFor([adres(10, 'Lipowa 1', 2)], [conversion(10, 'ING')]);
+    expect(byName(groups, 'Lipowa 1').bank).toMatchObject({ kind: 'bank', names: ['PKO BP'], source: 'adres' });
+  });
+
+  it("falls back to the month's statements (by today's bank name) and conversions", () => {
+    const groups = groupsFor(
+      [adres(10, 'Lipowa 1'), adres(11, 'Klonowa 2')],
+      [conversion(11, 'ING'), conversion(11, 'Millennium')],
+      [statement(10, 'Lipowa 1', 3, 'Millennium (stara nazwa)')],
+    );
+    expect(byName(groups, 'Lipowa 1').bank).toMatchObject({ kind: 'bank', names: ['Millennium'], source: 'files' });
+    expect(byName(groups, 'Klonowa 2').bank).toMatchObject({ kind: 'multi', names: ['ING', 'Millennium'] });
+  });
+
+  it('uses the newest conversion of any month when the month has none, and knows no bank without files', () => {
+    const groups = groupsFor(
+      [adres(10, 'Lipowa 1'), adres(11, 'Klonowa 2')],
+      [conversion(10, 'ING', '2026-08'), conversion(10, 'PKO BP', '2026-10')],
+    );
+    expect(byName(groups, 'Lipowa 1').bank).toMatchObject({ kind: 'bank', names: ['PKO BP'] });
+    expect(byName(groups, 'Klonowa 2').bank).toMatchObject({ kind: 'none' });
+  });
+});
+
+describe('bank order and sections', () => {
+  const adresy = [
+    adres(1, 'Akacjowa', 2),
+    adres(2, 'Brzozowa', 1),
+    adres(3, 'Cisowa'),
+    adres(4, 'Dębowa', 1),
+    adres(5, 'Grabowa'),
+  ];
+  const history = [conversion(5, 'ING'), conversion(5, 'PKO BP')];
+
+  it("sorts by bank, then several banks, then no bank — by name within", () => {
+    const sorted = sortGroups(groupsFor(adresy, history), 'bank', 'pl');
+    expect(sorted.map((g) => g.nazwa)).toEqual(['Brzozowa', 'Dębowa', 'Akacjowa', 'Grabowa', 'Cisowa']);
+  });
+
+  it('gives the catch-all bucket no bank, whatever its files', () => {
+    const stray: ConversionHistory = { ...conversion(99, 'ING'), adresId: null, adresNazwa: null, outputPath: '' };
+    const groups = groupsFor(adresy, [...history, stray]);
+    const bucket = groups.find((g) => g.unassigned)!;
+    expect(bucket.bank.kind).toBe('none');
+    expect(arrangeBySection(sortGroups(groups, 'name', 'pl'), 'pl', (g) => sectionOf(g, 'bank')).at(-1)).toBe(bucket);
+  });
+
+  it('keeps the order it was given inside each bank section', () => {
+    const byRecentName = sortGroups(groupsFor(adresy, history), 'name', 'pl').reverse();
+    expect(arrangeBySection(byRecentName, 'pl', (g) => sectionOf(g, 'bank')).map((g) => g.nazwa)).toEqual([
+      'Dębowa',
+      'Brzozowa',
+      'Akacjowa',
+      'Grabowa',
+      'Cisowa',
+    ]);
+  });
+});
+
+describe('the bank filter', () => {
+  const adresy = [adres(1, 'Akacjowa', 2), adres(2, 'Brzozowa'), adres(3, 'Cisowa')];
+  const groups = groupsFor(adresy, [conversion(2, 'ING'), conversion(2, 'PKO BP')]);
+
+  it('counts a community with several banks under each of them', () => {
+    const pko = groups.filter((g) => matchesBankFilter(g, 'bank:pko bp')).map((g) => g.nazwa);
+    expect(pko).toEqual(['Akacjowa', 'Brzozowa']);
+    expect(groups.filter((g) => matchesBankFilter(g, 'multi')).map((g) => g.nazwa)).toEqual(['Brzozowa']);
+    expect(groups.filter((g) => matchesBankFilter(g, 'none')).map((g) => g.nazwa)).toEqual(['Cisowa']);
+    expect(groups.filter((g) => matchesBankFilter(g, 'all'))).toHaveLength(3);
+  });
+
+  it("offers the banks on the list, and 'several' and 'none' only when there are such", () => {
+    expect(banksOnList(groups, 'pl')).toEqual({
+      banks: [
+        { key: 'bank:ing', name: 'ING' },
+        { key: 'bank:pko bp', name: 'PKO BP' },
+      ],
+      multi: true,
+      none: true,
+    });
+  });
+});
+
+describe('status sections', () => {
+  const adresy = [adres(1, 'Akacjowa'), adres(2, 'Brzozowa'), adres(3, 'Cisowa'), adres(4, 'Dębowa')];
+  const booked: ConversionHistory = { ...conversion(4, 'ING'), bookedInDom: true };
+  const groups = groupsFor(
+    adresy,
+    [conversion(1, 'ING'), booked],
+    [statement(2, 'Brzozowa', 1, 'ING')],
+  );
+
+  it("puts each community by its next step: a file for DOM, a statement to convert, nothing yet, all done", () => {
+    const status = Object.fromEntries(groups.map((g) => [g.nazwa, statusSectionOf(g)]));
+    expect(status).toEqual({ Akacjowa: 'todo', Brzozowa: 'ready', Cisowa: 'missing', Dębowa: 'done' });
+  });
+
+  it('puts a file waiting for DOM before a statement waiting for conversion', () => {
+    const both = groupsFor(
+      [adres(1, 'Akacjowa')],
+      [conversion(1, 'ING')],
+      [statement(1, 'Akacjowa', 1, 'ING')],
+    )[0];
+    expect(both.ready).toBeGreaterThan(0);
+    expect(statusSectionOf(both)).toBe('todo');
+  });
+
+  it('orders the sections as the work goes', () => {
+    const arranged = arrangeBySection(sortGroups(groups, 'name', 'pl'), 'pl', (g) => sectionOf(g, 'status'));
+    expect(arranged.map((g) => g.nazwa)).toEqual(['Akacjowa', 'Brzozowa', 'Cisowa', 'Dębowa']);
+  });
+});

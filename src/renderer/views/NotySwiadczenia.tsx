@@ -4,6 +4,7 @@ import { ipcErrorMessage } from '../ipcError';
 import { FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
 import { ModalFooter } from '../components/Modal';
+import { Spinner } from '../components/Loader';
 
 export interface NotyFileEntry {
   fileName: string;
@@ -205,7 +206,7 @@ const NotySwiadczenia: React.FC<Props> = ({ language, files, setFiles }) => {
                     {f.status === 'running' ? (
                       <td colSpan={4}>
                         <div className="processing-loader">
-                          <div className="loader-spinner"></div>
+                          <Spinner />
                           <div className="loader-content">
                             <span className="loader-text">
                               {t.notyStatusConverting}: <strong>{f.fileName}</strong>

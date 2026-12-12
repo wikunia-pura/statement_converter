@@ -3080,78 +3080,130 @@ body.dark-mode .modal-overlay {
 /* The app checkbox, one step smaller — for rows inside a nested list. */
 .ks-check--sm .ks-check__box { width: 16px; height: 16px; border-radius: 4px; }
 
-/* Loaders — see Loader.tsx. Each shows the spinner with the caption under it:
-   - .view-loader (a view fetching its data on entry) sits in the middle of the
-     content area, lets clicks through so the sidebar still works, stays under
-     the modals, and fades in a beat late so a fast fetch never flashes it;
-   - .busy-overlay (a long operation, e.g. an import) covers the window and
-     blocks clicks;
-   - .inline-loader draws a smaller spinner inside a modal or a section.
-   The knobs: --sp-size (the spinner's diameter), --sp-speed (one turn) and
-   --loader-veil (how much of the window shows through behind it). */
-.view-loader,
-.busy-overlay,
-.inline-loader {
-  --sp-size: 44px;
-  --sp-speed: 1.4s;
-  --loader-veil: 60%;
-  display: grid;
-  place-items: center;
-}
-.view-loader,
-.busy-overlay {
-  inset: 0;
-  background: color-mix(in srgb, var(--bg-app) var(--loader-veil), transparent);
-}
-.view-loader {
-  position: absolute;
-  z-index: 900;
-  pointer-events: none;
-  animation: overlayFade 0.25s ease-out 0.15s both;
-}
-.busy-overlay {
-  position: fixed;
-  z-index: 9999;
-  cursor: progress;
-  --loader-veil: 68%;
-  animation: overlayFade 0.15s ease-out;
-}
-.inline-loader {
-  --sp-size: 32px;
-  min-height: 160px;
-  padding: var(--s-4) 0;
-  animation: overlayFade 0.25s ease-out 0.15s both;
-}
-
-.loader-stage {
+/* Loaders — see Loader.tsx:
+   - .view-skeleton (a view fetching its data on entry) stands in for the view:
+     a section of shimmering rows where the content will appear. It is not an
+     overlay, so the sidebar keeps working. It fades in a beat late, so a fast
+     fetch never shows it at all (the view just fades in); once shown, it
+     dissolves into the view as the view fades in (see .content-body's
+     entrance below) — one movement, never a cut;
+   - .loading-overlay (a long operation, e.g. an import) dims the whole window
+     under a card with the spinner and what is happening, and blocks clicks;
+   - .inline-loader puts the spinner and its label inside a modal or a section.
+   The spinner is .loader-spinner (Loader.tsx → Spinner), further down. */
+/* The placeholder fills the page down to the bottom edge: the view's box turns
+   into a column while it holds it, and rows past the edge are cut off. */
+.content-body:has(> .view-skeleton) {
   display: flex;
   flex-direction: column;
+}
+.view-skeleton {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: overlayFade 0.25s ease-out 0.15s both;
+}
+/* Following another placeholder: it is already there, no second entrance. */
+.view-skeleton.view-skeleton--continued {
+  animation: none;
+}
+/* The copy dissolving over the view once the data is in (Loader.tsx →
+   dissolve). Fixed where the placeholder stood, under the modals, and never
+   in the way of a click. */
+.view-skeleton--ghost {
+  position: fixed;
+  z-index: 900;
+  margin: 0;
+  pointer-events: none;
+  animation: none;
+}
+.view-skeleton__section {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+}
+.view-skeleton__header {
+  display: flex;
   align-items: center;
   gap: var(--s-3);
-  max-width: min(380px, 90%);
-  text-align: center;
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--border-subtle);
 }
-.loader-caption {
+.view-skeleton__icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+}
+.view-skeleton__heading {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 2px;
+  gap: 6px;
 }
-.loader-caption__label {
-  font-size: var(--fs-lg);
-  font-weight: 600;
-  color: var(--text-primary);
+.view-skeleton__rows {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: var(--s-1) var(--s-4) var(--s-3);
 }
-.inline-loader .loader-caption__label {
-  font-size: var(--fs-md);
+
+/* The view's content eases in when it appears, while its loader dissolves over
+   it (Loader.tsx → dissolve) — keep the two durations equal. Opacity only: a
+   transform would re-anchor fixed children. Zero specificity, so a child with
+   its own entrance (a modal, the loading card) keeps it; `backwards`, so
+   nothing lingers once the entrance is over. */
+:where(.content-body) > * {
+  animation: overlayFade 0.18s ease-out backwards;
 }
-.loader-caption__quip {
-  min-height: 1.5em;
-  font-size: var(--fs-md);
-  color: var(--text-tertiary);
-  animation: loader-quip-in 0.45s cubic-bezier(0.2, 0, 0, 1) both;
+
+/* The placeholders: one shared shimmer, neutral grey, readable in both themes. */
+.skeleton-block,
+.skeleton-bar {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    rgba(127, 127, 127, 0.1) 0%,
+    rgba(127, 127, 127, 0.22) 50%,
+    rgba(127, 127, 127, 0.1) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.2s linear infinite;
+  border-radius: 6px;
 }
-.loader-caption__sr {
+.skeleton-line-lg {
+  height: 18px;
+  width: 32%;
+  border-radius: 8px;
+}
+.skeleton-line-sm {
+  height: 12px;
+  width: 52%;
+}
+.skeleton-bar {
+  height: 12px;
+}
+/* A row of bars, one per column, laid out like a table row. */
+.skeleton-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: var(--s-6);
+  padding: 15px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.skeleton-row:last-child { border-bottom: none; }
+@keyframes skeleton-shimmer {
+  to { background-position: -200% 0; }
+}
+
+.loader-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -3159,56 +3211,69 @@ body.dark-mode .modal-overlay {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@keyframes loader-quip-in {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: none; }
+
+/* Long operation: the window dimmed and blurred like under a modal, above the
+   modals, with the card in the middle. */
+.loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s-6);
+  background: rgba(17, 20, 28, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  cursor: progress;
+  animation: overlayFade 0.15s ease-out;
+}
+body.dark-mode .loading-overlay {
+  background: rgba(0, 0, 0, 0.7);
+}
+.loading-overlay-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  min-width: 240px;
+  max-width: min(420px, 90vw);
+  padding: 28px 36px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xl);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  text-align: center;
+}
+.loading-overlay-text {
+  font-size: var(--fs-base);
+  color: var(--text-primary);
 }
 
-/* The spinner: an accent arc over a faint track, turning steadily while it
-   stretches and shrinks — the arc never stops, so it reads right whenever the
-   loader is cut off. */
-.loader-spinner-ring {
-  display: block;
-  width: var(--sp-size);
-  height: var(--sp-size);
-  animation: loader-ring-turn var(--sp-speed) linear infinite;
+.inline-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  min-height: 160px;
+  padding: var(--s-4) 0;
+  text-align: center;
+  animation: overlayFade 0.25s ease-out 0.15s both;
 }
-.loader-spinner-ring__track,
-.loader-spinner-ring__arc {
-  fill: none;
-  stroke-width: 3.5;
+.inline-loader__text {
+  font-size: var(--fs-md);
+  color: var(--text-secondary);
 }
-.loader-spinner-ring__track {
-  stroke: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-.loader-spinner-ring__arc {
-  stroke: var(--accent);
-  stroke-linecap: round;
-  stroke-dasharray: 1 125;
-  stroke-dashoffset: 0;
-  animation: loader-ring-stretch calc(var(--sp-speed) * 1.05) ease-in-out infinite;
-}
-@keyframes loader-ring-turn {
-  to { transform: rotate(360deg); }
-}
-/* The circle's length is ~126 (r = 20); the arc grows to about three quarters
-   of it, then its tail catches up. */
-@keyframes loader-ring-stretch {
-  0% { stroke-dasharray: 1 125; stroke-dashoffset: 0; }
-  50% { stroke-dasharray: 90 125; stroke-dashoffset: -30; }
-  100% { stroke-dasharray: 90 125; stroke-dashoffset: -124; }
-}
-@keyframes loader-ring-still {
-  50% { opacity: 0.45; }
-}
+
 @media (prefers-reduced-motion: reduce) {
-  .loader-spinner-ring,
-  .loader-caption__quip {
+  :where(.content-body) > *,
+  .skeleton-block,
+  .skeleton-bar {
     animation: none;
   }
-  .loader-spinner-ring__arc {
-    stroke-dasharray: 32 125;
-    animation: loader-ring-still 1.6s ease-in-out infinite;
+  .loader-spinner {
+    animation-duration: 2.4s;
   }
 }
 
@@ -4289,14 +4354,22 @@ body.dark-mode .modal-overlay {
   padding: var(--s-5);
 }
 
+/* The spinner (Loader.tsx → Spinner): an accent arc running round a faint
+   ring. 36px on the loading card and inside a box; a row of the file list
+   takes it a size smaller. */
 .loader-spinner {
-  width: 32px;
-  height: 32px;
-  border: 3px solid var(--border-default);
+  display: block;
+  width: 36px;
+  height: 36px;
+  border: 3px solid rgba(127, 127, 127, 0.2);
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: spin 0.9s linear infinite;
   flex-shrink: 0;
+}
+.processing-loader .loader-spinner {
+  width: 32px;
+  height: 32px;
 }
 
 @keyframes spin {

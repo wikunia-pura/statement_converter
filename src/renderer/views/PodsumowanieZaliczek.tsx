@@ -13,6 +13,7 @@ import type {
   ZaliczkiProgress,
   ZaliczkiPropertyData,
 } from '../electronAPI';
+import { Spinner } from '../components/Loader';
 
 export interface ZaliczkiFileEntry {
   fileName: string;
@@ -434,7 +435,7 @@ const PodsumowanieZaliczek: React.FC<Props> = ({
                       {f.status === 'running' ? (
                         <td colSpan={5}>
                           <div className="processing-loader">
-                            <div className="loader-spinner"></div>
+                            <Spinner />
                             <div className="loader-content">
                               <span className="loader-text">
                                 {t.zaliczkiStatusRunning}: <strong>{f.fileName}</strong>

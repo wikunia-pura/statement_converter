@@ -697,15 +697,6 @@ export const translations = {
     download: 'Pobierz',
     downloading: 'Pobieranie...',
     loading: 'Ładowanie...',
-    // Lines the loader cycles through under the caption, one every few seconds.
-    loaderQuips: [
-      'Liczę grosze…',
-      'Porządkuję dane…',
-      'Uzgadniam salda…',
-      'Przeglądam wyciągi…',
-      'Sprawdzam, czy wszystko się zgadza…',
-      'Jeszcze chwilka…',
-    ],
     later: 'Później',
     skip: 'Pomiń',
     close: 'Zamknij',
@@ -5104,15 +5095,6 @@ export const translations = {
     download: 'Download',
     downloading: 'Downloading...',
     loading: 'Loading...',
-    // Lines the loader cycles through under the caption, one every few seconds.
-    loaderQuips: [
-      'Counting the pennies…',
-      'Tidying up the data…',
-      'Reconciling balances…',
-      'Going through the statements…',
-      'Checking it all adds up…',
-      'Almost there…',
-    ],
     later: 'Later',
     skip: 'Skip',
     close: 'Close',

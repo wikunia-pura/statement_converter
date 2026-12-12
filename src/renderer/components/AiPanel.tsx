@@ -1,6 +1,7 @@
 import React from 'react';
 import { FormField } from './FormSection';
 import Icon from './Icon';
+import { Spinner } from './Loader';
 
 /**
  * The user's guidance for an AI draft and the button that asks for it — the
@@ -50,7 +51,7 @@ export const AiWskazowkiPanel: React.FC<{
 export const AiWorking: React.FC<{ title: string; hint: string }> = ({ title, hint }) => (
   <div className="zlacz-ai-working" role="status" aria-live="polite">
     <div className="zlacz-ai-working__head">
-      <span className="loader-spinner zlacz-ai-working__spinner" aria-hidden="true" />
+      <Spinner className="zlacz-ai-working__spinner" />
       <span className="zlacz-ai-working__text">
         <strong>{title}</strong>
         <span>{hint}</span>

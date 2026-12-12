@@ -16,6 +16,7 @@ import { FormSection } from './FormSection';
 import { useNotify } from './Notifications';
 import { joinScanPath } from '../../shared/statement-scan';
 import { formatDateTime } from '../../shared/format';
+import { Spinner } from './Loader';
 
 type Trans = (typeof translations)['pl' | 'en'];
 type IconName = React.ComponentProps<typeof Icon>['name'];
@@ -436,7 +437,7 @@ const StatementScanModal: React.FC<{
     const reading = progress?.phase === 'read' && progress.total > 0;
     body = (
       <div className="ks-scan-loading" role="status" aria-live="polite">
-        <div className="loader-spinner" />
+        <Spinner />
         <b>{t.ksScanLoading.replace('{month}', monthLabel)}</b>
         <span className="ks-scan-loading__step">
           {reading

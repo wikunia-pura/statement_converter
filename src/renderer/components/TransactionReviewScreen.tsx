@@ -16,6 +16,7 @@ import SearchableSelect, { SearchableOption } from './SearchableSelect';
 import { ModalFooter, ModalHeader } from './Modal';
 import { FormField, FormRow, FormSection } from './FormSection';
 import { ipcErrorMessage } from '../ipcError';
+import { Spinner } from './Loader';
 
 /** Card text for a row held for review whatever it matched. */
 const HOLD_REASON_KEYS = {
@@ -2081,7 +2082,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
               {isRerunningExpenseAI && (
                 <div className="processing-row review-screen__rerun">
                   <div className="processing-loader">
-                    <div className="loader-spinner"></div>
+                    <Spinner />
                     <div className="loader-content processing-loader__body">
                       <span className="loader-text">
                         {t.rerunExpenseAILoaderTitle}: <strong>{expenseRerunCount}</strong>

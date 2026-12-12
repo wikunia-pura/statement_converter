@@ -5,7 +5,7 @@ import { generateId } from '../../shared/utils';
 import { TransactionReviewScreen } from '../components/TransactionReviewScreen';
 import { useNotify } from '../components/Notifications';
 import Icon from '../components/Icon';
-import Loader from '../components/Loader';
+import Loader, { Spinner } from '../components/Loader';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import OverflowMenu from '../components/OverflowMenu';
 import Select from '../components/Select';
@@ -633,7 +633,8 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
   return (
     <div className="content-body">
         {isLoading ? (
-          <Loader label={t.loading} />
+          // Inside the conversion modal a whole-view placeholder would be a card in a card.
+          <Loader label={t.loading} inline={embedded} />
         ) : !selectedBank && !embedded ? (
           <div className="converter-hero">
             <span className="converter-hero__icon" aria-hidden="true">
@@ -770,7 +771,7 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
                     {file.status === 'processing' ? (
                       <td colSpan={7}>
                         <div className="processing-loader">
-                          <div className="loader-spinner"></div>
+                          <Spinner />
                           <div className="loader-content" style={{ flex: 1 }}>
                             <span className="loader-text">{t.convProcessingFile}: <strong>{file.fileName}</strong></span>
                             <span className="loader-subtext">

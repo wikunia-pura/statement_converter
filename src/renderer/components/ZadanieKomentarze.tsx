@@ -6,6 +6,7 @@ import { translations, Language } from '../translations';
 import { pollWhileVisible } from '../hooks/pollWhileVisible';
 import { useNotify } from './Notifications';
 import Icon from './Icon';
+import { Spinner } from './Loader';
 
 interface Props {
   language: Language;
@@ -157,7 +158,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
       <div className="zad-comments__list" ref={list}>
         {isLoading ? (
           <div className="zad-comments__empty">
-            <span className="loader-spinner zad-upload__spinner" />
+            <Spinner className="zad-upload__spinner" />
           </div>
         ) : loadFailed ? (
           <div className="zad-comments__empty zad-comments__empty--error">{t.zadCommentLoadError}</div>

@@ -4,6 +4,7 @@ import { ipcErrorMessage } from '../ipcError';
 import { FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
 import { ModalFooter } from '../components/Modal';
+import { useNotify } from '../components/Notifications';
 import {
   ScalanieAnalyzedFile,
   ScalanieMergeFileInput,
@@ -40,9 +41,9 @@ function applyAnalyzed(
 
 const ScalanieWplat: React.FC<Props> = ({ language, files, setFiles }) => {
   const t = translations[language];
+  const notify = useNotify();
   const [isProcessing, setIsProcessing] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
-  const [statusIsError, setStatusIsError] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const filesRef = useRef<ScalanieFileEntry[]>(files);
 
@@ -137,8 +138,7 @@ const ScalanieWplat: React.FC<Props> = ({ language, files, setFiles }) => {
   const mergeWithResults = async () => {
     const ready = filesRef.current.filter((f) => f.status === 'ready');
     if (ready.length === 0) {
-      setStatusMessage(t.scalanieNothingToMerge);
-      setStatusIsError(true);
+      notify.error(t.scalanieNothingToMerge);
       return;
     }
     // Use the configured "Folder SWRK" silently when set; otherwise prompt.
@@ -159,13 +159,15 @@ const ScalanieWplat: React.FC<Props> = ({ language, files, setFiles }) => {
     const res = await window.electronAPI.scalanieMerge(payload, outputDir);
     setIsProcessing(false);
     if (res.error || !res.result) {
-      setStatusMessage(`${t.scalanieMergeError}: ${ipcErrorMessage(res.error, t.errorUnexpected)}`);
-      setStatusIsError(true);
+      notify.error(ipcErrorMessage(res.error, t.errorUnexpected), t.scalanieMergeError);
       return;
     }
     setLastResult(res.result);
+    // The merged inputs are done: drop them from the list so they cannot be
+    // merged a second time by accident. Files added meanwhile stay.
+    const mergedPaths = new Set(payload.map((p) => p.filePath));
+    setFiles((prev) => prev.filter((f) => !mergedPaths.has(f.filePath)));
     setStatusMessage(`${t.scalanieMergeSuccess} → ${outputDir}`);
-    setStatusIsError(false);
   };
 
   return (
@@ -250,13 +252,13 @@ const ScalanieWplat: React.FC<Props> = ({ language, files, setFiles }) => {
         </FormSection>
 
         {statusMessage && (
-          <div className={`callout callout--${statusIsError ? 'danger' : 'success'}`} role="status">
-            <Icon name={statusIsError ? 'alert-triangle' : 'check-circle'} size={16} />
+          <div className="callout callout--success" role="status">
+            <Icon name="check-circle" size={16} />
             <div className="callout__body callout__body--path">{statusMessage}</div>
           </div>
         )}
 
-        {!statusIsError && lastResult && (
+        {lastResult && (
           <FormSection
             icon="check-circle"
             title={t.outputFilesTitle}

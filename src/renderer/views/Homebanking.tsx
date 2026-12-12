@@ -60,7 +60,6 @@ const Homebanking: React.FC<Props> = ({ language, files, setFiles }) => {
   const notify = useNotify();
   const [isProcessing, setIsProcessing] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
-  const [statusIsError, setStatusIsError] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [lastResults, setLastResults] = useState<HomebankingMergeGroupResult[]>([]);
   const [lastOutputDir, setLastOutputDir] = useState('');
@@ -214,8 +213,7 @@ const Homebanking: React.FC<Props> = ({ language, files, setFiles }) => {
       (f) => f.status === 'ready' && f.selectedBankIds.length > 0,
     );
     if (ready.length === 0) {
-      setStatusMessage(t.homebankingNothingToMerge);
-      setStatusIsError(true);
+      notify.error(t.homebankingNothingToMerge);
       return;
     }
     // Lines no bank can be chosen for are written to no file. That must be a
@@ -246,16 +244,21 @@ const Homebanking: React.FC<Props> = ({ language, files, setFiles }) => {
     const res = await window.electronAPI.homebankingMerge(payload, outputDir);
     setIsProcessing(false);
     if (res.error) {
-      setStatusMessage(`${t.homebankingMergeError}: ${ipcErrorMessage(res.error, t.errorUnexpected)}`);
-      setStatusIsError(true);
+      notify.error(ipcErrorMessage(res.error, t.errorUnexpected), t.homebankingMergeError);
       return;
     }
     setLastResults(res.results ?? []);
     const groupCount = res.results?.length ?? 0;
+    if (groupCount > 0) {
+      // The merged inputs are done: drop them from the list so they cannot be
+      // merged a second time by accident. Files that were not merged (errors,
+      // no bank chosen) and files added meanwhile stay.
+      const mergedPaths = new Set(payload.map((p) => p.filePath));
+      setFiles((prev) => prev.filter((f) => !mergedPaths.has(f.filePath)));
+    }
     setStatusMessage(
       `${t.homebankingMergeSuccess}: ${groupCount} ${t.homebankingBanksSummary.toLowerCase()} → ${outputDir}`,
     );
-    setStatusIsError(false);
   };
 
   return (
@@ -432,13 +435,13 @@ const Homebanking: React.FC<Props> = ({ language, files, setFiles }) => {
         </FormSection>
 
         {statusMessage && (
-          <div className={`callout callout--${statusIsError ? 'danger' : 'success'}`} role="status">
-            <Icon name={statusIsError ? 'alert-triangle' : 'check-circle'} size={16} />
+          <div className="callout callout--success" role="status">
+            <Icon name="check-circle" size={16} />
             <div className="callout__body callout__body--path">{statusMessage}</div>
           </div>
         )}
 
-        {!statusIsError && lastResults.length > 0 && (
+        {lastResults.length > 0 && (
           <FormSection
             icon="check-circle"
             title={t.outputFilesTitle}

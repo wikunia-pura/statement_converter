@@ -84,6 +84,58 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '13.1.0',
+    date: '2026-12-13',
+    title: 'Zdjęcia w zadaniach: miniatury i podgląd z powiększeniem',
+    tagline:
+      'Zdjęcie dołączone do zadania widać od razu jako miniaturę — na karcie zadania, w podglądzie i w edycji. Kliknięcie otwiera je na cały ekran, bez pobierania pliku: można je powiększać, przesuwać i przechodzić do kolejnych zdjęć.',
+    stats: [{ value: '1', label: 'nowa funkcja' }],
+    highlights: [
+      {
+        id: 'zadania-podglad-zdjec',
+        kind: 'new',
+        icon: 'image',
+        title: 'Podgląd zdjęć dołączonych do zadań',
+        summary:
+          'Załączniki-zdjęcia (JPG, PNG, GIF, WebP, BMP) pokazują się jako miniatury, a kliknięcie otwiera zdjęcie w aplikacji, na cały ekran.',
+        details: [
+          'Inne pliki (PDF, Excel, Word) zostają na liście załączników jak dotąd — pobierasz je kliknięciem.',
+          'Miniatura powstaje raz, przy pierwszym obejrzeniu zdjęcia, i jest zapisywana razem z załącznikiem. Każdy kolejny użytkownik dostaje od razu małą miniaturę zamiast całego pliku, więc tablica ładuje się szybko także przy wielu zdjęciach.',
+        ],
+        where: ['Zadania', 'karta zadania ze zdjęciem'],
+        steps: [
+          {
+            do: 'Otwórz „Zadania” w menu po lewej i znajdź zadanie, do którego dołączono zdjęcie.',
+            then: 'Na karcie widać miniatury zdjęć (do czterech; przy większej liczbie ostatni kafelek pokazuje „+N”). Większe miniatury są też w podglądzie zadania i w oknie edycji, nad listą plików.',
+          },
+          {
+            do: 'Kliknij miniaturę.',
+            then: 'Zdjęcie otwiera się na cały ekran, dopasowane do okna. Na dole widać nazwę pliku, rozmiar i wymiary.',
+          },
+          {
+            do: 'Powiększ zdjęcie kółkiem myszy, gestem na gładziku albo przyciskami „−” / „+” na dole. Dwuklik przełącza między dopasowaniem a powiększeniem.',
+            then: 'Powiększa się miejsce pod kursorem. Powiększone zdjęcie przesuwasz, przeciągając je myszą.',
+          },
+          {
+            do: 'Strzałkami ← → (albo przyciskami po bokach) przejdź do innych zdjęć tego zadania.',
+          },
+          {
+            do: 'Zamknij podgląd klawiszem Esc, krzyżykiem w rogu albo kliknięciem w ciemne tło obok zdjęcia.',
+            then: 'Wracasz tam, skąd otworzyłeś zdjęcie — na tablicę, do podglądu albo do edycji zadania.',
+          },
+        ],
+        expect: [
+          'Przycisk ze strzałką w dół (prawy dolny róg) zapisuje oryginał zdjęcia na dysku.',
+          'Skróty: „0” — dopasuj do okna, „1” — rozmiar rzeczywisty (100%), „+” / „−” — powiększ / pomniejsz.',
+        ],
+        note: {
+          type: 'tip',
+          text: 'Zdjęcia z iPhone’a w formacie HEIC nie mają podglądu — pobierz je jak zwykły plik albo wyślij jako JPG.',
+        },
+      },
+    ],
+  },
+  {
     version: '13.0.0',
     date: '2026-12-12',
     title: 'Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',

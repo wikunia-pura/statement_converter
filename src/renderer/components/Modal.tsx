@@ -54,6 +54,10 @@ const ModalDismiss: React.FC<ModalDismissProps> = ({ onClose, ariaLabel }) => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (modalStack[modalStack.length - 1] !== id) return;
+      // An app error or question (Notifications) shown over this modal takes the
+      // Escape itself; this listener runs first, so without the check one Escape
+      // would close both.
+      if (document.querySelector('.modal-overlay--notice')) return;
       e.stopPropagation();
       onCloseRef.current();
     };

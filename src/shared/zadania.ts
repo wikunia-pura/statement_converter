@@ -114,3 +114,58 @@ export interface ZadaniaFilterSeed {
 }
 
 export const DEFAULT_ZADANIA_FILTER: ZadaniaFilterSeed = { who: 'all', due: 'all' };
+
+/**
+ * Image formats the app shows in place, by extension → the MIME type the bytes
+ * are labelled with in the renderer. Only formats Chromium decodes on every
+ * platform: HEIC is not one of them, and SVG stays a plain file on purpose.
+ * The bucket stores every object as `application/octet-stream`, so the
+ * extension is the only type information there is.
+ */
+const IMAGE_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+};
+
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot < 0 ? '' : name.slice(dot + 1).trim().toLowerCase();
+}
+
+/** The MIME type of an image file name the app can show in place, or null. */
+export function imageMimeType(name: string | null | undefined): string | null {
+  if (!name) return null;
+  return IMAGE_MIME[extensionOf(name)] ?? null;
+}
+
+/**
+ * Whether an attachment is shown as a picture. Both the name the user sees and
+ * the storage key must say image: the key's extension is what the main process
+ * checks before it hands the bytes over.
+ */
+export function isImageAttachment(z: { nazwa: string; sciezka: string }): boolean {
+  return imageMimeType(z.nazwa) !== null && imageMimeType(z.sciezka) !== null;
+}
+
+/**
+ * A picture's thumbnail is kept in the same bucket, made once by whoever first
+ * sees the picture and read by everyone after: `miniatury/<uuid>.webp`. Only
+ * pictures have one. It never changes, as the storage key it comes from never does.
+ */
+export function zadanieThumbnailKey(sciezka: string): string | null {
+  if (!ZADANIE_STORAGE_KEY.test(sciezka) || !imageMimeType(sciezka)) return null;
+  return `miniatury/${sciezka.slice(0, 36)}.webp`;
+}
+
+/** A thumbnail is a few dozen kilobytes; anything bigger is not one. */
+export const ZADANIE_THUMB_MAX_BYTES = 256 * 1024;
+
+/** True for WebP bytes: `RIFF`, four bytes of length, `WEBP`. */
+export function isWebp(bytes: Uint8Array): boolean {
+  const tag = (offset: number) => String.fromCharCode(...bytes.subarray(offset, offset + 4));
+  return bytes.length >= 12 && tag(0) === 'RIFF' && tag(8) === 'WEBP';
+}

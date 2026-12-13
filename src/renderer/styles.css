@@ -10710,6 +10710,269 @@ body.dark-mode .ks-kal-hero--zad .ks-kal-hero__facts {
   cursor: progress;
 }
 
+/* --- Zadania: picture attachments ---------------------------------------- */
+/* A picture is a square tile showing it, cropped to fill; a click opens the
+   viewer. Until the picture is in (it is fetched once the tile is in view) and
+   when it cannot be had, the tile shows a picture icon on the sunken ground. */
+.zad-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.zad-thumbs--sm {
+  gap: var(--s-1);
+}
+
+.zad-card__files .zad-thumbs--sm {
+  margin-bottom: 2px;
+}
+
+.zad-thumbs--md {
+  margin-bottom: var(--s-2);
+}
+
+.zad-thumb {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface-sunken);
+  color: var(--text-tertiary);
+  cursor: zoom-in;
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+
+.zad-thumb--sm {
+  width: 52px;
+  height: 52px;
+}
+
+.zad-thumb--md {
+  width: 88px;
+  height: 88px;
+  border-radius: var(--r-lg);
+}
+
+.zad-thumb > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.zad-thumb.is-loading > svg {
+  opacity: 0.55;
+}
+
+.zad-thumb:hover {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.zad-thumb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* "+3": the tile of the first picture not shown on its own, dimmed under the count. */
+.zad-thumb__more {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(17, 20, 28, 0.55);
+  color: #fff;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+/* --- The picture viewer: above every modal (1000), under the toasts (1100) --- */
+/* The app's error and confirm dialogs answer whatever opened them — also a
+   download started from the viewer — so they sit above it. */
+.modal-overlay.modal-overlay--notice {
+  z-index: 1060;
+}
+
+.img-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 12, 16, 0.92);
+  color: #f2f3f5;
+  animation: overlayFade var(--t-base) ease-out;
+  outline: none;
+}
+
+.img-lightbox .modal-close {
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.img-lightbox .modal-close:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.img-lightbox__stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 56px 64px 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.img-lightbox__stage.can-pan { cursor: grab; }
+.img-lightbox__stage.is-dragging { cursor: grabbing; }
+
+.img-lightbox__img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  max-height: none;
+  transform-origin: center center;
+  transition: transform 90ms ease-out;
+  will-change: transform;
+}
+
+/* No transition while dragging (the picture must stay under the pointer) nor
+   on the first placement (a large photo must not visibly shrink into place). */
+.img-lightbox__img.is-dragging,
+.img-lightbox__img.is-placing { transition: none; }
+
+/* Measured before it is placed, so it does not flash at its own size. */
+.img-lightbox__img.is-pending {
+  visibility: hidden;
+  transform: translate(-50%, -50%);
+}
+
+.img-lightbox__status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-3);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.img-lightbox__nav {
+  position: absolute;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 64px;
+  margin-top: -32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-lg);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  transition: background var(--t-fast);
+}
+
+.img-lightbox__nav:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.img-lightbox__nav--prev { left: 10px; }
+.img-lightbox__nav--next { right: 10px; }
+
+.img-lightbox__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-5);
+}
+
+.img-lightbox__caption {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.img-lightbox__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.img-lightbox__meta {
+  font-size: var(--fs-xs);
+  color: rgba(255, 255, 255, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+.img-lightbox__tools {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-lg);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.img-lightbox__tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.img-lightbox__tool:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+.img-lightbox__tool:disabled { opacity: 0.35; cursor: default; }
+
+.img-lightbox__tool:focus-visible,
+.img-lightbox__nav:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.img-lightbox__percent {
+  min-width: 48px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.img-lightbox__sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
 /* --- Zadania: a person's colour ------------------------------------------- */
 /* A plain round dot in the person's own colour (`--avatar`, set per card from
    their mailbox): a soft top-light and a thin inner ring, so it reads as a

@@ -316,6 +316,9 @@ const IPC_CHANNELS = {
   ZADANIA_DOWNLOAD_ATTACHMENT: 'zadania:download-attachment',
   ZADANIA_DOWNLOAD_ALL_ATTACHMENTS: 'zadania:download-all-attachments',
   ZADANIA_DISCARD_ATTACHMENTS: 'zadania:discard-attachments',
+  ZADANIA_ATTACHMENT_IMAGE: 'zadania:attachment-image',
+  ZADANIA_ATTACHMENT_THUMB: 'zadania:attachment-thumb',
+  ZADANIA_STORE_ATTACHMENT_THUMB: 'zadania:store-attachment-thumb',
   GET_ZADANIE_KOMENTARZE: 'zadania:get-komentarze',
   GET_ZADANIA_NOTATKI: 'zadania:get-notatki',
   ADD_ZADANIE_NOTATKA: 'zadania:add-notatka',
@@ -991,6 +994,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.ZADANIA_DOWNLOAD_ALL_ATTACHMENTS, zalaczniki),
   zadaniaDiscardAttachments: (paths: string[]) =>
     ipcRenderer.invoke(IPC_CHANNELS.ZADANIA_DISCARD_ATTACHMENTS, paths),
+  zadaniaAttachmentImage: (sciezka: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ZADANIA_ATTACHMENT_IMAGE, sciezka),
+  zadaniaAttachmentThumb: (sciezka: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ZADANIA_ATTACHMENT_THUMB, sciezka),
+  zadaniaStoreAttachmentThumb: (sciezka: string, bytes: Uint8Array) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ZADANIA_STORE_ATTACHMENT_THUMB, sciezka, bytes),
   /** A notification about Księgowania (priority, note) was clicked — open the dashboard. */
   onOpenKsiegowania: (callback: () => void) => {
     const listener = () => callback();

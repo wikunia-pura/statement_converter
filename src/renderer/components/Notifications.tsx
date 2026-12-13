@@ -273,7 +273,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
 
       {currentError && (
         <div
-          className="modal-overlay"
+          className="modal-overlay modal-overlay--notice"
           role="alertdialog"
           aria-modal="true"
           onMouseDown={(e) => {
@@ -304,7 +304,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
 
       {currentConfirm && (
         <div
-          className="modal-overlay"
+          className="modal-overlay modal-overlay--notice"
           role="alertdialog"
           aria-modal="true"
           onMouseDown={(e) => {

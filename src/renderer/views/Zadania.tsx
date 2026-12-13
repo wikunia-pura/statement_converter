@@ -25,6 +25,7 @@ import {
   formatBytes,
   formatDayKey,
   compareZadaniaOrder,
+  isImageAttachment,
   matchesDue,
 } from '../../shared/zadania';
 import { comparePeople, personColor, personLabel } from '../../shared/app-users';
@@ -40,6 +41,7 @@ import SearchableSelect from '../components/SearchableSelect';
 import ZadanieKomentarze, { CommentText } from '../components/ZadanieKomentarze';
 import ZadaniaNotatki from '../components/ZadaniaNotatki';
 import SpotkaniePreviewModal from '../components/SpotkaniePreviewModal';
+import { ImageLightbox, ImageStrip } from '../components/ZadanieImages';
 import { ipcErrorMessage, isIpcError } from '../ipcError';
 
 interface Props {
@@ -170,6 +172,9 @@ function useAttachmentDownload(t: (typeof translations)['pl']) {
 
 /** `busyId` while every file of a card is coming down — never an attachment's uuid. */
 const ALL_ATTACHMENTS = 'all';
+
+/** Picture tiles on a board card; one more picture and the last tile says "+N". */
+const CARD_PICTURES = 4;
 
 /** "Pobierz wszystkie", offered wherever a card's files are listed and there are two or more. */
 const DownloadAllButton: React.FC<{
@@ -329,6 +334,9 @@ export const ZadanieFormModal: React.FC<FormModalProps> = ({
   };
 
   const { busyId, download: handleDownload, downloadAll } = useAttachmentDownload(t);
+  // The pictures among the files, shown as tiles above the list; the index is the one open in the viewer.
+  const images = useMemo(() => zalaczniki.filter(isImageAttachment), [zalaczniki]);
+  const [viewerAt, setViewerAt] = useState<number | null>(null);
 
   const handleCancel = () => {
     discard([...uploadedHere.current]);
@@ -531,6 +539,17 @@ export const ZadanieFormModal: React.FC<FormModalProps> = ({
             }
           >
             <FormField label={t.zadFieldAttachments} hint={t.zadAttachHint}>
+              <ImageStrip images={images} t={t} size="md" onOpen={setViewerAt} />
+              {viewerAt !== null && (
+                <ImageLightbox
+                  images={images}
+                  startIndex={viewerAt}
+                  t={t}
+                  onClose={() => setViewerAt(null)}
+                  onDownload={(z) => void handleDownload(z)}
+                  downloading={busyId !== null}
+                />
+              )}
               {/* The add button lives inside the list's frame, as in every file list. */}
               <div className={`file-list${zalaczniki.length === 0 ? ' is-empty' : ''}`}>
                 {zalaczniki.map((z) => (
@@ -763,6 +782,8 @@ export const ZadaniePreviewModal: React.FC<PreviewModalProps> = ({
   const t = translations[language];
   const locale = language === 'en' ? 'en' : 'pl';
   const { busyId, download, downloadAll } = useAttachmentDownload(t);
+  const images = useMemo(() => z.zalaczniki.filter(isImageAttachment), [z.zalaczniki]);
+  const [viewerAt, setViewerAt] = useState<number | null>(null);
   const statusLabels: Record<ZadanieStatus, string> = {
     todo: t.zadColTodo,
     in_progress: t.zadColInProgress,
@@ -831,6 +852,17 @@ export const ZadaniePreviewModal: React.FC<PreviewModalProps> = ({
                 />
               }
             >
+              <ImageStrip images={images} t={t} size="md" onOpen={setViewerAt} />
+              {viewerAt !== null && (
+                <ImageLightbox
+                  images={images}
+                  startIndex={viewerAt}
+                  t={t}
+                  onClose={() => setViewerAt(null)}
+                  onDownload={(a) => void download(a)}
+                  downloading={busyId !== null}
+                />
+              )}
               <div className="file-list">
                 {z.zalaczniki.map((a) => (
                   <div key={a.id} className="file-list__row">
@@ -1079,6 +1111,13 @@ const Zadania: React.FC<Props> = ({
     downloadAll: downloadAllAttachments,
   } = useAttachmentDownload(t);
   const [zadania, setZadania] = useState<Zadanie[]>([]);
+  // A card's picture open in the viewer, by card — so a reload shows that card's current files.
+  const [cardViewer, setCardViewer] = useState<{ id: number; index: number } | null>(null);
+  const cardViewerImages = useMemo(() => {
+    if (!cardViewer) return [];
+    const card = zadania.find((c) => c.id === cardViewer.id);
+    return card ? card.zalaczniki.filter(isImageAttachment) : [];
+  }, [cardViewer, zadania]);
   const [users, setUsers] = useState<AppUser[]>([]);
   // Only to name the meeting a card belongs to.
   const [spotkaniaById, setSpotkaniaById] = useState<Map<number, Spotkanie>>(new Map());
@@ -1734,6 +1773,9 @@ const Zadania: React.FC<Props> = ({
                         email: z.przypisanyEmail,
                       })
                     : null;
+                  // Pictures as tiles (a click opens the viewer), other files as chips.
+                  const pictures = z.zalaczniki.filter(isImageAttachment);
+                  const files = z.zalaczniki.filter((a) => !isImageAttachment(a));
                   return (
                     <div
                       key={z.id}
@@ -1848,7 +1890,14 @@ const Zadania: React.FC<Props> = ({
                       </div>
                       {z.zalaczniki.length > 0 && (
                         <div className="zad-card__files">
-                          {z.zalaczniki.slice(0, 3).map((a) => (
+                          <ImageStrip
+                            images={pictures}
+                            t={t}
+                            size="sm"
+                            limit={CARD_PICTURES}
+                            onOpen={(index) => setCardViewer({ id: z.id, index })}
+                          />
+                          {files.slice(0, 3).map((a) => (
                             <button
                               key={a.id}
                               type="button"
@@ -1864,7 +1913,7 @@ const Zadania: React.FC<Props> = ({
                               <span className="zad-card__file-size">{formatBytes(a.rozmiar)}</span>
                             </button>
                           ))}
-                          {z.zalaczniki.length > 3 && (
+                          {files.length > 3 && (
                             <button
                               type="button"
                               className="zad-card__file zad-card__file--more"
@@ -1877,7 +1926,7 @@ const Zadania: React.FC<Props> = ({
                                 setFormState({ editing: z, status: z.status });
                               }}
                             >
-                              {t.zadDashMore.replace('{count}', String(z.zalaczniki.length - 3))}
+                              {t.zadDashMore.replace('{count}', String(files.length - 3))}
                             </button>
                           )}
                           {z.zalaczniki.length > 1 && (
@@ -2049,6 +2098,18 @@ const Zadania: React.FC<Props> = ({
             setPreview(null);
           }}
           onClose={() => setPreview(null)}
+        />
+      )}
+
+      {cardViewer && (
+        <ImageLightbox
+          key={cardViewer.id}
+          images={cardViewerImages}
+          startIndex={cardViewer.index}
+          t={t}
+          onClose={() => setCardViewer(null)}
+          onDownload={(a) => void downloadAttachment(a)}
+          downloading={downloadingId !== null}
         />
       )}
 

@@ -79,6 +79,8 @@ import {
   checkAttachmentFile,
   uploadAttachment,
   downloadAttachment,
+  readThumbnail,
+  storeThumbnail,
   AttachmentRefusal,
 } from './zadaniaStorage';
 import { randomUUID } from 'crypto';
@@ -131,6 +133,7 @@ import { formatData, normalizeWstepTekst, sprawozdanieWersji, zastosujLaczenia }
 import { planWZebraniach, planyZZebran } from '../shared/plany';
 import { eksportujPakiet } from './zebrania/pakiet';
 import { wersjaLabel } from '../shared/zebrania';
+import { imageMimeType } from '../shared/zadania';
 import { AppError, localizeErrorMessage } from '../shared/app-errors';
 import { ADMIN_PASSWORD_KEY, checkAdminPassword, isServerUnreachable } from './adminPassword';
 import { isTransientUpdateError, type UpdateErrorEvent } from '../shared/update-errors';
@@ -5303,6 +5306,47 @@ function setupIpcHandlers() {
         }
       }
       return { folder, saved, failed };
+    },
+  );
+
+  // An image attachment shown in place (a thumbnail, the viewer). Never throws:
+  // a board opened offline asks for every visible picture at once, and each one
+  // that cannot come down just stays a plain file — no error dialog per picture.
+  ipcMain.handle(
+    IPC_CHANNELS.ZADANIA_ATTACHMENT_IMAGE,
+    async (_, sciezka: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false }> => {
+      const key = String(sciezka);
+      if (!imageMimeType(key)) return { ok: false };
+      try {
+        return { ok: true, bytes: new Uint8Array(await downloadAttachment(key)) };
+      } catch (error: unknown) {
+        log.warn(
+          '[ZADANIA] attachment image could not be fetched:',
+          error instanceof Error ? error.message : String(error),
+        );
+        return { ok: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.ZADANIA_ATTACHMENT_THUMB,
+    async (_, sciezka: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false }> => {
+      try {
+        const bytes = await readThumbnail(String(sciezka));
+        return bytes ? { ok: true, bytes: new Uint8Array(bytes) } : { ok: false };
+      } catch {
+        // Offline or the like: the renderer falls back to the picture itself.
+        return { ok: false };
+      }
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.ZADANIA_STORE_ATTACHMENT_THUMB,
+    async (_, sciezka: string, bytes: Uint8Array): Promise<boolean> => {
+      if (!ArrayBuffer.isView(bytes)) return false;
+      return storeThumbnail(String(sciezka), Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     },
   );
 

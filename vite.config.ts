@@ -8,7 +8,10 @@ import path from 'path';
  * script of its own may run and nothing may be loaded from elsewhere:
  *   - scripts only from the bundle (no inline, no eval);
  *   - inline styles allowed — React's `style={…}` and the letters' inline CSS;
- *   - images from the bundle and `data:` (the letterhead, the CSS icons);
+ *   - images from the bundle, `data:` (the letterhead, the CSS icons) and
+ *     `blob:` (task picture attachments: the main process hands over the bytes
+ *     and the renderer wraps them in a blob URL — only a script of the bundle
+ *     can mint one, so stored HTML cannot point anywhere new through it);
  *   - no frames, plugins or <base>: PDFs are previewed in a separate window.
  * The renderer makes no network calls of its own — Supabase and the AI run in
  * the main process — so `connect-src` stays at 'self'.
@@ -19,7 +22,7 @@ const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
   "object-src 'none'",

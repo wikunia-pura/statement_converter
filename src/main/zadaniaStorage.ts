@@ -2,9 +2,16 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import log from 'electron-log';
+import { app } from 'electron';
 import { getSupabase } from './supabaseClient';
 import { ZadanieZalacznik } from '../shared/types';
-import { ZADANIE_ATTACHMENT_MAX_BYTES, ZADANIE_STORAGE_KEY } from '../shared/zadania';
+import {
+  ZADANIE_ATTACHMENT_MAX_BYTES,
+  ZADANIE_STORAGE_KEY,
+  ZADANIE_THUMB_MAX_BYTES,
+  isWebp,
+  zadanieThumbnailKey,
+} from '../shared/zadania';
 import { AppError } from '../shared/app-errors';
 
 /** Private bucket created by supabase/zadania-termin-zalaczniki.sql. */
@@ -78,6 +85,74 @@ export async function downloadAttachment(sciezka: string): Promise<Buffer> {
 export async function removeAttachments(paths: string[]): Promise<void> {
   const keys = paths.filter((p) => ZADANIE_STORAGE_KEY.test(p));
   if (keys.length === 0) return;
-  const { error } = await getSupabase().storage.from(ZADANIA_BUCKET).remove(keys);
+  // A picture's thumbnail goes with it; one that was never made is simply not found.
+  const thumbs = keys.map(zadanieThumbnailKey).filter((k): k is string => k !== null);
+  for (const thumb of thumbs) void fs.promises.rm(localThumbnailPath(thumb), { force: true }).catch(() => {});
+  const { error } = await getSupabase().storage.from(ZADANIA_BUCKET).remove([...keys, ...thumbs]);
   if (error) log.warn(`[ZADANIA] could not remove ${keys.length} attachment(s): ${error.message}`);
+}
+
+/*
+ * Thumbnails of picture attachments. The first person to see a picture makes
+ * its thumbnail (the renderer downsizes it) and it is stored in the bucket next
+ * to the file, so everybody after reads a few kilobytes instead of the whole
+ * original. Each machine also keeps the ones it has seen on disk: a storage key
+ * never changes, so neither does its thumbnail, and the board opens without
+ * asking the server again.
+ */
+
+function localThumbnailPath(thumbKey: string): string {
+  return path.join(app.getPath('userData'), 'zadania-miniatury', path.basename(thumbKey));
+}
+
+async function keepLocally(thumbKey: string, bytes: Buffer): Promise<void> {
+  const file = localThumbnailPath(thumbKey);
+  try {
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    await fs.promises.writeFile(file, bytes);
+  } catch (error: unknown) {
+    log.warn(`[ZADANIA] thumbnail not cached on disk: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * A picture's thumbnail, from this machine or the bucket. null when there is
+ * none yet (or the server cannot be reached): the renderer then makes one.
+ */
+export async function readThumbnail(sciezka: string): Promise<Buffer | null> {
+  const key = zadanieThumbnailKey(sciezka);
+  if (!key) return null;
+  try {
+    const local = await fs.promises.readFile(localThumbnailPath(key));
+    if (isWebp(local)) return local;
+  } catch {
+    // Not seen on this machine yet.
+  }
+  const { data, error } = await getSupabase().storage.from(ZADANIA_BUCKET).download(key);
+  if (error || !data) return null;
+  const bytes = Buffer.from(await data.arrayBuffer());
+  if (!isWebp(bytes)) return null;
+  await keepLocally(key, bytes);
+  return bytes;
+}
+
+/**
+ * Keep a thumbnail the renderer made, on disk and in the bucket. Only WebP of
+ * a thumbnail's size is taken. Never throws: without it the picture is merely
+ * made again by the next person who looks.
+ */
+export async function storeThumbnail(sciezka: string, bytes: Buffer): Promise<boolean> {
+  const key = zadanieThumbnailKey(sciezka);
+  if (!key || bytes.length === 0 || bytes.length > ZADANIE_THUMB_MAX_BYTES || !isWebp(bytes)) return false;
+  await keepLocally(key, bytes);
+  try {
+    const { error } = await getSupabase()
+      .storage.from(ZADANIA_BUCKET)
+      .upload(key, bytes, { contentType: 'image/webp', upsert: true });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (error: unknown) {
+    log.warn(`[ZADANIA] thumbnail not stored: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
 }

@@ -974,6 +974,24 @@ interface ElectronAPI {
   ) => Promise<{ folder: string; saved: number; failed: string[] } | null>;
   /** Remove uploads that never reached a card (a cancelled form). */
   zadaniaDiscardAttachments: (paths: string[]) => Promise<boolean>;
+  /**
+   * The bytes of an image attachment, for showing it in place — no dialog, no
+   * file written. Never rejects: anything that goes wrong (offline, a missing
+   * object, a key that is not an image) is `{ ok: false }`, and the picture
+   * quietly stays a plain file.
+   */
+  zadaniaAttachmentImage: (
+    sciezka: string,
+  ) => Promise<{ ok: true; bytes: Uint8Array } | { ok: false }>;
+  /**
+   * A picture's stored thumbnail (WebP), from this machine or the bucket.
+   * `{ ok: false }` when none has been made yet — or the server is out of reach.
+   */
+  zadaniaAttachmentThumb: (
+    sciezka: string,
+  ) => Promise<{ ok: true; bytes: Uint8Array } | { ok: false }>;
+  /** Keep a thumbnail made here for everybody (WebP, at most 256 KB). Never rejects; false = not kept. */
+  zadaniaStoreAttachmentThumb: (sciezka: string, bytes: Uint8Array) => Promise<boolean>;
   onOpenKsiegowania: (callback: () => void) => () => void;
   onOpenSpotkanie: (callback: (spotkanieId: number) => void) => () => void;
   /** One entry per card that has comments — its count and newest comment. */

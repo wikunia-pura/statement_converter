@@ -86,10 +86,13 @@ export const RELEASES: Release[] = [
   {
     version: '13.1.0',
     date: '2026-12-13',
-    title: 'Zdjęcia w zadaniach: miniatury i podgląd z powiększeniem',
+    title: 'Podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
     tagline:
-      'Zdjęcie dołączone do zadania widać od razu jako miniaturę — na karcie zadania, w podglądzie i w edycji. Kliknięcie otwiera je na cały ekran, bez pobierania pliku: można je powiększać, przesuwać i przechodzić do kolejnych zdjęć.',
-    stats: [{ value: '1', label: 'nowa funkcja' }],
+      'Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+    stats: [
+      { value: '7', label: 'nowych funkcji' },
+      { value: '4', label: 'usprawnienia' },
+    ],
     highlights: [
       {
         id: 'zadania-podglad-zdjec',
@@ -133,19 +136,6 @@ export const RELEASES: Release[] = [
           text: 'Zdjęcia z iPhone’a w formacie HEIC nie mają podglądu — pobierz je jak zwykły plik albo wyślij jako JPG.',
         },
       },
-    ],
-  },
-  {
-    version: '13.0.0',
-    date: '2026-12-12',
-    title: 'Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
-    tagline:
-      'Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
-    stats: [
-      { value: '6', label: 'nowych funkcji' },
-      { value: '4', label: 'usprawnienia' },
-    ],
-    highlights: [
       {
         id: 'pozwy-sadowe',
         kind: 'new',

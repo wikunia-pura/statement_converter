@@ -364,6 +364,18 @@ const guardedFetch: typeof fetch = async (input, init) => {
 
 let client: SupabaseClient | null = null;
 
+/**
+ * The project and a current access token, for work done outside this client —
+ * the cloud copies' utility process (main/archiwumWatek.ts). The token comes
+ * from this client's session (refreshed here when due); nothing else ever
+ * refreshes or stores one. Null when nobody is signed in.
+ */
+export async function supabaseDostep(): Promise<{ url: string; apikey: string; token: string } | null> {
+  const { data } = await getSupabase().auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { url: SUPABASE_URL, apikey: SUPABASE_ANON_KEY, token } : null;
+}
+
 export function getSupabase(): SupabaseClient {
   if (!client) {
     client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {

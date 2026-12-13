@@ -357,6 +357,9 @@ const IPC_CHANNELS = {
   GET_ZEBRANIE: 'zebrania:get-one',
   GET_ZADANIE: 'zadania:get-one',
   DATA_CACHE_INVALIDATE: 'data:cache-invalidate',
+  // Pliki z historii w chmurze
+  ARCHIWUM_STAN: 'archiwum:stan',
+  ARCHIWUM_POBIERANIE_ANULUJ: 'archiwum:pobieranie-anuluj',
 } as const;
 
 /** True only when both objects have the same keys with the same literal values. */
@@ -566,6 +569,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   backupRestore: () => ipcRenderer.invoke(IPC_CHANNELS.BACKUP_RESTORE),
   backupGetStatus: () => ipcRenderer.invoke(IPC_CHANNELS.BACKUP_GET_STATUS),
   backupOpenFolder: () => ipcRenderer.invoke(IPC_CHANNELS.BACKUP_OPEN_FOLDER),
+  archiwumStan: () => ipcRenderer.invoke(IPC_CHANNELS.ARCHIWUM_STAN),
+  archiwumAnulujPobieranie: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.ARCHIWUM_POBIERANIE_ANULUJ, id),
+  // "Otwórz" downloading a file's cloud copy: its progress, for the download window.
+  onArchiwumPobieranie: (callback: (zdarzenie: unknown) => void) => {
+    const listener = (_event: unknown, zdarzenie: unknown) => callback(zdarzenie);
+    ipcRenderer.on('archiwum:pobieranie', listener);
+    return () => ipcRenderer.off('archiwum:pobieranie', listener);
+  },
 
   // Zaliczki
   zaliczkiSelectPdfs: () => ipcRenderer.invoke(IPC_CHANNELS.ZALICZKI_SELECT_PDFS),

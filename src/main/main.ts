@@ -94,6 +94,7 @@ import { extractPdfText } from '../shared/pdf-utils';
 import { sanitizeForFilename } from '../shared/outputPaths';
 import { extractAccountNumbersFromFile } from '../shared/account-extractor-node';
 import { resolveScanConflicts, scanStatementsFolder, sha1, statementPeriodOf } from './statementScanner';
+import type { ScanStore } from './statementScanner';
 import type { ConversionHistory, ScanDecision } from '../shared/types';
 import { extractZaliczkiFromPdf } from './zaliczki/extractor';
 import { AI_MODELS } from '../shared/ai-models';
@@ -163,6 +164,7 @@ import { parsePodatkiXlsx } from './podatki/importXlsx';
 import { registerPitHandlers } from './podatki/pitHandlers';
 import { registerZusHandlers } from './podatki/zusHandlers';
 import { registerPozwyHandlers } from './pozwy/handlers';
+import { archiwum } from './archiwum';
 import { opisProblemu, problemyDN1, zDataPodpisu } from '../shared/podatki';
 import { opisProblemuCit, przegladPozycjiCit, problemyCIT8Xml } from '../shared/podatki-cit';
 
@@ -1861,6 +1863,8 @@ function setupIpcHandlers() {
 
   ipcMain.handle(IPC_CHANNELS.ODCZYTY_CLEAR_HISTORY, async () => {
     await database.clearOdczytyHistory();
+    // Its cloud copies go too — in the background, the history is cleared already.
+    void archiwum.usunZrodlo('odczyty');
     return true;
   });
 
@@ -1977,6 +1981,13 @@ function setupIpcHandlers() {
             readingCount: readings.length,
             skippedCount,
           });
+          archiwum.zglos({
+            zrodlo: 'odczyty',
+            pliki: [
+              ...sources.filter((s) => !s.error).map((s) => ({ rola: 'zrodlo' as const, sciezka: s.filePath })),
+              ...files.map((f) => ({ rola: 'wynik' as const, sciezka: f.outputPath })),
+            ],
+          });
         } catch (historyError: unknown) {
           log.error(
             '[ODCZYTY] history write failed:',
@@ -2039,7 +2050,16 @@ function setupIpcHandlers() {
       }
     }
     try {
-      return (await database.addConversionHistory({ ...data, monthKey, inputHash })).error;
+      const recordError = (await database.addConversionHistory({ ...data, monthKey, inputHash })).error;
+      // The statement, accounting file and preview to the cloud, in the background.
+      if (data.status === 'success') {
+        // Off the conversion's path: the community's name is one more read.
+        void (async () => {
+          const adres = data.adresId ? await database.getAdresById(data.adresId).catch(() => undefined) : undefined;
+          archiwum.zglosKonwersje({ inputPath: data.inputPath, outputPath: data.outputPath, adresNazwa: adres?.nazwa ?? null });
+        })();
+      }
+      return recordError;
     } catch (error: unknown) {
       log.error('[CONVERT] conversion record failed:', error);
       return getErrorMessage(error);
@@ -2525,7 +2545,7 @@ function setupIpcHandlers() {
     }
   );
 
-  ipcMain.handle(IPC_CHANNELS.OPEN_FILE, async (_, requestedPath: string) => {
+  ipcMain.handle(IPC_CHANNELS.OPEN_FILE, async (event, requestedPath: string) => {
     // Paths come from shared rows too (history, mailing attachments, the folder
     // scan), so before anything touches them: no network host other than a
     // configured folder's, no `..`, and nothing the system would run. Folders
@@ -2535,10 +2555,30 @@ function setupIpcHandlers() {
       networkRoots: configuredFolders(),
       onRefused: (reason) => (refusal = reason),
     });
-    if (!filePath) {
-      log.warn(`[OPEN] refused or missing (${refusal}):`, String(requestedPath).slice(0, 300));
+    if (filePath) return openLocalFile(filePath);
+    log.warn(`[OPEN] refused or missing (${refusal}):`, String(requestedPath).slice(0, 300));
+    // Not on this computer (deleted, another machine's path): the cloud copy of
+    // it, when there is one, downloaded to a temp folder in the background
+    // process — the window that asked shows its progress — and checked like any
+    // other path before it opens.
+    const copy = await archiwum.otworzZChmury(String(requestedPath ?? ''), (zdarzenie) => {
+      if (!event.sender.isDestroyed()) event.sender.send('archiwum:pobieranie', zdarzenie);
+    });
+    if (!copy) return false;
+    // Cancelled, or failed: the download window has told the person already —
+    // true, so the caller does not add "file not found" on top.
+    if ('zgloszone' in copy) return true;
+    const copyPath = checkOpenablePath(copy.sciezka, { onRefused: (reason) => (refusal = reason) });
+    if (!copyPath) {
+      log.warn(`[OPEN] cloud copy refused (${refusal}):`, copy.sciezka);
       return false;
     }
+    log.info('[OPEN] opened the cloud copy:', copyPath);
+    return openLocalFile(copyPath);
+  });
+
+  /** Open a checked local path in the program the system has for it. */
+  const openLocalFile = async (filePath: string): Promise<boolean> => {
     try {
       // Opening an archive unpacks it beside itself (macOS Archive Utility), and
       // the folder scan would then pin every unpacked file as a statement of its
@@ -2567,7 +2607,7 @@ function setupIpcHandlers() {
       log.warn('[OPEN] could not open', filePath, getErrorMessage(error));
       return false;
     }
-  });
+  };
 
   // Settings
   ipcMain.handle(IPC_CHANNELS.GET_SETTINGS, async () => {
@@ -2846,6 +2886,7 @@ function setupIpcHandlers() {
   });
 
   ipcMain.handle(IPC_CHANNELS.CLEAR_HISTORY, async () => {
+    // The cloud copies of conversions stay: they belong to the Pulpit's records too.
     await database.clearHistory();
     return true;
   });
@@ -3527,6 +3568,7 @@ function setupIpcHandlers() {
 
   ipcMain.handle(IPC_CHANNELS.MAILING_CLEAR_HISTORY, async () => {
     await database.clearMailingHistory();
+    void archiwum.usunZrodlo('mailing');
     return true;
   });
 
@@ -5089,6 +5131,13 @@ function setupIpcHandlers() {
             pliki,
             przerwano: wynik.przerwano,
           });
+          archiwum.zglos({
+            zrodlo: 'podpis',
+            pliki: pliki.flatMap((p) => [
+              { rola: 'zrodlo' as const, sciezka: p.zrodlo },
+              ...(p.wynik ? [{ rola: 'podpisany' as const, sciezka: p.wynik }] : []),
+            ]),
+          });
         } catch (error: unknown) {
           log.warn('[PODPIS] run not recorded in history:', error instanceof Error ? error.message : error);
         }
@@ -5108,6 +5157,7 @@ function setupIpcHandlers() {
 
   ipcMain.handle(IPC_CHANNELS.PODPIS_HISTORIA_CLEAR, async () => {
     await database.clearPodpisHistoria();
+    void archiwum.usunZrodlo('podpis');
     return true;
   });
 
@@ -5460,6 +5510,12 @@ function setupIpcHandlers() {
     return true;
   });
 
+  ipcMain.handle(IPC_CHANNELS.ARCHIWUM_STAN, async () => archiwum.stan());
+  ipcMain.handle(IPC_CHANNELS.ARCHIWUM_POBIERANIE_ANULUJ, async (_, id: string) => {
+    if (typeof id === 'string') archiwum.anulujPobieranie(id);
+    return true;
+  });
+
   /**
    * The month as a PDF in Downloads. The meetings are read again here rather
    * than taken from the renderer, so the file shows what is saved; the request
@@ -5674,6 +5730,21 @@ function setupIpcHandlers() {
   // would pin the same files twice.
   let scanRunning = false;
 
+  /** The database as the scan uses it, with every file it pins also sent to the cloud. */
+  const archivingScanStore = (root: string): ScanStore => ({
+    addKsiegowaniePlik: async (draft) => {
+      const plik = await database.addKsiegowaniePlik(draft);
+      archiwum.zglosSkan(root, plik);
+      return plik;
+    },
+    replaceKsiegowaniePlik: async (id, draft) => {
+      const plik = await database.replaceKsiegowaniePlik(id, draft);
+      archiwum.zglosSkan(root, plik);
+      return plik;
+    },
+    setKsiegowaniePlikIgnored: (id, hashes) => database.setKsiegowaniePlikIgnored(id, hashes),
+  });
+
   ipcMain.handle(IPC_CHANNELS.SCAN_KS_PLIKI, async (event, monthKey: string) => {
     if (!/^\d{4}-\d{2}$/.test(monthKey ?? '')) return { success: false, error: 'invalid-month' };
     const root = (database.getSetting('statementsFolder') || '').trim();
@@ -5705,7 +5776,7 @@ function setupIpcHandlers() {
             if (!event.sender.isDestroyed()) event.sender.send('ksiegowania:scan-progress', p);
           },
         },
-        database,
+        archivingScanStore(root),
       );
       log.info(
         `[KSIEGOWANIA] scan ${monthKey}: examined ${report.examined}, added ${report.added.length}, ` +
@@ -5728,7 +5799,7 @@ function setupIpcHandlers() {
       const valid = (Array.isArray(decisions) ? decisions : []).filter(
         (d) => typeof d?.id === 'string' && ['replace', 'keep', 'add'].includes(d?.decision),
       );
-      return resolveScanConflicts(root, valid, database);
+      return resolveScanConflicts(root, valid, archivingScanStore(root));
     },
   );
 
@@ -6113,6 +6184,15 @@ app.whenReady().then(() => {
   };
   setTimeout(() => void runScheduledBackup('startup'), 15000);
   setInterval(() => void runScheduledBackup('scheduled'), BACKUP_CHECK_INTERVAL_MS);
+
+  // Copies of the files history points at, in the Supabase bucket `archiwum`.
+  // Background only: inert until supabase/archiwum-pliki.sql has been run.
+  archiwum.init({
+    database,
+    kto: async () => (await authService.getSession().catch(() => null))?.email ?? '',
+    configuredFolders,
+    statementsFolder: () => String(database.getSetting('statementsFolder') || '').trim(),
+  });
 
   // macOS: a click on the Dock icon. A hidden window still counts as a window, so
   // "there are none" is not the test any more — show whichever there is.

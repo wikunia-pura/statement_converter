@@ -33,6 +33,7 @@ import Footer from './components/Footer';
 import Icon from './components/Icon';
 import UpdateNotification from './components/UpdateNotification';
 import BackupNotifier from './components/BackupNotifier';
+import ArchiwumPobieranieModal from './components/ArchiwumPobieranieModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import { NotificationProvider } from './components/Notifications';
 import TipLayer from './components/TipLayer';
@@ -1073,6 +1074,8 @@ const App: React.FC = () => {
     <div className="app">
       <UpdateNotification language={language} />
       <BackupNotifier language={language} />
+      {/* "Otwórz" on a file only the cloud has: its download, with progress. */}
+      <ArchiwumPobieranieModal language={language} />
       {/* First launch on a new version: greet with the release notes. Waits for
           the splash so the two animations don't fight over the screen. */}
       {currentRelease && hasUnreadRelease && !showSplash && (

@@ -13,6 +13,7 @@ import Icon from '../components/Icon';
 import Select from '../components/Select';
 import Loader from '../components/Loader';
 import UsersCard from '../components/UsersCard';
+import ArchiwumCard from '../components/ArchiwumCard';
 import AdminPasswordModal, { isAdminUnlocked } from '../components/AdminPasswordModal';
 import { FormField, FormRow, FormSection } from '../components/FormSection';
 import { PodpisKartaUstawienia } from '../components/PodpisKarta';
@@ -461,7 +462,8 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{podatkiZusWysylki}', String(counts.podatkiZusWysylki))
       .replace('{podatkiCitUstawienia}', String(counts.podatkiCitUstawienia))
       .replace('{pozwySadowe}', String(counts.pozwySadowe))
-      .replace('{pozwyStawki}', String(counts.pozwyStawki));
+      .replace('{pozwyStawki}', String(counts.pozwyStawki))
+      .replace('{archiwumPliki}', String(counts.archiwumPliki));
   };
 
   const handleDownloadInstaller = async () => {
@@ -1040,6 +1042,8 @@ const Settings: React.FC<SettingsProps> = ({
               </button>
             </div>
           </FormSection>
+
+          <ArchiwumCard language={language} />
 
           <FormSection icon="zap" title={t.availableConverters} description={t.setSectionConvertersDesc} collapsible defaultCollapsed persistKey="settings.converters">
             <table className="form-table">

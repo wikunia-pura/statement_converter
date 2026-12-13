@@ -269,4 +269,41 @@ describe('planRestore', () => {
     expect((pozwy[0].dane as { dluznik: { imieNazwisko: string; pesel: string } }).dluznik).toMatchObject({ imieNazwisko: 'Jan Testowy', pesel: '' });
     expect(rows(plan, 'pozwy_stawki')!.map((r) => [r.id, r.obowiazuje_od])).toEqual([[2, '2016-01-01']]);
   });
+
+  it('restores the cloud-copy rows once per place and content, and drops a row that names no valid object', () => {
+    const sha = 'a'.repeat(64);
+    const plik = (id: number, extra: Record<string, unknown> = {}) => ({
+      id,
+      zrodlo: 'konwersja',
+      wpis: 'w-1',
+      wpisAt: T,
+      rola: 'wyciag',
+      nazwa: 'wyciag.txt',
+      sciezka: 'C:\\Wyciagi\\wyciag.txt',
+      klucz: 'c:/wyciagi/wyciag.txt',
+      sha256: sha,
+      obiekt: `${sha}.txt.gz`,
+      rozmiar: 120,
+      rozmiarOryginalu: 900,
+      gzip: true,
+      adresNazwa: null,
+      dodanyBy: 'a',
+      dodanyAt: T,
+      ...extra,
+    });
+    const plan = DatabaseService.planRestore(
+      backup({
+        archiwumPliki: [
+          plik(1),
+          plik(2, { wpis: 'w-2' }),
+          plik(3, { klucz: 'skan:2026/wyciag.pdf', obiekt: '../escape.pdf' }),
+          plik(4, { zrodlo: 'medykamenty', klucz: 'x' }),
+        ],
+      }),
+      NO_LOOKUPS,
+    );
+    const archiwum = rows(plan, 'archiwum_pliki')!;
+    expect(archiwum.map((r) => [r.id, r.wpis, r.gzip])).toEqual([[2, 'w-2', true]]);
+    expect(tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS))).not.toContain('archiwum_pliki');
+  });
 });

@@ -100,7 +100,8 @@ import {
   ZebranieDokument,
   ZebranieSprawozdanie,
 } from '../shared/types';
-import type { PlanExpected, ZebranieStatusRow } from '../shared/types';
+import type { ArchiwumPlik, ArchiwumZrodlo, PlanExpected, ZebranieStatusRow } from '../shared/types';
+import { ARCHIWUM_OBIEKT, type WierszPorzadkow } from '../shared/archiwum';
 import { normalizePlan, normalizePobrania, normalizeUstawienia } from '../shared/plan-gospodarczy';
 import { daneNaKolejnyRok, normalizeDane, normalizeStawki, tylkoCyfry } from '../shared/podatki';
 import { daneCitNaKolejnyRok, normalizeCitUstawienia, normalizeDaneCit, oznaczAutorowRegul } from '../shared/podatki-cit';
@@ -298,6 +299,9 @@ const ZADANIE_KOMENTARZ_COLS =
 const ZADANIE_NOTATKA_COLS = 'id, tresc, autorEmail:autor_email, createdAt:created_at';
 const PODPIS_HISTORIA_COLS =
   'id, signedAt:signed_at, signedBy:signed_by, podmiot, wystawca, numerSeryjny:numer_seryjny, pliki, podpisanych, przerwano';
+const ARCHIWUM_PLIK_COLS =
+  'id, zrodlo, wpis, wpisAt:wpis_at, rola, nazwa, sciezka, klucz, sha256, obiekt, rozmiar, ' +
+  'rozmiarOryginalu:rozmiar_oryginalu, gzip, adresNazwa:adres_nazwa, dodanyBy:dodany_by, dodanyAt:dodany_at';
 const ODCZYTY_HISTORY_COLS =
   'id, supplier, status, errorMessage:error_message, outputDir:output_dir, sources:source_files, outputs:output_files, readingCount:reading_count, skippedCount:skipped_count, convertedAt:converted_at';
 
@@ -6494,6 +6498,152 @@ class DatabaseService {
   // Shared secrets/config living in Supabase (`app_config`, authenticated
   // read-only). Keeps API keys out of the publicly downloadable binaries.
 
+  // ------------------- Pliki z historii w chmurze -------------------
+  // The rows of `archiwum_pliki` (supabase/archiwum-pliki.sql); the bytes and
+  // the queue are main/archiwum.ts's. Never cached: each read is a decision
+  // about what to send, open or delete.
+
+  /** Record a sent file — or move the row of the same file at the same place to the newer entry. */
+  async zapiszArchiwumPlik(p: Omit<ArchiwumPlik, 'id' | 'dodanyAt'>): Promise<void> {
+    const { error } = await getSupabase().rpc('archiwum_zapisz', {
+      p_wiersz: {
+        zrodlo: p.zrodlo,
+        wpis: p.wpis,
+        wpis_at: p.wpisAt,
+        rola: p.rola,
+        nazwa: p.nazwa,
+        sciezka: p.sciezka,
+        klucz: p.klucz,
+        sha256: p.sha256,
+        obiekt: p.obiekt,
+        rozmiar: p.rozmiar,
+        rozmiar_oryginalu: p.rozmiarOryginalu,
+        gzip: p.gzip,
+        adres_nazwa: p.adresNazwa,
+        dodany_by: p.dodanyBy,
+      },
+    });
+    if (error) throw new Error(`zapiszArchiwumPlik: ${error.message}`);
+  }
+
+  async getArchiwumPliki(): Promise<ArchiwumPlik[]> {
+    const rows = await fetchAllPaged<any>('getArchiwumPliki', (from, to) =>
+      getSupabase().from('archiwum_pliki').select(ARCHIWUM_PLIK_COLS).order('id', { ascending: true }).range(from, to),
+    );
+    return rows.map(DatabaseService.archiwumRow);
+  }
+
+  private static archiwumRow(r: any): ArchiwumPlik {
+    return {
+      id: r.id,
+      zrodlo: r.zrodlo,
+      wpis: r.wpis ?? '',
+      wpisAt: r.wpisAt,
+      rola: r.rola ?? '',
+      nazwa: r.nazwa ?? '',
+      sciezka: r.sciezka ?? '',
+      klucz: r.klucz ?? '',
+      sha256: r.sha256 ?? '',
+      obiekt: r.obiekt ?? '',
+      rozmiar: Number(r.rozmiar) || 0,
+      rozmiarOryginalu: Number(r.rozmiarOryginalu) || 0,
+      gzip: r.gzip === true,
+      adresNazwa: r.adresNazwa ?? null,
+      dodanyBy: r.dodanyBy ?? '',
+      dodanyAt: r.dodanyAt,
+    };
+  }
+
+  /** The newest file recorded under any of these keys — what "Otwórz" falls back to. */
+  async findArchiwumPlik(klucze: string[]): Promise<ArchiwumPlik | null> {
+    const keys = [...new Set(klucze.filter(Boolean))];
+    if (keys.length === 0) return null;
+    const { data, error } = await getSupabase()
+      .from('archiwum_pliki')
+      .select(ARCHIWUM_PLIK_COLS)
+      .in('klucz', keys)
+      .order('wpis_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(1);
+    if (error) throw new Error(`findArchiwumPlik: ${error.message}`);
+    const row = (data ?? [])[0];
+    return row ? DatabaseService.archiwumRow(row) : null;
+  }
+
+  /** What a clean-up weighs: every row, by entry, with its object and size. */
+  async getArchiwumWierszePorzadkow(zrodlo?: ArchiwumZrodlo): Promise<WierszPorzadkow[]> {
+    const rows = await fetchAllPaged<any>('getArchiwumWierszePorzadkow', (from, to) => {
+      let q = getSupabase().from('archiwum_pliki').select('id, wpis, wpisAt:wpis_at, obiekt, rozmiar');
+      if (zrodlo) q = q.eq('zrodlo', zrodlo);
+      return q.order('id', { ascending: true }).range(from, to);
+    });
+    return rows.map((r) => ({ id: r.id, wpis: r.wpis, wpisAt: r.wpisAt, obiekt: r.obiekt, rozmiar: Number(r.rozmiar) || 0 }));
+  }
+
+  /** Removes rows of `archiwum_pliki`; their objects go separately, once no row describes them. */
+  async deleteArchiwumWiersze(ids: number[]): Promise<void> {
+    for (const slice of DatabaseService.chunk(ids)) {
+      const { error } = await getSupabase().from('archiwum_pliki').delete().in('id', slice);
+      if (error) throw new Error(`deleteArchiwumWiersze: ${error.message}`);
+    }
+  }
+
+  /** Which of these objects some row still describes — those must stay in the bucket. */
+  async archiwumObiektyWUzyciu(obiekty: string[]): Promise<Set<string>> {
+    const out = new Set<string>();
+    for (const slice of DatabaseService.chunk([...new Set(obiekty)], 200)) {
+      const { data, error } = await getSupabase().from('archiwum_pliki').select('obiekt').in('obiekt', slice);
+      if (error) throw new Error(`archiwumObiektyWUzyciu: ${error.message}`);
+      for (const r of (data ?? []) as { obiekt: string }[]) out.add(r.obiekt);
+    }
+    return out;
+  }
+
+  /** Bytes per bucket, from Storage itself (orphans included) — what the plan's limit counts. */
+  async getArchiwumZajetosc(): Promise<{ bucket: string; bajty: number; obiekty: number }[]> {
+    const { data, error } = await getSupabase().rpc('archiwum_zajetosc');
+    if (error) throw new Error(`getArchiwumZajetosc: ${error.message}`);
+    return ((data ?? []) as any[]).map((r) => ({
+      bucket: String(r.bucket ?? ''),
+      bajty: Number(r.bajty) || 0,
+      obiekty: Number(r.obiekty) || 0,
+    }));
+  }
+
+  /** Objects of `archiwum` no row describes, older than a day. */
+  async getArchiwumOsierocone(limit = 500): Promise<string[]> {
+    const { data, error } = await getSupabase().rpc('archiwum_osierocone', { p_limit: limit });
+    if (error) throw new Error(`getArchiwumOsierocone: ${error.message}`);
+    return ((data ?? []) as unknown[]).map((r) => (typeof r === 'string' ? r : String((r as any)?.archiwum_osierocone ?? '')));
+  }
+
+  /** How many rows there are, and the oldest entry they belong to. */
+  async getArchiwumPodsumowanie(): Promise<{ plikow: number; najstarszyWpis: string | null }> {
+    const { data, error, count } = await getSupabase()
+      .from('archiwum_pliki')
+      .select('wpisAt:wpis_at', { count: 'exact' })
+      .order('wpis_at', { ascending: true })
+      .limit(1);
+    if (error) throw new Error(`getArchiwumPodsumowanie: ${error.message}`);
+    const first = ((data ?? []) as { wpisAt: string }[])[0];
+    return { plikow: count ?? 0, najstarszyWpis: first?.wpisAt ?? null };
+  }
+
+  /** Several app_config values in one read; a key without a row is absent from the map. */
+  async getAppConfigValues(keys: string[]): Promise<Map<string, string>> {
+    const { data, error } = await getSupabase().from('app_config').select('key, value').in('key', keys);
+    if (error) throw new Error(`getAppConfigValues: ${error.message}`);
+    return new Map(((data ?? []) as { key: string; value: string }[]).map((r) => [r.key, r.value]));
+  }
+
+  /** Every key already in the cloud — so catching up skips what this or another computer sent. */
+  async getArchiwumKlucze(): Promise<Set<string>> {
+    const rows = await fetchAllPaged<any>('getArchiwumKlucze', (from, to) =>
+      getSupabase().from('archiwum_pliki').select('klucz').order('id', { ascending: true }).range(from, to),
+    );
+    return new Set(rows.map((r) => String(r.klucz)));
+  }
+
   async getAppConfigValue(key: string): Promise<string | null> {
     const { data, error } = await getSupabase()
       .from('app_config')
@@ -6656,6 +6806,7 @@ class DatabaseService {
       podpisHistoria,
       pozwySadowe,
       pozwyStawki,
+      archiwumPliki,
     ] = await Promise.all([
       this.getAllBanks(),
       this.getAllKontrahenci(),
@@ -6699,6 +6850,7 @@ class DatabaseService {
       optionalSection('podpisHistoria', () => this.getPodpisHistoria()),
       optionalSection('pozwySadowe', () => this.getPozwy()),
       optionalSection('pozwyStawki', () => this.getPozwyStawki()),
+      optionalSection('archiwumPliki', () => this.getArchiwumPliki()),
     ]);
     return {
       format: 'filefunky-backup',
@@ -6748,6 +6900,7 @@ class DatabaseService {
         podpisHistoria,
         pozwySadowe,
         pozwyStawki,
+        archiwumPliki,
         // The `app_users` ROWS are deliberately absent: they mirror the Supabase
         // auth accounts, rebuilt by a trigger, not data this app authors — and
         // the participants stored on each meeting carry their own snapshot. The
@@ -7499,6 +7652,44 @@ class DatabaseService {
           sprawdzono_at: s.sprawdzonoAt ?? null,
         }));
       put('pozwy_stawki', lastPer(rows, (r) => r.obowiazuje_od));
+    }
+    // Descriptions of the cloud copies: no id of another table. The bytes stay
+    // in the bucket; an object a newer row described and this backup does not
+    // is swept as an orphan a day later (supabase/archiwum-pliki.sql).
+    if (d.archiwumPliki) {
+      const ids = idsOf(d.archiwumPliki);
+      const zrodla: ArchiwumZrodlo[] = ['konwersja', 'skan', 'odczyty', 'mailing', 'podpis'];
+      const rows = d.archiwumPliki
+        .map((p, i) => ({ p, id: ids[i] }))
+        .filter(
+          ({ p }) =>
+            zrodla.includes(p.zrodlo) &&
+            !!p.wpis &&
+            !!p.klucz &&
+            !!p.nazwa &&
+            /^[0-9a-f]{64}$/.test(String(p.sha256 ?? '')) &&
+            ARCHIWUM_OBIEKT.test(String(p.obiekt ?? '')) &&
+            !Number.isNaN(Date.parse(p.wpisAt)),
+        )
+        .map(({ p, id }) => ({
+          id,
+          zrodlo: p.zrodlo,
+          wpis: p.wpis,
+          wpis_at: p.wpisAt,
+          rola: p.rola ?? '',
+          nazwa: p.nazwa,
+          sciezka: p.sciezka ?? '',
+          klucz: p.klucz,
+          sha256: p.sha256,
+          obiekt: p.obiekt,
+          rozmiar: Number(p.rozmiar) || 0,
+          rozmiar_oryginalu: Number(p.rozmiarOryginalu) || 0,
+          gzip: p.gzip === true,
+          adres_nazwa: p.adresNazwa ?? null,
+          dodany_by: p.dodanyBy ?? '',
+          dodany_at: p.dodanyAt || now,
+        }));
+      put('archiwum_pliki', lastPer(rows, (r) => `${r.klucz}|${r.sha256}`));
     }
 
     // Księgowania. Each key is absent in backups written before it existed.

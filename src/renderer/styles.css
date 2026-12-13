@@ -8006,6 +8006,23 @@ body.dark-mode .ksieg-stats__dot--err { color: #111318; }
   background: var(--success);
 }
 
+/* Settings → Files in the cloud: storage used against the limit. */
+.archiwum-usage { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--s-3); }
+.archiwum-usage__label { font-size: var(--fs-md); color: var(--text-secondary); }
+.archiwum-usage__bar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface-sunken);
+  overflow: hidden;
+}
+.archiwum-usage__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--success);
+}
+.archiwum-usage__bar--high > span { background: var(--warning); }
+
 /* -------------------------- The DOM action ------------------------------ */
 
 .ksieg-row__cta {
@@ -10798,6 +10815,12 @@ body.dark-mode .ks-kal-hero--zad .ks-kal-hero__facts {
    download started from the viewer — so they sit above it. */
 .modal-overlay.modal-overlay--notice {
   z-index: 1060;
+}
+
+/* "Otwórz" downloading a cloud copy: over a view's modal it was opened from,
+   under the error dialogs (--notice). */
+.modal-overlay.modal-overlay--archiwum {
+  z-index: 1050;
 }
 
 .img-lightbox {

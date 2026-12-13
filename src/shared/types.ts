@@ -2727,6 +2727,82 @@ export interface ZadanieZalacznik {
   dodanyAt: string;
 }
 
+/**
+ * Pliki z historii w chmurze: where a file of a history entry came from. The
+ * rules and the pure parts are in shared/archiwum.ts, the I/O in main/archiwum.ts.
+ */
+export type ArchiwumZrodlo = 'konwersja' | 'skan' | 'odczyty' | 'mailing' | 'podpis';
+
+/**
+ * A row of `archiwum_pliki`: one file of one history entry, whose bytes are in
+ * the Supabase Storage bucket `archiwum` under `obiekt`. No id of another table
+ * (a restore renumbers some of them): the file is found by `klucz` — the path
+ * the history row records, normalised, or `skan:` + its path inside the
+ * statements folder — and grouped with its entry's other files by `wpis`.
+ */
+export interface ArchiwumPlik {
+  id: number;
+  zrodlo: ArchiwumZrodlo;
+  /** The entry the file belongs to: a key the app made when it archived the entry. */
+  wpis: string;
+  /** When the entry happened; a clean-up deletes the oldest entries' files first. */
+  wpisAt: string;
+  /** What the file is within its entry ('wyciag', 'ksiegowy', 'podglad', 'pdf', …). */
+  rola: string;
+  /** The file's own name — what it is opened and saved under. */
+  nazwa: string;
+  /** The path as recorded on the computer that sent it. */
+  sciezka: string;
+  klucz: string;
+  sha256: string;
+  obiekt: string;
+  /** Bytes in the bucket, and before compression. */
+  rozmiar: number;
+  rozmiarOryginalu: number;
+  gzip: boolean;
+  adresNazwa: string | null;
+  dodanyBy: string;
+  dodanyAt: string;
+}
+
+/** What Settings shows about the cloud copies. Sizes in bytes; null when unknown. */
+/**
+ * "Otwórz" on a file this computer does not have: its cloud copy coming down,
+ * as the window that asked is told. `start` only once a copy is known to exist;
+ * `blad` with `przejsciowy` = no connection (a quiet note, not an error).
+ */
+export interface ArchiwumPobieranieZdarzenie {
+  id: string;
+  etap: 'start' | 'postep' | 'gotowe' | 'anulowane' | 'blad';
+  nazwa: string;
+  pobrane: number;
+  razem: number;
+  przejsciowy?: boolean;
+  blad?: string;
+}
+
+export interface ArchiwumStan {
+  /**
+   * Why nothing is being sent, if nothing is: the SQL has not been run, the
+   * switch in app_config is off, nobody is signed in — or null when it works.
+   */
+  wstrzymane: 'brak-sql' | 'wylaczone' | 'brak-sesji' | 'pelne' | null;
+  /** Every bucket of the project together — what the Free plan's limit counts. */
+  zajete: number | null;
+  /** The `archiwum` bucket alone. */
+  archiwum: number | null;
+  plikow: number | null;
+  /** The oldest entry that still has files in the cloud. */
+  najstarszyWpis: string | null;
+  limit: number;
+  progPorzadkow: number;
+  progDocelowy: number;
+  /** Files waiting on this computer to be sent. */
+  kolejka: number;
+  /** The last clean-up this computer made, if any. */
+  ostatniePorzadki: { at: string; plikow: number; zwolnione: number } | null;
+}
+
 /** What the add/edit form submits. */
 export type ZadanieInput = Pick<
   Zadanie,
@@ -2982,7 +3058,9 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * (a backup carries each task's attachment DESCRIPTIONS, so after a restore the
  * links still point at the same objects — but the bytes are not in the JSON, and
  * a bucket that is lost is lost; 5 MB per file would turn the backup into
- * something that no longer fits in a request),
+ * something that no longer fits in a request), the bytes in the bucket
+ * `archiwum` for the same reason (`archiwumPliki` carries their descriptions;
+ * those files are an extra copy of what stays on the computers anyway), the
  * module files on disk (mailing PDFs, attachment copies) — history entries stay
  * readable without them — and `userData/zaliczki-cache` (the per-page OCR
  * results for "Podsumowanie zaliczek"). That cache is derived, not authored: its
@@ -2995,7 +3073,9 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * did or showed rather than the team's data: the `zadania-notifier` store (the
  * notifier's picture of what each person was already told about), the
  * `notification-inbox` store (the bell's list), the `tray` store (whether the
- * tray hint was shown), `userData/pending-conversions.json` (reviews in
+ * tray hint was shown), the `archiwum-kolejka` store (files of this computer
+ * still waiting to be sent to the cloud, and whether it has caught up on its
+ * older ones), `userData/pending-conversions.json` (reviews in
  * progress — tied to input files on this disk, and gone within hours anyway),
  * the `supabase-session` store (a login, never to be copied), and the
  * renderer's localStorage (folded sections, view modes, filters).
@@ -3107,6 +3187,12 @@ export interface BackupData {
     /** The statutory-interest periods taken from NBP. Absent in backups written before it existed. */
     pozwyStawki?: PozwyStawkaZapis[];
     /**
+     * Descriptions of the history files kept in the bucket `archiwum` — only the
+     * rows travel, the bytes stay in the bucket. Absent in backups written
+     * before it existed.
+     */
+    archiwumPliki?: ArchiwumPlik[];
+    /**
      * Only the `PORTABLE_SETTINGS`. Backups written before the list existed carry
      * every setting, the machine-local ones too — a restore ignores those.
      */
@@ -3172,6 +3258,7 @@ export interface BackupCounts {
   podpisHistoria: number;
   pozwySadowe: number;
   pozwyStawki: number;
+  archiwumPliki: number;
 }
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -3219,6 +3306,7 @@ export function countBackup(data: BackupData): BackupCounts {
     podpisHistoria: data.data.podpisHistoria?.length ?? 0,
     pozwySadowe: data.data.pozwySadowe?.length ?? 0,
     pozwyStawki: data.data.pozwyStawki?.length ?? 0,
+    archiwumPliki: data.data.archiwumPliki?.length ?? 0,
   };
 }
 
@@ -3628,6 +3716,9 @@ export const IPC_CHANNELS = {
   GET_ZADANIE: 'zadania:get-one',
   // Drop main's cached lists before a read meant to see other people's changes
   DATA_CACHE_INVALIDATE: 'data:cache-invalidate',
+  // Pliki z historii w chmurze: what Settings shows about the cloud copies
+  ARCHIWUM_STAN: 'archiwum:stan',
+  ARCHIWUM_POBIERANIE_ANULUJ: 'archiwum:pobieranie-anuluj',
 } as const;
 
 /**

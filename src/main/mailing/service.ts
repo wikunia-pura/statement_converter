@@ -60,6 +60,7 @@ import DatabaseService from '../database';
 import { MailingSender, SmtpCredentials, validateSmtp } from './sender';
 import { renderHtmlToPdf } from './pdf';
 import { safeFileName } from '../pathGuards';
+import { archiwum } from '../archiwum';
 import { AppError } from '../../shared/app-errors';
 
 export interface MailingSendRequest {
@@ -303,6 +304,11 @@ export async function sendMailing(
             sentFrom: sender.from,
             spotkanieId: request.spotkanieId ?? null,
             odbiorcy: result.odbiorcy ?? [],
+          });
+          archiwum.zglos({
+            zrodlo: 'mailing',
+            adresNazwa,
+            pliki: (result.attachments ?? []).map((a) => ({ rola: 'zalacznik' as const, sciezka: a.filePath })),
           });
         } catch (error: unknown) {
           log.error(

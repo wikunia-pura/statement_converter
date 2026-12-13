@@ -84,16 +84,52 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '13.1.0',
+    version: '13.2.0',
     date: '2026-12-13',
-    title: 'Podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+    title:
+      'Pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
     tagline:
-      'Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+      'Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
     stats: [
-      { value: '7', label: 'nowych funkcji' },
+      { value: '8', label: 'nowych funkcji' },
       { value: '4', label: 'usprawnienia' },
     ],
     highlights: [
+      {
+        id: 'pliki-w-chmurze',
+        kind: 'new',
+        icon: 'archive',
+        title: 'Pliki z historii w chmurze — „Otwórz” działa też na innym komputerze',
+        summary:
+          'Kopie plików z historii — konwersji, folderu wyciągów, odczytów liczników, załączników mailingu i podpisanych PDF-ów — trafiają w tle do chmury. Gdy pliku nie ma na Twoim komputerze, „Otwórz” pobiera jego kopię z chmury.',
+        details: [
+          'Wysyłanie działa w osobnym procesie w tle i nie spowalnia pracy. Po aktualizacji każdy komputer sam wyśle też pliki starszych wpisów, które ma na dysku.',
+          'Chmura to tylko dodatek: pliki zostają na komputerach. Ten sam plik jest w chmurze tylko raz, nawet gdy ma go kilka osób.',
+        ],
+        where: ['Pulpit / Historia', 'Otwórz'],
+        steps: [
+          {
+            do: 'Kliknij „Otwórz” przy pliku, którego nie ma na tym komputerze — np. przy wyciągu, który zeskanował ktoś inny.',
+            then: 'Pojawia się okno „Pobieranie pliku z chmury” z paskiem postępu, a po pobraniu plik otwiera się sam. Mały plik otwiera się od razu, z krótką informacją, że to kopia z chmury.',
+          },
+          {
+            do: 'Długie pobieranie możesz przerwać przyciskiem „Anuluj”.',
+          },
+          {
+            do: 'Stan chmury sprawdzisz w Ustawieniach → Administracja → „Pliki w chmurze”.',
+            then: 'Widać zajęte miejsce, liczbę plików, najstarszy wpis z plikami i to, co czeka na wysłanie z tego komputera.',
+          },
+        ],
+        expect: [
+          'Pobrana kopia jest tymczasowa — żeby ją zachować, zapisz ją w swoim folderze.',
+          'Gdy chmura zbliży się do limitu (85%), aplikacja sama usuwa z niej pliki najstarszych wpisów, aż zejdzie do 70%. Usuwane są tylko kopie w chmurze — historia i pliki na komputerach zostają.',
+          '„Wyczyść historię” w odczytach, mailingu i podpisach usuwa też pliki tej historii z chmury. Pliki konwersji zostają, bo należą też do Pulpitu.',
+        ],
+        note: {
+          type: 'warning',
+          text: 'Plik kolegi otworzysz z chmury dopiero wtedy, gdy jego komputer ma tę wersję i zdążył wysłać swoje pliki — dlatego wszyscy powinni zaktualizować aplikację.',
+        },
+      },
       {
         id: 'zadania-podglad-zdjec',
         kind: 'new',

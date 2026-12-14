@@ -2,6 +2,7 @@ import { Menu, Notification, Tray, nativeImage } from 'electron';
 import { showSystemNotification } from './systemNotification';
 import Store from 'electron-store';
 import { TRAY_ICON_PNG_BASE64 } from './trayIcon';
+import { SUPABASE_TARGET } from './supabaseTarget';
 
 /**
  * The app's presence in the system tray, and the one-time hint about it.
@@ -57,7 +58,9 @@ export function createTray(deps: Deps): void {
     scaleFactor: 2,
   });
   tray = new Tray(icon);
-  tray.setToolTip(text().tooltip);
+  // A test run sits next to the real app's icon: tell the two apart.
+  tray.setToolTip(SUPABASE_TARGET.test ? `${text().tooltip} — TEST` : text().tooltip);
+  if (SUPABASE_TARGET.test && process.platform === 'darwin') tray.setTitle('TEST');
 
   // Rebuilt on every right-click so a language change shows without a restart.
   const buildMenu = () =>

@@ -7,6 +7,7 @@ import yaml from 'js-yaml';
 import { BackupData } from '../shared/types';
 import DatabaseService from './database';
 import { AppError } from '../shared/app-errors';
+import { SUPABASE_TARGET } from './supabaseTarget';
 
 // Safety net: the app snapshots all shared data into userData/backups at least
 // every AUTO_BACKUP_INTERVAL_MS while it runs (the main process asks every few
@@ -223,6 +224,12 @@ interface BackupUploadConfig {
 }
 
 function loadUploadConfig(): BackupUploadConfig | null {
+  // A test run never uploads, whatever this machine has configured (the env
+  // variables below, or config/backup-config.yml beside a development run): its
+  // copy of the test data would replace the day's real file in the repo
+  // (`<hostname>/auto-backup-<day>.json`). The local backups stay — in the test
+  // run's own data folder.
+  if (SUPABASE_TARGET.test) return null;
   try {
     const configPath = path.join(app.getAppPath(), 'config', 'backup-config.yml');
     if (fs.existsSync(configPath)) {

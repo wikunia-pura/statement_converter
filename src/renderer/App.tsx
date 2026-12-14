@@ -28,6 +28,7 @@ import SidebarOrderModal, {
   sidebarIdOf,
 } from './components/SidebarOrderModal';
 import Footer from './components/Footer';
+import { TestDatabaseFrame } from './components/TestDatabaseMark';
 import Icon from './components/Icon';
 import UpdateNotification from './components/UpdateNotification';
 import BackupNotifier from './components/BackupNotifier';
@@ -41,7 +42,7 @@ import { AsystentNavItem, AsystentWarstwa } from './asystent/AsystentWarstwa';
 import type { CelLinku } from '../shared/asystent/markdown';
 import { translations, Language } from './translations';
 import { setIpcErrorLanguage } from './ipcError';
-import { AppUser, NotificationTarget } from '../shared/types';
+import { AppUser, NotificationTarget, SupabaseTargetInfo } from '../shared/types';
 import {
   BookingFilter,
   DEFAULT_BOOKING_TILE_ORDER,
@@ -409,6 +410,8 @@ const App: React.FC = () => {
   // Adresy view and pass this value through one render so the modal can prefill it.
   const [adresyPrefillAccount, setAdresyPrefillAccount] = useState<string | null>(null);
   const [appVersion, setAppVersion] = useState<string>('1.0.0');
+  // Production or the test database; null until main has answered.
+  const [supabaseTarget, setSupabaseTarget] = useState<SupabaseTargetInfo | null>(null);
   const [session, setSession] = useState<{ email: string; userId: string } | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   // True when the session ended by expiring rather than by the user signing
@@ -430,6 +433,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     loadAppVersion();
+    loadSupabaseTarget();
     // Load local settings (dark mode, language) immediately so the login screen
     // respects them — these are machine-local and don't need a session.
     loadSettings();
@@ -805,6 +809,17 @@ const App: React.FC = () => {
     }
   };
 
+  const loadSupabaseTarget = async () => {
+    try {
+      const target = await window.electronAPI.getSupabaseTarget();
+      setSupabaseTarget(target);
+      // For a script driving the app (CDP): which database it is about to write to.
+      document.documentElement.dataset.supabase = target.test ? 'test' : 'production';
+    } catch (error) {
+      console.error('Error loading the Supabase target:', error);
+    }
+  };
+
   const loadSettings = async () => {
     try {
       const settings = await window.electronAPI.getSettings();
@@ -1101,10 +1116,14 @@ const App: React.FC = () => {
     <SplashScreen onDone={() => setShowSplash(false)} />
   ) : null;
 
+  const testDatabase = supabaseTarget?.test ? supabaseTarget.projectRef : null;
+  const testDatabaseFrame = testDatabase ? <TestDatabaseFrame /> : null;
+
   if (!sessionChecked) {
     return (
       <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle} restartLabel={t.restartApp} restartingLabel={t.restartingApp} askAssistantLabel={t.asyZapytajOBlad} askAssistantQuestion={t.asyPytanieOBlad}>
         {splash}
+        {testDatabaseFrame}
         <div className="app" />
       </NotificationProvider>
     );
@@ -1114,11 +1133,13 @@ const App: React.FC = () => {
     return (
       <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle} restartLabel={t.restartApp} restartingLabel={t.restartingApp} askAssistantLabel={t.asyZapytajOBlad} askAssistantQuestion={t.asyPytanieOBlad}>
         {splash}
+        {testDatabaseFrame}
         <div className="app">
           <Login
             onSignedIn={handleSignedIn}
             notice={sessionExpired ? t.sessionExpiredNotice : null}
             language={language}
+            testDatabase={testDatabase}
           />
         </div>
       </NotificationProvider>
@@ -1143,6 +1164,7 @@ const App: React.FC = () => {
     >
     <AsystentProvider>
     {splash}
+    {testDatabaseFrame}
     <div className="app">
       <UpdateNotification language={language} />
       <BackupNotifier language={language} />
@@ -1576,7 +1598,7 @@ const App: React.FC = () => {
           onClose={() => setTileOrderOpen(false)}
         />
       )}
-      <Footer language={language} appVersion={appVersion} />
+      <Footer language={language} appVersion={appVersion} testDatabase={testDatabase} />
       {/* The assistant over every view: the mascot in the corner and its panel. */}
       <AsystentWarstwa
         language={language}

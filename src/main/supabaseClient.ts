@@ -4,6 +4,7 @@ import WebSocket from 'ws';
 import log from 'electron-log';
 import { openSecret, sealSecret } from './secretStorage';
 import { AppError } from '../shared/app-errors';
+import { SUPABASE_TARGET } from './supabaseTarget';
 
 // Electron 28 ships Node 18, which has no global WebSocket. Supabase's realtime
 // module initializes eagerly even though we don't use realtime, and dies without
@@ -12,11 +13,10 @@ if (typeof (globalThis as { WebSocket?: unknown }).WebSocket === 'undefined') {
   (globalThis as { WebSocket: unknown }).WebSocket = WebSocket;
 }
 
-// Publishable (anon) key — safe to ship in client code. RLS protects rows;
-// only authenticated users can read/write.
-const SUPABASE_URL = process.env.SUPABASE_URL ?? 'https://xyvltgegptamtlzsdjwo.supabase.co';
-const SUPABASE_ANON_KEY =
-  process.env.SUPABASE_ANON_KEY ?? 'sb_publishable_7iJwmFOM5lUI4tOTzbYLcg_VVOS5CXF';
+// Production, unless SUPABASE_URL / SUPABASE_ANON_KEY name the test project
+// (supabaseTarget.ts).
+const SUPABASE_URL = SUPABASE_TARGET.url;
+const SUPABASE_ANON_KEY = SUPABASE_TARGET.anonKey;
 
 // Supabase's JS client expects a Web-Storage-like API for session persistence.
 // In the Electron main process there's no localStorage, so back it with electron-store.
@@ -52,7 +52,7 @@ const electronStorageAdapter = {
 };
 
 /** The key supabase-js keeps the session under — its default, which every install already uses. */
-const SESSION_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+const SESSION_KEY = `sb-${SUPABASE_TARGET.projectRef.split('.')[0]}-auth-token`;
 
 /**
  * The user of the session kept on disk, whatever state its access token is in;

@@ -829,6 +829,13 @@ export const translations = {
     restartApp: 'Uruchom ponownie',
     restartingApp: 'Uruchamiam ponownie…',
     checkForUpdates: 'Sprawdź aktualizacje',
+    // A run on the test database (SUPABASE_URL set to another project).
+    testDatabaseBadge: 'BAZA TESTOWA',
+    testDatabaseTip:
+      'Ta kopia aplikacji pracuje na testowym projekcie Supabase, nie na danych firmy. ' +
+      'Ma własną sesję, ustawienia i kopie zapasowe, a żadna kopia nie trafia do prywatnego repozytorium.',
+    testDatabaseProject: 'Projekt',
+    testDatabaseLogin: 'logujesz się do testowego projektu Supabase, nie do danych firmy.',
     openDownloadPage: 'Otwórz stronę pobrań',
     macUpdateInstructions: 'Pobierz nowy plik DMG, przeciągnij FileFunky do folderu Aplikacje, a następnie uruchom dołączony skrypt Zainstaluj.command (lub w Terminalu: xattr -cr /Applications/FileFunky.app).',
     macReleasePageOpened: 'Otworzyłem stronę z najnowszą wersją w przeglądarce.',
@@ -6318,6 +6325,13 @@ export const translations = {
     restartApp: 'Restart',
     restartingApp: 'Restarting…',
     checkForUpdates: 'Check for updates',
+    // A run on the test database (SUPABASE_URL set to another project).
+    testDatabaseBadge: 'TEST DATABASE',
+    testDatabaseTip:
+      'This copy of the app runs on a test Supabase project, not on the company data. ' +
+      'It has its own session, settings and backups, and no backup goes to the private repository.',
+    testDatabaseProject: 'Project',
+    testDatabaseLogin: 'you are signing in to a test Supabase project, not to the company data.',
     openDownloadPage: 'Open download page',
     macUpdateInstructions: 'Download the new DMG, drag FileFunky to the Applications folder, then run the bundled Zainstaluj.command script (or in Terminal: xattr -cr /Applications/FileFunky.app).',
     macReleasePageOpened: 'Opened the latest release page in your browser.',

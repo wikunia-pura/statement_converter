@@ -1,3 +1,6 @@
+// First, before anything opens a store or takes the single-instance lock: a run
+// on the test database moves to its own data folder (testDatabaseMode.ts).
+import './testDatabaseMode';
 import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net } from 'electron';
 import { showOpenDialog } from './dialogs';
 import { autoUpdater } from 'electron-updater';
@@ -68,6 +71,7 @@ import {
   ZadanieStatus,
   ZadanieZalacznik,
   ZadanieKomentarzInput,
+  SupabaseTargetInfo,
 } from '../shared/types';
 import { runAutoBackup, getBackupStatus, getBackupsDir, validateBackup } from './backupService';
 import { conversionCache } from './conversionCache';
@@ -98,6 +102,7 @@ import {
   onSessionLost,
   SESSION_EXPIRED_MESSAGE,
 } from './supabaseClient';
+import { SUPABASE_TARGET } from './supabaseTarget';
 import { formatApartmentMappingLine, parseApartmentMappingLine } from '../shared/apartment-mapping';
 import { extractPdfText } from '../shared/pdf-utils';
 import { sanitizeForFilename } from '../shared/outputPaths';
@@ -468,6 +473,15 @@ function createWindow() {
 
   // A start at login hides only the first window; any later one is wanted.
   startHidden = false;
+
+  // A test run says so in the title too: in the Dock, the window switcher and
+  // next to the real app's window.
+  if (SUPABASE_TARGET.test) {
+    mainWindow.on('page-title-updated', (event, title) => {
+      event.preventDefault();
+      mainWindow?.setTitle(`[TEST] ${title}`);
+    });
+  }
 
   lockNavigation(mainWindow.webContents, isAppUrl);
   // Session-wide (the default session), so setting it again for a re-created
@@ -3373,6 +3387,12 @@ function setupIpcHandlers() {
   ipcMain.handle(IPC_CHANNELS.GET_APP_VERSION, () => {
     return app.getVersion();
   });
+
+  // Production or the test database — the renderer marks a test run on screen.
+  ipcMain.handle(IPC_CHANNELS.GET_SUPABASE_TARGET, (): SupabaseTargetInfo => ({
+    test: SUPABASE_TARGET.test,
+    projectRef: SUPABASE_TARGET.projectRef,
+  }));
 
   // Zoom controls
   ipcMain.handle(IPC_CHANNELS.ZOOM_IN, () => {
@@ -6422,6 +6442,13 @@ app.whenReady().then(() => {
     }
   }
 
+  if (SUPABASE_TARGET.test) {
+    log.warn(
+      `[MAIN] TEST DATABASE: Supabase project ${SUPABASE_TARGET.projectRef} (${SUPABASE_TARGET.url}), ` +
+        `data folder ${app.getPath('userData')}`,
+    );
+  }
+
   database = new DatabaseService();
   setDatabaseInstance(database);  // Pass database instance to ConverterRegistry
   converterRegistry = new ConverterRegistry();
@@ -6454,7 +6481,10 @@ app.whenReady().then(() => {
     // person can still switch it off in the system's own startup list. (macOS
     // starts hidden through `wasOpenedAtLogin` above; `openAsHidden` only ever
     // worked up to macOS 12, which Electron 44 no longer runs on.)
-    app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
+    // Not from a test run: it is often a branch build started from release/, and
+    // registering that bundle would make it the app the system starts at login —
+    // on production, as nothing sets SUPABASE_URL there.
+    if (!SUPABASE_TARGET.test) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });
   }
 
   // Windows files a notification under the app's AppUserModelID; without one

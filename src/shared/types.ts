@@ -3438,6 +3438,16 @@ export function countBackup(data: BackupData): BackupCounts {
   };
 }
 
+/**
+ * The Supabase project a run of the app talks to. `test`: not production — a run
+ * started on the test database (supabase/test-project-setup.sql), marked on screen.
+ */
+export interface SupabaseTargetInfo {
+  test: boolean;
+  /** The project's ref (`xyvltgegptamtlzsdjwo`), or the host of a custom one. */
+  projectRef: string;
+}
+
 // IPC Channel names
 export const IPC_CHANNELS = {
   // Database operations
@@ -3493,6 +3503,7 @@ export const IPC_CHANNELS = {
 
   // App shell: version, zoom, updates, logs (names kept as they always were)
   GET_APP_VERSION: 'app:get-version',
+  GET_SUPABASE_TARGET: 'app:get-supabase-target',
   ZOOM_IN: 'app:zoom-in',
   ZOOM_OUT: 'app:zoom-out',
   ZOOM_RESET: 'app:zoom-reset',

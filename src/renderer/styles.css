@@ -4900,6 +4900,28 @@ body.dark-mode .footer-piggy-svg {
   font-family: var(--font-mono);
 }
 
+/* A run on the test database (components/TestDatabaseMark.tsx): a frame round the
+   whole window, above everything but letting every click through, and a chip. */
+.test-db-frame {
+  position: fixed;
+  inset: 0;
+  border: 3px solid var(--warning);
+  pointer-events: none;
+  z-index: 10001;
+}
+
+.test-db-chip {
+  padding: 1px 8px;
+  border-radius: var(--r-sm);
+  background: var(--warning);
+  /* The surface colour reads on the amber in both themes; white does not in dark. */
+  color: var(--bg-surface);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
 .footer-button {
   display: inline-flex;
   align-items: center;

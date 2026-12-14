@@ -11,9 +11,11 @@ interface LoginProps {
   notice?: string | null;
   /** The language saved on this computer — App reads it before anyone signs in. */
   language?: Language;
+  /** The test project's ref when this run is on the test database; null on production. */
+  testDatabase?: string | null;
 }
 
-const Login: React.FC<LoginProps> = ({ onSignedIn, notice, language = 'pl' }) => {
+const Login: React.FC<LoginProps> = ({ onSignedIn, notice, language = 'pl', testDatabase = null }) => {
   const t = translations[language];
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -48,6 +50,16 @@ const Login: React.FC<LoginProps> = ({ onSignedIn, notice, language = 'pl' }) =>
           <h2 className="login-card__title">{t.loginTitle}</h2>
           <p className="login-card__text">{t.loginText}</p>
         </div>
+        {/* Signing in is where it matters most which database this is. */}
+        {testDatabase && (
+          <div className="callout callout--warning" role="status">
+            <Icon name="alert-triangle" size={16} />
+            <div className="callout__body">
+              <strong>{t.testDatabaseBadge}</strong> — {t.testDatabaseLogin}{' '}
+              {t.testDatabaseProject}: <code>{testDatabase}</code>
+            </div>
+          </div>
+        )}
         {notice && (
           <div className="callout callout--warning" role="status">
             <Icon name="alert-triangle" size={16} />

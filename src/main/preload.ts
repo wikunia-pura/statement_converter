@@ -106,6 +106,7 @@ const IPC_CHANNELS = {
   BACKUP_GET_STATUS: 'backup:get-status',
   BACKUP_OPEN_FOLDER: 'backup:open-folder',
   GET_APP_VERSION: 'app:get-version',
+  GET_SUPABASE_TARGET: 'app:get-supabase-target',
   ZALICZKI_SELECT_PDFS: 'zaliczki:select-pdfs',
   ZALICZKI_EXTRACT_PDF: 'zaliczki:extract-pdf',
   ZALICZKI_GENERATE_XLSX: 'zaliczki:generate-xlsx',
@@ -1068,6 +1069,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // App info
   getAppVersion: () => ipcRenderer.invoke(IPC_CHANNELS.GET_APP_VERSION),
+  getSupabaseTarget: (): Promise<SharedTypes.SupabaseTargetInfo> =>
+    ipcRenderer.invoke(IPC_CHANNELS.GET_SUPABASE_TARGET),
 
   // Zoom controls
   zoomIn: () => ipcRenderer.invoke(IPC_CHANNELS.ZOOM_IN),

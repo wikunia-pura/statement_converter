@@ -6,20 +6,15 @@ on:
       - 'v*'
   workflow_dispatch:
 
+# Windows only: no production macOS build is released (the owner's call,
+# 2026-12-17). The macOS packaging script (`npm run package:mac`) stays in
+# package.json for local builds; without a `latest-mac.yml` in the release,
+# macOS installs no longer update themselves.
 jobs:
-  release:
-    runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ startsWith(matrix.os, 'windows') }}
-
-    strategy:
-      fail-fast: false
-      matrix:
-        # windows-2022, not windows-latest: since June 2026 windows-latest carries
-        # Visual Studio 2026 only, which node-gyp 11 cannot find — and pkcs11js, the
-        # card-signing module, is compiled on install. Node 24's npm 11 and
-        # electron-builder 26 bring node-gyp 12, which does find it; move to
-        # windows-latest only after one release built there has been checked.
-        os: [macos-latest, windows-2022]
+  # The gate before anything is packaged, on Linux: the path-guard tests'
+  # symlink case needs a Unix file system.
+  checks:
+    runs-on: ubuntu-latest
 
     steps:
       - name: Check out Git repository
@@ -39,48 +34,44 @@ jobs:
       - name: Type-check
         run: npm run type-check
 
-      # On the macOS runner only: it gates the release (the Windows job may fail
-      # without stopping it), and the path-guard tests' symlink case needs a
-      # Unix file system.
       - name: Unit tests
-        if: matrix.os == 'macos-latest'
         run: npm test
 
       # Errors only (warnings do not fail it): among them the owner rule against
       # native `title` hover hints and `cursor: help`.
       - name: Lint
-        if: matrix.os == 'macos-latest'
         run: npm run lint
+
+  release:
+    needs: checks
+    # windows-2022, not windows-latest: since June 2026 windows-latest carries
+    # Visual Studio 2026 only, which node-gyp 11 cannot find — and pkcs11js, the
+    # card-signing module, is compiled on install. Node 24's npm 11 and
+    # electron-builder 26 bring node-gyp 12, which does find it; move to
+    # windows-latest only after one release built there has been checked.
+    runs-on: windows-2022
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v7
+
+      - name: Install Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm ci
 
       # NOTE: no AI key is baked into the build. Releases are publicly
       # downloadable, so a bundled key could be extracted by anyone. The app
       # fetches the Anthropic key at runtime from Supabase (app_config table,
       # readable only by signed-in users).
 
-      - name: Build and package (macOS)
-        if: matrix.os == 'macos-latest'
-        run: npm run package:mac
-
       - name: Build and package (Windows)
-        if: startsWith(matrix.os, 'windows')
         run: npm run package:win
-      - name: Remove quarantine attributes (macOS)
-        if: matrix.os == 'macos-latest'
-        run: |
-          find release -name "*.dmg" -exec xattr -cr {} \;
-          find release -name "*.app" -exec xattr -cr {} \;
-      - name: Upload artifacts (macOS)
-        if: matrix.os == 'macos-latest'
-        uses: actions/upload-artifact@v7
-        with:
-          name: macos-dmg
-          path: |
-            release/*.dmg
-            release/*.dmg.blockmap
-            release/latest-mac.yml
 
       - name: Upload artifacts (Windows)
-        if: startsWith(matrix.os, 'windows')
         uses: actions/upload-artifact@v7
         with:
           name: windows-installer
@@ -98,18 +89,11 @@ jobs:
       contents: write
     
     steps:
-      - name: Download macOS artifacts
-        uses: actions/download-artifact@v8
-        with:
-          name: macos-dmg
-          path: release-assets
-
       - name: Download Windows artifacts
         uses: actions/download-artifact@v8
         with:
           name: windows-installer
           path: release-assets
-        continue-on-error: true
 
       - name: Create Release
         uses: softprops/action-gh-release@v3

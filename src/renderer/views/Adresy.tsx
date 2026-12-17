@@ -948,17 +948,18 @@ const Adresy: React.FC<AdresyProps> = ({
                     {t.totalAdresy}: <strong>{filteredAdresy.length}</strong> / {adresy.length}
                   </span>
                 </div>
-                <div className="zad-filterbar">
-                  <div className="zad-fgroup">
-                    <span className="zad-fgroup__label">
-                      <Icon name="alert-triangle" size={13} /> {t.adresMissingFilter}
-                    </span>
-                    <div className="zad-seg" role="group" aria-label={t.adresMissingFilter}>
-                      {brakOption('all', t.adresMissingFilterAll)}
-                      {brakOption('any', t.adresMissingFilterAny, brakCounts.any)}
-                      {BRAKI.map((b) => brakOption(b, brakLabels[b], brakCounts.per[b]))}
-                    </div>
-                  </div>
+                {/* One quiet row of chips under the search, not a panel: only the
+                    kinds of missing data some address actually has (and the one
+                    picked) — an option that would show nothing is not offered. */}
+                <div className="adres-braki" role="group" aria-label={t.adresMissingFilter}>
+                  <span className="adres-braki__label">
+                    <Icon name="alert-triangle" size={13} /> {t.adresMissingFilter}
+                  </span>
+                  {brakOption('all', t.adresMissingFilterAll)}
+                  {brakOption('any', t.adresMissingFilterAny, brakCounts.any)}
+                  {BRAKI.filter((b) => brakCounts.per[b] > 0 || brakFilter === b).map((b) =>
+                    brakOption(b, brakLabels[b], brakCounts.per[b]),
+                  )}
                 </div>
                 <TableScroll>
                   <table className="data-table">

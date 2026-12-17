@@ -1650,14 +1650,21 @@ td.nowrap, .nowrap { white-space: nowrap; }
 
 .cell-title { font-weight: 600; color: var(--text-primary); }
 
-/* One line per account: the number, then its type in quiet text. A grid, so the
-   types of several accounts line up in one column instead of zig-zagging. */
+/* One line per account: the number, then its type in quiet text. Every number
+   is the same width (monospace, one format), so the types of several accounts
+   still line up. When the table is tight the type drops under its number
+   instead of keeping the column — and the table — wider than its card. */
 .adres-accounts {
-  display: grid;
-  grid-template-columns: max-content max-content;
-  column-gap: var(--s-3);
-  row-gap: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adres-account {
+  display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
+  column-gap: var(--s-3);
 }
 
 .adres-account__number {
@@ -15231,6 +15238,40 @@ body.dark-mode .ksieg-selbar .ksieg-convert:hover { color: #0d0e24; }
 /* The hint of a name the AI's two passes disagreed on: the question, then each answer. */
 .cit-unsure { display: flex; flex-direction: column; gap: 4px; max-width: 320px; }
 .cit-table tr.cit-row--open td { background: var(--warning-bg); }
+
+/* Adresy: the "Braki informacji" filter — a label and a row of separate chips
+   that wraps cleanly, instead of a pill-shaped track that broke onto a second
+   line inside its rounded frame. */
+.adres-braki {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.adres-braki__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: var(--s-1);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+.adres-braki > .zad-seg__btn {
+  border-color: var(--border-default);
+  background: var(--bg-surface-sunken);
+}
+
+.adres-braki > .zad-seg__btn.is-active {
+  border-color: var(--accent-border);
+  background: var(--bg-surface);
+}
+
+.adres-braki > .zad-seg__btn:hover:not(.is-active) { background: var(--bg-surface-hover); }
 
 /* The name beside its warning slot: a flex row, so a name that wraps keeps its
    second line under the first, not under the slot. */

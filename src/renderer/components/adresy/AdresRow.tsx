@@ -91,15 +91,14 @@ export const AdresRow = React.memo(function AdresRow({
               const typId = adres.accountTypes?.[acc];
               const typ = typId != null ? kontoTypyById.get(typId) : undefined;
               return (
-                <React.Fragment key={acc}>
+                <span key={acc} className="adres-account">
                   <span className="adres-account__number">{formatAccount(acc)}</span>
-                  <span
-                    className="adres-account__type"
-                    data-tip={typ ? `${typ.name} (${typ.bankAccountSymbol})` : undefined}
-                  >
-                    {typ?.name ?? ''}
-                  </span>
-                </React.Fragment>
+                  {typ && (
+                    <span className="adres-account__type" data-tip={`${typ.name} (${typ.bankAccountSymbol})`}>
+                      {typ.name}
+                    </span>
+                  )}
+                </span>
               );
             })}
           </div>

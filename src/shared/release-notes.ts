@@ -84,12 +84,12 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '13.3.1',
+    version: '13.3.2',
     date: '2026-12-17',
     title:
       'Szerokie tabele nie przesuwają już widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
     tagline:
-      'Szeroka tabela (np. lista adresów) nie wypycha już strony poza okno — przewija się w bok we własnej ramce, a reszta widoku stoi w miejscu. Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+      'Szeroka tabela (np. lista adresów) nie wypycha już strony poza okno — przewija się w bok we własnej ramce, a reszta widoku stoi w miejscu. Filtr braków w Adresach to teraz jeden czytelny rząd. Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
     stats: [
       { value: '9', label: 'nowych funkcji' },
       { value: '4', label: 'usprawnienia' },
@@ -107,7 +107,11 @@ export const RELEASES: Release[] = [
         steps: [
           {
             do: 'Otwórz „Adresy” w menu bocznym.',
-            then: 'Tabela wspólnot mieści się w karcie „Adresy”. Długa nazwa wspólnoty albo jednostki ZGN łamie się na dwie linie, zamiast rozpychać tabelę.',
+            then: 'Tabela wspólnot mieści się w karcie „Adresy”, a przyciski „Edytuj” i kosz mają po prawej tyle samo miejsca co w innych widokach. Długa nazwa wspólnoty albo jednostki ZGN łamie się na dwie linie, a gdy brakuje miejsca, typ rachunku („Eksploatacja”) schodzi pod numer — zamiast rozpychać tabelę.',
+          },
+          {
+            do: 'Pod wyszukiwarką kliknij jeden z filtrów „Braki informacji”, np. „Z brakami” albo „Jednostka ZGN”.',
+            then: 'Lista pokazuje tylko adresy z tym brakiem. Filtry to jeden rząd przycisków z liczbami; widać tylko te rodzaje braków, które ma choć jeden adres. Ponowne kliknięcie wybranego filtra wraca do wszystkich adresów.',
           },
           {
             do: 'Jeśli okno jest wąskie, a tabela nadal się nie mieści, przewiń ją w bok paskiem pod tabelą (albo gestem na touchpadzie).',

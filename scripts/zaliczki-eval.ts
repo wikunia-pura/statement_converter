@@ -18,7 +18,7 @@
  *
  *   npx tsx scripts/zaliczki-eval.ts test-data/zaliczkisuewiec          # cached only
  *   npx tsx scripts/zaliczki-eval.ts test-data/zaliczkisuewiec --live   # allow API calls
- *   npx tsx scripts/zaliczki-eval.ts <dir> --live --model claude-sonnet-4-6
+ *   npx tsx scripts/zaliczki-eval.ts <dir> --live --model claude-sonnet-5-5
  *   npx tsx scripts/zaliczki-eval.ts <dir> --expected fixtures/sluzewiec.json
  *   npx tsx scripts/zaliczki-eval.ts <dir> --json > report.json
  *

@@ -32,7 +32,7 @@ export const PROMPT_VERSION = 2;
 
 export interface CachedPage {
   promptVersion: number;
-  /** Model that produced this answer, after any escalation. */
+  /** Model that produced this answer. */
   model: string;
   month: number | null;
   year: number | null;
@@ -98,13 +98,7 @@ export function readCachedPage(sha256: string, model: string): CachedPage | null
   }
 }
 
-/**
- * `keyModel` is the model the caller will look this page up by — the primary
- * model chosen in the UI. It is deliberately separate from `entry.model`, which
- * records who actually answered: an escalated page is stored under the primary
- * model's key, or the next run would look under the primary key, miss, and pay
- * for the page again.
- */
+/** `keyModel` is the model the caller will look this page up by — the model chosen in Settings. */
 export function writeCachedPage(sha256: string, keyModel: string, entry: CachedPage): void {
   const base = dir();
   if (!base) return;

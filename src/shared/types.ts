@@ -2380,11 +2380,9 @@ export interface CitAiPropozycja {
   alternatywa?: { kategoria: CitKategoria; uzasadnienie: string };
 }
 
-/** One classification run: the suggestions, and whether the CIT model itself answered them. */
+/** One classification run's suggestions. */
 export interface CitAiWynik {
   propozycje: CitAiPropozycja[];
-  /** The CIT model was unavailable and the model picked in Settings answered instead. */
-  zapasowy: boolean;
 }
 
 /** A dictionary rule as the AI sees it: the office's own decision, an example to follow. */

@@ -11,8 +11,8 @@
  * `scripts/cit-ai-eval.ts`):
  * - the office's dictionary goes along as examples, so the model follows the
  *   office's own conventions instead of a generic reading of the law;
- * - a strong model thinks it over (`CIT_MODEL`, whatever model Settings pick for
- *   the rest of the app — a few hundred rows a year cost next to nothing);
+ * - the model thinks it over — the model picked in Settings, like every other
+ *   AI call in the app, at that model's effort (shared/ai-models);
  * - every row is asked twice, independently. An adaptive model's sampling cannot
  *   be pinned, so a row the two passes answer differently is a genuinely open
  *   question: it comes back marked `niepewne` instead of as a coin toss.
@@ -32,20 +32,6 @@ const CONCURRENCY = 3;
 const ANSWER_TOKENS_PER_ROW = 80;
 /** Independent passes over every row; a row they answer differently is `niepewne`. */
 const PASSES = 2;
-
-/**
- * The model every CIT classification goes to — the newest Opus, a step past
- * the `claude-opus-5` that re-reads failed pages in zaliczki/extractor.ts. If the
- * account cannot use it, the run falls back to the model picked in Settings (an
- * unavailable model must never take the feature away) and says so, because the
- * answers are then visibly worse.
- */
-export const CIT_MODEL = 'claude-opus-5-5';
-/**
- * Room for the model's thinking on top of the answer. Kept so the whole ceiling
- * stays under ~21k tokens, past which the SDK refuses a non-streaming request.
- */
-const CIT_THINKING_TOKENS = 12000;
 
 const SYSTEM = `You classify rows of a Polish housing community's (wspólnota mieszkaniowa) annual financial statement for its CIT-8 corporate income tax return.
 
@@ -117,11 +103,8 @@ The accountant's own decisions, as rules "phrase → category" (tab-separated: p
 ${lines.join('\n')}`;
 }
 
-/** Request fields for the CIT model itself, or for the fallback picked in Settings. */
+/** Request fields for the model picked in Settings. */
 function pola(model: string, answerTokens: number): { max_tokens: number } & Record<string, unknown> {
-  if (model === CIT_MODEL) {
-    return { max_tokens: answerTokens + CIT_THINKING_TOKENS, output_config: { effort: 'medium' } };
-  }
   return { max_tokens: maxTokensFor(model, answerTokens), ...modelRequestFields(model, { deterministic: true }) };
 }
 
@@ -160,16 +143,6 @@ async function zapytaj(client: Anthropic, model: string, slownik: string, batch:
   return out;
 }
 
-/**
- * The CIT model refused the request itself — absent from the account, or not
- * taking its request shape. Worth one more try on the fallback, which reports
- * its own error if it fails as well.
- */
-function modelNiedostepny(err: unknown): boolean {
-  const status = (err as { status?: number })?.status;
-  return status === 400 || status === 403 || status === 404;
-}
-
 /** Two passes' answers for one row as one suggestion: agreement is the answer, anything else is `niepewne`. */
 function polacz([a, b]: CitAiPropozycja[]): CitAiPropozycja {
   if (!b) return { ...a, niepewne: true };
@@ -186,10 +159,10 @@ function polacz([a, b]: CitAiPropozycja[]): CitAiPropozycja {
 export async function klasyfikujCitAi(
   pozycje: CitAiPozycja[],
   apiKey: string,
-  fallbackModel: string,
+  model: string,
   przyklady: CitAiPrzyklad[] = [],
 ): Promise<CitAiWynik> {
-  if (pozycje.length === 0) return { propozycje: [], zapasowy: false };
+  if (pozycje.length === 0) return { propozycje: [] };
   const client = new Anthropic({ apiKey, maxRetries: 3 });
   const slownik = slownikTekst(przyklady);
   const batches: Wiersz[][] = [];
@@ -197,20 +170,10 @@ export async function klasyfikujCitAi(
     batches.push(pozycje.slice(i, i + BATCH_SIZE).map((pozycja, j) => ({ id: j + 1, pozycja })));
   }
 
-  let model = CIT_MODEL;
-  const zapytajZPowrotem = async (batch: Wiersz[]): Promise<CitAiPropozycja[]> => {
-    try {
-      return await zapytaj(client, model, slownik, batch);
-    } catch (err) {
-      if (model === fallbackModel || !modelNiedostepny(err)) throw err;
-      logger.warn(`[CIT-AI] ${model} unavailable (${err instanceof Error ? err.message : err}) — falling back to ${fallbackModel}`);
-      model = fallbackModel;
-      return zapytaj(client, model, slownik, batch);
-    }
-  };
+  const zapytajZPowrotem = (batch: Wiersz[]): Promise<CitAiPropozycja[]> => zapytaj(client, model, slownik, batch);
 
   // Every pass over every batch is one job; the first runs alone, so the cache is
-  // written once and a missing model is found before the rest go out.
+  // written once and a failing request is found before the rest go out.
   const jobs = Array.from({ length: PASSES }, () => batches).flat();
   const results: CitAiPropozycja[][] = new Array(jobs.length);
   results[0] = await zapytajZPowrotem(jobs[0]);
@@ -228,5 +191,5 @@ export async function klasyfikujCitAi(
   const out = [...poKluczu.values()].map(polacz);
   const niepewne = out.filter((p) => p.niepewne).length;
   logger.info(`[CIT-AI] ${out.length}/${pozycje.length} rows classified by ${model}, ${niepewne} uncertain`);
-  return { propozycje: out, zapasowy: model !== CIT_MODEL };
+  return { propozycje: out };
 }

@@ -367,7 +367,7 @@ export const SlownikModal: React.FC<{
     try {
       // The rule's category goes along: the model keeps it unless it is clearly wrong,
       // so a second check does not flip ambiguous names the other way.
-      const { propozycje, zapasowy } = await window.electronAPI.klasyfikujCitAi(
+      const { propozycje } = await window.electronAPI.klasyfikujCitAi(
         cele.map((p) => ({
           klucz: p.klucz,
           nazwa: p.nazwa,
@@ -380,7 +380,6 @@ export const SlownikModal: React.FC<{
         // No dictionary as examples: the rules are what is being checked.
         [],
       );
-      if (zapasowy) notify.warning(t.citAiFallback);
       const strony = new Map(cele.map((p) => [p.klucz, p.strona]));
       const wynik: Record<string, OcenaAudytu> = {};
       for (const w of propozycje) {
@@ -468,11 +467,10 @@ export const SlownikModal: React.FC<{
     setAiBusy(true);
     try {
       // The modal's rules as they stand, unsaved ones included, are the examples to follow.
-      const { propozycje, zapasowy } = await window.electronAPI.klasyfikujCitAi(
+      const { propozycje } = await window.electronAPI.klasyfikujCitAi(
         cele.map((p) => ({ klucz: p.klucz, nazwa: p.nazwa, strona: p.strona, sekcja: p.sekcja, kwota: p.kwota, ukryta: p.kwotaUkryta })),
         aktywne,
       );
-      if (zapasowy) notify.warning(t.citAiFallback);
       const nowe: Record<string, WyborPrzegladu> = {};
       const niepewne: Record<string, CitAiPropozycja> = {};
       for (const w of propozycje) {

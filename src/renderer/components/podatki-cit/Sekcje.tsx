@@ -368,11 +368,10 @@ export const PozycjeSekcja: React.FC<{
     }
     setAiBusy(true);
     try {
-      const { propozycje, zapasowy } = await window.electronAPI.klasyfikujCitAi(
+      const { propozycje } = await window.electronAPI.klasyfikujCitAi(
         cele.map((p) => ({ klucz: p.klucz, nazwa: p.nazwa, strona: p.strona, sekcja: p.sekcja, kwota: p.kwota, ukryta: p.kwotaUkryta })),
         slownik,
       );
-      if (zapasowy) notify.warning(t.citAiFallback);
       const byKlucz = new Map(cele.map((p) => [p.klucz, p]));
       // The AI may answer with a cost category for an income row; such an answer is no answer.
       const poprawne = propozycje.filter((w) => {

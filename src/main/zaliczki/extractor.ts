@@ -29,14 +29,6 @@ import { hasHardError, validateProperties, ZaliczkiWarning } from './validator';
 import { AppError } from '../../shared/app-errors';
 
 /**
- * Model used to re-ask a page whose numbers contradict the totals printed on it.
- * Only failing pages reach it, so the extra rate applies to a handful of pages
- * per run. If the account cannot use it, the re-ask silently falls back to the
- * primary model — an unavailable escalation model must never break extraction.
- */
-const ESCALATION_MODEL = 'claude-opus-5';
-
-/**
  * One page's answer is ~250 tokens, so this is generous headroom for a page that
  * carries many per-lokal lines. Stays well under the limit where a non-streaming
  * request risks an HTTP timeout. A model that thinks by default gets more on top
@@ -44,12 +36,8 @@ const ESCALATION_MODEL = 'claude-opus-5';
  */
 const PAGE_MAX_TOKENS = 8000;
 
-/**
- * The escalation model thinks by default, and thinking counts against the same
- * ceiling as the answer text, so a budget sized for the answer alone would cut
- * the JSON off mid-object. Doubled for the re-ask.
- */
-const ESCALATION_MAX_TOKENS = 16000;
+/** Ceiling for the whole-file fallback, whose answer covers every community in the file. */
+const WHOLE_FILE_MAX_TOKENS = 16000;
 
 /**
  * Page requests in flight across the whole app, not per file. The renderer
@@ -499,45 +487,26 @@ async function extractPage(
 
   let chosen = primary;
   let chosenWarnings = primary ? validateProperties(primary.properties) : [];
-  let usedModel = model;
+  // The re-ask goes to the same model picked in Settings — every AI call in the app follows that
+  // choice. An adaptive model's sampling is not pinned, so a second answer is a real second look.
   let escalated = false;
 
   const needsRetry = !primary || hasHardError(chosenWarnings);
   if (needsRetry) {
-    const retryModel = ESCALATION_MODEL !== model ? ESCALATION_MODEL : model;
     const reason = primary
       ? chosenWarnings.find((w) => w.severity === 'error')?.message ?? 'kontrola arytmetyczna'
       : primaryError;
-    logger.info(`[ZALICZKI] ${label}: ponawiam na ${retryModel} — ${reason}`);
+    logger.info(`[ZALICZKI] ${label}: ponawiam na ${model} — ${reason}`);
+    escalated = true;
 
-    const retryMaxTokens = Math.max(
-      maxTokens,
-      retryModel === ESCALATION_MODEL ? ESCALATION_MAX_TOKENS : PAGE_MAX_TOKENS,
-    );
     let retry: ModelAnswer | null = null;
     try {
       retry = await pageLimiter.run(() =>
-        askModel(client, base64, retryModel, `${label} (retry)`, retryMaxTokens),
+        askModel(client, base64, model, `${label} (retry)`, maxTokens),
       );
-      escalated = retryModel !== model;
-      usedModel = retryModel;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      logger.warn(`[ZALICZKI] ${label}: ponowienie na ${retryModel} nie udało się — ${message}`);
-      // The escalation model may simply not be enabled for this account. Never
-      // let that break the page: fall back to one more try on the primary model.
-      if (retryModel !== model) {
-        try {
-          retry = await pageLimiter.run(() =>
-            askModel(client, base64, model, `${label} (retry2)`, maxTokens),
-          );
-          usedModel = model;
-        } catch (err2) {
-          logger.warn(
-            `[ZALICZKI] ${label}: drugie ponowienie też nie udało się — ${err2 instanceof Error ? err2.message : err2}`,
-          );
-        }
-      }
+      logger.warn(`[ZALICZKI] ${label}: ponowienie na ${model} nie udało się — ${message}`);
     }
 
     if (retry) {
@@ -548,9 +517,6 @@ async function extractPage(
       if (retryIsBetter) {
         chosen = retry;
         chosenWarnings = retryWarnings;
-      } else {
-        usedModel = model;
-        escalated = false;
       }
     }
   }
@@ -578,7 +544,7 @@ async function extractPage(
 
   writeCachedPage(page.sha256, model, {
     promptVersion: PROMPT_VERSION,
-    model: usedModel,
+    model,
     month: chosen.month,
     year: chosen.year,
     properties: chosen.properties,
@@ -653,7 +619,7 @@ export async function extractZaliczkiFromPdf(
   // The fallback request carries the whole document, so its answer is as long as
   // there are communities in the file rather than one page's worth.
   const perRequestMaxTokens = wholeFileFallback
-    ? Math.min(ESCALATION_MAX_TOKENS, PAGE_MAX_TOKENS * 4)
+    ? Math.min(WHOLE_FILE_MAX_TOKENS, PAGE_MAX_TOKENS * 4)
     : PAGE_MAX_TOKENS;
 
   const runPage = async (page: (typeof pages)[number]): Promise<PageResult> => {

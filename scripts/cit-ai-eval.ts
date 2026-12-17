@@ -20,7 +20,7 @@
  *
  * `--live` is required: every run costs API calls (two passes a row). The key
  * comes from ANTHROPIC_API_KEY or `ai.anthropic_api_key` in config/ai-config.yml.
- * `--model` is the fallback when the CIT model is unavailable. Exits non-zero
+ * `--model` picks the model (default: the app's default). Exits non-zero
  * when anything is classified wrong with confidence.
  */
 import * as fs from 'fs';
@@ -146,8 +146,7 @@ async function jedenPrzebieg(lista: Zadanie[], apiKey: string, model: string): P
       sekcja: w.sekcja ?? 'eksploatacja',
       kwota: 0,
     }));
-    const { propozycje, zapasowy } = await klasyfikujCitAi(pozycje, apiKey, model, z.przyklady);
-    if (zapasowy) console.warn(`  ! model CIT niedostępny — odpowiadał ${model}; wynik nie mierzy docelowego modelu`);
+    const { propozycje } = await klasyfikujCitAi(pozycje, apiKey, model, z.przyklady);
     const wynik = new Map(propozycje.map((p) => [p.klucz, p]));
     z.wzorce.forEach((_, i) => {
       const p = wynik.get(String(i));

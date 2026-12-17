@@ -126,6 +126,9 @@ declare
     -- Descriptions of the files in the `archiwum` bucket: no id of another
     -- table, so they can come anywhere; the bytes stay in the bucket.
     ['archiwum_pliki', 'zastap'],
+    -- Documents of the communities (adresy-dokumenty.sql): after `adresy`,
+    -- which they point at; the bytes stay in the bucket.
+    ['adresy_dokumenty', 'zastap'],
     ['app_users', 'nazwy']
   ];
   znane text[] := array(select porzadek[i][1] from generate_subscripts(porzadek, 1) as i);

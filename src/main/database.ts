@@ -107,6 +107,13 @@ import { daneNaKolejnyRok, normalizeDane, normalizeStawki, tylkoCyfry } from '..
 import { daneCitNaKolejnyRok, normalizeCitUstawienia, normalizeDaneCit, oznaczAutorowRegul } from '../shared/podatki-cit';
 import { normalizeIdentyfikacja, zasilZDn1 } from '../shared/adres-identyfikacja';
 import { normalizePowierzchnie } from '../shared/adres-powierzchnie';
+import {
+  ADRES_DOKUMENT_OBIEKT,
+  ADRES_DOKUMENT_RODZAJE,
+  normalizeDokumentOpis,
+  type AdresDokument,
+  type AdresDokumentyStan,
+} from '../shared/adres-dokumenty';
 import { normalizePozewDane } from '../shared/pozwy';
 import type { Pozew, PozewDane, PozewSkrot, PozewStatus, PozwyStawka, PozwyStawkaZapis, PozwyStawkiStan } from '../shared/pozwy';
 import {
@@ -224,6 +231,9 @@ function normalizeTypy(row: { typy?: unknown; typ?: unknown }): KontrahentTyp[] 
 const ADRES_COLS =
   'id, nazwa, alternativeNames:alternative_names, swrkIdentifiers:swrk_identifiers, accountNumbers:account_numbers, accountTypes:account_types, bankId:bank_id, apartmentMappings:apartment_mappings, zgnJednostkaId:zgn_jednostka_id, bezZgn:bez_zgn, zarzad, identyfikacja, powierzchnie, createdAt:created_at';
 const ZGN_COLS = 'id, nazwa, email, createdAt:created_at';
+const ADRES_DOKUMENT_COLS =
+  'id, adresId:adres_id, adresNazwa:adres_nazwa, rodzaj, nazwa, numer, dataDokumentu:data_dokumentu, ' +
+  'obiekt, rozmiar, dodanyBy:dodany_by, dodanyAt:dodany_at';
 const ZGN_PELNOMOCNIK_COLS =
   'id, jednostkaId:jednostka_id, imieNazwisko:imie_nazwisko, email, createdAt:created_at';
 const MAILING_POLE_COLS =
@@ -1054,6 +1064,128 @@ class DatabaseService {
       .eq('id', id);
     if (error) throw new Error(`setAdresPowierzchnie: ${error.message}`);
     this.invalidateCache('adresy');
+  }
+
+  // ------------------------- Adresy — dokumenty -------------------------
+  // The rows of `adresy_dokumenty` (supabase/adresy-dokumenty.sql); the bytes
+  // are main/adresDokumenty.ts's. Read apart from `getAllAdresy` and never
+  // cached: a database without the table only loses this list, not Adresy.
+
+  private static adresDokumentRow(row: unknown): AdresDokument {
+    const r = (row ?? {}) as Partial<Record<keyof AdresDokument, unknown>>;
+    return {
+      id: Number(r.id),
+      adresId: Number(r.adresId),
+      adresNazwa: String(r.adresNazwa ?? ''),
+      rodzaj: r.rodzaj as AdresDokument['rodzaj'],
+      nazwa: String(r.nazwa ?? ''),
+      numer: String(r.numer ?? ''),
+      dataDokumentu: r.dataDokumentu == null ? null : String(r.dataDokumentu),
+      obiekt: String(r.obiekt ?? ''),
+      rozmiar: Number(r.rozmiar) || 0,
+      dodanyBy: String(r.dodanyBy ?? ''),
+      dodanyAt: String(r.dodanyAt ?? ''),
+    };
+  }
+
+  /** Every community's documents. Throws when the table is missing — the backup names that section as skipped. */
+  async getAdresyDokumenty(): Promise<AdresDokument[]> {
+    const rows = await fetchAllPaged<unknown>('getAdresyDokumenty', (from, to) =>
+      getSupabase()
+        .from('adresy_dokumenty')
+        .select(ADRES_DOKUMENT_COLS)
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    return rows.map(DatabaseService.adresDokumentRow);
+  }
+
+  /** For the view: the documents, or "not there" while the SQL has not been run. */
+  async getAdresyDokumentyStan(): Promise<AdresDokumentyStan> {
+    try {
+      return { dostepne: true, dokumenty: await this.getAdresyDokumenty() };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isMissingRelationOrColumn(message)) throw error;
+      return { dostepne: false, dokumenty: [] };
+    }
+  }
+
+  async getAdresDokument(id: number): Promise<AdresDokument | null> {
+    const { data, error } = await getSupabase()
+      .from('adresy_dokumenty')
+      .select(ADRES_DOKUMENT_COLS)
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new Error(`getAdresDokument: ${error.message}`);
+    return data ? DatabaseService.adresDokumentRow(data) : null;
+  }
+
+  /** Record a document whose file is already in the bucket. */
+  async addAdresDokument(d: Omit<AdresDokument, 'id' | 'dodanyAt' | 'adresNazwa'>): Promise<AdresDokument> {
+    const adres = await this.getAdresById(d.adresId);
+    if (!adres) throw new AppError('adresDokumentBrakAdresu');
+    const opis = normalizeDokumentOpis(d);
+    const { data, error } = await getSupabase()
+      .from('adresy_dokumenty')
+      .insert({
+        adres_id: d.adresId,
+        adres_nazwa: adres.nazwa,
+        rodzaj: d.rodzaj,
+        nazwa: d.nazwa,
+        numer: opis.numer,
+        data_dokumentu: opis.dataDokumentu,
+        obiekt: d.obiekt,
+        rozmiar: d.rozmiar,
+        dodany_by: d.dodanyBy,
+      })
+      .select(ADRES_DOKUMENT_COLS)
+      .single();
+    return DatabaseService.adresDokumentRow(unwrap(data, error, 'addAdresDokument'));
+  }
+
+  /** Change a document's number and date; the file stays as it is. */
+  async updateAdresDokumentOpis(id: number, opis: unknown): Promise<AdresDokument> {
+    const o = normalizeDokumentOpis(opis);
+    const { data, error } = await getSupabase()
+      .from('adresy_dokumenty')
+      .update({ numer: o.numer, data_dokumentu: o.dataDokumentu })
+      .eq('id', id)
+      .select(ADRES_DOKUMENT_COLS)
+      .maybeSingle();
+    if (error) throw new Error(`updateAdresDokumentOpis: ${error.message}`);
+    if (!data) throw new AppError('adresDokumentNieMa');
+    return DatabaseService.adresDokumentRow(data);
+  }
+
+  /** Delete a document's row; its object, for the caller to remove (null when there was no such row). */
+  async deleteAdresDokument(id: number): Promise<string | null> {
+    const { data, error } = await getSupabase()
+      .from('adresy_dokumenty')
+      .delete()
+      .eq('id', id)
+      .select('obiekt');
+    if (error) throw new Error(`deleteAdresDokument: ${error.message}`);
+    return (data as { obiekt: string }[] | null)?.[0]?.obiekt ?? null;
+  }
+
+  /**
+   * The objects of one community's documents, or of all of them — read before
+   * the community is deleted (its rows go with it, by the foreign key), so the
+   * files can follow. Never throws: a missing table or a failed read only
+   * leaves a few files behind in the bucket.
+   */
+  async adresDokumentyObiekty(adresId?: number): Promise<string[]> {
+    try {
+      let q = getSupabase().from('adresy_dokumenty').select('obiekt');
+      if (adresId !== undefined) q = q.eq('adres_id', adresId);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as { obiekt: string }[]).map((r) => r.obiekt);
+    } catch (error: unknown) {
+      log.warn(`[ADRESY] documents of the address not read: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    }
   }
 
   /**
@@ -6807,6 +6939,7 @@ class DatabaseService {
       pozwySadowe,
       pozwyStawki,
       archiwumPliki,
+      adresyDokumenty,
     ] = await Promise.all([
       this.getAllBanks(),
       this.getAllKontrahenci(),
@@ -6851,6 +6984,7 @@ class DatabaseService {
       optionalSection('pozwySadowe', () => this.getPozwy()),
       optionalSection('pozwyStawki', () => this.getPozwyStawki()),
       optionalSection('archiwumPliki', () => this.getArchiwumPliki()),
+      optionalSection('adresyDokumenty', () => this.getAdresyDokumenty()),
     ]);
     return {
       format: 'filefunky-backup',
@@ -6901,6 +7035,7 @@ class DatabaseService {
         pozwySadowe,
         pozwyStawki,
         archiwumPliki,
+        adresyDokumenty,
         // The `app_users` ROWS are deliberately absent: they mirror the Supabase
         // auth accounts, rebuilt by a trigger, not data this app authors — and
         // the participants stored on each meeting carry their own snapshot. The
@@ -7690,6 +7825,40 @@ class DatabaseService {
           dodany_at: p.dodanyAt || now,
         }));
       put('archiwum_pliki', lastPer(rows, (r) => `${r.klucz}|${r.sha256}`));
+    }
+    // Documents of the communities. Linked by the community's id when the
+    // backup carries that community (a restore keeps the backup's ids), else by
+    // the name kept on the row; one whose community the backup lacks is left
+    // out — a document belongs to a community. The bytes stay in the bucket.
+    if (d.adresyDokumenty) {
+      const ids = idsOf(d.adresyDokumenty);
+      const nazwaById = new Map(adresy.kept.map(({ row, id }) => [id, row.nazwa] as const));
+      const rows = d.adresyDokumenty.flatMap((p, i) => {
+        const adresId = (isId(p.adresId) ? adresy.idOf.get(p.adresId) : undefined) ?? adresIdOf(p.adresNazwa);
+        const ok =
+          adresId != null &&
+          (ADRES_DOKUMENT_RODZAJE as readonly string[]).includes(p.rodzaj) &&
+          !!String(p.nazwa ?? '').trim() &&
+          ADRES_DOKUMENT_OBIEKT.test(String(p.obiekt ?? ''));
+        if (!ok) return [];
+        const opis = normalizeDokumentOpis(p);
+        return [
+          {
+            id: ids[i],
+            adres_id: adresId,
+            adres_nazwa: nazwaById.get(adresId) ?? p.adresNazwa ?? '',
+            rodzaj: p.rodzaj,
+            nazwa: p.nazwa,
+            numer: opis.numer,
+            data_dokumentu: opis.dataDokumentu,
+            obiekt: p.obiekt,
+            rozmiar: Number(p.rozmiar) || 0,
+            dodany_by: p.dodanyBy ?? '',
+            dodany_at: p.dodanyAt || now,
+          },
+        ];
+      });
+      put('adresy_dokumenty', lastPer(rows, (r) => r.obiekt));
     }
 
     // Księgowania. Each key is absent in backups written before it existed.

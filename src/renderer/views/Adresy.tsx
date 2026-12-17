@@ -11,6 +11,7 @@ import {
   ZarzadOsoba,
 } from '../../shared/types';
 import { normalizeIdentyfikacja, pustaIdentyfikacja } from '../../shared/adres-identyfikacja';
+import { dokumentyWedlugAdresu, type AdresDokumentyStan } from '../../shared/adres-dokumenty';
 import { brakujacePowierzchnie, normalizePowierzchnie, pustePowierzchnie } from '../../shared/adres-powierzchnie';
 import { translations, Language } from '../translations';
 import { useNotify } from '../components/Notifications';
@@ -28,6 +29,7 @@ import { foldSummary } from '../components/adresy/adresyShared';
 import { AccountTypesPanel } from '../components/adresy/AccountTypes';
 import { ApartmentMappingsEditor, ApartmentMappingsModal } from '../components/adresy/ApartmentMappings';
 import { ZarzadEditor, ZarzadModal } from '../components/adresy/Zarzad';
+import { UchwalyZarzadu, uchwalaTytul } from '../components/adresy/UchwalyZarzadu';
 import { ZgnUnitsPanel, ZgnUnitsModal } from '../components/adresy/ZgnUnits';
 import { IdentyfikacjaSection } from '../components/adresy/IdentyfikacjaSection';
 import { PowierzchnieSection } from '../components/adresy/PowierzchnieSection';
@@ -104,6 +106,10 @@ const Adresy: React.FC<AdresyProps> = ({
   // copy would reopen showing the list as it was before the save.
   const [mappingsAdresId, setMappingsAdresId] = useState<number | null>(null);
   const [zarzadAdresId, setZarzadAdresId] = useState<number | null>(null);
+  // The resolutions electing the boards — read apart from the addresses, so a
+  // database without their table only lacks this list.
+  const [dokumentyStan, setDokumentyStan] = useState<AdresDokumentyStan>({ dostepne: false, dokumenty: [] });
+  const dokumentyByAdres = useMemo(() => dokumentyWedlugAdresu(dokumentyStan.dokumenty), [dokumentyStan]);
   const mappingsAdres = adresy.find((a) => a.id === mappingsAdresId) ?? null;
   const zarzadAdres = adresy.find((a) => a.id === zarzadAdresId) ?? null;
 
@@ -153,12 +159,22 @@ const Adresy: React.FC<AdresyProps> = ({
       setBanks(banksData);
       setKontoTypy(kontoTypyData);
       setZgnJednostki(zgnData);
+      // Only once the addresses came: when those fail, one error says it.
+      void loadDokumenty();
     } catch (error) {
       console.error('Error loading adresy:', error);
       // Said out loud: an empty table with no word why reads as "no addresses".
       notify.error(t.adresyLoadError);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadDokumenty = async () => {
+    try {
+      setDokumentyStan(await window.electronAPI.adresyDokumenty());
+    } catch (error: unknown) {
+      notify.error(ipcErrorMessage(error, t.errorUnexpected), t.uchwalyLoadError);
     }
   };
 
@@ -859,6 +875,32 @@ const Adresy: React.FC<AdresyProps> = ({
                       />
                     </FormSection>
 
+                    {dokumentyStan.dostepne && (
+                      <FormSection
+                        icon="file-text"
+                        title={t.uchwalyTitle}
+                        description={t.uchwalyDesc}
+                        collapsible={foldEdit}
+                        defaultCollapsed
+                        collapsedSummary={foldSummary(
+                          (editingAdres ? dokumentyByAdres.get(editingAdres.id) ?? [] : []).map((d) =>
+                            uchwalaTytul(d, t, language),
+                          ),
+                          t.uchwalyEmpty,
+                          2,
+                        )}
+                      >
+                        <UchwalyZarzadu
+                          language={language}
+                          adresId={editingAdres?.id ?? null}
+                          adresNazwa={editingAdres?.nazwa ?? (newNazwa.trim() || t.addNewAdres)}
+                          dokumenty={editingAdres ? dokumentyByAdres.get(editingAdres.id) ?? [] : []}
+                          onChanged={() => void loadDokumenty()}
+                          inForm
+                        />
+                      </FormSection>
+                    )}
+
                     <PowierzchnieSection
                       key={editingAdres?.id ?? 'new'}
                       t={t}
@@ -939,6 +981,7 @@ const Adresy: React.FC<AdresyProps> = ({
                         jednostka={adres.zgnJednostkaId != null ? zgnById.get(adres.zgnJednostkaId) : undefined}
                         kontoTypyById={kontoTypyById}
                         missingOf={missingOf}
+                        uchwalyCount={dokumentyByAdres.get(adres.id)?.length ?? 0}
                         language={language}
                         onEdit={onEditRow}
                         onDelete={onDeleteRow}
@@ -979,6 +1022,8 @@ const Adresy: React.FC<AdresyProps> = ({
             language={language}
             onClose={() => setZarzadAdresId(null)}
             onSaved={loadData}
+            uchwaly={dokumentyStan.dostepne ? dokumentyByAdres.get(zarzadAdres.id) ?? [] : null}
+            onUchwalyChanged={() => void loadDokumenty()}
           />
         )}
 

@@ -26,6 +26,13 @@ const IPC_CHANNELS = {
   ADD_ADRES: 'db:add-adres',
   UPDATE_ADRES: 'db:update-adres',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
+  ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',
+  ADRESY_DOKUMENT_PICK: 'adresy:dokument-pick',
+  ADRESY_DOKUMENT_ADD: 'adresy:dokument-add',
+  ADRESY_DOKUMENT_UPDATE: 'adresy:dokument-update',
+  ADRESY_DOKUMENT_DELETE: 'adresy:dokument-delete',
+  ADRESY_DOKUMENT_PREVIEW: 'adresy:dokument-preview',
+  ADRESY_DOKUMENT_DOWNLOAD: 'adresy:dokument-download',
   SET_ADRES_IDENTYFIKACJA: 'db:set-adres-identyfikacja',
   SET_ADRES_POWIERZCHNIE: 'db:set-adres-powierzchnie',
   ADRESY_ZASIL_Z_DN1: 'db:adresy-zasil-z-dn1',
@@ -639,6 +646,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getZgnPelnomocnicy: () => ipcRenderer.invoke(IPC_CHANNELS.GET_ZGN_PELNOMOCNICY),
   setAdresZarzad: (id: number, zarzad: unknown[]) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_ADRES_ZARZAD, id, zarzad),
+  adresyDokumenty: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENTY_GET),
+  adresDokumentPick: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_PICK),
+  adresDokumentAdd: (token: string, adresId: number, opis: unknown) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_ADD, token, adresId, opis),
+  adresDokumentUpdate: (id: number, opis: unknown) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_UPDATE, id, opis),
+  adresDokumentDelete: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_DELETE, id),
+  adresDokumentPreview: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_PREVIEW, id),
+  adresDokumentDownload: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_DOWNLOAD, id),
   setAdresIdentyfikacja: (id: number, identyfikacja: unknown) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_ADRES_IDENTYFIKACJA, id, identyfikacja),
   setAdresPowierzchnie: (id: number, powierzchnie: unknown) =>

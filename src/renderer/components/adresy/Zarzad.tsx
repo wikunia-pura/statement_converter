@@ -7,6 +7,8 @@ import { FormField, FormRow, FormSection, RequiredNote } from '../FormSection';
 import Icon from '../Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { ipcErrorMessage } from '../../ipcError';
+import type { AdresDokument } from '../../../shared/adres-dokumenty';
+import { UchwalyZarzadu } from './UchwalyZarzadu';
 
 interface ZarzadPersonFormModalProps {
   language: Language;
@@ -254,14 +256,18 @@ export const ZarzadEditor: React.FC<ZarzadEditorProps> = ({
 
 /**
  * A community's board, in a modal like the apartment rules, opened from the
- * address list. Every change saves the whole list at once.
+ * address list. Every change saves the whole list at once. Below the people,
+ * the resolutions that elected them.
  */
 export const ZarzadModal: React.FC<{
   adres: Adres;
   language: Language;
   onClose: () => void;
   onSaved: () => void;
-}> = ({ adres, language, onClose, onSaved }) => {
+  /** The community's resolutions; null while the feature's SQL has not been run (the section is then not shown). */
+  uchwaly: AdresDokument[] | null;
+  onUchwalyChanged: () => void;
+}> = ({ adres, language, onClose, onSaved, uchwaly, onUchwalyChanged }) => {
   const t = translations[language];
   const [members, setMembers] = useState<ZarzadOsoba[]>(adres.zarzad || []);
   const [error, setError] = useState<string | null>(null);
@@ -297,6 +303,17 @@ export const ZarzadModal: React.FC<{
             isSaving={isSaving}
             error={error}
           />
+          {uchwaly && (
+            <FormSection icon="file-text" title={t.uchwalyTitle} description={t.uchwalyDesc}>
+              <UchwalyZarzadu
+                language={language}
+                adresId={adres.id}
+                adresNazwa={adres.nazwa}
+                dokumenty={uchwaly}
+                onChanged={onUchwalyChanged}
+              />
+            </FormSection>
+          )}
         </div>
         <ModalFooter onCancel={onClose} cancelLabel={t.close} />
       </div>

@@ -6,6 +6,7 @@ import type { PodatekZusPlatnik, PodatekZusRozliczenie } from './podatki-zus';
 import type { ZusSrodowisko, ZusWysylka } from './zus-ewd';
 import type { EDeklaracjeSrodowisko, EDeklaracjeWysylka } from './e-deklaracje';
 import type { Pozew, PozwyStawkaZapis } from './pozwy';
+import type { AdresDokument } from './adres-dokumenty';
 
 export interface Bank {
   id: number;
@@ -3061,6 +3062,10 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * something that no longer fits in a request), the bytes in the bucket
  * `archiwum` for the same reason (`archiwumPliki` carries their descriptions;
  * those files are an extra copy of what stays on the computers anyway), the
+ * bytes in the bucket `adresy-dokumenty` (`adresyDokumenty` carries each
+ * document's description and object key, so after a restore the list points at
+ * the same scans; the scans themselves are kept only there, so the bucket is the
+ * one copy — the same trade as the Zadania attachments), the
  * module files on disk (mailing PDFs, attachment copies) — history entries stay
  * readable without them — and `userData/zaliczki-cache` (the per-page OCR
  * results for "Podsumowanie zaliczek"). That cache is derived, not authored: its
@@ -3193,6 +3198,13 @@ export interface BackupData {
      */
     archiwumPliki?: ArchiwumPlik[];
     /**
+     * Documents of the communities (the resolutions electing a board) — the
+     * descriptions; the bytes stay in the bucket `adresy-dokumenty`. Linked to
+     * the community by id, or by name when the id is not among the backup's.
+     * Absent in backups written before it existed.
+     */
+    adresyDokumenty?: AdresDokument[];
+    /**
      * Only the `PORTABLE_SETTINGS`. Backups written before the list existed carry
      * every setting, the machine-local ones too — a restore ignores those.
      */
@@ -3259,6 +3271,7 @@ export interface BackupCounts {
   pozwySadowe: number;
   pozwyStawki: number;
   archiwumPliki: number;
+  adresyDokumenty: number;
 }
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -3307,6 +3320,7 @@ export function countBackup(data: BackupData): BackupCounts {
     pozwySadowe: data.data.pozwySadowe?.length ?? 0,
     pozwyStawki: data.data.pozwyStawki?.length ?? 0,
     archiwumPliki: data.data.archiwumPliki?.length ?? 0,
+    adresyDokumenty: data.data.adresyDokumenty?.length ?? 0,
   };
 }
 
@@ -3336,6 +3350,14 @@ export const IPC_CHANNELS = {
   ADD_ADRES: 'db:add-adres',
   UPDATE_ADRES: 'db:update-adres',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
+  // Documents of a community (supabase/adresy-dokumenty.sql)
+  ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',
+  ADRESY_DOKUMENT_PICK: 'adresy:dokument-pick',
+  ADRESY_DOKUMENT_ADD: 'adresy:dokument-add',
+  ADRESY_DOKUMENT_UPDATE: 'adresy:dokument-update',
+  ADRESY_DOKUMENT_DELETE: 'adresy:dokument-delete',
+  ADRESY_DOKUMENT_PREVIEW: 'adresy:dokument-preview',
+  ADRESY_DOKUMENT_DOWNLOAD: 'adresy:dokument-download',
   SET_ADRES_IDENTYFIKACJA: 'db:set-adres-identyfikacja',
   SET_ADRES_POWIERZCHNIE: 'db:set-adres-powierzchnie',
   ADRESY_ZASIL_Z_DN1: 'db:adresy-zasil-z-dn1',

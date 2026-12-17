@@ -463,7 +463,8 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{podatkiCitUstawienia}', String(counts.podatkiCitUstawienia))
       .replace('{pozwySadowe}', String(counts.pozwySadowe))
       .replace('{pozwyStawki}', String(counts.pozwyStawki))
-      .replace('{archiwumPliki}', String(counts.archiwumPliki));
+      .replace('{archiwumPliki}', String(counts.archiwumPliki))
+      .replace('{adresyDokumenty}', String(counts.adresyDokumenty));
   };
 
   const handleDownloadInstaller = async () => {

@@ -83,6 +83,14 @@ import {
   storeThumbnail,
   AttachmentRefusal,
 } from './zadaniaStorage';
+import {
+  checkDokumentFile,
+  localDokumentCopy,
+  downloadDokument,
+  removeDokumenty,
+  uploadDokument,
+} from './adresDokumenty';
+import type { AdresDokument, AdresDokumentOdmowa } from '../shared/adres-dokumenty';
 import { randomUUID } from 'crypto';
 import {
   consumeSessionExpiryNotice,
@@ -124,7 +132,7 @@ import {
 } from './mailing/service';
 import { verifySmtp } from './mailing/sender';
 import { uniquePath } from './mailing/service';
-import { checkLocalPathString, checkOpenablePath, isInsideDir } from './pathGuards';
+import { checkLocalPathString, checkOpenablePath, isInsideDir, safeFileName } from './pathGuards';
 import { parseSprawozdaniaPdf } from './zebrania/sprawozdanieParser';
 import { nazwaPliku, planPdf, planXlsx, sprawozdaniePdf, sprawozdanieXlsx } from './zebrania/dokumenty';
 import { kalendarzPdf, kalendarzPdfName } from './kalendarz/pdf';
@@ -1168,13 +1176,19 @@ function setupIpcHandlers() {
     }
   });
 
+  // A community's documents go with it: the rows by the foreign key, the files
+  // here, read before the delete (afterwards nothing says which they were).
   ipcMain.handle(IPC_CHANNELS.DELETE_ADRES, async (_, id: number) => {
+    const obiekty = await database.adresDokumentyObiekty(id);
     await database.deleteAdres(id);
+    void removeDokumenty(obiekty);
     return true;
   });
 
   ipcMain.handle(IPC_CHANNELS.DELETE_ALL_ADRESY, async () => {
+    const obiekty = await database.adresDokumentyObiekty();
     await database.deleteAllAdresy();
+    void removeDokumenty(obiekty);
     return true;
   });
 
@@ -5808,32 +5822,137 @@ function setupIpcHandlers() {
     return true;
   });
 
-  // A PDF's preview from the scan report: a small window over the app, with
-  // Chromium's own PDF viewer — so a file the scan could not place can be read
-  // without leaving the dialog. Falls back to the system's viewer.
-  ipcMain.handle(IPC_CHANNELS.PREVIEW_PDF, async (_, requestedPath: string) => {
-    const filePath = checkOpenablePath(requestedPath, { networkRoots: configuredFolders() });
-    if (!filePath || !/\.pdf$/i.test(filePath)) return false;
-    if (!fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) return false;
-    const pdfUrl = pathToFileURL(filePath).toString();
+  /**
+   * A small window over the app showing a checked local file — a PDF in
+   * Chromium's own viewer, a picture as it is. Falls back to the system's
+   * viewer when the window cannot show it.
+   */
+  const showPreviewWindow = async (filePath: string, title: string): Promise<boolean> => {
+    const fileUrl = pathToFileURL(filePath).toString();
     const preview = new BrowserWindow({
       parent: mainWindow ?? undefined,
       width: 920,
       height: 1080,
-      title: path.basename(filePath),
+      title,
       autoHideMenuBar: true,
       webPreferences: { plugins: true, contextIsolation: true, nodeIntegration: false, sandbox: true },
     });
+    // The window keeps the file's name, not the one a PDF carries inside.
+    preview.on('page-title-updated', (e) => e.preventDefault());
     // A PDF can carry links: the window stays on the file it was opened for.
-    lockNavigation(preview.webContents, (url) => url.split('#')[0] === pdfUrl);
+    lockNavigation(preview.webContents, (url) => url.split('#')[0] === fileUrl);
     try {
-      await preview.loadURL(pdfUrl);
+      await preview.loadURL(fileUrl);
       return true;
     } catch (error: unknown) {
-      log.warn('[PREVIEW] PDF viewer failed, opening with the system viewer:', getErrorMessage(error));
+      log.warn('[PREVIEW] viewer failed, opening with the system viewer:', getErrorMessage(error));
       if (!preview.isDestroyed()) preview.destroy();
       return (await shell.openPath(filePath)) === '';
     }
+  };
+
+  // A PDF's preview from the scan report — so a file the scan could not place
+  // can be read without leaving the dialog.
+  ipcMain.handle(IPC_CHANNELS.PREVIEW_PDF, async (_, requestedPath: string) => {
+    const filePath = checkOpenablePath(requestedPath, { networkRoots: configuredFolders() });
+    if (!filePath || !/\.pdf$/i.test(filePath)) return false;
+    if (!fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) return false;
+    return showPreviewWindow(filePath, path.basename(filePath));
+  });
+
+  /* ---------------- Adresy — documents (resolutions electing a board) ---------------- */
+
+  ipcMain.handle(IPC_CHANNELS.ADRESY_DOKUMENTY_GET, async () => database.getAdresyDokumentyStan());
+
+  // Picking and uploading are two calls, as in Zadania: the dialog can stay open
+  // for minutes, and the path never comes back from the renderer — a token does.
+  const pendingDokumentPicks = new Map<string, string>();
+
+  ipcMain.handle(IPC_CHANNELS.ADRESY_DOKUMENT_PICK, async () => {
+    const result = await showOpenDialog(mainWindow!, {
+      properties: ['openFile'],
+      filters: [{ name: 'PDF, JPG, PNG', extensions: ['pdf', 'jpg', 'jpeg', 'png'] }],
+    });
+    if (result.canceled || result.filePaths.length === 0) return null;
+    const filePath = result.filePaths[0];
+    const checked = await checkDokumentFile(filePath);
+    if (!checked.ok) return { ok: false as const, error: checked.error };
+    const token = randomUUID();
+    pendingDokumentPicks.set(token, filePath);
+    return { ok: true as const, token, nazwa: path.basename(filePath), rozmiar: checked.size };
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.ADRESY_DOKUMENT_ADD,
+    async (
+      _,
+      token: string,
+      adresId: number,
+      opis: unknown,
+    ): Promise<{ ok: true; dokument: AdresDokument } | { ok: false; error: AdresDokumentOdmowa | 'failed' }> => {
+      const filePath = pendingDokumentPicks.get(String(token));
+      pendingDokumentPicks.delete(String(token));
+      if (!filePath || !Number.isInteger(adresId)) return { ok: false, error: 'failed' };
+      let obiekt: string | null = null;
+      try {
+        const session = await authService.getSession();
+        const sent = await uploadDokument(filePath);
+        obiekt = sent.obiekt;
+        const o = (opis ?? {}) as { numer?: unknown; dataDokumentu?: unknown };
+        const dokument = await database.addAdresDokument({
+          adresId,
+          rodzaj: 'uchwala_zarzad',
+          nazwa: sent.nazwa,
+          numer: String(o.numer ?? ''),
+          dataDokumentu: o.dataDokumentu == null ? null : String(o.dataDokumentu),
+          obiekt: sent.obiekt,
+          rozmiar: sent.rozmiar,
+          dodanyBy: session?.email ?? '',
+        });
+        return { ok: true, dokument };
+      } catch (error: unknown) {
+        // The file went up but its row did not: it would be a file nobody lists.
+        if (obiekt) void removeDokumenty([obiekt]);
+        const message = error instanceof Error ? error.message : String(error);
+        if (['too_large', 'not_a_file', 'unreadable', 'wrong_type'].includes(message)) {
+          return { ok: false, error: message as AdresDokumentOdmowa };
+        }
+        // A refusal worth its own words (the community is gone) reaches the renderer as one.
+        if (error instanceof AppError) throw error;
+        log.error('[ADRESY] document upload failed:', message);
+        return { ok: false, error: 'failed' };
+      }
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.ADRESY_DOKUMENT_UPDATE, async (_, id: number, opis: unknown) =>
+    database.updateAdresDokumentOpis(Number(id), opis),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.ADRESY_DOKUMENT_DELETE, async (_, id: number) => {
+    const obiekt = await database.deleteAdresDokument(Number(id));
+    if (obiekt) void removeDokumenty([obiekt]);
+    return true;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.ADRESY_DOKUMENT_PREVIEW, async (_, id: number) => {
+    const dokument = await database.getAdresDokument(Number(id));
+    if (!dokument) throw new AppError('adresDokumentNieMa');
+    const copy = checkOpenablePath(await localDokumentCopy(dokument.obiekt));
+    if (!copy) return false;
+    return showPreviewWindow(copy, dokument.nazwa);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.ADRESY_DOKUMENT_DOWNLOAD, async (_, id: number) => {
+    const dokument = await database.getAdresDokument(Number(id));
+    if (!dokument) throw new AppError('adresDokumentNieMa');
+    // Where to, before fetching: the dialog comes at once, and a cancel costs no download.
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      defaultPath: safeFileName(dokument.nazwa, 'uchwala.pdf'),
+    });
+    if (result.canceled || !result.filePath) return null;
+    await fs.promises.writeFile(result.filePath, await downloadDokument(dokument.obiekt));
+    return result.filePath;
   });
 
   /* ------------------------- Meeting locations ------------------------- */

@@ -18,6 +18,7 @@ export const AdresRow = React.memo(function AdresRow({
   jednostka,
   kontoTypyById,
   missingOf,
+  uchwalyCount,
   language,
   onEdit,
   onDelete,
@@ -29,6 +30,8 @@ export const AdresRow = React.memo(function AdresRow({
   jednostka: ZgnJednostka | undefined;
   kontoTypyById: Map<number, KontoTyp>;
   missingOf: (a: Adres) => string[];
+  /** How many resolutions electing the board the community has — a number, so the row's memo holds. */
+  uchwalyCount: number;
   language: Language;
   onEdit: (adres: Adres) => void;
   onDelete: (id: number) => void;
@@ -124,17 +127,24 @@ export const AdresRow = React.memo(function AdresRow({
           type="button"
           className={`button button-small button-ghost count-button${zarzadCount === 0 ? ' is-zero' : ''}`}
           onClick={() => onZarzad(adres.id)}
-          data-tip={
-            zarzadCount > 0
-              ? adres.zarzad!.map((m) => m.imieNazwisko).join(', ')
-              : t.zarzadTitle
-          }
+          data-tip={[
+            zarzadCount > 0 ? adres.zarzad!.map((m) => m.imieNazwisko).join(', ') : t.zarzadTitle,
+            uchwalyCount > 0 ? t.uchwalyCountTip.replace('{n}', String(uchwalyCount)) : '',
+          ]
+            .filter(Boolean)
+            .join('\n')}
           aria-label={`${t.zarzadTitle}: ${zarzadCount}`}
         >
           {zarzadCount > 0 ? (
             <><Icon name="users" size={13} />{zarzadCount}</>
           ) : (
             <><Icon name="plus" size={13} />{t.add}</>
+          )}
+          {uchwalyCount > 0 && (
+            <span className="count-button__extra">
+              <Icon name="file-text" size={12} />
+              {uchwalyCount}
+            </span>
           )}
         </button>
       </td>

@@ -69,6 +69,18 @@ export const APP_ERRORS = {
     pl: 'Wspólnota o tej nazwie już istnieje.',
     en: 'A community with this name already exists.',
   },
+  adresDokumentBrakAdresu: {
+    pl: 'Tej wspólnoty już nie ma — odśwież listę adresów.',
+    en: 'This community no longer exists — refresh the address list.',
+  },
+  adresDokumentNieMa: {
+    pl: 'Tego dokumentu już nie ma — ktoś go usunął. Odśwież listę.',
+    en: 'This document no longer exists — someone deleted it. Refresh the list.',
+  },
+  adresDokumentPobieranie: {
+    pl: 'Nie udało się pobrać dokumentu z chmury. Sprawdź połączenie i spróbuj ponownie.',
+    en: 'Could not download the document from the cloud. Check the connection and try again.',
+  },
   adresGone: {
     pl: 'Adres nie istnieje — mógł zostać usunięty.',
     en: 'The address no longer exists — it may have been deleted.',

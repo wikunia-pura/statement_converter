@@ -21,6 +21,7 @@ import { Bank, Converter, AppSettings, ConversionHistory, ConversionSummary, Kon
   KsiegowaniePrzypisanie, KsiegowanieNieksiegowalne, KsiegowanieUwaga, KsiegowaniePlik, ScanDecision, ScanProgress, ScanReport, Zadanie, ZadanieInput, ZadanieStatus, ZadanieZalacznik, ZadanieKomentarz, ZadanieKomentarzInput, ZadanieKomentarzPodsumowanie, ZadanieNotatka, MailingAdresaci, MailingTypDef, MailingKalendarzContext, MailingZebranieContext, MailingExportRequest, MailingExportResult, Zebranie, ZebranieInput, ZebranieDokumentKlucz, ZebranieWersja, ZebranieWersjaInput, SprawozdaniaImportResult, SprawozdanieExportRequest, PlanWlasny, PlanWlasnyExportRequest, PodatekNieruchomosci, PodatekNieruchomosciDane, PodatkiImportResult, PodatkiPdfWszystkieResult, PodatkiPodpisPostep, PodatkiPodpisWieleResult, PodatkiStawki, PodatkiStawkiDane, AdresIdentyfikacja, AdresPowierzchnie, AdresyZasilenieResult, PodatekCit, PodatekCitDane, PodatkiCitPlikiResult, PodatkiCitUpoResult, PodatkiCitUstawienia, CitAiPozycja, CitAiPrzyklad, CitAiWynik, PodpisKartaStan, PodpisSlad, PodpisWybor, PodpisPdfAnaliza, PodpisPdfWynik, PodpisHistoriaEntry, ZebraniePakietRequest, SprawozdanieZapisane, SprawozdanieWstepTekst, SprawozdanieLaczenie, SprawozdanieLaczeniePropozycja, SprawozdanieGrupowanie, SprawozdanieCel, PlanGospodarczy, PlanZaliczkaAiPropozycja, ZebraniaWspolnota, AdresUdzialy, ZebraniaUstawienia, ZebranieDokumentRequest } from '../shared/types';
 import type { ArchiwumPobieranieZdarzenie, ArchiwumStan, BackupSectionKey, ZadaniePatch } from '../shared/types';
 import type { Pozew, PozewDane, PozewKsiegowania, PozewSkrot, PozewStatus, PozwyStawkiStan, PozwyXlsWynik } from '../shared/pozwy';
+import type { AdresDokument, AdresDokumentOdmowa, AdresDokumentOpis, AdresDokumentyStan } from '../shared/adres-dokumenty';
 
 // Zaliczki shared types (referenced by the main-process helpers)
 export type ZaliczkiCategory =
@@ -477,6 +478,28 @@ interface ElectronAPI {
   setZgnAdresy: (jednostkaId: number, adresIds: number[]) => Promise<boolean>;
   /** Replace a community's board — the whole list, as the modal holds it. */
   setAdresZarzad: (id: number, zarzad: ZarzadOsoba[]) => Promise<boolean>;
+  /** Every community's documents, and whether the feature is there (false while its SQL has not been run). */
+  adresyDokumenty: () => Promise<AdresDokumentyStan>;
+  /** Pick a file to add; the path stays in the main process, the renderer gets a token. null = cancelled. */
+  adresDokumentPick: () => Promise<
+    | null
+    | { ok: false; error: AdresDokumentOdmowa }
+    | { ok: true; token: string; nazwa: string; rozmiar: number }
+  >;
+  /** Upload the picked file and add it to the community. */
+  adresDokumentAdd: (
+    token: string,
+    adresId: number,
+    opis: AdresDokumentOpis,
+  ) => Promise<{ ok: true; dokument: AdresDokument } | { ok: false; error: AdresDokumentOdmowa | 'failed' }>;
+  /** Change a document's number and date. */
+  adresDokumentUpdate: (id: number, opis: AdresDokumentOpis) => Promise<AdresDokument>;
+  /** Delete a document: its row, then its file. */
+  adresDokumentDelete: (id: number) => Promise<boolean>;
+  /** Show a document in the app's viewer; false when it could not be shown. */
+  adresDokumentPreview: (id: number) => Promise<boolean>;
+  /** Save a copy where the person picks; the path, or null when cancelled. */
+  adresDokumentDownload: (id: number) => Promise<string | null>;
   /** Replace a community's tax identification (NIP, full name, seat, office…) — the whole record. */
   setAdresIdentyfikacja: (id: number, identyfikacja: AdresIdentyfikacja) => Promise<boolean>;
   /** Replace a community's areas (total, the city's, the leased) — the whole record. */

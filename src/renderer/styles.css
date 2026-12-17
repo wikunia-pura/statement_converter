@@ -1596,6 +1596,14 @@ td.nowrap, .nowrap { white-space: nowrap; }
 
 .button.count-button:hover:not(:disabled) { background: var(--accent-subtle); }
 
+/* A second count in the same button: the board's resolutions next to its people. */
+.button.count-button .count-button__extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+}
+
 .row-actions {
   display: inline-flex;
   align-items: center;

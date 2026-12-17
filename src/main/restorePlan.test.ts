@@ -306,4 +306,46 @@ describe('planRestore', () => {
     expect(archiwum.map((r) => [r.id, r.wpis, r.gzip])).toEqual([[2, 'w-2', true]]);
     expect(tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS))).not.toContain('archiwum_pliki');
   });
+
+  it('links a community document by id, then by name, and drops one without its community', () => {
+    const doc = (id: number, extra: Record<string, unknown> = {}) => ({
+      id,
+      adresId: 11,
+      adresNazwa: 'Lipowa 1',
+      rodzaj: 'uchwala_zarzad',
+      nazwa: `Uchwała ${id}.pdf`,
+      numer: ` ${id}/2020 `,
+      dataDokumentu: '2020-02-30',
+      obiekt: `0000000${id}-0000-4000-8000-000000000000.pdf`,
+      rozmiar: 1000,
+      dodanyBy: 'a@example.pl',
+      dodanyAt: T,
+      ...extra,
+    });
+    const plan = DatabaseService.planRestore(
+      backup({
+        adresy: [adres(11, 'Lipowa 1'), adres(12, 'Brzozowa 2')],
+        adresyDokumenty: [
+          // The community renamed since: the id still finds it, and the row takes its name.
+          doc(1, { adresNazwa: 'Lipowa 1 (stara nazwa)', dataDokumentu: '2020-03-01' }),
+          // An id the backup does not carry: the name does.
+          doc(2, { adresId: 99, adresNazwa: 'brzozowa 2' }),
+          // Neither: the document has no community to belong to.
+          doc(3, { adresId: 98, adresNazwa: 'Nie ma takiej' }),
+          // Not a key the app makes.
+          doc(4, { obiekt: '../escape.pdf' }),
+          doc(5, { rodzaj: 'faktura' }),
+        ],
+      }),
+      NO_LOOKUPS,
+    );
+    expect(
+      rows(plan, 'adresy_dokumenty')!.map((r) => [r.id, r.adres_id, r.adres_nazwa, r.numer, r.data_dokumentu]),
+    ).toEqual([
+      [1, 11, 'Lipowa 1', '1/2020', '2020-03-01'],
+      // 30 February is no day: the date goes, the document stays.
+      [2, 12, 'Brzozowa 2', '2/2020', null],
+    ]);
+    expect(tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS))).not.toContain('adresy_dokumenty');
+  });
 });

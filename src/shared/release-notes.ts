@@ -84,17 +84,47 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '13.2.0',
-    date: '2026-12-13',
+    version: '13.3.0',
+    date: '2026-12-17',
     title:
-      'Pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+      'Uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
     tagline:
-      'Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+      'Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
     stats: [
-      { value: '8', label: 'nowych funkcji' },
+      { value: '9', label: 'nowych funkcji' },
       { value: '4', label: 'usprawnienia' },
     ],
     highlights: [
+      {
+        id: 'uchwaly-zarzadu',
+        kind: 'new',
+        icon: 'file-text',
+        title: 'Uchwały o wyborze zarządu przy wspólnocie',
+        summary:
+          'Do każdego adresu dołączysz skany uchwał, którymi wspólnota wybrała lub zmieniła zarząd — z numerem i datą, do podglądu i pobrania przez każdego w biurze.',
+        details: [
+          'Skany są w chmurze, więc widzi je każdy komputer. Pierwsza paczka uchwał jest już wgrana.',
+        ],
+        where: ['Adresy', 'Zarząd', 'Uchwały o wyborze zarządu'],
+        steps: [
+          {
+            do: 'W „Adresach” kliknij przycisk „Zarząd” w wierszu wspólnoty.',
+            then: 'W okienku zarządu, pod składem, jest lista „Uchwały o wyborze zarządu”. Liczba na przycisku „Zarząd” mówi, ile uchwał ma wspólnota.',
+          },
+          {
+            do: 'Kliknij „Dodaj uchwałę”, wybierz plik (PDF, JPG albo PNG, do 10 MB) i opcjonalnie przepisz numer i datę uchwały.',
+            then: 'Uchwała od razu pojawia się na liście — zapisuje się bez osobnego „Zapisz”.',
+          },
+          {
+            do: 'Przy uchwale kliknij „Podgląd”, „Pobierz kopię” albo „Zmień numer i datę”.',
+            then: 'Podgląd otwiera skan w osobnym okienku aplikacji, a kopia zapisuje się w wybranym folderze.',
+          },
+        ],
+        expect: [
+          'Tę samą listę znajdziesz w formularzu adresu, pod sekcją zarządu. Uchwałę dodasz dopiero do zapisanego adresu.',
+          'Usunięcie uchwały usuwa plik z chmury dla wszystkich, a usunięcie adresu — także jego uchwały.',
+        ],
+      },
       {
         id: 'pliki-w-chmurze',
         kind: 'new',

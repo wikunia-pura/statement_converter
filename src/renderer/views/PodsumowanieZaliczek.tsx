@@ -14,6 +14,7 @@ import type {
   ZaliczkiPropertyData,
 } from '../electronAPI';
 import { Spinner } from '../components/Loader';
+import TableScroll from '../components/TableScroll';
 
 export interface ZaliczkiFileEntry {
   fileName: string;
@@ -407,119 +408,121 @@ const PodsumowanieZaliczek: React.FC<Props> = ({
           }
         >
           {files.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th className="data-table__index">#</th>
-                  <th>{t.zaliczkiFile}</th>
-                  <th>{t.zaliczkiMonth}</th>
-                  <th>{t.zaliczkiStatus}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((f, idx) => {
-                  const { month, year: fy } = monthFromFilename(f.fileName);
-                  const badgeClass =
-                    f.status === 'done' ? 'status-success' : f.status === 'error' ? 'status-error' : 'status-pending';
-                  const badgeText =
-                    f.status === 'done'
-                      ? t.success
-                      : f.status === 'error'
-                        ? t.error
-                        : f.status === 'running'
-                          ? t.zaliczkiStatusRunning
-                          : t.pending;
-                  return (
-                    <tr key={f.filePath} className={f.status === 'running' ? 'processing-row' : ''}>
-                      {f.status === 'running' ? (
-                        <td colSpan={5}>
-                          <div className="processing-loader">
-                            <Spinner />
-                            <div className="loader-content">
-                              <span className="loader-text">
-                                {t.zaliczkiStatusRunning}: <strong>{f.fileName}</strong>
-                              </span>
-                              <span className="loader-subtext">{describeProgress(progress[f.filePath], t)}</span>
-                            </div>
-                          </div>
-                        </td>
-                      ) : (
-                        <>
-                          <td className="data-table__index">{idx + 1}</td>
-                          <td className="data-table__name">
-                            <span className="cell-title cell-wrap">{f.fileName}</span>
-                          </td>
-                          <td>
-                            {f.status === 'done' && f.result ? (
-                              <MonthYearPicker
-                                month={f.result.month}
-                                year={f.result.year}
-                                onMonthChange={(m) => updateFileMonthYear(f.filePath, { month: m })}
-                                onYearChange={(y) => updateFileMonthYear(f.filePath, { year: y })}
-                                missingLabel={t.zaliczkiMissingMonth}
-                                language={language}
-                              />
-                            ) : month ? (
-                              `${monthShort(month, language)} ${fy}`
-                            ) : (
-                              <span className="cell-empty">—</span>
-                            )}
-                          </td>
-                          <td>
-                            <span className={`status-badge ${badgeClass}`}>{badgeText}</span>
-                            {f.error && (
-                              <button
-                                type="button"
-                                className="cell-error-detail"
-                                onClick={() => navigator.clipboard.writeText(f.error || '')}
-                                data-tip={`${t.convErrorCopy}\n\n${f.error}`}
-                              >
-                                {f.error.slice(0, 80)}
-                              </button>
-                            )}
-                          </td>
-                          <td className="data-table__actions">
-                            <div className="row-actions">
-                              {(f.status === 'pending' || f.status === 'error') && (
-                                <button
-                                  type="button"
-                                  className="button button-small button-secondary"
-                                  onClick={() => runOcrOne(f.filePath)}
-                                  disabled={isProcessing}
-                                >
-                                  <Icon name="bot" size={13} /> {t.zaliczkiRunOcr}
-                                </button>
-                              )}
-                              {f.status === 'done' && (
-                                <button
-                                  type="button"
-                                  className="button button-small button-subtle"
-                                  onClick={() => runOcrOne(f.filePath, true)}
-                                  disabled={isProcessing}
-                                >
-                                  <Icon name="refresh" size={13} /> {t.zaliczkiRunOcrAgain}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="button button-ghost button-icon icon-danger"
-                                onClick={() => removeFile(f.filePath)}
-                                disabled={isProcessing}
-                                data-tip={t.remove}
-                                aria-label={`${t.remove}: ${f.fileName}`}
-                              >
-                                <Icon name="trash" size={15} />
-                              </button>
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="data-table__index">#</th>
+                    <th>{t.zaliczkiFile}</th>
+                    <th>{t.zaliczkiMonth}</th>
+                    <th>{t.zaliczkiStatus}</th>
+                    <th className="data-table__actions">{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {files.map((f, idx) => {
+                    const { month, year: fy } = monthFromFilename(f.fileName);
+                    const badgeClass =
+                      f.status === 'done' ? 'status-success' : f.status === 'error' ? 'status-error' : 'status-pending';
+                    const badgeText =
+                      f.status === 'done'
+                        ? t.success
+                        : f.status === 'error'
+                          ? t.error
+                          : f.status === 'running'
+                            ? t.zaliczkiStatusRunning
+                            : t.pending;
+                    return (
+                      <tr key={f.filePath} className={f.status === 'running' ? 'processing-row' : ''}>
+                        {f.status === 'running' ? (
+                          <td colSpan={5}>
+                            <div className="processing-loader">
+                              <Spinner />
+                              <div className="loader-content">
+                                <span className="loader-text">
+                                  {t.zaliczkiStatusRunning}: <strong>{f.fileName}</strong>
+                                </span>
+                                <span className="loader-subtext">{describeProgress(progress[f.filePath], t)}</span>
+                              </div>
                             </div>
                           </td>
-                        </>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        ) : (
+                          <>
+                            <td className="data-table__index">{idx + 1}</td>
+                            <td className="data-table__name">
+                              <span className="cell-title cell-wrap">{f.fileName}</span>
+                            </td>
+                            <td>
+                              {f.status === 'done' && f.result ? (
+                                <MonthYearPicker
+                                  month={f.result.month}
+                                  year={f.result.year}
+                                  onMonthChange={(m) => updateFileMonthYear(f.filePath, { month: m })}
+                                  onYearChange={(y) => updateFileMonthYear(f.filePath, { year: y })}
+                                  missingLabel={t.zaliczkiMissingMonth}
+                                  language={language}
+                                />
+                              ) : month ? (
+                                `${monthShort(month, language)} ${fy}`
+                              ) : (
+                                <span className="cell-empty">—</span>
+                              )}
+                            </td>
+                            <td>
+                              <span className={`status-badge ${badgeClass}`}>{badgeText}</span>
+                              {f.error && (
+                                <button
+                                  type="button"
+                                  className="cell-error-detail"
+                                  onClick={() => navigator.clipboard.writeText(f.error || '')}
+                                  data-tip={`${t.convErrorCopy}\n\n${f.error}`}
+                                >
+                                  {f.error.slice(0, 80)}
+                                </button>
+                              )}
+                            </td>
+                            <td className="data-table__actions">
+                              <div className="row-actions">
+                                {(f.status === 'pending' || f.status === 'error') && (
+                                  <button
+                                    type="button"
+                                    className="button button-small button-secondary"
+                                    onClick={() => runOcrOne(f.filePath)}
+                                    disabled={isProcessing}
+                                  >
+                                    <Icon name="bot" size={13} /> {t.zaliczkiRunOcr}
+                                  </button>
+                                )}
+                                {f.status === 'done' && (
+                                  <button
+                                    type="button"
+                                    className="button button-small button-subtle"
+                                    onClick={() => runOcrOne(f.filePath, true)}
+                                    disabled={isProcessing}
+                                  >
+                                    <Icon name="refresh" size={13} /> {t.zaliczkiRunOcrAgain}
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="button button-ghost button-icon icon-danger"
+                                  onClick={() => removeFile(f.filePath)}
+                                  disabled={isProcessing}
+                                  data-tip={t.remove}
+                                  aria-label={`${t.remove}: ${f.fileName}`}
+                                >
+                                  <Icon name="trash" size={15} />
+                                </button>
+                              </div>
+                            </td>
+                          </>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
           ) : (
             <div className="form-empty">
               <Icon name="file-text" size={16} />

@@ -11,6 +11,7 @@ import { sanitizeHtml } from '../sanitize';
 import { MAILING_LOGO_SVG_DATA_URI } from '../../shared/mailing-logo';
 import { MailingOdbiorcyList } from './MailingRecipientsEditor';
 import { formatDateTime } from '../../shared/format';
+import TableScroll from './TableScroll';
 
 /**
  * One send, in full — extracted from the Mailing history so the Kalendarz can
@@ -142,25 +143,27 @@ const MailingDetailsModal: React.FC<DetailsModalProps> = ({ entry, language, onC
 
           {entry.fieldValues.length > 0 && (
             <FormSection icon="edit" title={t.mailingValuesTitle}>
-              <table className="form-table">
-                <thead>
-                  <tr>
-                    <th>{t.mailingFieldName}</th>
-                    <th>{t.mailingFieldText}</th>
-                    <th>{t.mailingFieldValue}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entry.fieldValues.map((f) => (
-                    <tr key={f.nazwa}>
-                      <td className="form-table__label">{f.nazwa}</td>
-                      <td>{f.tekst || <span className="cell-empty">—</span>}</td>
-                      {/* With the unit, exactly as the sent letter read it. */}
-                      <td>{formatFieldValue(f.wartosc, f) || <span className="cell-empty">—</span>}</td>
+              <TableScroll>
+                <table className="form-table">
+                  <thead>
+                    <tr>
+                      <th>{t.mailingFieldName}</th>
+                      <th>{t.mailingFieldText}</th>
+                      <th>{t.mailingFieldValue}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {entry.fieldValues.map((f) => (
+                      <tr key={f.nazwa}>
+                        <td className="form-table__label">{f.nazwa}</td>
+                        <td>{f.tekst || <span className="cell-empty">—</span>}</td>
+                        {/* With the unit, exactly as the sent letter read it. */}
+                        <td>{formatFieldValue(f.wartosc, f) || <span className="cell-empty">—</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
             </FormSection>
           )}
 

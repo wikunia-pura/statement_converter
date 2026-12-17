@@ -13,6 +13,7 @@ import {
   OdczytyConvertResult,
   OdczytySkipped,
 } from '../electronAPI';
+import TableScroll from '../components/TableScroll';
 
 export interface OdczytyFileEntry {
   filePath: string;
@@ -271,89 +272,91 @@ const OdczytyLicznikow: React.FC<Props> = ({
           }
         >
           {files.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th className="data-table__index">#</th>
-                  <th>{t.odczytyFile}</th>
-                  <th>{t.odczytySupplier}</th>
-                  <th>{t.odczytyCommunities}</th>
-                  <th>{t.odczytyDate}</th>
-                  <th>{t.odczytyReadings}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((f, idx) => (
-                  <tr key={f.filePath}>
-                    <td className="data-table__index">{idx + 1}</td>
-                    <td className="data-table__name">
-                      <span className="cell-title cell-wrap">{f.fileName}</span>
-                    </td>
-                    <td>
-                      {f.status === 'analyzing' ? (
-                        <span className="cell-empty">{t.odczytyAnalyzing}</span>
-                      ) : f.status === 'error' ? (
-                        <span className="status-badge status-error">{t.error}</span>
-                      ) : (
-                        <span className="status-badge status-success">{f.supplierLabel}</span>
-                      )}
-                    </td>
-                    <td>
-                      {f.status === 'error' ? (
-                        <span className="cell-warning is-danger cell-wrap">{f.error}</span>
-                      ) : (
-                        f.communities.join(', ') || <span className="cell-empty">—</span>
-                      )}
-                    </td>
-                    <td className="nowrap">{f.latestDate ?? <span className="cell-empty">—</span>}</td>
-                    <td className="nowrap">
-                      {f.status === 'ready' ? (
-                        <>
-                          {f.readingCount}
-                          {f.skippedCount > 0 && (
-                            <button
-                              type="button"
-                              className="button button-small button-subtle cell-inline-action"
-                              onClick={() => showSkipped([f])}
-                              data-tip={`${t.odczytySkipped}: ${f.skippedCount} — ${t.odczytySkippedShowDetails}`}
-                            >
-                              (−{f.skippedCount})
-                            </button>
-                          )}
-                        </>
-                      ) : (
-                        <span className="cell-empty">—</span>
-                      )}
-                    </td>
-                    <td className="data-table__actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="button button-small button-secondary"
-                          onClick={() => convertOne(f)}
-                          disabled={isProcessing || f.status !== 'ready' || f.readingCount === 0}
-                          data-tip={t.odczytyConvertOne}
-                        >
-                          <Icon name="arrow-right" size={13} />{' '}
-                          {convertingPath === f.filePath ? t.odczytyConverting : t.convert}
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-ghost button-icon icon-danger"
-                          onClick={() => removeFile(f.filePath)}
-                          disabled={isProcessing}
-                          data-tip={t.remove}
-                          aria-label={`${t.remove}: ${f.fileName}`}
-                        >
-                          <Icon name="trash" size={15} />
-                        </button>
-                      </div>
-                    </td>
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="data-table__index">#</th>
+                    <th>{t.odczytyFile}</th>
+                    <th>{t.odczytySupplier}</th>
+                    <th>{t.odczytyCommunities}</th>
+                    <th>{t.odczytyDate}</th>
+                    <th>{t.odczytyReadings}</th>
+                    <th className="data-table__actions">{t.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {files.map((f, idx) => (
+                    <tr key={f.filePath}>
+                      <td className="data-table__index">{idx + 1}</td>
+                      <td className="data-table__name">
+                        <span className="cell-title cell-wrap">{f.fileName}</span>
+                      </td>
+                      <td>
+                        {f.status === 'analyzing' ? (
+                          <span className="cell-empty">{t.odczytyAnalyzing}</span>
+                        ) : f.status === 'error' ? (
+                          <span className="status-badge status-error">{t.error}</span>
+                        ) : (
+                          <span className="status-badge status-success">{f.supplierLabel}</span>
+                        )}
+                      </td>
+                      <td>
+                        {f.status === 'error' ? (
+                          <span className="cell-warning is-danger cell-wrap">{f.error}</span>
+                        ) : (
+                          f.communities.join(', ') || <span className="cell-empty">—</span>
+                        )}
+                      </td>
+                      <td className="nowrap">{f.latestDate ?? <span className="cell-empty">—</span>}</td>
+                      <td className="nowrap">
+                        {f.status === 'ready' ? (
+                          <>
+                            {f.readingCount}
+                            {f.skippedCount > 0 && (
+                              <button
+                                type="button"
+                                className="button button-small button-subtle cell-inline-action"
+                                onClick={() => showSkipped([f])}
+                                data-tip={`${t.odczytySkipped}: ${f.skippedCount} — ${t.odczytySkippedShowDetails}`}
+                              >
+                                (−{f.skippedCount})
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <span className="cell-empty">—</span>
+                        )}
+                      </td>
+                      <td className="data-table__actions">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="button button-small button-secondary"
+                            onClick={() => convertOne(f)}
+                            disabled={isProcessing || f.status !== 'ready' || f.readingCount === 0}
+                            data-tip={t.odczytyConvertOne}
+                          >
+                            <Icon name="arrow-right" size={13} />{' '}
+                            {convertingPath === f.filePath ? t.odczytyConverting : t.convert}
+                          </button>
+                          <button
+                            type="button"
+                            className="button button-ghost button-icon icon-danger"
+                            onClick={() => removeFile(f.filePath)}
+                            disabled={isProcessing}
+                            data-tip={t.remove}
+                            aria-label={`${t.remove}: ${f.fileName}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           ) : (
             <div className="form-empty">
               <Icon name="zap" size={16} />
@@ -384,38 +387,40 @@ const OdczytyLicznikow: React.FC<Props> = ({
               </button>
             }
           >
-            <table className="form-table">
-              <thead>
-                <tr>
-                  <th>{t.odczytyCommunity}</th>
-                  <th>{t.odczytyOutputFile}</th>
-                  <th>{t.odczytyDate}</th>
-                  <th>{t.odczytyReadings}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lastResult.files.map((f) => (
-                  <tr key={f.outputPath}>
-                    <td className="form-table__label">{f.wm}</td>
-                    <td className="cell-wrap">{f.fileName}</td>
-                    <td className="nowrap">{f.date}</td>
-                    <td>{f.readingCount}</td>
-                    <td className="data-table__actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="button button-small button-secondary"
-                          onClick={() => openOutput(f.outputPath)}
-                        >
-                          <Icon name="folder" size={13} /> {t.openFile}
-                        </button>
-                      </div>
-                    </td>
+            <TableScroll>
+              <table className="form-table">
+                <thead>
+                  <tr>
+                    <th>{t.odczytyCommunity}</th>
+                    <th>{t.odczytyOutputFile}</th>
+                    <th>{t.odczytyDate}</th>
+                    <th>{t.odczytyReadings}</th>
+                    <th className="data-table__actions">{t.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {lastResult.files.map((f) => (
+                    <tr key={f.outputPath}>
+                      <td className="form-table__label">{f.wm}</td>
+                      <td className="cell-wrap">{f.fileName}</td>
+                      <td className="nowrap">{f.date}</td>
+                      <td>{f.readingCount}</td>
+                      <td className="data-table__actions">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="button button-small button-secondary"
+                            onClick={() => openOutput(f.outputPath)}
+                          >
+                            <Icon name="folder" size={13} /> {t.openFile}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
             {lastResult.skippedCount > 0 && (
               <div className="callout callout--warning" role="status">
                 <Icon name="alert-triangle" size={16} />

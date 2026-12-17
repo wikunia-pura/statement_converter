@@ -10,6 +10,7 @@ import Icon from '../components/Icon';
 import MailingDetailsModal from '../components/MailingDetailsModal';
 import { formatDateTime } from '../../shared/format';
 import { MailingOdbiorcyList } from '../components/MailingRecipientsEditor';
+import TableScroll from '../components/TableScroll';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -159,76 +160,78 @@ const MailingHistoria: React.FC<Props> = ({ language }) => {
                 {t.mailingHistoryCount}: <strong>{filtered.length}</strong> / {history.length}
               </span>
             </div>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>{t.mailingHistorySentAt}</th>
-                  <th>{t.mailingResultAddress}</th>
-                  <th>{t.mailingResultRecipient}</th>
-                  <th>{t.mailingSubject}</th>
-                  <th>{t.mailingResultAttachments}</th>
-                  <th>{t.mailingResultStatus}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((h) => (
-                  <tr key={h.id}>
-                    <td className="nowrap">{formatDateTime(h.sentAt, language)}</td>
-                    <td>{h.adresNazwa ? <span className="cell-title">{h.adresNazwa}</span> : <span className="cell-empty">—</span>}</td>
-                    <td className="form-table__sub">
-                      {/* Older rows carry only the one city unit, not the list. */}
-                      {h.odbiorcy && h.odbiorcy.length > 0 ? (
-                        <MailingOdbiorcyList language={language} odbiorcy={h.odbiorcy} limit={3} />
-                      ) : (
-                        <>
-                          <div>{h.jednostkaNazwa || '—'}</div>
-                          {h.jednostkaEmail && <div>{h.jednostkaEmail}</div>}
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      <div>{h.subject || <span className="cell-empty">—</span>}</div>
-                      <div className="form-table__sub">{typName(h.typ)}</div>
-                    </td>
-                    <td>
-                      {h.attachments.length > 0 ? (
-                        <span className="cell-icon-count" data-tip={h.attachments.map((a) => a.fileName).join('\n')}>
-                          <Icon name="paperclip" size={13} /> {h.attachments.length}
-                        </span>
-                      ) : (
-                        <span className="cell-empty">—</span>
-                      )}
-                    </td>
-                    <td>
-                      {h.status === 'success' && h.odbiorcy?.some((o) => o.odrzucony) ? (
-                        // Partly sent: the server refused some recipients — named in the row's recipients and its details.
-                        <span className="status-badge status-pending">{t.mailingStatusPartial}</span>
-                      ) : h.status === 'success' ? (
-                        <span className="result-status is-ok">
-                          <Icon name="check-circle" size={14} /> {t.mailingStatusSent}
-                        </span>
-                      ) : (
-                        <span className="result-status is-error" data-tip={h.errorMessage && localizeErrorMessage(h.errorMessage, language)}>
-                          <Icon name="x-circle" size={14} /> {t.mailingStatusError}
-                        </span>
-                      )}
-                    </td>
-                    <td className="data-table__actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="button button-small button-secondary"
-                          onClick={() => setDetails(h)}
-                        >
-                          <Icon name="eye" size={13} /> {t.mailingShowDetails}
-                        </button>
-                      </div>
-                    </td>
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{t.mailingHistorySentAt}</th>
+                    <th>{t.mailingResultAddress}</th>
+                    <th>{t.mailingResultRecipient}</th>
+                    <th>{t.mailingSubject}</th>
+                    <th>{t.mailingResultAttachments}</th>
+                    <th>{t.mailingResultStatus}</th>
+                    <th className="data-table__actions">{t.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {filtered.map((h) => (
+                    <tr key={h.id}>
+                      <td className="nowrap">{formatDateTime(h.sentAt, language)}</td>
+                      <td>{h.adresNazwa ? <span className="cell-title">{h.adresNazwa}</span> : <span className="cell-empty">—</span>}</td>
+                      <td className="form-table__sub">
+                        {/* Older rows carry only the one city unit, not the list. */}
+                        {h.odbiorcy && h.odbiorcy.length > 0 ? (
+                          <MailingOdbiorcyList language={language} odbiorcy={h.odbiorcy} limit={3} />
+                        ) : (
+                          <>
+                            <div>{h.jednostkaNazwa || '—'}</div>
+                            {h.jednostkaEmail && <div>{h.jednostkaEmail}</div>}
+                          </>
+                        )}
+                      </td>
+                      <td>
+                        <div>{h.subject || <span className="cell-empty">—</span>}</div>
+                        <div className="form-table__sub">{typName(h.typ)}</div>
+                      </td>
+                      <td>
+                        {h.attachments.length > 0 ? (
+                          <span className="cell-icon-count" data-tip={h.attachments.map((a) => a.fileName).join('\n')}>
+                            <Icon name="paperclip" size={13} /> {h.attachments.length}
+                          </span>
+                        ) : (
+                          <span className="cell-empty">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {h.status === 'success' && h.odbiorcy?.some((o) => o.odrzucony) ? (
+                          // Partly sent: the server refused some recipients — named in the row's recipients and its details.
+                          <span className="status-badge status-pending">{t.mailingStatusPartial}</span>
+                        ) : h.status === 'success' ? (
+                          <span className="result-status is-ok">
+                            <Icon name="check-circle" size={14} /> {t.mailingStatusSent}
+                          </span>
+                        ) : (
+                          <span className="result-status is-error" data-tip={h.errorMessage && localizeErrorMessage(h.errorMessage, language)}>
+                            <Icon name="x-circle" size={14} /> {t.mailingStatusError}
+                          </span>
+                        )}
+                      </td>
+                      <td className="data-table__actions">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="button button-small button-secondary"
+                            onClick={() => setDetails(h)}
+                          >
+                            <Icon name="eye" size={13} /> {t.mailingShowDetails}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </>
         ) : (
           <div className="form-empty">

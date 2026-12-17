@@ -8,6 +8,7 @@ import { PodpisKartaModal } from '../components/PodpisKarta';
 import { useNotify } from '../components/Notifications';
 import { plural } from '../plural';
 import { ipcErrorMessage } from '../ipcError';
+import TableScroll from '../components/TableScroll';
 
 type T = (typeof translations)['pl'];
 
@@ -372,117 +373,119 @@ const PodpisPdf: React.FC<Props> = ({ language, files, setFiles }) => {
           }
         >
           {files.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th className="data-table__index">
-                    <label className={`ks-check${allTicked ? ' is-on' : ''}${someTicked ? ' is-mixed' : ''}`}>
-                      <input
-                        type="checkbox"
-                        className="ks-check__input"
-                        checked={allTicked}
-                        disabled={tickable.length === 0}
-                        ref={(el) => {
-                          if (el) el.indeterminate = someTicked;
-                        }}
-                        onChange={toggleAll}
-                        aria-label={allTicked ? t.ksSelectNone : t.ksSelectAll}
-                        data-tip={t.ksSelectRangeHint}
-                      />
-                      <span className="ks-check__box" aria-hidden="true">
-                        <Icon name={someTicked ? 'minus' : 'check'} size={12} strokeWidth={3} />
-                      </span>
-                    </label>
-                  </th>
-                  <th>{t.podpisPdfColFile}</th>
-                  <th>{t.podpisPdfColPages}</th>
-                  <th>{t.podpisPdfColSize}</th>
-                  <th>{t.podpisPdfColState}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((f) => (
-                  <tr key={f.filePath} className={f.zaznaczony ? 'is-selected' : undefined}>
-                    <td className="data-table__index">
-                      <label
-                        className={`ks-check${f.zaznaczony ? ' is-on' : ''}`}
-                        data-tip={t.ksSelectRangeHint}
-                        // Shift+click selects a range; without this it also selects text.
-                        onMouseDown={(e) => {
-                          if (e.shiftKey) e.preventDefault();
-                        }}
-                      >
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="data-table__index">
+                      <label className={`ks-check${allTicked ? ' is-on' : ''}${someTicked ? ' is-mixed' : ''}`}>
                         <input
                           type="checkbox"
                           className="ks-check__input"
-                          checked={f.zaznaczony}
-                          disabled={f.status !== 'ready'}
-                          onChange={(e) => toggle(f.filePath, (e.nativeEvent as MouseEvent).shiftKey === true)}
-                          aria-label={f.fileName}
+                          checked={allTicked}
+                          disabled={tickable.length === 0}
+                          ref={(el) => {
+                            if (el) el.indeterminate = someTicked;
+                          }}
+                          onChange={toggleAll}
+                          aria-label={allTicked ? t.ksSelectNone : t.ksSelectAll}
+                          data-tip={t.ksSelectRangeHint}
                         />
                         <span className="ks-check__box" aria-hidden="true">
-                          <Icon name="check" size={12} strokeWidth={3} />
+                          <Icon name={someTicked ? 'minus' : 'check'} size={12} strokeWidth={3} />
                         </span>
                       </label>
-                    </td>
-                    <td className="data-table__name">
-                      <span className="cell-title cell-wrap" data-tip={f.filePath}>
-                        {f.fileName}
-                      </span>
-                      {f.status === 'blocked' && f.blokada && <span className="cell-warning is-danger cell-wrap">{f.blokada}</span>}
-                      {f.ostatniBlad && <span className="cell-warning is-danger cell-wrap">{f.ostatniBlad}</span>}
-                    </td>
-                    <td className="nowrap">{f.strony ?? <span className="cell-empty">—</span>}</td>
-                    <td className="nowrap">{f.rozmiar > 0 ? formatSize(f.rozmiar) : <span className="cell-empty">—</span>}</td>
-                    <td className="nowrap">
-                      {f.status === 'analyzing' ? (
-                        <span className="cell-empty">{t.podpisPdfAnalyzing}</span>
-                      ) : f.status === 'blocked' ? (
-                        <span className="status-badge status-error">{t.podpisPdfBlocked}</span>
-                      ) : f.status === 'signed' ? (
-                        <span className="status-badge status-success">{t.podpisPdfSigned}</span>
-                      ) : (
-                        <span className="status-badge status-neutral">{t.podpisPdfReady}</span>
-                      )}
-                    </td>
-                    <td className="data-table__actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="button button-ghost button-icon icon-danger"
-                          onClick={() => remove(f.filePath)}
-                          disabled={modalOpen}
-                          data-tip={t.remove}
-                          aria-label={`${t.remove}: ${f.fileName}`}
+                    </th>
+                    <th>{t.podpisPdfColFile}</th>
+                    <th>{t.podpisPdfColPages}</th>
+                    <th>{t.podpisPdfColSize}</th>
+                    <th>{t.podpisPdfColState}</th>
+                    <th className="data-table__actions">{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {files.map((f) => (
+                    <tr key={f.filePath} className={f.zaznaczony ? 'is-selected' : undefined}>
+                      <td className="data-table__index">
+                        <label
+                          className={`ks-check${f.zaznaczony ? ' is-on' : ''}`}
+                          data-tip={t.ksSelectRangeHint}
+                          // Shift+click selects a range; without this it also selects text.
+                          onMouseDown={(e) => {
+                            if (e.shiftKey) e.preventDefault();
+                          }}
                         >
-                          <Icon name="trash" size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="button button-small button-secondary"
-                          onClick={() => void open(f.status === 'signed' && f.signedPath ? f.signedPath : f.filePath)}
-                        >
-                          <Icon name="file-text" size={13} />{' '}
-                          {f.status === 'signed' ? t.podpisPdfOpenSigned : t.podpisPdfOpenOriginal}
-                        </button>
-                        {f.status === 'ready' && (
+                          <input
+                            type="checkbox"
+                            className="ks-check__input"
+                            checked={f.zaznaczony}
+                            disabled={f.status !== 'ready'}
+                            onChange={(e) => toggle(f.filePath, (e.nativeEvent as MouseEvent).shiftKey === true)}
+                            aria-label={f.fileName}
+                          />
+                          <span className="ks-check__box" aria-hidden="true">
+                            <Icon name="check" size={12} strokeWidth={3} />
+                          </span>
+                        </label>
+                      </td>
+                      <td className="data-table__name">
+                        <span className="cell-title cell-wrap" data-tip={f.filePath}>
+                          {f.fileName}
+                        </span>
+                        {f.status === 'blocked' && f.blokada && <span className="cell-warning is-danger cell-wrap">{f.blokada}</span>}
+                        {f.ostatniBlad && <span className="cell-warning is-danger cell-wrap">{f.ostatniBlad}</span>}
+                      </td>
+                      <td className="nowrap">{f.strony ?? <span className="cell-empty">—</span>}</td>
+                      <td className="nowrap">{f.rozmiar > 0 ? formatSize(f.rozmiar) : <span className="cell-empty">—</span>}</td>
+                      <td className="nowrap">
+                        {f.status === 'analyzing' ? (
+                          <span className="cell-empty">{t.podpisPdfAnalyzing}</span>
+                        ) : f.status === 'blocked' ? (
+                          <span className="status-badge status-error">{t.podpisPdfBlocked}</span>
+                        ) : f.status === 'signed' ? (
+                          <span className="status-badge status-success">{t.podpisPdfSigned}</span>
+                        ) : (
+                          <span className="status-badge status-neutral">{t.podpisPdfReady}</span>
+                        )}
+                      </td>
+                      <td className="data-table__actions">
+                        <div className="row-actions">
                           <button
                             type="button"
-                            className="button button-small button-primary"
-                            onClick={() => setDoPodpisu([f.filePath])}
+                            className="button button-ghost button-icon icon-danger"
+                            onClick={() => remove(f.filePath)}
                             disabled={modalOpen}
-                            data-tip={t.podpisPdfSignOneHint}
+                            data-tip={t.remove}
+                            aria-label={`${t.remove}: ${f.fileName}`}
                           >
-                            <Icon name="signature" size={13} /> {t.podpisSign}
+                            <Icon name="trash" size={15} />
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                          <button
+                            type="button"
+                            className="button button-small button-secondary"
+                            onClick={() => void open(f.status === 'signed' && f.signedPath ? f.signedPath : f.filePath)}
+                          >
+                            <Icon name="file-text" size={13} />{' '}
+                            {f.status === 'signed' ? t.podpisPdfOpenSigned : t.podpisPdfOpenOriginal}
+                          </button>
+                          {f.status === 'ready' && (
+                            <button
+                              type="button"
+                              className="button button-small button-primary"
+                              onClick={() => setDoPodpisu([f.filePath])}
+                              disabled={modalOpen}
+                              data-tip={t.podpisPdfSignOneHint}
+                            >
+                              <Icon name="signature" size={13} /> {t.podpisSign}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           ) : (
             <div className="form-empty">
               <Icon name="signature" size={16} />

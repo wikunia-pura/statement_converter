@@ -15,6 +15,7 @@ import { FormField, FormSection, RequiredNote } from '../components/FormSection'
 import Icon from '../components/Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import MailingRecipientsEditor, { adresaciSummary } from '../components/MailingRecipientsEditor';
+import TableScroll from '../components/TableScroll';
 
 interface Props {
   language: Language;
@@ -296,68 +297,70 @@ const MailingTypy: React.FC<Props> = ({ language }) => {
         }
       >
         {typy.length > 0 ? (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t.mailingTypyName}</th>
-                <th>{t.mailingTypyDesc}</th>
-                <th>{t.mailingTypyRecipients}</th>
-                <th>{t.mailingTypyTemplates}</th>
-                <th className="data-table__actions">{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {typy.map((typ) => (
-                <tr key={typ.id}>
-                  <td className="data-table__name nowrap">
-                    <span className="cell-with-badge cell-with-badge--nowrap">
-                      <span className="cell-title">{typ.nazwa}</span>
-                      {typ.systemowy && (
-                        <span className="form-section__badge is-accent" data-tip={t.mailingTypyBuiltinHint}>
-                          <Icon name="shield" size={11} /> {t.mailingTypyBuiltin}
-                        </span>
-                      )}
-                    </span>
-                  </td>
-                  <td>{typ.opis || <span className="cell-empty">—</span>}</td>
-                  <td>{adresaciSummary(t, typ.adresaci)}</td>
-                  <td>{usageByTyp.get(typ.klucz) ?? 0}</td>
-                  <td className="data-table__actions">
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-small button-secondary"
-                        onClick={() => {
-                          setError(null);
-                          setFormState({ editing: typ });
-                        }}
-                        disabled={isSaving}
-                      >
-                        <Icon name="edit" size={13} /> {t.edit}
-                      </button>
-                      {/* No delete button for the built-in kind at all: one that
-                          is always refused only teaches people to distrust it. The
-                          empty slot keeps the Edit buttons in one column. */}
-                      {typ.systemowy ? (
-                        <span className="row-actions__slot" aria-hidden="true" />
-                      ) : (
+          <TableScroll>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t.mailingTypyName}</th>
+                  <th>{t.mailingTypyDesc}</th>
+                  <th>{t.mailingTypyRecipients}</th>
+                  <th>{t.mailingTypyTemplates}</th>
+                  <th className="data-table__actions">{t.actions}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {typy.map((typ) => (
+                  <tr key={typ.id}>
+                    <td className="data-table__name nowrap">
+                      <span className="cell-with-badge cell-with-badge--nowrap">
+                        <span className="cell-title">{typ.nazwa}</span>
+                        {typ.systemowy && (
+                          <span className="form-section__badge is-accent" data-tip={t.mailingTypyBuiltinHint}>
+                            <Icon name="shield" size={11} /> {t.mailingTypyBuiltin}
+                          </span>
+                        )}
+                      </span>
+                    </td>
+                    <td>{typ.opis || <span className="cell-empty">—</span>}</td>
+                    <td>{adresaciSummary(t, typ.adresaci)}</td>
+                    <td>{usageByTyp.get(typ.klucz) ?? 0}</td>
+                    <td className="data-table__actions">
+                      <div className="row-actions">
                         <button
                           type="button"
-                          className="button button-ghost button-icon icon-danger"
-                          onClick={() => handleDelete(typ)}
+                          className="button button-small button-secondary"
+                          onClick={() => {
+                            setError(null);
+                            setFormState({ editing: typ });
+                          }}
                           disabled={isSaving}
-                          data-tip={t.delete}
-                          aria-label={`${t.delete}: ${typ.nazwa}`}
                         >
-                          <Icon name="trash" size={15} />
+                          <Icon name="edit" size={13} /> {t.edit}
                         </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                        {/* No delete button for the built-in kind at all: one that
+                            is always refused only teaches people to distrust it. The
+                            empty slot keeps the Edit buttons in one column. */}
+                        {typ.systemowy ? (
+                          <span className="row-actions__slot" aria-hidden="true" />
+                        ) : (
+                          <button
+                            type="button"
+                            className="button button-ghost button-icon icon-danger"
+                            onClick={() => handleDelete(typ)}
+                            disabled={isSaving}
+                            data-tip={t.delete}
+                            aria-label={`${t.delete}: ${typ.nazwa}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         ) : (
           <div className="form-empty">
             <Icon name="clipboard" size={16} />

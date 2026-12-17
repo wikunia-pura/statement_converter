@@ -12,6 +12,7 @@ import {
 import Icon from '../Icon';
 import Select from '../Select';
 import { T, kwota } from './pozwyShared';
+import TableScroll from '../TableScroll';
 
 /** A target as the select holds it: 'auto' is no decision of the user's (the title's month, else the oldest). */
 export type CelWyboru = 'auto' | 'najstarsze' | MiesiacKey;
@@ -343,7 +344,7 @@ export const WplatyMiesiac: React.FC<{
           </button>
         )}
       </div>
-      <div className="poz-mies-frame">
+      <TableScroll className="poz-mies-frame">
         <table className="zfin-table poz-mies">
           <thead>
             <tr>
@@ -366,7 +367,7 @@ export const WplatyMiesiac: React.FC<{
             )}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
     </div>
   );
 };

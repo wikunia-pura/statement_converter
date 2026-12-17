@@ -52,6 +52,7 @@ import {
   readFieldValue,
 } from '../../shared/mailing-template';
 import { MailingDraft } from './mailingDraft';
+import TableScroll from '../components/TableScroll';
 
 export { emptyMailingDraft } from './mailingDraft';
 export type { MailingDraft } from './mailingDraft';
@@ -1269,67 +1270,69 @@ const Mailing: React.FC<Props> = ({
               </button>
             }
           >
-            <table className="form-table">
-              <thead>
-                <tr>
-                  <th>{t.mailingResultAddress}</th>
-                  <th>{t.mailingResultRecipient}</th>
-                  <th>{t.mailingResultStatus}</th>
-                  <th>{t.mailingResultAttachments}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((r) => (
-                  <tr key={`${r.adresId}-${r.subject}`}>
-                    <td className="form-table__label">{r.adresNazwa}</td>
-                    <td className="form-table__sub">
-                      {r.odbiorcy && r.odbiorcy.length > 0 ? (
-                        <MailingOdbiorcyList language={language} odbiorcy={r.odbiorcy} />
-                      ) : r.jednostkaNazwa ? (
-                        <>
-                          <div>{r.jednostkaNazwa}</div>
-                          <div>{r.jednostkaEmail}</div>
-                        </>
-                      ) : (
-                        <span className="cell-empty">—</span>
-                      )}
-                    </td>
-                    <td>
-                      {r.status === 'success' ? (
-                        <span className="result-status is-ok">
-                          <Icon name="check-circle" size={14} /> {t.mailingStatusSent}
-                        </span>
-                      ) : (
-                        <span className="result-status is-error" data-tip={r.errorMessage && localizeErrorMessage(r.errorMessage, language)}>
-                          <Icon name="x-circle" size={14} /> {r.errorMessage ? localizeErrorMessage(r.errorMessage, language) : t.mailingStatusError}
-                        </span>
-                      )}
-                    </td>
-                    <td>
-                      {r.attachments.length > 0 ? (
-                        <div className="result-files">
-                          {r.attachments.map((a) => (
-                            <button
-                              key={a.filePath}
-                              type="button"
-                              className="button button-small button-subtle"
-                              onClick={async () => {
-                                const ok = await window.electronAPI.openFile(a.filePath);
-                                if (!ok) notify.error(t.mailingFileMissing);
-                              }}
-                            >
-                              <Icon name="paperclip" size={13} /> {a.fileName}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="cell-empty">—</span>
-                      )}
-                    </td>
+            <TableScroll>
+              <table className="form-table">
+                <thead>
+                  <tr>
+                    <th>{t.mailingResultAddress}</th>
+                    <th>{t.mailingResultRecipient}</th>
+                    <th>{t.mailingResultStatus}</th>
+                    <th>{t.mailingResultAttachments}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {results.map((r) => (
+                    <tr key={`${r.adresId}-${r.subject}`}>
+                      <td className="form-table__label">{r.adresNazwa}</td>
+                      <td className="form-table__sub">
+                        {r.odbiorcy && r.odbiorcy.length > 0 ? (
+                          <MailingOdbiorcyList language={language} odbiorcy={r.odbiorcy} />
+                        ) : r.jednostkaNazwa ? (
+                          <>
+                            <div>{r.jednostkaNazwa}</div>
+                            <div>{r.jednostkaEmail}</div>
+                          </>
+                        ) : (
+                          <span className="cell-empty">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {r.status === 'success' ? (
+                          <span className="result-status is-ok">
+                            <Icon name="check-circle" size={14} /> {t.mailingStatusSent}
+                          </span>
+                        ) : (
+                          <span className="result-status is-error" data-tip={r.errorMessage && localizeErrorMessage(r.errorMessage, language)}>
+                            <Icon name="x-circle" size={14} /> {r.errorMessage ? localizeErrorMessage(r.errorMessage, language) : t.mailingStatusError}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {r.attachments.length > 0 ? (
+                          <div className="result-files">
+                            {r.attachments.map((a) => (
+                              <button
+                                key={a.filePath}
+                                type="button"
+                                className="button button-small button-subtle"
+                                onClick={async () => {
+                                  const ok = await window.electronAPI.openFile(a.filePath);
+                                  if (!ok) notify.error(t.mailingFileMissing);
+                                }}
+                              >
+                                <Icon name="paperclip" size={13} /> {a.fileName}
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="cell-empty">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </FormSection>
         )}
 

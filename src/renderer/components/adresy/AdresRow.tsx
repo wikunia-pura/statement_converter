@@ -47,34 +47,38 @@ export const AdresRow = React.memo(function AdresRow({
   const missing = missingOf(adres);
   return (
     <tr>
-      <td className="data-table__name nowrap">
-        <span className="adres-missing-slot">
-          {missing.length > 0 && (
-            <Tip
-              className="cell-warning"
-              ariaLabel={`${t.adresMissingTitle}: ${missing.join(', ')}`}
-              content={
-                <>
-                  <div className="tip__title">{t.adresMissingTitle}</div>
-                  <ul className="tip__list">
-                    {missing.map((m) => (
-                      <li key={m}>{m}</li>
-                    ))}
-                  </ul>
-                </>
-              }
-            >
-              <Icon name="alert-triangle" size={14} />
-            </Tip>
-          )}
-        </span>
-        {/* Spelling variants are for matching, not for reading the list —
-            on hover only (search still finds them). */}
-        <span
-          className="cell-title"
-          data-tip={altNames.length > 0 ? `${t.alternativeNames}:\n${altNames.join('\n')}` : undefined}
-        >
-          {adres.nazwa}
+      {/* The name may wrap: a long one (or a narrow window) breaks onto a second
+          line instead of widening the table past its card. */}
+      <td className="data-table__name">
+        <span className="adres-name">
+          <span className="adres-missing-slot">
+            {missing.length > 0 && (
+              <Tip
+                className="cell-warning"
+                ariaLabel={`${t.adresMissingTitle}: ${missing.join(', ')}`}
+                content={
+                  <>
+                    <div className="tip__title">{t.adresMissingTitle}</div>
+                    <ul className="tip__list">
+                      {missing.map((m) => (
+                        <li key={m}>{m}</li>
+                      ))}
+                    </ul>
+                  </>
+                }
+              >
+                <Icon name="alert-triangle" size={14} />
+              </Tip>
+            )}
+          </span>
+          {/* Spelling variants are for matching, not for reading the list —
+              on hover only (search still finds them). */}
+          <span
+            className="cell-title"
+            data-tip={altNames.length > 0 ? `${t.alternativeNames}:\n${altNames.join('\n')}` : undefined}
+          >
+            {adres.nazwa}
+          </span>
         </span>
       </td>
       <td className="nowrap">

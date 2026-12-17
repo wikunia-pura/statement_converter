@@ -46,6 +46,7 @@ import Tip from '../Tip';
 import { KartaPodgladModal } from './KartaPodglad';
 import { CelWyboru, WplatyMiesiac } from './Wplaty';
 import { STATUS_WIDOK, StawkiStan, T, kwota, miesiac, problemText, tabelaStawek, trybLabel, zrodloStawek } from './pozwyShared';
+import TableScroll from '../TableScroll';
 
 /**
  * What "unsaved changes" ignores: the saved result is rebuilt on every save; downloads and the status are
@@ -908,7 +909,7 @@ export const PozewScreen: React.FC<{
               </div>
             ))}
             {dane.pliki.length > 0 && (
-              <div className="form-table-frame">
+              <TableScroll className="form-table-frame">
                 <table className="form-table">
                   <thead>
                     <tr>
@@ -964,7 +965,7 @@ export const PozewScreen: React.FC<{
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             )}
           </FormSection>
 
@@ -1051,7 +1052,7 @@ export const PozewScreen: React.FC<{
                 )
               }
             >
-              <div className="form-table-frame">
+              <TableScroll className="form-table-frame">
                 <table className="form-table form-table--edit">
                   <thead>
                     <tr>
@@ -1115,7 +1116,7 @@ export const PozewScreen: React.FC<{
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </FormSection>
           )}
 
@@ -1528,7 +1529,7 @@ const Rozliczenie: React.FC<{
       {wynik.grupy.length > 0 && (
         <>
           <h4 className="poz-sub">{t.pozRentTable}</h4>
-          <div className="form-table-frame">
+          <TableScroll className="form-table-frame">
             <table className="form-table form-table--edit">
               <thead>
                 <tr>
@@ -1575,7 +1576,7 @@ const Rozliczenie: React.FC<{
                 </tr>
               </tfoot>
             </table>
-          </div>
+          </TableScroll>
           <p className="form-table__sub">{t.pozBaseHint}</p>
         </>
       )}
@@ -1583,7 +1584,7 @@ const Rozliczenie: React.FC<{
       {wynik.inne.length > 0 && (
         <>
           <h4 className="poz-sub">{t.pozOtherTable}</h4>
-          <div className="form-table-frame poz-narrow">
+          <TableScroll className="form-table-frame poz-narrow">
             <table className="form-table">
               <thead>
                 <tr>
@@ -1606,7 +1607,7 @@ const Rozliczenie: React.FC<{
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </>
       )}
 
@@ -1614,7 +1615,7 @@ const Rozliczenie: React.FC<{
       {wynik.stawkiUzyte.length === 0 ? (
         <p className="form-table__sub">{t.pozRatesNoneUsed}</p>
       ) : (
-        <div className="form-table-frame poz-narrow">
+        <TableScroll className="form-table-frame poz-narrow">
           <table className="form-table">
             <thead>
               <tr>
@@ -1635,7 +1636,7 @@ const Rozliczenie: React.FC<{
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       {tabela && (
         <p className="form-table__sub">

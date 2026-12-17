@@ -7,6 +7,7 @@ import { useNotify } from './Notifications';
 import Icon from './Icon';
 import OdczytySkippedModal, { OdczytySkippedGroup } from './OdczytySkippedModal';
 import { plural } from '../plural';
+import TableScroll from './TableScroll';
 
 interface Props {
   history: OdczytyHistoryEntry[];
@@ -354,37 +355,39 @@ const OdczytyHistoryTimeline: React.FC<Props> = ({
                                 )}
 
                                 {entry.outputs.length > 0 && (
-                                  <table className="odczyty-history-outputs">
-                                    <tbody>
-                                      {entry.outputs.map((o) => (
-                                        <tr key={o.outputPath}>
-                                          <td className="form-table__label">{o.wm}</td>
-                                          <td className="cell-wrap form-table__sub">{o.fileName}</td>
-                                          <td className="nowrap">{o.date}</td>
-                                          <td className="nowrap">
-                                            {plural(
-                                              o.readingCount,
-                                              language,
-                                              ['odczyt', 'odczyty', 'odczytów'],
-                                              ['reading', 'readings'],
-                                            )}
-                                          </td>
-                                          <td className="data-table__actions">
-                                            <div className="row-actions">
-                                              <button
-                                                type="button"
-                                                className="button button-small button-secondary"
-                                                onClick={() => openPath(o.outputPath)}
-                                                data-tip={o.outputPath}
-                                              >
-                                                <Icon name="folder" size={13} /> {t.openFile}
-                                              </button>
-                                            </div>
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
+                                  <TableScroll>
+                                    <table className="odczyty-history-outputs">
+                                      <tbody>
+                                        {entry.outputs.map((o) => (
+                                          <tr key={o.outputPath}>
+                                            <td className="form-table__label">{o.wm}</td>
+                                            <td className="cell-wrap form-table__sub">{o.fileName}</td>
+                                            <td className="nowrap">{o.date}</td>
+                                            <td className="nowrap">
+                                              {plural(
+                                                o.readingCount,
+                                                language,
+                                                ['odczyt', 'odczyty', 'odczytów'],
+                                                ['reading', 'readings'],
+                                              )}
+                                            </td>
+                                            <td className="data-table__actions">
+                                              <div className="row-actions">
+                                                <button
+                                                  type="button"
+                                                  className="button button-small button-secondary"
+                                                  onClick={() => openPath(o.outputPath)}
+                                                  data-tip={o.outputPath}
+                                                >
+                                                  <Icon name="folder" size={13} /> {t.openFile}
+                                                </button>
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </TableScroll>
                                 )}
 
                                 {entry.skippedCount > 0 && (

@@ -22,6 +22,7 @@ import {
   normalizeFieldName,
   poleAllowedForTyp,
 } from '../../shared/mailing-template';
+import TableScroll from '../components/TableScroll';
 
 interface Props {
   language: Language;
@@ -435,64 +436,66 @@ const MailingSzablony: React.FC<Props> = ({ language }) => {
         )}
 
         {visibleSzablony.length > 0 ? (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t.mailingTemplateName}</th>
-                <th>{t.mailingType}</th>
-                <th>{t.mailingSubject}</th>
-                <th>{t.mailingAttachPdf}</th>
-                <th className="data-table__actions">{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleSzablony.map((s) => (
-                <tr key={s.id}>
-                  <td className="data-table__name">
-                    <span className="cell-title">{s.nazwa}</span>
-                  </td>
-                  <td>
-                    {typName(s.typ) ?? (
-                      <span className="cell-warning" data-tip={t.mailingTypyUnknownHint}>
-                        <Icon name="alert-triangle" size={13} /> {s.typ}
-                      </span>
-                    )}
-                  </td>
-                  <td>{s.temat || <span className="cell-empty">—</span>}</td>
-                  <td>{s.attachPdf ? t.yes : <span className="cell-empty">{t.no}</span>}</td>
-                  <td className="data-table__actions">
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-small button-secondary"
-                        onClick={() => startEdit(s)}
-                        disabled={editing !== null}
-                      >
-                        <Icon name="edit" size={13} /> {t.edit}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-small button-subtle"
-                        onClick={() => handleDuplicate(s)}
-                        data-tip={t.mailingTemplateDuplicate}
-                      >
-                        <Icon name="copy" size={13} /> {t.mailingTemplateDuplicate}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-ghost button-icon icon-danger"
-                        onClick={() => handleDelete(s)}
-                        data-tip={t.delete}
-                        aria-label={`${t.delete}: ${s.nazwa}`}
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    </div>
-                  </td>
+          <TableScroll>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t.mailingTemplateName}</th>
+                  <th>{t.mailingType}</th>
+                  <th>{t.mailingSubject}</th>
+                  <th>{t.mailingAttachPdf}</th>
+                  <th className="data-table__actions">{t.actions}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {visibleSzablony.map((s) => (
+                  <tr key={s.id}>
+                    <td className="data-table__name">
+                      <span className="cell-title">{s.nazwa}</span>
+                    </td>
+                    <td>
+                      {typName(s.typ) ?? (
+                        <span className="cell-warning" data-tip={t.mailingTypyUnknownHint}>
+                          <Icon name="alert-triangle" size={13} /> {s.typ}
+                        </span>
+                      )}
+                    </td>
+                    <td>{s.temat || <span className="cell-empty">—</span>}</td>
+                    <td>{s.attachPdf ? t.yes : <span className="cell-empty">{t.no}</span>}</td>
+                    <td className="data-table__actions">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-small button-secondary"
+                          onClick={() => startEdit(s)}
+                          disabled={editing !== null}
+                        >
+                          <Icon name="edit" size={13} /> {t.edit}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-small button-subtle"
+                          onClick={() => handleDuplicate(s)}
+                          data-tip={t.mailingTemplateDuplicate}
+                        >
+                          <Icon name="copy" size={13} /> {t.mailingTemplateDuplicate}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-ghost button-icon icon-danger"
+                          onClick={() => handleDelete(s)}
+                          data-tip={t.delete}
+                          aria-label={`${t.delete}: ${s.nazwa}`}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         ) : (
           szablony.length === 0 && (
             <div className="form-empty">

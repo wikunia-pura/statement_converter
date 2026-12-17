@@ -10,6 +10,7 @@ import Icon from '../components/Icon';
 import Loader, { BusyOverlay } from '../components/Loader';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import TagInput from '../components/TagInput';
+import TableScroll from '../components/TableScroll';
 
 /** Badge modifier per contractor kind — the colours live in styles.css. */
 const TYP_BADGE: Record<KontrahentTyp, string> = {
@@ -409,71 +410,73 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                 {t.totalKontrahenci}: <strong>{filteredKontrahenci.length}</strong> / {kontrahenci.length}
               </span>
             </div>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>{t.nazwa}</th>
-                  <th>{t.kontoKontrahenta}</th>
-                  <th>{t.nip}</th>
-                  <th>{t.typ}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredKontrahenci.map((kontrahent) => {
-                  const altNames = kontrahent.alternativeNames ?? [];
-                  const typy: KontrahentTyp[] =
-                    kontrahent.typy && kontrahent.typy.length > 0 ? kontrahent.typy : ['Kontrahent'];
-                  return (
-                    <tr key={kontrahent.id}>
-                      <td className="data-table__name">
-                        {/* Spelling variants are for matching, not for reading the list —
-                            on hover only (search still finds them by name). */}
-                        <span
-                          className="cell-title"
-                          data-tip={altNames.length > 0 ? `${t.alternativeNames}:\n${altNames.join('\n')}` : undefined}
-                        >
-                          {kontrahent.nazwa}
-                        </span>
-                      </td>
-                      <td className="cell-mono">{kontrahent.kontoKontrahenta}</td>
-                      <td className="cell-mono">
-                        {kontrahent.nip || <span className="cell-empty">—</span>}
-                      </td>
-                      <td>
-                        <div className="badge-row">
-                          {typy.map((typ) => (
-                            <span key={typ} className={`typ-badge ${TYP_BADGE[typ]}`}>
-                              {typOptions.find((o) => o.value === typ)?.label ?? typ}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="data-table__actions">
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            className="button button-small button-secondary"
-                            onClick={() => handleEditKontrahent(kontrahent)}
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{t.nazwa}</th>
+                    <th>{t.kontoKontrahenta}</th>
+                    <th>{t.nip}</th>
+                    <th>{t.typ}</th>
+                    <th className="data-table__actions">{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredKontrahenci.map((kontrahent) => {
+                    const altNames = kontrahent.alternativeNames ?? [];
+                    const typy: KontrahentTyp[] =
+                      kontrahent.typy && kontrahent.typy.length > 0 ? kontrahent.typy : ['Kontrahent'];
+                    return (
+                      <tr key={kontrahent.id}>
+                        <td className="data-table__name">
+                          {/* Spelling variants are for matching, not for reading the list —
+                              on hover only (search still finds them by name). */}
+                          <span
+                            className="cell-title"
+                            data-tip={altNames.length > 0 ? `${t.alternativeNames}:\n${altNames.join('\n')}` : undefined}
                           >
-                            <Icon name="edit" size={13} />{' '}{t.edit}
-                          </button>
-                          <button
-                            type="button"
-                            className="button button-ghost button-icon icon-danger"
-                            onClick={() => handleDeleteKontrahent(kontrahent.id)}
-                            data-tip={t.delete}
-                            aria-label={`${t.delete}: ${kontrahent.nazwa}`}
-                          >
-                            <Icon name="trash" size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                            {kontrahent.nazwa}
+                          </span>
+                        </td>
+                        <td className="cell-mono">{kontrahent.kontoKontrahenta}</td>
+                        <td className="cell-mono">
+                          {kontrahent.nip || <span className="cell-empty">—</span>}
+                        </td>
+                        <td>
+                          <div className="badge-row">
+                            {typy.map((typ) => (
+                              <span key={typ} className={`typ-badge ${TYP_BADGE[typ]}`}>
+                                {typOptions.find((o) => o.value === typ)?.label ?? typ}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="data-table__actions">
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="button button-small button-secondary"
+                              onClick={() => handleEditKontrahent(kontrahent)}
+                            >
+                              <Icon name="edit" size={13} />{' '}{t.edit}
+                            </button>
+                            <button
+                              type="button"
+                              className="button button-ghost button-icon icon-danger"
+                              onClick={() => handleDeleteKontrahent(kontrahent.id)}
+                              data-tip={t.delete}
+                              aria-label={`${t.delete}: ${kontrahent.nazwa}`}
+                            >
+                              <Icon name="trash" size={15} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
           </>
         ) : (
           <div className="form-empty">

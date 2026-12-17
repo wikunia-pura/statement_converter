@@ -5,6 +5,7 @@ import { FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
 import { ModalFooter } from '../components/Modal';
 import { Spinner } from '../components/Loader';
+import TableScroll from '../components/TableScroll';
 
 export interface NotyFileEntry {
   fileName: string;
@@ -191,96 +192,98 @@ const NotySwiadczenia: React.FC<Props> = ({ language, files, setFiles }) => {
           }
         >
           {files.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th className="data-table__index">#</th>
-                  <th>{t.notyFile}</th>
-                  <th>{t.notyStatus}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((f, idx) => (
-                  <tr key={f.filePath} className={f.status === 'running' ? 'processing-row' : ''}>
-                    {f.status === 'running' ? (
-                      <td colSpan={4}>
-                        <div className="processing-loader">
-                          <Spinner />
-                          <div className="loader-content">
-                            <span className="loader-text">
-                              {t.notyStatusConverting}: <strong>{f.fileName}</strong>
-                            </span>
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="data-table__index">#</th>
+                    <th>{t.notyFile}</th>
+                    <th>{t.notyStatus}</th>
+                    <th className="data-table__actions">{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {files.map((f, idx) => (
+                    <tr key={f.filePath} className={f.status === 'running' ? 'processing-row' : ''}>
+                      {f.status === 'running' ? (
+                        <td colSpan={4}>
+                          <div className="processing-loader">
+                            <Spinner />
+                            <div className="loader-content">
+                              <span className="loader-text">
+                                {t.notyStatusConverting}: <strong>{f.fileName}</strong>
+                              </span>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                    ) : (
-                      <>
-                        <td className="data-table__index">{idx + 1}</td>
-                        <td className="data-table__name">
-                          <span className="cell-title">{f.fileName}</span>
                         </td>
-                        <td>
-                          <span className={`status-badge ${statusClass(f.status)}`}>{statusLabel(f.status)}</span>
-                          {f.error && (
-                            <button
-                              type="button"
-                              className="cell-error-detail"
-                              onClick={() => navigator.clipboard.writeText(f.error || '')}
-                              data-tip={`${t.convErrorCopy}\n\n${f.error}`}
-                            >
-                              {f.error.slice(0, 120)}
-                            </button>
-                          )}
-                        </td>
-                        <td className="data-table__actions">
-                          <div className="row-actions">
-                            {f.status === 'done' ? (
-                              <>
+                      ) : (
+                        <>
+                          <td className="data-table__index">{idx + 1}</td>
+                          <td className="data-table__name">
+                            <span className="cell-title">{f.fileName}</span>
+                          </td>
+                          <td>
+                            <span className={`status-badge ${statusClass(f.status)}`}>{statusLabel(f.status)}</span>
+                            {f.error && (
+                              <button
+                                type="button"
+                                className="cell-error-detail"
+                                onClick={() => navigator.clipboard.writeText(f.error || '')}
+                                data-tip={`${t.convErrorCopy}\n\n${f.error}`}
+                              >
+                                {f.error.slice(0, 120)}
+                              </button>
+                            )}
+                          </td>
+                          <td className="data-table__actions">
+                            <div className="row-actions">
+                              {f.status === 'done' ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="button button-small button-secondary"
+                                    onClick={() => openOutput(f.outputPath)}
+                                  >
+                                    <Icon name="folder" size={13} /> {t.openFile}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button button-small button-subtle"
+                                    onClick={() => convertOne(f.filePath)}
+                                    disabled={isProcessing}
+                                  >
+                                    <Icon name="refresh" size={13} /> {t.notyConvertAgain}
+                                  </button>
+                                </>
+                              ) : (
                                 <button
                                   type="button"
                                   className="button button-small button-secondary"
-                                  onClick={() => openOutput(f.outputPath)}
-                                >
-                                  <Icon name="folder" size={13} /> {t.openFile}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button button-small button-subtle"
                                   onClick={() => convertOne(f.filePath)}
                                   disabled={isProcessing}
                                 >
-                                  <Icon name="refresh" size={13} /> {t.notyConvertAgain}
+                                  <Icon name="arrow-right" size={13} /> {t.notyConvert}
                                 </button>
-                              </>
-                            ) : (
+                              )}
                               <button
                                 type="button"
-                                className="button button-small button-secondary"
-                                onClick={() => convertOne(f.filePath)}
+                                className="button button-ghost button-icon icon-danger"
+                                onClick={() => removeFile(f.filePath)}
                                 disabled={isProcessing}
+                                data-tip={t.remove}
+                                aria-label={`${t.remove}: ${f.fileName}`}
                               >
-                                <Icon name="arrow-right" size={13} /> {t.notyConvert}
+                                <Icon name="trash" size={15} />
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              className="button button-ghost button-icon icon-danger"
-                              onClick={() => removeFile(f.filePath)}
-                              disabled={isProcessing}
-                              data-tip={t.remove}
-                              aria-label={`${t.remove}: ${f.fileName}`}
-                            >
-                              <Icon name="trash" size={15} />
-                            </button>
-                          </div>
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                            </div>
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           ) : (
             <div className="form-empty">
               <Icon name="file-text" size={16} />

@@ -11,6 +11,7 @@ import {
   HomebankingMergeFileInput,
   HomebankingMergeGroupResult,
 } from '../electronAPI';
+import TableScroll from '../components/TableScroll';
 
 export interface HomebankingFileEntry {
   filePath: string;
@@ -327,105 +328,107 @@ const Homebanking: React.FC<Props> = ({ language, files, setFiles }) => {
           )}
 
           {files.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th className="data-table__index">#</th>
-                  <th>{t.homebankingFile}</th>
-                  <th>{t.homebankingDate}</th>
-                  <th>{t.homebankingDetectedBank}</th>
-                  <th>{t.homebankingAddresses}</th>
-                  <th>{t.homebankingLines}</th>
-                  <th className="data-table__center">{t.homebankingSplitByAddress}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((f, idx) => (
-                  <tr key={f.filePath}>
-                    <td className="data-table__index">{idx + 1}</td>
-                    <td className="data-table__name">
-                      <span className="cell-title cell-wrap">{f.fileName}</span>
-                    </td>
-                    <td className="nowrap">
-                      {f.status === 'analyzing' ? (
-                        <span className="cell-empty">{t.homebankingAnalyzing}</span>
-                      ) : (
-                        f.date ?? <span className="cell-empty">—</span>
-                      )}
-                    </td>
-                    <td>
-                      {f.status === 'analyzing' ? (
-                        <span className="cell-empty">{t.homebankingDetectingBank}</span>
-                      ) : f.status === 'error' ? (
-                        <span className="status-badge status-error">{f.error ?? t.error}</span>
-                      ) : f.bankHits.length === 0 ? (
-                        <span className="status-badge status-error">{t.homebankingUnknownBank}</span>
-                      ) : f.bankHits.length === 1 ? (
-                        <span>{f.bankHits[0].bankName}</span>
-                      ) : (
-                        <div className="cell-checks">
-                          {f.bankHits.map((hit) => {
-                            const on = f.selectedBankIds.includes(hit.bankId);
-                            return (
-                              <label key={hit.bankId} className={`cell-check${isProcessing ? ' is-disabled' : ''}`}>
-                                <span className={`ks-check ks-check--sm${on ? ' is-on' : ''}`}>
-                                  <input
-                                    type="checkbox"
-                                    className="ks-check__input"
-                                    checked={on}
-                                    onChange={() => toggleBankSelection(f.filePath, hit.bankId)}
-                                    disabled={isProcessing}
-                                  />
-                                  <span className="ks-check__box" aria-hidden="true">
-                                    <Icon name="check" size={10} strokeWidth={3} />
-                                  </span>
-                                </span>
-                                <span>
-                                  {hit.bankName} <span className="cell-empty">({hit.lineCount})</span>
-                                </span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </td>
-                    <td className="form-table__sub">
-                      {f.status === 'ready' && f.addressHits.length > 0
-                        ? f.addressHits.map((h) => `${h.label} (${h.lineCount})`).join(', ')
-                        : <span className="cell-empty">—</span>}
-                    </td>
-                    <td>{f.status === 'ready' ? f.lineCount : <span className="cell-empty">—</span>}</td>
-                    <td className="data-table__center">
-                      <label className="toggle-switch" data-tip={t.homebankingSplitByAddressHint}>
-                        <input
-                          type="checkbox"
-                          checked={f.splitByAddress}
-                          onChange={() => toggleSplitByAddress(f.filePath)}
-                          disabled={f.status !== 'ready' || isProcessing}
-                          aria-label={`${t.homebankingSplitByAddress}: ${f.fileName}`}
-                        />
-                        <span className="toggle-slider"></span>
-                      </label>
-                    </td>
-                    <td className="data-table__actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="button button-ghost button-icon icon-danger"
-                          onClick={() => removeFile(f.filePath)}
-                          disabled={isProcessing}
-                          data-tip={t.remove}
-                          aria-label={`${t.remove}: ${f.fileName}`}
-                        >
-                          <Icon name="trash" size={15} />
-                        </button>
-                      </div>
-                    </td>
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="data-table__index">#</th>
+                    <th>{t.homebankingFile}</th>
+                    <th>{t.homebankingDate}</th>
+                    <th>{t.homebankingDetectedBank}</th>
+                    <th>{t.homebankingAddresses}</th>
+                    <th>{t.homebankingLines}</th>
+                    <th className="data-table__center">{t.homebankingSplitByAddress}</th>
+                    <th className="data-table__actions">{t.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {files.map((f, idx) => (
+                    <tr key={f.filePath}>
+                      <td className="data-table__index">{idx + 1}</td>
+                      <td className="data-table__name">
+                        <span className="cell-title cell-wrap">{f.fileName}</span>
+                      </td>
+                      <td className="nowrap">
+                        {f.status === 'analyzing' ? (
+                          <span className="cell-empty">{t.homebankingAnalyzing}</span>
+                        ) : (
+                          f.date ?? <span className="cell-empty">—</span>
+                        )}
+                      </td>
+                      <td>
+                        {f.status === 'analyzing' ? (
+                          <span className="cell-empty">{t.homebankingDetectingBank}</span>
+                        ) : f.status === 'error' ? (
+                          <span className="status-badge status-error">{f.error ?? t.error}</span>
+                        ) : f.bankHits.length === 0 ? (
+                          <span className="status-badge status-error">{t.homebankingUnknownBank}</span>
+                        ) : f.bankHits.length === 1 ? (
+                          <span>{f.bankHits[0].bankName}</span>
+                        ) : (
+                          <div className="cell-checks">
+                            {f.bankHits.map((hit) => {
+                              const on = f.selectedBankIds.includes(hit.bankId);
+                              return (
+                                <label key={hit.bankId} className={`cell-check${isProcessing ? ' is-disabled' : ''}`}>
+                                  <span className={`ks-check ks-check--sm${on ? ' is-on' : ''}`}>
+                                    <input
+                                      type="checkbox"
+                                      className="ks-check__input"
+                                      checked={on}
+                                      onChange={() => toggleBankSelection(f.filePath, hit.bankId)}
+                                      disabled={isProcessing}
+                                    />
+                                    <span className="ks-check__box" aria-hidden="true">
+                                      <Icon name="check" size={10} strokeWidth={3} />
+                                    </span>
+                                  </span>
+                                  <span>
+                                    {hit.bankName} <span className="cell-empty">({hit.lineCount})</span>
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </td>
+                      <td className="form-table__sub">
+                        {f.status === 'ready' && f.addressHits.length > 0
+                          ? f.addressHits.map((h) => `${h.label} (${h.lineCount})`).join(', ')
+                          : <span className="cell-empty">—</span>}
+                      </td>
+                      <td>{f.status === 'ready' ? f.lineCount : <span className="cell-empty">—</span>}</td>
+                      <td className="data-table__center">
+                        <label className="toggle-switch" data-tip={t.homebankingSplitByAddressHint}>
+                          <input
+                            type="checkbox"
+                            checked={f.splitByAddress}
+                            onChange={() => toggleSplitByAddress(f.filePath)}
+                            disabled={f.status !== 'ready' || isProcessing}
+                            aria-label={`${t.homebankingSplitByAddress}: ${f.fileName}`}
+                          />
+                          <span className="toggle-slider"></span>
+                        </label>
+                      </td>
+                      <td className="data-table__actions">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="button button-ghost button-icon icon-danger"
+                            onClick={() => removeFile(f.filePath)}
+                            disabled={isProcessing}
+                            data-tip={t.remove}
+                            aria-label={`${t.remove}: ${f.fileName}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           ) : (
             <div className="form-empty">
               <Icon name="building" size={16} />
@@ -458,46 +461,48 @@ const Homebanking: React.FC<Props> = ({ language, files, setFiles }) => {
               ) : undefined
             }
           >
-            <table className="form-table">
-              <thead>
-                <tr>
-                  <th>{t.homebankingDetectedBank}</th>
-                  <th>{t.homebankingResultAddress}</th>
-                  <th>{t.homebankingFilesPerBank}</th>
-                  <th>{t.homebankingLines}</th>
-                  <th>{t.homebankingDate}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lastResults.map((r) => (
-                  <tr key={r.outputPath}>
-                    <td className="form-table__label">{r.bankName}</td>
-                    <td>{r.addressLabel ?? <span className="cell-empty">—</span>}</td>
-                    <td>{r.fileCount}</td>
-                    <td>{r.lineCount}</td>
-                    <td className="nowrap">
-                      {r.startDate && r.endDate
-                        ? r.startDate === r.endDate
-                          ? r.startDate
-                          : `${r.startDate} → ${r.endDate}`
-                        : '—'}
-                    </td>
-                    <td className="data-table__actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="button button-small button-secondary"
-                          onClick={() => openOutput(r.outputPath)}
-                        >
-                          <Icon name="folder" size={13} /> {t.openFile}
-                        </button>
-                      </div>
-                    </td>
+            <TableScroll>
+              <table className="form-table">
+                <thead>
+                  <tr>
+                    <th>{t.homebankingDetectedBank}</th>
+                    <th>{t.homebankingResultAddress}</th>
+                    <th>{t.homebankingFilesPerBank}</th>
+                    <th>{t.homebankingLines}</th>
+                    <th>{t.homebankingDate}</th>
+                    <th className="data-table__actions">{t.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {lastResults.map((r) => (
+                    <tr key={r.outputPath}>
+                      <td className="form-table__label">{r.bankName}</td>
+                      <td>{r.addressLabel ?? <span className="cell-empty">—</span>}</td>
+                      <td>{r.fileCount}</td>
+                      <td>{r.lineCount}</td>
+                      <td className="nowrap">
+                        {r.startDate && r.endDate
+                          ? r.startDate === r.endDate
+                            ? r.startDate
+                            : `${r.startDate} → ${r.endDate}`
+                          : '—'}
+                      </td>
+                      <td className="data-table__actions">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="button button-small button-secondary"
+                            onClick={() => openOutput(r.outputPath)}
+                          >
+                            <Icon name="folder" size={13} /> {t.openFile}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </FormSection>
         )}
 

@@ -572,6 +572,9 @@ body.dark-mode .welcome__rule {
 
 .main-content {
   flex: 1;
+  /* Never wider than what the sidebar leaves: wide content scrolls inside its
+     own box (see `.table-fit`), it does not stretch the column. */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -595,6 +598,10 @@ body.dark-mode .welcome__rule {
   flex: 1;
   padding: var(--s-8);
   overflow-y: auto;
+  /* The last barrier: the view never scrolls sideways. Wide content scrolls in
+     its own box — every table sits in `.table-fit` / `.table-scroll` — so this
+     only catches what slipped through, instead of letting it shift the page. */
+  overflow-x: hidden;
   background: var(--bg-app);
 }
 
@@ -1673,7 +1680,8 @@ td.nowrap, .nowrap { white-space: nowrap; }
   color: var(--text-primary);
 }
 
-.adres-zgn { white-space: nowrap; cursor: default; }
+/* Wraps like the name: a long unit name must not widen the table. */
+.adres-zgn { cursor: default; }
 
 /* The notice period in the type dictionary's table. */
 .kal-days {
@@ -3618,8 +3626,15 @@ body.dark-mode .loading-overlay {
 .menu-popover__item.is-checked { font-weight: 600; }
 .menu-popover__item > svg.menu-popover__check { margin-left: auto; padding-left: var(--s-2); box-sizing: content-box; color: var(--accent); }
 
-/* A wide table that scrolls sideways inside its section instead of the page. */
-.table-scroll { overflow-x: auto; }
+/* A wide table that scrolls sideways inside its section instead of the page.
+   Every table sits in one of these two boxes (a test checks it), so no table
+   can push its card — and the view with it — past the window's edge.
+   `.table-scroll` always scrolls; `.table-fit` (TableScroll.tsx) only once the
+   table is wider than it, so a `.data-table`'s sticky header keeps sticking
+   to the page while the table fits. */
+.table-scroll { overflow-x: auto; max-width: 100%; }
+.table-fit { max-width: 100%; }
+.table-fit.is-overflowing { overflow-x: auto; }
 
 .callout__title { font-weight: 600; }
 .callout__list { margin: 6px 0 0 18px; padding: 0; line-height: 1.5; }
@@ -15216,6 +15231,11 @@ body.dark-mode .ksieg-selbar .ksieg-convert:hover { color: #0d0e24; }
 /* The hint of a name the AI's two passes disagreed on: the question, then each answer. */
 .cit-unsure { display: flex; flex-direction: column; gap: 4px; max-width: 320px; }
 .cit-table tr.cit-row--open td { background: var(--warning-bg); }
+
+/* The name beside its warning slot: a flex row, so a name that wraps keeps its
+   second line under the first, not under the slot. */
+.adres-name { display: flex; align-items: center; }
+.adres-name > .adres-missing-slot { flex-shrink: 0; }
 
 /* Adresy: the warning icon (what is still missing) sits in a fixed slot before the
    name, so the names stay aligned whether or not a row has one. */

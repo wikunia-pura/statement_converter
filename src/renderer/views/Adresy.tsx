@@ -35,6 +35,7 @@ import { IdentyfikacjaSection } from '../components/adresy/IdentyfikacjaSection'
 import { PowierzchnieSection } from '../components/adresy/PowierzchnieSection';
 import { AdresRow } from '../components/adresy/AdresRow';
 import { ipcErrorMessage } from '../ipcError';
+import TableScroll from '../components/TableScroll';
 
 interface AdresyProps {
   language: Language;
@@ -959,38 +960,40 @@ const Adresy: React.FC<AdresyProps> = ({
                     </div>
                   </div>
                 </div>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>{t.nazwa}</th>
-                      <th>{t.adresBank}</th>
-                      <th>{t.adresAccountsColumn}</th>
-                      <th>{t.adresSwrkColumn}</th>
-                      <th>{t.zgnUnit}</th>
-                      <th>{t.zarzadTitle}</th>
-                      <th>{t.apartmentMappings}</th>
-                      <th className="data-table__actions">{t.actions}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredAdresy.map((adres) => (
-                      <AdresRow
-                        key={adres.id}
-                        adres={adres}
-                        bank={adres.bankId ? banksById.get(adres.bankId) : undefined}
-                        jednostka={adres.zgnJednostkaId != null ? zgnById.get(adres.zgnJednostkaId) : undefined}
-                        kontoTypyById={kontoTypyById}
-                        missingOf={missingOf}
-                        uchwalyCount={dokumentyByAdres.get(adres.id)?.length ?? 0}
-                        language={language}
-                        onEdit={onEditRow}
-                        onDelete={onDeleteRow}
-                        onZarzad={setZarzadAdresId}
-                        onMappings={setMappingsAdresId}
-                      />
-                    ))}
-                  </tbody>
-                </table>
+                <TableScroll>
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>{t.nazwa}</th>
+                        <th>{t.adresBank}</th>
+                        <th>{t.adresAccountsColumn}</th>
+                        <th>{t.adresSwrkColumn}</th>
+                        <th>{t.zgnUnit}</th>
+                        <th>{t.zarzadTitle}</th>
+                        <th>{t.apartmentMappings}</th>
+                        <th className="data-table__actions">{t.actions}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredAdresy.map((adres) => (
+                        <AdresRow
+                          key={adres.id}
+                          adres={adres}
+                          bank={adres.bankId ? banksById.get(adres.bankId) : undefined}
+                          jednostka={adres.zgnJednostkaId != null ? zgnById.get(adres.zgnJednostkaId) : undefined}
+                          kontoTypyById={kontoTypyById}
+                          missingOf={missingOf}
+                          uchwalyCount={dokumentyByAdres.get(adres.id)?.length ?? 0}
+                          language={language}
+                          onEdit={onEditRow}
+                          onDelete={onDeleteRow}
+                          onZarzad={setZarzadAdresId}
+                          onMappings={setMappingsAdresId}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </TableScroll>
               </>
             ) : (
               <div className="form-empty">

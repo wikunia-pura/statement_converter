@@ -13,6 +13,7 @@ import {
   normalizeHexColor,
 } from '../../shared/calendar';
 import { normalizeName } from '../../shared/text';
+import TableScroll from '../components/TableScroll';
 
 interface Props {
   language: Language;
@@ -343,69 +344,71 @@ const KalendarzTypy: React.FC<Props> = ({ language }) => {
         )}
 
         {typy.length > 0 ? (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t.kalTypName}</th>
-                <th>{t.kalTypDesc}</th>
-                <th>{t.kalTypDaysColumn}</th>
-                <th>{t.kalTypUsage}</th>
-                <th className="data-table__actions">{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {typy.map((typ) => (
-                <tr key={typ.id}>
-                  <td>
-                    <span
-                      className="kal-chip"
-                      style={{ ['--chip' as string]: normalizeHexColor(typ.kolor) }}
-                    >
-                      <span className="kal-chip__dot" />
-                      <span className="kal-chip__name">{typ.nazwa}</span>
-                    </span>
-                  </td>
-                  <td>{typ.opis || <span className="cell-empty">—</span>}</td>
-                  <td>
-                    {typ.dniNaDokumenty != null ? (
-                      <span className="kal-days">
-                        <Icon name="clock" size={12} />
-                        {t.kalTypDaysValue.replace('{days}', String(typ.dniNaDokumenty))}
-                      </span>
-                    ) : (
-                      <span className="cell-empty">{t.kalTypDaysNone}</span>
-                    )}
-                  </td>
-                  <td>{usageByTyp.get(typ.id) ?? 0}</td>
-                  <td className="data-table__actions">
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-small button-secondary"
-                        onClick={() => {
-                          setError(null);
-                          setFormState({ editing: typ });
-                        }}
-                        disabled={isSaving}
-                      >
-                        <Icon name="edit" size={13} /> {t.edit}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-ghost button-icon icon-danger"
-                        onClick={() => handleDelete(typ)}
-                        disabled={isSaving}
-                        data-tip={t.delete}
-                        aria-label={`${t.delete}: ${typ.nazwa}`}
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    </div>
-                  </td>
+          <TableScroll>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t.kalTypName}</th>
+                  <th>{t.kalTypDesc}</th>
+                  <th>{t.kalTypDaysColumn}</th>
+                  <th>{t.kalTypUsage}</th>
+                  <th className="data-table__actions">{t.actions}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {typy.map((typ) => (
+                  <tr key={typ.id}>
+                    <td>
+                      <span
+                        className="kal-chip"
+                        style={{ ['--chip' as string]: normalizeHexColor(typ.kolor) }}
+                      >
+                        <span className="kal-chip__dot" />
+                        <span className="kal-chip__name">{typ.nazwa}</span>
+                      </span>
+                    </td>
+                    <td>{typ.opis || <span className="cell-empty">—</span>}</td>
+                    <td>
+                      {typ.dniNaDokumenty != null ? (
+                        <span className="kal-days">
+                          <Icon name="clock" size={12} />
+                          {t.kalTypDaysValue.replace('{days}', String(typ.dniNaDokumenty))}
+                        </span>
+                      ) : (
+                        <span className="cell-empty">{t.kalTypDaysNone}</span>
+                      )}
+                    </td>
+                    <td>{usageByTyp.get(typ.id) ?? 0}</td>
+                    <td className="data-table__actions">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-small button-secondary"
+                          onClick={() => {
+                            setError(null);
+                            setFormState({ editing: typ });
+                          }}
+                          disabled={isSaving}
+                        >
+                          <Icon name="edit" size={13} /> {t.edit}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-ghost button-icon icon-danger"
+                          onClick={() => handleDelete(typ)}
+                          disabled={isSaving}
+                          data-tip={t.delete}
+                          aria-label={`${t.delete}: ${typ.nazwa}`}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         ) : (
           <div className="form-empty">
             <Icon name="clipboard" size={16} />

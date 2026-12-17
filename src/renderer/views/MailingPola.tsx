@@ -17,6 +17,7 @@ import {
   normalizeFieldName,
   zebranieFieldOf,
 } from '../../shared/mailing-template';
+import TableScroll from '../components/TableScroll';
 
 interface Props {
   language: Language;
@@ -379,72 +380,74 @@ const MailingPola: React.FC<Props> = ({ language }) => {
         )}
 
         {pola.length > 0 ? (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t.mailingFieldName}</th>
-                <th>{t.mailingFieldPlaceholder}</th>
-                <th>{t.mailingFieldText}</th>
-                <th>{t.mailingFieldUnit}</th>
-                <th className="data-table__actions">{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pola.map((p) => (
-                <tr key={p.id}>
-                  <td className="data-table__name">
-                    <span className="cell-with-badge">
-                      <span className="cell-title">{p.nazwa}</span>
-                      {/* Only the non-default kinds are called out — a dictionary
-                          of text fields labelled "tekst" fifty times says nothing. */}
-                      {p.typWartosci !== 'tekst' && (
-                        <span className="form-section__badge is-neutral">{valueTypeLabel(p.typWartosci, t)}</span>
-                      )}
-                      {p.typ && (
-                        <Tip
-                          className="form-section__badge is-accent"
-                          content={t.mailingFieldTypBadgeTip.replace('{name}', typNazwa(p.typ))}
-                        >
-                          {typNazwa(p.typ)}
-                        </Tip>
-                      )}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="code-stack">
-                      <code className="code-chip">{fieldPlaceholder(p.nazwa)}</code>
-                      <code className="code-chip is-quiet">{fieldPlaceholder(p.nazwa, 'label')}</code>
-                      <code className="code-chip is-quiet">{fieldPlaceholder(p.nazwa, 'value')}</code>
-                    </div>
-                  </td>
-                  <td>{p.tekst || <span className="cell-empty">—</span>}</td>
-                  <td>{p.jednostka || <span className="cell-empty">—</span>}</td>
-                  <td className="data-table__actions">
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-small button-secondary"
-                        onClick={() => { setError(null); setFormState({ editing: p }); }}
-                        disabled={isSaving}
-                      >
-                        <Icon name="edit" size={13} />{' '}{t.edit}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-ghost button-icon icon-danger"
-                        onClick={() => handleDelete(p)}
-                        disabled={isSaving}
-                        data-tip={t.delete}
-                        aria-label={`${t.delete}: ${p.nazwa}`}
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    </div>
-                  </td>
+          <TableScroll>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t.mailingFieldName}</th>
+                  <th>{t.mailingFieldPlaceholder}</th>
+                  <th>{t.mailingFieldText}</th>
+                  <th>{t.mailingFieldUnit}</th>
+                  <th className="data-table__actions">{t.actions}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {pola.map((p) => (
+                  <tr key={p.id}>
+                    <td className="data-table__name">
+                      <span className="cell-with-badge">
+                        <span className="cell-title">{p.nazwa}</span>
+                        {/* Only the non-default kinds are called out — a dictionary
+                            of text fields labelled "tekst" fifty times says nothing. */}
+                        {p.typWartosci !== 'tekst' && (
+                          <span className="form-section__badge is-neutral">{valueTypeLabel(p.typWartosci, t)}</span>
+                        )}
+                        {p.typ && (
+                          <Tip
+                            className="form-section__badge is-accent"
+                            content={t.mailingFieldTypBadgeTip.replace('{name}', typNazwa(p.typ))}
+                          >
+                            {typNazwa(p.typ)}
+                          </Tip>
+                        )}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="code-stack">
+                        <code className="code-chip">{fieldPlaceholder(p.nazwa)}</code>
+                        <code className="code-chip is-quiet">{fieldPlaceholder(p.nazwa, 'label')}</code>
+                        <code className="code-chip is-quiet">{fieldPlaceholder(p.nazwa, 'value')}</code>
+                      </div>
+                    </td>
+                    <td>{p.tekst || <span className="cell-empty">—</span>}</td>
+                    <td>{p.jednostka || <span className="cell-empty">—</span>}</td>
+                    <td className="data-table__actions">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-small button-secondary"
+                          onClick={() => { setError(null); setFormState({ editing: p }); }}
+                          disabled={isSaving}
+                        >
+                          <Icon name="edit" size={13} />{' '}{t.edit}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-ghost button-icon icon-danger"
+                          onClick={() => handleDelete(p)}
+                          disabled={isSaving}
+                          data-tip={t.delete}
+                          aria-label={`${t.delete}: ${p.nazwa}`}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         ) : (
           <div className="form-empty">
             <Icon name="sparkles" size={16} />
@@ -465,38 +468,40 @@ const MailingPola: React.FC<Props> = ({ language }) => {
           <Icon name="file-check" size={16} />
           <div className="callout__body">{t.mveBuiltinZebraniaNote}</div>
         </div>
-        <table className="form-table">
-          <thead>
-            <tr>
-              <th>{t.mailingFieldPlaceholder}</th>
-              <th>{t.description}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {BUILTIN_MAILING_FIELDS.map((f) => (
-              <tr key={f.nazwa}>
-                <td>
-                  <code className="code-chip">{fieldPlaceholder(f.nazwa)}</code>
-                </td>
-                <td>
-                  {f.opis}
-                  {kalendarzFieldOf(f.nazwa) && (
-                    <div className="form-table__sub">
-                      <Icon name="calendar" size={12} /> {t.mveBuiltinCalendarBadge}
-                      {' · '}
-                      {valueTypeLabel(kalendarzFieldOf(f.nazwa)!.typWartosci, t)}
-                    </div>
-                  )}
-                  {zebranieFieldOf(f.nazwa) && (
-                    <div className="form-table__sub">
-                      <Icon name="file-check" size={12} /> {t.mveBuiltinZebraniaBadge}
-                    </div>
-                  )}
-                </td>
+        <TableScroll>
+          <table className="form-table">
+            <thead>
+              <tr>
+                <th>{t.mailingFieldPlaceholder}</th>
+                <th>{t.description}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {BUILTIN_MAILING_FIELDS.map((f) => (
+                <tr key={f.nazwa}>
+                  <td>
+                    <code className="code-chip">{fieldPlaceholder(f.nazwa)}</code>
+                  </td>
+                  <td>
+                    {f.opis}
+                    {kalendarzFieldOf(f.nazwa) && (
+                      <div className="form-table__sub">
+                        <Icon name="calendar" size={12} /> {t.mveBuiltinCalendarBadge}
+                        {' · '}
+                        {valueTypeLabel(kalendarzFieldOf(f.nazwa)!.typWartosci, t)}
+                      </div>
+                    )}
+                    {zebranieFieldOf(f.nazwa) && (
+                      <div className="form-table__sub">
+                        <Icon name="file-check" size={12} /> {t.mveBuiltinZebraniaBadge}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       </FormSection>
 
       {formState && (

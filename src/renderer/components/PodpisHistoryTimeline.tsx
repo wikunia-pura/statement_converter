@@ -6,6 +6,7 @@ import { localeOf } from '../../shared/format';
 import { useNotify } from './Notifications';
 import Icon from './Icon';
 import { plural } from '../plural';
+import TableScroll from './TableScroll';
 
 interface Props {
   history: PodpisHistoriaEntry[];
@@ -183,43 +184,45 @@ const PodpisHistoryTimeline: React.FC<Props> = ({ history, language }) => {
                       {entry.przerwano && (
                         <div className="history-entry-error">{t.podpisPdfHistoryStopped.replace('{reason}', localizeErrorMessage(entry.przerwano, language))}</div>
                       )}
-                      <table className="odczyty-history-outputs">
-                        <tbody>
-                          {entry.pliki.map((p) => (
-                            <tr key={p.zrodlo + p.wynik}>
-                              <td className="cell-wrap form-table__label">
-                                {p.nazwa}
-                                {p.powod && <div className="cell-warning is-danger cell-wrap">{localizeErrorMessage(p.powod, language)}</div>}
-                              </td>
-                              <td className="nowrap">
-                                <span className={`status-badge ${STATUS_CLASS[p.status]}`}>{statusLabel[p.status]}</span>
-                              </td>
-                              <td className="data-table__actions">
-                                <div className="row-actions">
-                                  <button
-                                    type="button"
-                                    className="button button-small button-subtle"
-                                    onClick={() => void openPath(p.zrodlo)}
-                                    data-tip={p.zrodlo}
-                                  >
-                                    <Icon name="file-text" size={13} /> {t.podpisPdfHistoryOriginal}
-                                  </button>
-                                  {p.wynik && (
+                      <TableScroll>
+                        <table className="odczyty-history-outputs">
+                          <tbody>
+                            {entry.pliki.map((p) => (
+                              <tr key={p.zrodlo + p.wynik}>
+                                <td className="cell-wrap form-table__label">
+                                  {p.nazwa}
+                                  {p.powod && <div className="cell-warning is-danger cell-wrap">{localizeErrorMessage(p.powod, language)}</div>}
+                                </td>
+                                <td className="nowrap">
+                                  <span className={`status-badge ${STATUS_CLASS[p.status]}`}>{statusLabel[p.status]}</span>
+                                </td>
+                                <td className="data-table__actions">
+                                  <div className="row-actions">
                                     <button
                                       type="button"
-                                      className="button button-small button-secondary"
-                                      onClick={() => void openPath(p.wynik)}
-                                      data-tip={p.wynik}
+                                      className="button button-small button-subtle"
+                                      onClick={() => void openPath(p.zrodlo)}
+                                      data-tip={p.zrodlo}
                                     >
-                                      <Icon name="signature" size={13} /> {t.podpisPdfHistorySigned}
+                                      <Icon name="file-text" size={13} /> {t.podpisPdfHistoryOriginal}
                                     </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                                    {p.wynik && (
+                                      <button
+                                        type="button"
+                                        className="button button-small button-secondary"
+                                        onClick={() => void openPath(p.wynik)}
+                                        data-tip={p.wynik}
+                                      >
+                                        <Icon name="signature" size={13} /> {t.podpisPdfHistorySigned}
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </TableScroll>
                     </div>
                   ))}
                 </div>

@@ -9,6 +9,7 @@ import Loader, { BusyOverlay } from '../components/Loader';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import Select from '../components/Select';
 import TagInput from '../components/TagInput';
+import TableScroll from '../components/TableScroll';
 
 interface BankiProps {
   language: Language;
@@ -299,67 +300,69 @@ const Banki: React.FC<BankiProps> = ({ language }) => {
                 {t.totalBanks}: <strong>{filteredBanks.length}</strong> / {banks.length}
               </span>
             </div>
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>{t.bankName}</th>
-                  <th>{t.converterType}</th>
-                  <th>{t.accountPrefixes}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredBanks.map((bank) => {
-                  const converter = converters.find((c) => c.id === bank.converterId);
-                  // Brak `converterId` jest dozwolony (bank tylko do Homebankingu); wartość przypisana, ale nieznana = błąd konfiguracji.
-                  const converterMissing = !!bank.converterId && !converter;
-                  return (
-                    <tr key={bank.id}>
-                      <td className="data-table__name">
-                        <span className="cell-title">{bank.name}</span>
-                      </td>
-                      <td>
-                        {converter ? (
-                          converter.name
-                        ) : converterMissing ? (
-                          <span className="cell-warning is-danger" data-tip={t.bankConverterMissing}>
-                            <Icon name="alert-triangle" size={13} />
-                            {bank.converterId}
-                          </span>
-                        ) : (
-                          <span className="cell-empty">—</span>
-                        )}
-                      </td>
-                      <td className="cell-mono">
-                        {bank.accountPrefixes && bank.accountPrefixes.length > 0
-                          ? bank.accountPrefixes.join(', ')
-                          : <span className="cell-empty">{t.bankPrefixesEmpty}</span>}
-                      </td>
-                      <td className="data-table__actions">
-                        <div className="row-actions">
-                          <button
-                            type="button"
-                            className="button button-small button-secondary"
-                            onClick={() => handleEdit(bank)}
-                          >
-                            <Icon name="edit" size={13} />{' '}{t.edit}
-                          </button>
-                          <button
-                            type="button"
-                            className="button button-ghost button-icon icon-danger"
-                            onClick={() => handleDelete(bank.id)}
-                            data-tip={t.delete}
-                            aria-label={`${t.delete}: ${bank.name}`}
-                          >
-                            <Icon name="trash" size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>{t.bankName}</th>
+                    <th>{t.converterType}</th>
+                    <th>{t.accountPrefixes}</th>
+                    <th className="data-table__actions">{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredBanks.map((bank) => {
+                    const converter = converters.find((c) => c.id === bank.converterId);
+                    // Brak `converterId` jest dozwolony (bank tylko do Homebankingu); wartość przypisana, ale nieznana = błąd konfiguracji.
+                    const converterMissing = !!bank.converterId && !converter;
+                    return (
+                      <tr key={bank.id}>
+                        <td className="data-table__name">
+                          <span className="cell-title">{bank.name}</span>
+                        </td>
+                        <td>
+                          {converter ? (
+                            converter.name
+                          ) : converterMissing ? (
+                            <span className="cell-warning is-danger" data-tip={t.bankConverterMissing}>
+                              <Icon name="alert-triangle" size={13} />
+                              {bank.converterId}
+                            </span>
+                          ) : (
+                            <span className="cell-empty">—</span>
+                          )}
+                        </td>
+                        <td className="cell-mono">
+                          {bank.accountPrefixes && bank.accountPrefixes.length > 0
+                            ? bank.accountPrefixes.join(', ')
+                            : <span className="cell-empty">{t.bankPrefixesEmpty}</span>}
+                        </td>
+                        <td className="data-table__actions">
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="button button-small button-secondary"
+                              onClick={() => handleEdit(bank)}
+                            >
+                              <Icon name="edit" size={13} />{' '}{t.edit}
+                            </button>
+                            <button
+                              type="button"
+                              className="button button-ghost button-icon icon-danger"
+                              onClick={() => handleDelete(bank.id)}
+                              data-tip={t.delete}
+                              aria-label={`${t.delete}: ${bank.name}`}
+                            >
+                              <Icon name="trash" size={15} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
           </>
         ) : (
           <div className="form-empty">

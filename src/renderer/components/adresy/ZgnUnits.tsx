@@ -10,6 +10,7 @@ import { plural } from '../../plural';
 import { foldSummary } from './adresyShared';
 import { ipcErrorMessage } from '../../ipcError';
 import { foldText } from '../../../shared/text';
+import TableScroll from '../TableScroll';
 
 /** An e-mail that wraps after its "@" first, rather than at an arbitrary letter, in a narrow column. */
 const breakableEmail = (email: string): React.ReactNode => {
@@ -628,92 +629,94 @@ export const ZgnUnitsPanel: React.FC<ZgnUnitsPanelProps> = ({
           {t.zgnUnitsNoResults}
         </div>
       ) : jednostki.length > 0 ? (
-        <table className="data-table zgn-table">
-          <thead>
-            <tr>
-              <th>{t.zgnUnitName}</th>
-              <th>{t.zgnUnitEmail}</th>
-              <th className="data-table__center">{t.zgnUnitUsedByLabel}</th>
-              <th>{t.zgnProxies}</th>
-              <th className="data-table__actions">{t.actions}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleJednostki.map((j) => {
-              const used = adresy.filter((a) => a.zgnJednostkaId === j.id).length;
-              const proxies = proxiesOf(j.id);
-              return (
-                <tr key={j.id}>
-                  <td className="data-table__name">
-                    <span className="cell-title">{j.nazwa}</span>
-                  </td>
-                  <td className="zgn-table__email">{breakableEmail(j.email)}</td>
-                  <td className="data-table__center">{used}</td>
-                  <td className="zgn-table__proxies">
-                    {proxies.length > 0 ? (
-                      <ul className="zgn-proxy-list">
-                        {proxies.map((p) => (
-                          <li key={p.id} className="zgn-proxy-row">
-                            <span className="zgn-proxy-row__name">{p.imieNazwisko}</span>
-                            <span className={`zgn-proxy-row__email${p.email ? '' : ' is-missing'}`}>
-                              {p.email ? breakableEmail(p.email) : t.zgnProxyNoEmail}
-                            </span>
-                            <span className="zgn-proxy-row__actions">
-                              <button
-                                type="button"
-                                className="button button-ghost button-icon"
-                                onClick={() => { setError(null); setProxyForm({ jednostka: j, editing: p }); }}
-                                disabled={isSaving}
-                                data-tip={t.edit}
-                                aria-label={`${t.edit}: ${p.imieNazwisko}`}
-                              >
-                                <Icon name="edit" size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                className="button button-ghost button-icon icon-danger"
-                                onClick={() => void handleProxyDelete(p)}
-                                disabled={isSaving}
-                                data-tip={t.delete}
-                                aria-label={`${t.delete}: ${p.imieNazwisko}`}
-                              >
-                                <Icon name="trash" size={13} />
-                              </button>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span className="cell-empty">—</span>
-                    )}
-                  </td>
-                  <td className="data-table__actions">
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-small button-secondary"
-                        onClick={() => { setError(null); setFormState({ editing: j }); }}
-                        disabled={isSaving}
-                      >
-                        <Icon name="edit" size={13} />{' '}{t.edit}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-ghost button-icon icon-danger"
-                        onClick={() => handleDelete(j)}
-                        disabled={isSaving}
-                        data-tip={t.delete}
-                        aria-label={`${t.delete}: ${j.nazwa}`}
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <TableScroll>
+          <table className="data-table zgn-table">
+            <thead>
+              <tr>
+                <th>{t.zgnUnitName}</th>
+                <th>{t.zgnUnitEmail}</th>
+                <th className="data-table__center">{t.zgnUnitUsedByLabel}</th>
+                <th>{t.zgnProxies}</th>
+                <th className="data-table__actions">{t.actions}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleJednostki.map((j) => {
+                const used = adresy.filter((a) => a.zgnJednostkaId === j.id).length;
+                const proxies = proxiesOf(j.id);
+                return (
+                  <tr key={j.id}>
+                    <td className="data-table__name">
+                      <span className="cell-title">{j.nazwa}</span>
+                    </td>
+                    <td className="zgn-table__email">{breakableEmail(j.email)}</td>
+                    <td className="data-table__center">{used}</td>
+                    <td className="zgn-table__proxies">
+                      {proxies.length > 0 ? (
+                        <ul className="zgn-proxy-list">
+                          {proxies.map((p) => (
+                            <li key={p.id} className="zgn-proxy-row">
+                              <span className="zgn-proxy-row__name">{p.imieNazwisko}</span>
+                              <span className={`zgn-proxy-row__email${p.email ? '' : ' is-missing'}`}>
+                                {p.email ? breakableEmail(p.email) : t.zgnProxyNoEmail}
+                              </span>
+                              <span className="zgn-proxy-row__actions">
+                                <button
+                                  type="button"
+                                  className="button button-ghost button-icon"
+                                  onClick={() => { setError(null); setProxyForm({ jednostka: j, editing: p }); }}
+                                  disabled={isSaving}
+                                  data-tip={t.edit}
+                                  aria-label={`${t.edit}: ${p.imieNazwisko}`}
+                                >
+                                  <Icon name="edit" size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="button button-ghost button-icon icon-danger"
+                                  onClick={() => void handleProxyDelete(p)}
+                                  disabled={isSaving}
+                                  data-tip={t.delete}
+                                  aria-label={`${t.delete}: ${p.imieNazwisko}`}
+                                >
+                                  <Icon name="trash" size={13} />
+                                </button>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="cell-empty">—</span>
+                      )}
+                    </td>
+                    <td className="data-table__actions">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-small button-secondary"
+                          onClick={() => { setError(null); setFormState({ editing: j }); }}
+                          disabled={isSaving}
+                        >
+                          <Icon name="edit" size={13} />{' '}{t.edit}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-ghost button-icon icon-danger"
+                          onClick={() => handleDelete(j)}
+                          disabled={isSaving}
+                          data-tip={t.delete}
+                          aria-label={`${t.delete}: ${j.nazwa}`}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
       ) : (
         <div className="form-empty">
           <Icon name="building" size={16} />

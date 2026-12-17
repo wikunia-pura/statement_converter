@@ -6,6 +6,7 @@ import { FormField, FormRow, FormSection, RequiredNote } from '../FormSection';
 import Icon from '../Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { ipcErrorMessage } from '../../ipcError';
+import TableScroll from '../TableScroll';
 
 interface AccountTypeFormModalProps {
   language: Language;
@@ -263,52 +264,54 @@ export const AccountTypesPanel: React.FC<AccountTypesPanelProps> = ({ language, 
       )}
 
       {kontoTypy.length > 0 ? (
-        <table className="form-table">
-          <thead>
-            <tr>
-              <th>{t.accountTypeName}</th>
-              <th>{t.accountTypeBankSymbol}</th>
-              <th>{t.accountTypeApartmentPrefix}</th>
-              <th className="data-table__actions">{t.actions}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {kontoTypy.map((typ) => (
-              <tr key={typ.id}>
-                <td>
-                  <span className="cell-with-badge">
-                    <span className="form-table__label">{typ.name}</span>
-                    {typ.isDefault && <span className="form-section__badge is-accent">{t.accountTypeDefaultBadge}</span>}
-                  </span>
-                </td>
-                <td className="cell-mono">{typ.bankAccountSymbol}</td>
-                <td className="cell-mono">{typ.apartmentPrefix}</td>
-                <td className="data-table__actions">
-                  <div className="row-actions">
-                    <button
-                      type="button"
-                      className="button button-small button-secondary"
-                      onClick={() => { setError(null); setFormState({ editing: typ }); }}
-                      disabled={isSaving}
-                    >
-                      <Icon name="edit" size={13} />{' '}{t.edit}
-                    </button>
-                    <button
-                      type="button"
-                      className="button button-ghost button-icon icon-danger"
-                      onClick={() => handleDelete(typ.id)}
-                      disabled={isSaving}
-                      data-tip={t.delete}
-                      aria-label={`${t.delete}: ${typ.name}`}
-                    >
-                      <Icon name="trash" size={15} />
-                    </button>
-                  </div>
-                </td>
+        <TableScroll>
+          <table className="form-table">
+            <thead>
+              <tr>
+                <th>{t.accountTypeName}</th>
+                <th>{t.accountTypeBankSymbol}</th>
+                <th>{t.accountTypeApartmentPrefix}</th>
+                <th className="data-table__actions">{t.actions}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {kontoTypy.map((typ) => (
+                <tr key={typ.id}>
+                  <td>
+                    <span className="cell-with-badge">
+                      <span className="form-table__label">{typ.name}</span>
+                      {typ.isDefault && <span className="form-section__badge is-accent">{t.accountTypeDefaultBadge}</span>}
+                    </span>
+                  </td>
+                  <td className="cell-mono">{typ.bankAccountSymbol}</td>
+                  <td className="cell-mono">{typ.apartmentPrefix}</td>
+                  <td className="data-table__actions">
+                    <div className="row-actions">
+                      <button
+                        type="button"
+                        className="button button-small button-secondary"
+                        onClick={() => { setError(null); setFormState({ editing: typ }); }}
+                        disabled={isSaving}
+                      >
+                        <Icon name="edit" size={13} />{' '}{t.edit}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-ghost button-icon icon-danger"
+                        onClick={() => handleDelete(typ.id)}
+                        disabled={isSaving}
+                        data-tip={t.delete}
+                        aria-label={`${t.delete}: ${typ.name}`}
+                      >
+                        <Icon name="trash" size={15} />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableScroll>
       ) : (
         <div className="form-empty">
           <Icon name="wallet" size={16} />

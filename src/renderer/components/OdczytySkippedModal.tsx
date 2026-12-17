@@ -3,6 +3,7 @@ import { translations, Language } from '../translations';
 import { FormSection } from './FormSection';
 import ModalDismiss, { ModalFooter, ModalHeader } from './Modal';
 import { OdczytySkippedRow } from '../../shared/types';
+import TableScroll from './TableScroll';
 
 /** Skipped rows of one source file. */
 export interface OdczytySkippedGroup {
@@ -47,45 +48,47 @@ const OdczytySkippedModal: React.FC<Props> = ({ language, groups, onClose }) => 
         <div className="modal-body modal-body--sectioned">
           {groups.map((group) => (
             <FormSection key={group.fileName} icon="file-text" title={group.fileName}>
-              <table className="form-table">
-                <thead>
-                  <tr>
-                    <th>{t.odczytySkippedRow}</th>
-                    <th>{t.odczytySkippedSheet}</th>
-                    <th>{t.odczytySkippedDevice}</th>
-                    <th>{t.odczytySkippedWhere}</th>
-                    <th>{t.odczytySkippedReason}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {group.rows.map((s, i) => (
-                    <tr key={`${group.fileName}-${s.sheet}-${s.row}-${i}`}>
-                      <td className="form-table__label cell-num">{s.row}</td>
-                      <td>{s.sheet}</td>
-                      <td className="cell-wrap">{s.deviceNumber || <span className="cell-empty">—</span>}</td>
-                      <td>
-                        <div>{s.wm || '—'}</div>
-                        <div className="form-table__sub">
-                          {s.context
-                            .filter((c) => c.value)
-                            .map((c) => `${c.label}: ${c.value}`)
-                            .join(' · ') || '—'}
-                        </div>
-                      </td>
-                      <td>
-                        <div>{reasonText(s)}</div>
-                        {s.reason === 'no-value' && (
-                          <div className="form-table__sub">
-                            {s.fallback
-                              ? `${t.odczytyFallbackNote} ${s.fallback.column} = ${s.fallback.value}`
-                              : t.odczytyFallbackNone}
-                          </div>
-                        )}
-                      </td>
+              <TableScroll>
+                <table className="form-table">
+                  <thead>
+                    <tr>
+                      <th>{t.odczytySkippedRow}</th>
+                      <th>{t.odczytySkippedSheet}</th>
+                      <th>{t.odczytySkippedDevice}</th>
+                      <th>{t.odczytySkippedWhere}</th>
+                      <th>{t.odczytySkippedReason}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {group.rows.map((s, i) => (
+                      <tr key={`${group.fileName}-${s.sheet}-${s.row}-${i}`}>
+                        <td className="form-table__label cell-num">{s.row}</td>
+                        <td>{s.sheet}</td>
+                        <td className="cell-wrap">{s.deviceNumber || <span className="cell-empty">—</span>}</td>
+                        <td>
+                          <div>{s.wm || '—'}</div>
+                          <div className="form-table__sub">
+                            {s.context
+                              .filter((c) => c.value)
+                              .map((c) => `${c.label}: ${c.value}`)
+                              .join(' · ') || '—'}
+                          </div>
+                        </td>
+                        <td>
+                          <div>{reasonText(s)}</div>
+                          {s.reason === 'no-value' && (
+                            <div className="form-table__sub">
+                              {s.fallback
+                                ? `${t.odczytyFallbackNote} ${s.fallback.column} = ${s.fallback.value}`
+                                : t.odczytyFallbackNone}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
             </FormSection>
           ))}
         </div>

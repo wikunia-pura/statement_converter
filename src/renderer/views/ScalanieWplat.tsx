@@ -10,6 +10,7 @@ import {
   ScalanieMergeFileInput,
   ScalanieMergeResult,
 } from '../electronAPI';
+import TableScroll from '../components/TableScroll';
 
 export interface ScalanieFileEntry {
   filePath: string;
@@ -198,51 +199,53 @@ const ScalanieWplat: React.FC<Props> = ({ language, files, setFiles }) => {
           }
         >
           {files.length > 0 ? (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th className="data-table__index">#</th>
-                  <th>{t.scalanieFile}</th>
-                  <th>{t.scalanieDate}</th>
-                  <th>{t.scalanieLines}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((f, idx) => (
-                  <tr key={f.filePath}>
-                    <td className="data-table__index">{idx + 1}</td>
-                    <td className="data-table__name">
-                      <span className="cell-title cell-wrap">{f.fileName}</span>
-                    </td>
-                    <td className="nowrap">
-                      {f.status === 'analyzing' ? (
-                        <span className="cell-empty">{t.scalanieAnalyzing}</span>
-                      ) : f.status === 'error' ? (
-                        <span className="status-badge status-error">{f.error ?? t.error}</span>
-                      ) : (
-                        f.date ?? <span className="cell-empty">—</span>
-                      )}
-                    </td>
-                    <td>{f.status === 'ready' ? f.lineCount : <span className="cell-empty">—</span>}</td>
-                    <td className="data-table__actions">
-                      <div className="row-actions">
-                        <button
-                          type="button"
-                          className="button button-ghost button-icon icon-danger"
-                          onClick={() => removeFile(f.filePath)}
-                          disabled={isProcessing}
-                          data-tip={t.remove}
-                          aria-label={`${t.remove}: ${f.fileName}`}
-                        >
-                          <Icon name="trash" size={15} />
-                        </button>
-                      </div>
-                    </td>
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th className="data-table__index">#</th>
+                    <th>{t.scalanieFile}</th>
+                    <th>{t.scalanieDate}</th>
+                    <th>{t.scalanieLines}</th>
+                    <th className="data-table__actions">{t.actions}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {files.map((f, idx) => (
+                    <tr key={f.filePath}>
+                      <td className="data-table__index">{idx + 1}</td>
+                      <td className="data-table__name">
+                        <span className="cell-title cell-wrap">{f.fileName}</span>
+                      </td>
+                      <td className="nowrap">
+                        {f.status === 'analyzing' ? (
+                          <span className="cell-empty">{t.scalanieAnalyzing}</span>
+                        ) : f.status === 'error' ? (
+                          <span className="status-badge status-error">{f.error ?? t.error}</span>
+                        ) : (
+                          f.date ?? <span className="cell-empty">—</span>
+                        )}
+                      </td>
+                      <td>{f.status === 'ready' ? f.lineCount : <span className="cell-empty">—</span>}</td>
+                      <td className="data-table__actions">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="button button-ghost button-icon icon-danger"
+                            onClick={() => removeFile(f.filePath)}
+                            disabled={isProcessing}
+                            data-tip={t.remove}
+                            aria-label={`${t.remove}: ${f.fileName}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           ) : (
             <div className="form-empty">
               <Icon name="wallet" size={16} />
@@ -275,38 +278,40 @@ const ScalanieWplat: React.FC<Props> = ({ language, files, setFiles }) => {
               ) : undefined
             }
           >
-            <table className="form-table">
-              <thead>
-                <tr>
-                  <th>{t.scalanieFilesPerGroup}</th>
-                  <th>{t.scalanieDate}</th>
-                  <th className="data-table__actions">{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>{lastResult.fileCount}</td>
-                  <td>
-                    {lastResult.startDate && lastResult.endDate
-                      ? lastResult.startDate === lastResult.endDate
-                        ? lastResult.startDate
-                        : `${lastResult.startDate} → ${lastResult.endDate}`
-                      : '—'}
-                  </td>
-                  <td className="data-table__actions">
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-small button-secondary"
-                        onClick={() => openOutput(lastResult.outputPath)}
-                      >
-                        <Icon name="folder" size={13} /> {t.openFile}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <TableScroll>
+              <table className="form-table">
+                <thead>
+                  <tr>
+                    <th>{t.scalanieFilesPerGroup}</th>
+                    <th>{t.scalanieDate}</th>
+                    <th className="data-table__actions">{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{lastResult.fileCount}</td>
+                    <td>
+                      {lastResult.startDate && lastResult.endDate
+                        ? lastResult.startDate === lastResult.endDate
+                          ? lastResult.startDate
+                          : `${lastResult.startDate} → ${lastResult.endDate}`
+                        : '—'}
+                    </td>
+                    <td className="data-table__actions">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-small button-secondary"
+                          onClick={() => openOutput(lastResult.outputPath)}
+                        >
+                          <Icon name="folder" size={13} /> {t.openFile}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </TableScroll>
           </FormSection>
         )}
 

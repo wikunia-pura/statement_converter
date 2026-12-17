@@ -8,6 +8,7 @@ import Loader from '../components/Loader';
 import { FormField, FormSection, RequiredNote } from '../components/FormSection';
 import Icon from '../components/Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
+import TableScroll from '../components/TableScroll';
 
 interface Props {
   language: Language;
@@ -271,57 +272,59 @@ const KalendarzLokalizacje: React.FC<Props> = ({ language }) => {
         )}
 
         {lokalizacje.length > 0 ? (
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>{t.kalLokName}</th>
-                <th>{t.kalLokAddress}</th>
-                <th>{t.kalLokDesc}</th>
-                <th>{t.kalLokUsage}</th>
-                <th className="data-table__actions">{t.actions}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lokalizacje.map((lok) => (
-                <tr key={lok.id}>
-                  <td>
-                    <span className="kal-place">
-                      <Icon name="map-pin" size={13} />
-                      <strong>{lok.nazwa}</strong>
-                    </span>
-                  </td>
-                  <td>{lok.adres || <span className="cell-empty">—</span>}</td>
-                  <td>{lok.opis || <span className="cell-empty">—</span>}</td>
-                  <td>{usageById.get(lok.id) ?? 0}</td>
-                  <td className="data-table__actions">
-                    <div className="row-actions">
-                      <button
-                        type="button"
-                        className="button button-small button-secondary"
-                        onClick={() => {
-                          setError(null);
-                          setFormState({ editing: lok });
-                        }}
-                        disabled={isSaving}
-                      >
-                        <Icon name="edit" size={13} /> {t.edit}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button-ghost button-icon icon-danger"
-                        onClick={() => handleDelete(lok)}
-                        disabled={isSaving}
-                        data-tip={t.delete}
-                        aria-label={`${t.delete}: ${lok.nazwa}`}
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                    </div>
-                  </td>
+          <TableScroll>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t.kalLokName}</th>
+                  <th>{t.kalLokAddress}</th>
+                  <th>{t.kalLokDesc}</th>
+                  <th>{t.kalLokUsage}</th>
+                  <th className="data-table__actions">{t.actions}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {lokalizacje.map((lok) => (
+                  <tr key={lok.id}>
+                    <td>
+                      <span className="kal-place">
+                        <Icon name="map-pin" size={13} />
+                        <strong>{lok.nazwa}</strong>
+                      </span>
+                    </td>
+                    <td>{lok.adres || <span className="cell-empty">—</span>}</td>
+                    <td>{lok.opis || <span className="cell-empty">—</span>}</td>
+                    <td>{usageById.get(lok.id) ?? 0}</td>
+                    <td className="data-table__actions">
+                      <div className="row-actions">
+                        <button
+                          type="button"
+                          className="button button-small button-secondary"
+                          onClick={() => {
+                            setError(null);
+                            setFormState({ editing: lok });
+                          }}
+                          disabled={isSaving}
+                        >
+                          <Icon name="edit" size={13} /> {t.edit}
+                        </button>
+                        <button
+                          type="button"
+                          className="button button-ghost button-icon icon-danger"
+                          onClick={() => handleDelete(lok)}
+                          disabled={isSaving}
+                          data-tip={t.delete}
+                          aria-label={`${t.delete}: ${lok.nazwa}`}
+                        >
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
         ) : (
           <div className="form-empty">
             <Icon name="map-pin" size={16} />

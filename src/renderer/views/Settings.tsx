@@ -21,6 +21,7 @@ import { AI_MODELS, DEFAULT_AI_MODEL } from '../../shared/ai-models';
 import EDeklaracjeUstawienia from '../components/EDeklaracjeUstawienia';
 import ZusUstawienia from '../components/ZusUstawienia';
 import { ipcErrorMessage } from '../ipcError';
+import TableScroll from '../components/TableScroll';
 
 interface SettingsProps {
   darkMode: boolean;
@@ -1047,22 +1048,24 @@ const Settings: React.FC<SettingsProps> = ({
           <ArchiwumCard language={language} />
 
           <FormSection icon="zap" title={t.availableConverters} description={t.setSectionConvertersDesc} collapsible defaultCollapsed persistKey="settings.converters">
-            <table className="form-table">
-              <thead>
-                <tr>
-                  <th>{t.converterName}</th>
-                  <th>{t.description}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {converters.filter((c) => c && c.id).map((converter) => (
-                  <tr key={converter.id}>
-                    <td className="form-table__label">{converter.name || converter.id}</td>
-                    <td className="form-table__sub">{converter.description || t.setNoDescription}</td>
+            <TableScroll>
+              <table className="form-table">
+                <thead>
+                  <tr>
+                    <th>{t.converterName}</th>
+                    <th>{t.description}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {converters.filter((c) => c && c.id).map((converter) => (
+                    <tr key={converter.id}>
+                      <td className="form-table__label">{converter.name || converter.id}</td>
+                      <td className="form-table__sub">{converter.description || t.setNoDescription}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </FormSection>
 
           <div className="danger-zone">

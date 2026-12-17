@@ -24,6 +24,7 @@ import {
 } from '../../shared/bookings';
 import { plural } from '../plural';
 import { useConversionSession } from '../conversionSession';
+import TableScroll from '../components/TableScroll';
 
 interface SearchableAdresSelectProps {
   adresy: Adres[];
@@ -732,393 +733,395 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
 
             {/* In the dashboard's dialog the columns are fixed, so the table fits
                 the dialog and the file name wraps instead of pushing it wider. */}
-            <table className={`conv-table${embedded ? ' conv-table--fit' : ''}`}>
-              <colgroup>
-                <col className="conv-table__index" />
-                <col className="conv-table__file" />
-                <col className="conv-table__bank" />
-                <col className="conv-table__adres" />
-                <col className="conv-table__pdf" />
-                <col className="conv-table__status" />
-                <col className="conv-table__actions" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>{t.fileName}</th>
-                  <th>{t.bank}</th>
-                  <th>{t.adres}</th>
-                  <th>PDF</th>
-                  <th>{t.status}</th>
-                  <th style={{ textAlign: 'right' }}>{t.actions}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {files.map((file, index) => {
-                  // From the dashboard the scan has already tied the statement to
-                  // its community (by the account number in the file) and its bank
-                  // (by the format): those stay as they are, only shown.
-                  const lockBank = embedded && file.bankId != null;
-                  const lockAdres = embedded && file.adresId != null;
-                  const showError = file.status === 'error' && !!file.errorMessage;
-                  return (
-                  <React.Fragment key={file.id}>
-                  <tr
-                    className={
-                      file.status === 'processing' ? 'processing-row' : showError ? 'conv-table__row--with-detail' : ''
-                    }
-                  >
-                    {file.status === 'processing' ? (
-                      <td colSpan={7}>
-                        <div className="processing-loader">
-                          <Spinner />
-                          <div className="loader-content" style={{ flex: 1 }}>
-                            <span className="loader-text">{t.convProcessingFile}: <strong>{file.fileName}</strong></span>
-                            <span className="loader-subtext">
-                              {progressByFile[file.fileName]?.label || t.convPleaseWait}
-                            </span>
-                            {progressByFile[file.fileName] && (
-                              <div className="conversion-progress-bar">
-                                <div
-                                  className="conversion-progress-bar-fill"
-                                  style={{ width: `${progressByFile[file.fileName].percent}%` }}
-                                />
-                                <span className="conversion-progress-bar-text">
-                                  {progressByFile[file.fileName].percent}%
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            className="button button-small button-secondary"
-                            onClick={() => void handleCancelConversion(file)}
-                            disabled={cancellingIds.has(file.id)}
-                            data-tip={t.convCancelHint}
-                          >
-                            <Icon name="x" size={13} />{' '}
-                            {cancellingIds.has(file.id) ? t.convCancelling : t.cancel}
-                          </button>
-                        </div>
-                      </td>
-                    ) : (
-                      <>
-                        <td>{index + 1}</td>
-                        <td>
-                          <div className="conv-table__name" data-tip={file.filePath}>{file.fileName}</div>
-                          {(() => {
-                            // Not on a file converted just now: it is the one in the records.
-                            if (file.status === 'success') return null;
-                            if (recordsUnavailable) {
-                              return (
-                                <div
-                                  style={{
-                                    marginTop: '6px',
-                                    padding: '3px 8px',
-                                    background: 'var(--warning-bg)',
-                                    color: 'var(--warning)',
-                                    border: '1px solid var(--warning-border)',
-                                    borderRadius: '4px',
-                                    fontSize: '12px',
-                                    fontWeight: 600,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    lineHeight: 1.3,
-                                    maxWidth: '100%',
-                                  }}
-                                >
-                                  <span>{t.alreadyProcessedUnknown}</span>
-                                </div>
-                              );
-                            }
-                            // Still reading the file: say nothing rather than judge by name.
-                            if (!fileHashes.has(file.filePath)) return null;
-                            const prior = priorConversionsOf(bookingRows, {
-                              fileName: file.fileName,
-                              hash: fileHashes.get(file.filePath) ?? null,
-                            });
-                            if (prior.length === 0) return null;
-                            const perAccount = conversionsByAccount(prior, kontoTypy);
-                            const inDom = perAccount.some((g) => g.row.bookedInDom);
-                            return (
-                              <div className={`conv-prior${inDom ? ' is-in-dom' : ''}`}>
-                                {perAccount.map(({ account, row }) => {
-                                  const label = account ? conversionAccountLabel(account) : null;
-                                  const { entry } = row;
-                                  let text: string;
-                                  if (row.bookedInDom) {
-                                    text = (label ? t.convPriorInDom : t.convPriorInDomNoAccount).replace(
-                                      '{account}',
-                                      label ?? '',
-                                    );
-                                    if (entry.bookedInDomAt) {
-                                      const date = formatNoteDate(entry.bookedInDomAt);
-                                      text += ` — ${
-                                        entry.bookedInDomBy
-                                          ? t.convPriorMarkedBy.replace('{date}', date).replace('{who}', entry.bookedInDomBy)
-                                          : t.convPriorMarked.replace('{date}', date)
-                                      }`;
-                                    }
-                                  } else {
-                                    text = (label ? t.convPriorConverted : t.convPriorConvertedNoAccount)
-                                      .replace('{date}', formatNoteDate(entry.convertedAt))
-                                      .replace('{account}', label ?? '');
-                                  }
-                                  return (
-                                    <span key={label ?? ''} className="conv-prior__line">
-                                      <Icon name={row.bookedInDom ? 'check-circle' : 'alert-triangle'} size={13} />
-                                      {text}
-                                    </span>
-                                  );
-                                })}
-                                <span className="conv-prior__hint">{t.convPriorHint}</span>
-                              </div>
-                            );
-                          })()}
-                        </td>
-                        <td data-tip={lockBank ? t.convLockedFromScan : undefined}>
-                          <Select
-                            overlay
-                            disabled={lockBank}
-                            value={file.bankId}
-                            onChange={(v) => handleBankChange(file.id, Number(v))}
-                            placeholder={t.chooseBank}
-                            options={banks.map((bank) => ({ value: String(bank.id), label: bank.name }))}
-                          />
-                        </td>
-                        <td>
-                          <div data-tip={lockAdres ? t.convLockedFromScan : undefined}>
-                          <SearchableAdresSelect
-                            adresy={adresy}
-                            selectedAdresId={file.adresId}
-                            onChange={(adresId) => handleAdresChange(file.id, adresId)}
-                            placeholder={t.chooseAdres}
-                            searchPlaceholder={t.searchAdres}
-                            emptyText={t.convNoResults}
-                            bankFilter={file.bankId}
-                            disabled={lockAdres}
-                          />
-                          </div>
-                          {file.adresId && kontoTypy.length > 0 && (
-                            <div style={{ marginTop: '6px' }}>
-                              <label style={{ fontSize: '11px', color: 'var(--text-tertiary)', display: 'block', marginBottom: '2px' }}>
-                                {t.accountTypeColumn}
-                              </label>
-                              <Select
-                                overlay
-                                value={file.accountTypeId}
-                                onChange={(v) =>
-                                  handleAccountTypeChange(file.id, v ? Number(v) : null)
-                                }
-                                options={kontoTypy.map((typ) => ({
-                                  value: String(typ.id),
-                                  label: `${typ.name} (${typ.bankAccountSymbol})`,
-                                }))}
-                                style={{ width: '100%' }}
-                              />
-                            </div>
-                          )}
-                          {file.adresId && file.adresAutoMatched && (
-                            <div
-                              style={{
-                                fontSize: '11px',
-                                color: 'var(--accent)',
-                                marginTop: '4px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                              }}
-                              data-tip={file.detectedAccounts?.join(', ')}
-                            >
-                              <Icon name="check" size={11} /> {t.autoMatchedFromAccount}
-                            </div>
-                          )}
-                          {file.adresId && (uwagiByAdres.get(file.adresId)?.length ?? 0) > 0 && (
-                            <div className="conv-note">
-                              <span className="conv-note__title">
-                                <Icon name="message-square" size={12} /> {t.convNoteInRow}
+            <TableScroll>
+              <table className={`conv-table${embedded ? ' conv-table--fit' : ''}`}>
+                <colgroup>
+                  <col className="conv-table__index" />
+                  <col className="conv-table__file" />
+                  <col className="conv-table__bank" />
+                  <col className="conv-table__adres" />
+                  <col className="conv-table__pdf" />
+                  <col className="conv-table__status" />
+                  <col className="conv-table__actions" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>{t.fileName}</th>
+                    <th>{t.bank}</th>
+                    <th>{t.adres}</th>
+                    <th>PDF</th>
+                    <th>{t.status}</th>
+                    <th style={{ textAlign: 'right' }}>{t.actions}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {files.map((file, index) => {
+                    // From the dashboard the scan has already tied the statement to
+                    // its community (by the account number in the file) and its bank
+                    // (by the format): those stay as they are, only shown.
+                    const lockBank = embedded && file.bankId != null;
+                    const lockAdres = embedded && file.adresId != null;
+                    const showError = file.status === 'error' && !!file.errorMessage;
+                    return (
+                    <React.Fragment key={file.id}>
+                    <tr
+                      className={
+                        file.status === 'processing' ? 'processing-row' : showError ? 'conv-table__row--with-detail' : ''
+                      }
+                    >
+                      {file.status === 'processing' ? (
+                        <td colSpan={7}>
+                          <div className="processing-loader">
+                            <Spinner />
+                            <div className="loader-content" style={{ flex: 1 }}>
+                              <span className="loader-text">{t.convProcessingFile}: <strong>{file.fileName}</strong></span>
+                              <span className="loader-subtext">
+                                {progressByFile[file.fileName]?.label || t.convPleaseWait}
                               </span>
-                              {uwagiByAdres.get(file.adresId)!.map((uwaga) => (
-                                <div key={uwaga.id} className="conv-note__item">
-                                  <p className="conv-note__text" data-tip={uwagaMeta(uwaga, language, formatNoteDate)}>
-                                    {uwaga.tresc}
-                                  </p>
-                                  <button
-                                    type="button"
-                                    className="button button-small button-secondary"
-                                    data-tip={t.ksUwagaResolveTip}
-                                    onClick={() => void resolveUwaga(uwaga.id)}
-                                  >
-                                    <Icon name="check-circle" size={13} /> {t.ksUwagaResolve}
-                                  </button>
+                              {progressByFile[file.fileName] && (
+                                <div className="conversion-progress-bar">
+                                  <div
+                                    className="conversion-progress-bar-fill"
+                                    style={{ width: `${progressByFile[file.fileName].percent}%` }}
+                                  />
+                                  <span className="conversion-progress-bar-text">
+                                    {progressByFile[file.fileName].percent}%
+                                  </span>
                                 </div>
-                              ))}
+                              )}
                             </div>
-                          )}
-                          {!file.adresId &&
-                            file.detectedAccounts &&
-                            file.detectedAccounts.length > 0 &&
-                            onAddAdresWithAccount && (
-                              <div style={{ marginTop: '6px' }}>
-                                <div
-                                  style={{
-                                    fontSize: '11px',
-                                    color: 'var(--text-tertiary)',
-                                    marginBottom: '4px',
-                                  }}
-                                >
-                                  {t.accountDetectedNoMatch}
-                                </div>
-                                <button
-                                  type="button"
-                                  className="button button-small button-secondary"
-                                  onClick={() => onAddAdresWithAccount(file.detectedAccounts![0])}
-                                  style={{ fontSize: '11px', padding: '4px 8px' }}
-                                ><Icon name="plus" size={13} />{' '}
-                                  {t.accountDetectedNoMatchAction}
-                                </button>
-                              </div>
-                            )}
-                        </td>
-                        <td>
-                          {file.pdfPath ? (
-                            <span className="pdf-chip" data-tip={file.pdfPath}>
-                              <Icon name="file-text" size={13} />
-                              <span className="pdf-chip__name">{file.pdfPath.split(/[\\/]/).pop() || 'PDF'}</span>
-                              <button
-                                type="button"
-                                className="pdf-chip__remove"
-                                onClick={() => handlePdfRemove(file.id)}
-                                data-tip={t.convPdfRemove}
-                                aria-label={t.convPdfRemove}
-                              >
-                                <Icon name="x" size={12} />
-                              </button>
-                            </span>
-                          ) : (
                             <button
                               type="button"
                               className="button button-small button-secondary"
-                              onClick={() => handlePdfUpload(file.id)}
-                              data-tip={t.convPdfAdd}
+                              onClick={() => void handleCancelConversion(file)}
+                              disabled={cancellingIds.has(file.id)}
+                              data-tip={t.convCancelHint}
                             >
-                              <Icon name="plus" size={13} /> {t.convPdfAddShort}
+                              <Icon name="x" size={13} />{' '}
+                              {cancellingIds.has(file.id) ? t.convCancelling : t.cancel}
                             </button>
-                          )}
-                        </td>
-                        <td>
-                          <span
-                            className={`status-badge status-${
-                              file.status === 'success'
-                                ? 'success'
-                                : file.status === 'error'
-                                ? 'error'
-                                : 'pending'
-                            }`}
-                          >
-                            {file.status === 'success' ? t.success : file.status === 'error' ? t.error : t.pending}
-                          </span>
-                          {file.status === 'success' && file.conversionSummary && (
-                            <div className="conv-table__meta">
-                              {plural(
-                                file.conversionSummary.totalTransactions,
-                                language,
-                                ['transakcja', 'transakcje', 'transakcji'],
-                                ['transaction', 'transactions'],
-                              )}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <div className="conv-table__actions-cell">
-                            {file.status === 'success' && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="button button-small button-secondary"
-                                  onClick={() => handleOpenFile(file.id, 'preview')}
-                                >
-                                  <Icon name="eye" size={13} /> {t.openPreview}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button button-small button-secondary"
-                                  onClick={() => handleOpenFile(file.id, 'accounting')}
-                                >
-                                  <Icon name="bar-chart" size={13} /> {t.openAccounting}
-                                </button>
-                                <OverflowMenu
-                                  label={t.convMoreActions}
-                                  items={[
-                                    { icon: 'refresh', label: t.convertAgain, onClick: () => handleConvert(file.id) },
-                                    {
-                                      icon: 'trash',
-                                      label: t.convRemoveFromList,
-                                      onClick: () => handleRemoveFile(file.id),
-                                      danger: true,
-                                    },
-                                  ]}
-                                />
-                              </>
-                            )}
-                            {/* Over the dashboard the list is the work itself: its last file is not removable, or the window is left empty. */}
-                            {file.status !== 'success' && !(embedded && files.length <= 1) && (
-                              <button
-                                type="button"
-                                className="button button-ghost button-icon icon-danger"
-                                onClick={() => handleRemoveFile(file.id)}
-                                data-tip={t.remove}
-                                aria-label={`${t.remove}: ${file.fileName}`}
-                              >
-                                <Icon name="trash" size={15} />
-                              </button>
-                            )}
-                            {(file.status === 'pending' || file.status === 'error') && (
-                              <button
-                                className="button button-small button-success"
-                                onClick={() => handleConvert(file.id)}
-                                disabled={!file.bankId || !file.adresId}
-                                data-tip={!file.bankId ? t.convPickBankFirst : !file.adresId ? t.convPickAdresFirst : undefined}
-                                style={(!file.bankId || !file.adresId) ? { 
-                                  opacity: 0.5, 
-                                  cursor: 'not-allowed' 
-                                } : {}}
-                              ><Icon name={file.status === 'error' ? 'refresh' : 'arrow-right'} size={13} />{' '}
-                                {file.status === 'error' ? t.convTryAgain : t.convert}
-                              </button>
-                            )}
                           </div>
                         </td>
-                      </>
-                    )}
-                  </tr>
-                  {/* The error, under its file and across the whole row. */}
-                  {showError && (
-                    <tr className="conv-table__detail-row">
-                      <td colSpan={7}>
-                        <div className="callout callout--danger">
-                          <Icon name="alert-circle" size={16} />
-                          <div className="callout__body conv-table__error-text">{file.errorMessage}</div>
-                          <button
-                            type="button"
-                            className="button button-small button-subtle"
-                            onClick={() => {
-                              navigator.clipboard.writeText(file.errorMessage || '');
-                              notify.success(t.convErrorCopied);
-                            }}
-                            data-tip={t.convErrorCopy}
-                          >
-                            <Icon name="copy" size={13} /> {t.convCopy}
-                          </button>
-                        </div>
-                      </td>
+                      ) : (
+                        <>
+                          <td>{index + 1}</td>
+                          <td>
+                            <div className="conv-table__name" data-tip={file.filePath}>{file.fileName}</div>
+                            {(() => {
+                              // Not on a file converted just now: it is the one in the records.
+                              if (file.status === 'success') return null;
+                              if (recordsUnavailable) {
+                                return (
+                                  <div
+                                    style={{
+                                      marginTop: '6px',
+                                      padding: '3px 8px',
+                                      background: 'var(--warning-bg)',
+                                      color: 'var(--warning)',
+                                      border: '1px solid var(--warning-border)',
+                                      borderRadius: '4px',
+                                      fontSize: '12px',
+                                      fontWeight: 600,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      lineHeight: 1.3,
+                                      maxWidth: '100%',
+                                    }}
+                                  >
+                                    <span>{t.alreadyProcessedUnknown}</span>
+                                  </div>
+                                );
+                              }
+                              // Still reading the file: say nothing rather than judge by name.
+                              if (!fileHashes.has(file.filePath)) return null;
+                              const prior = priorConversionsOf(bookingRows, {
+                                fileName: file.fileName,
+                                hash: fileHashes.get(file.filePath) ?? null,
+                              });
+                              if (prior.length === 0) return null;
+                              const perAccount = conversionsByAccount(prior, kontoTypy);
+                              const inDom = perAccount.some((g) => g.row.bookedInDom);
+                              return (
+                                <div className={`conv-prior${inDom ? ' is-in-dom' : ''}`}>
+                                  {perAccount.map(({ account, row }) => {
+                                    const label = account ? conversionAccountLabel(account) : null;
+                                    const { entry } = row;
+                                    let text: string;
+                                    if (row.bookedInDom) {
+                                      text = (label ? t.convPriorInDom : t.convPriorInDomNoAccount).replace(
+                                        '{account}',
+                                        label ?? '',
+                                      );
+                                      if (entry.bookedInDomAt) {
+                                        const date = formatNoteDate(entry.bookedInDomAt);
+                                        text += ` — ${
+                                          entry.bookedInDomBy
+                                            ? t.convPriorMarkedBy.replace('{date}', date).replace('{who}', entry.bookedInDomBy)
+                                            : t.convPriorMarked.replace('{date}', date)
+                                        }`;
+                                      }
+                                    } else {
+                                      text = (label ? t.convPriorConverted : t.convPriorConvertedNoAccount)
+                                        .replace('{date}', formatNoteDate(entry.convertedAt))
+                                        .replace('{account}', label ?? '');
+                                    }
+                                    return (
+                                      <span key={label ?? ''} className="conv-prior__line">
+                                        <Icon name={row.bookedInDom ? 'check-circle' : 'alert-triangle'} size={13} />
+                                        {text}
+                                      </span>
+                                    );
+                                  })}
+                                  <span className="conv-prior__hint">{t.convPriorHint}</span>
+                                </div>
+                              );
+                            })()}
+                          </td>
+                          <td data-tip={lockBank ? t.convLockedFromScan : undefined}>
+                            <Select
+                              overlay
+                              disabled={lockBank}
+                              value={file.bankId}
+                              onChange={(v) => handleBankChange(file.id, Number(v))}
+                              placeholder={t.chooseBank}
+                              options={banks.map((bank) => ({ value: String(bank.id), label: bank.name }))}
+                            />
+                          </td>
+                          <td>
+                            <div data-tip={lockAdres ? t.convLockedFromScan : undefined}>
+                            <SearchableAdresSelect
+                              adresy={adresy}
+                              selectedAdresId={file.adresId}
+                              onChange={(adresId) => handleAdresChange(file.id, adresId)}
+                              placeholder={t.chooseAdres}
+                              searchPlaceholder={t.searchAdres}
+                              emptyText={t.convNoResults}
+                              bankFilter={file.bankId}
+                              disabled={lockAdres}
+                            />
+                            </div>
+                            {file.adresId && kontoTypy.length > 0 && (
+                              <div style={{ marginTop: '6px' }}>
+                                <label style={{ fontSize: '11px', color: 'var(--text-tertiary)', display: 'block', marginBottom: '2px' }}>
+                                  {t.accountTypeColumn}
+                                </label>
+                                <Select
+                                  overlay
+                                  value={file.accountTypeId}
+                                  onChange={(v) =>
+                                    handleAccountTypeChange(file.id, v ? Number(v) : null)
+                                  }
+                                  options={kontoTypy.map((typ) => ({
+                                    value: String(typ.id),
+                                    label: `${typ.name} (${typ.bankAccountSymbol})`,
+                                  }))}
+                                  style={{ width: '100%' }}
+                                />
+                              </div>
+                            )}
+                            {file.adresId && file.adresAutoMatched && (
+                              <div
+                                style={{
+                                  fontSize: '11px',
+                                  color: 'var(--accent)',
+                                  marginTop: '4px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                }}
+                                data-tip={file.detectedAccounts?.join(', ')}
+                              >
+                                <Icon name="check" size={11} /> {t.autoMatchedFromAccount}
+                              </div>
+                            )}
+                            {file.adresId && (uwagiByAdres.get(file.adresId)?.length ?? 0) > 0 && (
+                              <div className="conv-note">
+                                <span className="conv-note__title">
+                                  <Icon name="message-square" size={12} /> {t.convNoteInRow}
+                                </span>
+                                {uwagiByAdres.get(file.adresId)!.map((uwaga) => (
+                                  <div key={uwaga.id} className="conv-note__item">
+                                    <p className="conv-note__text" data-tip={uwagaMeta(uwaga, language, formatNoteDate)}>
+                                      {uwaga.tresc}
+                                    </p>
+                                    <button
+                                      type="button"
+                                      className="button button-small button-secondary"
+                                      data-tip={t.ksUwagaResolveTip}
+                                      onClick={() => void resolveUwaga(uwaga.id)}
+                                    >
+                                      <Icon name="check-circle" size={13} /> {t.ksUwagaResolve}
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {!file.adresId &&
+                              file.detectedAccounts &&
+                              file.detectedAccounts.length > 0 &&
+                              onAddAdresWithAccount && (
+                                <div style={{ marginTop: '6px' }}>
+                                  <div
+                                    style={{
+                                      fontSize: '11px',
+                                      color: 'var(--text-tertiary)',
+                                      marginBottom: '4px',
+                                    }}
+                                  >
+                                    {t.accountDetectedNoMatch}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="button button-small button-secondary"
+                                    onClick={() => onAddAdresWithAccount(file.detectedAccounts![0])}
+                                    style={{ fontSize: '11px', padding: '4px 8px' }}
+                                  ><Icon name="plus" size={13} />{' '}
+                                    {t.accountDetectedNoMatchAction}
+                                  </button>
+                                </div>
+                              )}
+                          </td>
+                          <td>
+                            {file.pdfPath ? (
+                              <span className="pdf-chip" data-tip={file.pdfPath}>
+                                <Icon name="file-text" size={13} />
+                                <span className="pdf-chip__name">{file.pdfPath.split(/[\\/]/).pop() || 'PDF'}</span>
+                                <button
+                                  type="button"
+                                  className="pdf-chip__remove"
+                                  onClick={() => handlePdfRemove(file.id)}
+                                  data-tip={t.convPdfRemove}
+                                  aria-label={t.convPdfRemove}
+                                >
+                                  <Icon name="x" size={12} />
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="button button-small button-secondary"
+                                onClick={() => handlePdfUpload(file.id)}
+                                data-tip={t.convPdfAdd}
+                              >
+                                <Icon name="plus" size={13} /> {t.convPdfAddShort}
+                              </button>
+                            )}
+                          </td>
+                          <td>
+                            <span
+                              className={`status-badge status-${
+                                file.status === 'success'
+                                  ? 'success'
+                                  : file.status === 'error'
+                                  ? 'error'
+                                  : 'pending'
+                              }`}
+                            >
+                              {file.status === 'success' ? t.success : file.status === 'error' ? t.error : t.pending}
+                            </span>
+                            {file.status === 'success' && file.conversionSummary && (
+                              <div className="conv-table__meta">
+                                {plural(
+                                  file.conversionSummary.totalTransactions,
+                                  language,
+                                  ['transakcja', 'transakcje', 'transakcji'],
+                                  ['transaction', 'transactions'],
+                                )}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div className="conv-table__actions-cell">
+                              {file.status === 'success' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="button button-small button-secondary"
+                                    onClick={() => handleOpenFile(file.id, 'preview')}
+                                  >
+                                    <Icon name="eye" size={13} /> {t.openPreview}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button button-small button-secondary"
+                                    onClick={() => handleOpenFile(file.id, 'accounting')}
+                                  >
+                                    <Icon name="bar-chart" size={13} /> {t.openAccounting}
+                                  </button>
+                                  <OverflowMenu
+                                    label={t.convMoreActions}
+                                    items={[
+                                      { icon: 'refresh', label: t.convertAgain, onClick: () => handleConvert(file.id) },
+                                      {
+                                        icon: 'trash',
+                                        label: t.convRemoveFromList,
+                                        onClick: () => handleRemoveFile(file.id),
+                                        danger: true,
+                                      },
+                                    ]}
+                                  />
+                                </>
+                              )}
+                              {/* Over the dashboard the list is the work itself: its last file is not removable, or the window is left empty. */}
+                              {file.status !== 'success' && !(embedded && files.length <= 1) && (
+                                <button
+                                  type="button"
+                                  className="button button-ghost button-icon icon-danger"
+                                  onClick={() => handleRemoveFile(file.id)}
+                                  data-tip={t.remove}
+                                  aria-label={`${t.remove}: ${file.fileName}`}
+                                >
+                                  <Icon name="trash" size={15} />
+                                </button>
+                              )}
+                              {(file.status === 'pending' || file.status === 'error') && (
+                                <button
+                                  className="button button-small button-success"
+                                  onClick={() => handleConvert(file.id)}
+                                  disabled={!file.bankId || !file.adresId}
+                                  data-tip={!file.bankId ? t.convPickBankFirst : !file.adresId ? t.convPickAdresFirst : undefined}
+                                  style={(!file.bankId || !file.adresId) ? { 
+                                    opacity: 0.5, 
+                                    cursor: 'not-allowed' 
+                                  } : {}}
+                                ><Icon name={file.status === 'error' ? 'refresh' : 'arrow-right'} size={13} />{' '}
+                                  {file.status === 'error' ? t.convTryAgain : t.convert}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </>
+                      )}
                     </tr>
-                  )}
-                  </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
+                    {/* The error, under its file and across the whole row. */}
+                    {showError && (
+                      <tr className="conv-table__detail-row">
+                        <td colSpan={7}>
+                          <div className="callout callout--danger">
+                            <Icon name="alert-circle" size={16} />
+                            <div className="callout__body conv-table__error-text">{file.errorMessage}</div>
+                            <button
+                              type="button"
+                              className="button button-small button-subtle"
+                              onClick={() => {
+                                navigator.clipboard.writeText(file.errorMessage || '');
+                                notify.success(t.convErrorCopied);
+                              }}
+                              data-tip={t.convErrorCopy}
+                            >
+                              <Icon name="copy" size={13} /> {t.convCopy}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableScroll>
             </>
           )}
 

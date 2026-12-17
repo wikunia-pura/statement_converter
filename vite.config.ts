@@ -55,7 +55,10 @@ export default defineConfig({
     outDir: path.join(__dirname, 'dist/renderer'),
     emptyOutDir: true,
   },
+  // Same port as the Electron main process (FF_DEV_PORT, default 3000). strictPort: when the
+  // port is taken, fail instead of moving on — Electron would otherwise load whatever answers there.
   server: {
-    port: 3000,
+    port: Number(process.env.FF_DEV_PORT) || 3000,
+    strictPort: true,
   },
 });

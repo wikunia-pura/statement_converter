@@ -84,17 +84,40 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '13.3.0',
+    version: '13.3.1',
     date: '2026-12-17',
     title:
-      'Uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+      'Szerokie tabele nie przesuwają już widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
     tagline:
-      'Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+      'Szeroka tabela (np. lista adresów) nie wypycha już strony poza okno — przewija się w bok we własnej ramce, a reszta widoku stoi w miejscu. Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
     stats: [
       { value: '9', label: 'nowych funkcji' },
       { value: '4', label: 'usprawnienia' },
+      { value: '1', label: 'poprawka' },
     ],
     highlights: [
+      {
+        id: 'tabele-w-oknie',
+        kind: 'fixed',
+        icon: 'table',
+        title: 'Szerokie tabele zostają w oknie',
+        summary:
+          'Lista adresów (i każda inna tabela) nie wychodzi już poza okno i nie przesuwa całego widoku w bok. Gdy tabela jest szersza niż miejsce na ekranie, przewija się w bok we własnej ramce, a nagłówek karty i przyciski nad nią zostają na swoim miejscu.',
+        where: ['Adresy', 'Adresy wspólnot'],
+        steps: [
+          {
+            do: 'Otwórz „Adresy” w menu bocznym.',
+            then: 'Tabela wspólnot mieści się w karcie „Adresy”. Długa nazwa wspólnoty albo jednostki ZGN łamie się na dwie linie, zamiast rozpychać tabelę.',
+          },
+          {
+            do: 'Jeśli okno jest wąskie, a tabela nadal się nie mieści, przewiń ją w bok paskiem pod tabelą (albo gestem na touchpadzie).',
+            then: 'Przewija się tylko tabela — menu boczne, zakładki i nagłówek karty się nie ruszają, a kolumna z przyciskami „Edytuj” jest zawsze osiągalna.',
+          },
+        ],
+        expect: [
+          'Gdy tabela mieści się w oknie, jej nagłówek jak dotąd zostaje u góry przy przewijaniu długiej listy w dół. Gdy tabela przewija się w bok, nagłówek przewija się razem z wierszami.',
+        ],
+      },
       {
         id: 'uchwaly-zarzadu',
         kind: 'new',

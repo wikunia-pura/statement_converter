@@ -11,6 +11,7 @@ import MailingDetailsModal from '../components/MailingDetailsModal';
 import { formatDateTime } from '../../shared/format';
 import { MailingOdbiorcyList } from '../components/MailingRecipientsEditor';
 import TableScroll from '../components/TableScroll';
+import { useClearTeamHistory } from '../hooks/useClearTeamHistory';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -20,12 +21,15 @@ function formatBytes(bytes: number): string {
 
 interface Props {
   language: Language;
+  /** Signed-in mailbox — clearing the team's history needs the Administracja password. */
+  userEmail?: string;
 }
 
 /** History of the Mailing module — one row per (send, community). */
-const MailingHistoria: React.FC<Props> = ({ language }) => {
+const MailingHistoria: React.FC<Props> = ({ language, userEmail }) => {
   const t = translations[language];
   const notify = useNotify();
+  const { clearTeamHistory, adminModal } = useClearTeamHistory(language, userEmail);
   const [history, setHistory] = useState<MailingHistoryEntry[]>([]);
   /** Kinds, to show a row's kind by name — the row stores only its key. */
   const [typy, setTypy] = useState<MailingTypDef[]>([]);
@@ -59,11 +63,11 @@ const MailingHistoria: React.FC<Props> = ({ language }) => {
     }
   };
 
-  const handleClearHistory = async () => {
-    if (!(await notify.confirm(t.mailingConfirmClearHistory, { danger: true }))) return;
-    await window.electronAPI.mailingClearHistory();
-    await load();
-  };
+  const handleClearHistory = () =>
+    clearTeamHistory(t.mailingConfirmClearHistory.replace('{count}', String(history.length)), async () => {
+      await window.electronAPI.mailingClearHistory();
+      await load();
+    });
 
   const handleCleanupFiles = async () => {
     const message = t.mailingConfirmCleanupFiles
@@ -127,7 +131,11 @@ const MailingHistoria: React.FC<Props> = ({ language }) => {
           <div className="form-section__actions">
             {/* Clearing is demoted: never the loudest button next to everyday actions. */}
             {history.length > 0 && (
-              <button className="button button-ghost icon-danger" onClick={handleClearHistory}>
+              <button
+                className="button button-ghost icon-danger"
+                onClick={handleClearHistory}
+                data-tip={t.clearTeamHistoryAdmin}
+              >
                 <Icon name="trash" size={14} /> {t.mailingClearHistory}
               </button>
             )}
@@ -248,6 +256,7 @@ const MailingHistoria: React.FC<Props> = ({ language }) => {
           onClose={() => setDetails(null)}
         />
       )}
+      {adminModal}
     </div>
   );
 };

@@ -7,6 +7,7 @@ import Loader from '../components/Loader';
 import ConversionHistoryTimeline from '../components/ConversionHistoryTimeline';
 import { FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
+import { useClearTeamHistory } from '../hooks/useClearTeamHistory';
 
 interface HistoryProps {
   language: Language;
@@ -15,13 +16,16 @@ interface HistoryProps {
    * the Księgowania tab, so a booking can be traced back to its history entry.
    */
   searchSeed?: string;
+  /** Signed-in mailbox — clearing the team's history needs the Administracja password. */
+  userEmail?: string;
 }
 
-const History: React.FC<HistoryProps> = ({ language, searchSeed }) => {
+const History: React.FC<HistoryProps> = ({ language, searchSeed, userEmail }) => {
   const t = translations[language];
   const notify = useNotify();
   const [history, setHistory] = useState<ConversionHistory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const { clearTeamHistory, adminModal } = useClearTeamHistory(language, userEmail);
 
   useEffect(() => {
     loadHistory();
@@ -40,12 +44,11 @@ const History: React.FC<HistoryProps> = ({ language, searchSeed }) => {
     }
   };
 
-  const handleClearHistory = async () => {
-    if (await notify.confirm(t.confirmClearHistory, { danger: true })) {
+  const handleClearHistory = () =>
+    clearTeamHistory(t.confirmClearHistory.replace('{count}', String(history.length)), async () => {
       await window.electronAPI.clearHistory();
-      loadHistory();
-    }
-  };
+      await loadHistory();
+    });
 
   const handleImportHistory = async () => {
     try {
@@ -99,7 +102,11 @@ const History: React.FC<HistoryProps> = ({ language, searchSeed }) => {
             {/* Clearing is demoted: never the loudest button next to everyday actions. */}
             {history.length > 0 && (
               <>
-                <button className="button button-ghost icon-danger" onClick={handleClearHistory}>
+                <button
+                  className="button button-ghost icon-danger"
+                  onClick={handleClearHistory}
+                  data-tip={t.clearTeamHistoryAdmin}
+                >
                   <Icon name="trash" size={14} />{' '}{t.clearHistory}
                 </button>
                 <span className="toolbar-divider" aria-hidden="true" />
@@ -120,6 +127,7 @@ const History: React.FC<HistoryProps> = ({ language, searchSeed }) => {
       >
         <ConversionHistoryTimeline history={history} language={language} searchSeed={searchSeed} />
       </FormSection>
+      {adminModal}
     </div>
   );
 };

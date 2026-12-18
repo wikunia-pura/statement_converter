@@ -6,17 +6,21 @@ import Loader from '../components/Loader';
 import PodpisHistoryTimeline from '../components/PodpisHistoryTimeline';
 import { FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
+import { useClearTeamHistory } from '../hooks/useClearTeamHistory';
 
 interface Props {
   language: Language;
+  /** Signed-in mailbox — clearing the team's history needs the Administracja password. */
+  userEmail?: string;
 }
 
 /** Podpis kwalifikowany → Historia: every run of signing, who did it and with which certificate. */
-const PodpisHistoria: React.FC<Props> = ({ language }) => {
+const PodpisHistoria: React.FC<Props> = ({ language, userEmail }) => {
   const t = translations[language];
   const notify = useNotify();
   const [history, setHistory] = useState<PodpisHistoriaEntry[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const { clearTeamHistory, adminModal } = useClearTeamHistory(language, userEmail);
 
   const loadHistory = async () => {
     try {
@@ -34,12 +38,11 @@ const PodpisHistoria: React.FC<Props> = ({ language }) => {
     void loadHistory();
   }, []);
 
-  const handleClear = async () => {
-    if (await notify.confirm(t.podpisPdfConfirmClearHistory, { danger: true })) {
+  const handleClear = () =>
+    clearTeamHistory(t.podpisPdfConfirmClearHistory.replace('{count}', String(history.length)), async () => {
       await window.electronAPI.podpisClearHistoria();
-      void loadHistory();
-    }
-  };
+      await loadHistory();
+    });
 
   if (isLoading) {
     return (
@@ -57,7 +60,7 @@ const PodpisHistoria: React.FC<Props> = ({ language }) => {
         description={t.podpisPdfHistoryDesc}
         aside={
           history.length > 0 ? (
-            <button className="button button-ghost icon-danger" onClick={handleClear}>
+            <button className="button button-ghost icon-danger" onClick={handleClear} data-tip={t.clearTeamHistoryAdmin}>
               <Icon name="trash" size={14} /> {t.odczytyClearHistory}
             </button>
           ) : undefined
@@ -65,6 +68,7 @@ const PodpisHistoria: React.FC<Props> = ({ language }) => {
       >
         <PodpisHistoryTimeline history={history} language={language} />
       </FormSection>
+      {adminModal}
     </div>
   );
 };

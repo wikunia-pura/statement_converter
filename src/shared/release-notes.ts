@@ -87,12 +87,12 @@ export const RELEASES: Release[] = [
     version: '13.3.3',
     date: '2026-12-18',
     title:
-      'Pozwy sądowe czytają przelewy także z chmury, ostrzeżenie o wyciągu zaksięgowanym ręcznie, szerokie tabele nie przesuwają już widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+      'Pozwy sądowe czytają przelewy także z chmury, „Wyczyść historię” tylko za hasłem administratora, ostrzeżenie o wyciągu zaksięgowanym ręcznie, szerokie tabele nie przesuwają już widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
     tagline:
-      'Karta zadłużenia w Pozwach sądowych znajduje przelewy lokalu w plikach księgowych także wtedy, gdy powstały na innym komputerze — bierze je z chmury. Konwerter ostrzega, gdy wyciąg jest już oznaczony na Pulpicie jako zaksięgowany ręcznie. Szeroka tabela (np. lista adresów) nie wypycha już strony poza okno — przewija się w bok we własnej ramce, a reszta widoku stoi w miejscu. Filtr braków w Adresach to teraz jeden czytelny rząd. Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+      'Karta zadłużenia w Pozwach sądowych znajduje przelewy lokalu w plikach księgowych także wtedy, gdy powstały na innym komputerze — bierze je z chmury. Konwerter ostrzega, gdy wyciąg jest już oznaczony na Pulpicie jako zaksięgowany ręcznie. „Wyczyść historię” (konwersje, odczyty, podpisy, mailing) usuwa wpisy u wszystkich, więc pyta o hasło administratora i mówi, ile wpisów zniknie. Szeroka tabela (np. lista adresów) nie wypycha już strony poza okno — przewija się w bok we własnej ramce, a reszta widoku stoi w miejscu. Filtr braków w Adresach to teraz jeden czytelny rząd. Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
     stats: [
       { value: '9', label: 'nowych funkcji' },
-      { value: '5', label: 'usprawnienia' },
+      { value: '6', label: 'usprawnień' },
       { value: '2', label: 'poprawki' },
     ],
     highlights: [
@@ -114,6 +114,25 @@ export const RELEASES: Release[] = [
           type: 'tip',
           text: 'Z chmury da się wczytać tylko pliki, które komputer, na którym konwertowano wyciąg, już tam wysłał. Jeśli miesiąc nadal jest nieczytelny, uruchom aplikację na tamtym komputerze i poczekaj kilka minut.',
         },
+      },
+      {
+        id: 'czyszczenie-historii-zespolu',
+        kind: 'improved',
+        icon: 'shield',
+        title: '„Wyczyść historię” działa na cały zespół, więc pyta o hasło administratora',
+        summary:
+          'Historia konwersji, odczytów liczników, podpisywania i mailingu jest jedna wspólna dla wszystkich w biurze. Wyczyszczenie jej kasuje wpisy u wszystkich, dlatego aplikacja najpierw prosi o hasło do Administracji, a potem pyta, czy na pewno — i podaje, ile wpisów zniknie.',
+        where: ['Konwerter / Historia', 'Odczyty liczników / Historia', 'Podpis kwalifikowany / Historia', 'Mailing / Historia'],
+        steps: [
+          {
+            do: 'W historii wybranego modułu kliknij „Wyczyść historię”.',
+            then: 'Jeśli w tej sesji nie podawałeś jeszcze hasła do Administracji, pojawia się okno z prośbą o nie. Po podaniu hasła (albo od razu, gdy już je podałeś) aplikacja pyta „Wyczyścić historię całego zespołu?” i pokazuje liczbę wpisów.',
+          },
+          {
+            do: 'Kliknij „Wyczyść u wszystkich”, żeby usunąć wpisy, albo anuluj.',
+            then: 'Wpisy znikają u wszystkich użytkowników; tego nie da się cofnąć. Stan księgowań na Pulpicie i same pliki na dyskach zostają.',
+          },
+        ],
       },
       {
         id: 'konwerter-reczne-zaksiegowanie',

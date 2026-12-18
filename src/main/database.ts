@@ -1609,7 +1609,11 @@ class DatabaseService {
     }
   }
 
-  /** Clears the LOG only. The dashboard's records (`ksiegowania_konwersje`) stay. */
+  /**
+   * Clears the LOG only — for the whole team: `history` is one shared table with
+   * no author column, so this removes every user's entries (the History view's
+   * confirmation says so). The dashboard's records (`ksiegowania_konwersje`) stay.
+   */
   async clearHistory(): Promise<void> {
     const { error } = await getSupabase().from('history').delete().gt('id', 0);
     if (error) throw new Error(`clearHistory: ${error.message}`);

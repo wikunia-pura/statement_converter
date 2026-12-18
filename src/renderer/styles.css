@@ -15652,3 +15652,307 @@ body.dark-mode .ksieg-act--book { color: #0b1a12; }
   background: var(--bg-surface);
   border-radius: 6px;
 }
+
+/* ------------------------------ Poczta ------------------------------ */
+
+.poczta-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--s-3);
+  margin-bottom: var(--s-3);
+}
+.poczta-head__scan {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.poczta-head__status {
+  color: var(--text-secondary);
+  font-size: var(--fs-sm, 12px);
+}
+.poczta .callout { margin-bottom: var(--s-3); }
+
+.poczta-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-3);
+}
+.poczta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+}
+.poczta-chip.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+.poczta-chip__count {
+  min-width: 18px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.poczta-search {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+}
+.poczta-search input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  min-width: 240px;
+  padding: 7px 0;
+  color: var(--text-primary);
+}
+
+.poczta-split {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: var(--s-3);
+  align-items: start;
+}
+.poczta-list,
+.poczta-detail {
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+.poczta-list { max-height: calc(100vh - 280px); overflow-y: auto; }
+.poczta-detail { padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
+.poczta-empty { padding: var(--s-5, 24px); color: var(--text-secondary); text-align: center; }
+.poczta-bulk {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  background: var(--accent-subtle);
+  border-bottom: 1px solid var(--accent-border);
+}
+.poczta-rows { list-style: none; margin: 0; padding: 0; }
+.poczta-row {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border-bottom: 1px solid var(--border-default);
+  border-left: 3px solid transparent;
+  cursor: pointer;
+}
+.poczta-row:hover { background: var(--accent-subtle); }
+.poczta-row.is-selected { background: var(--accent-subtle); border-left-color: var(--accent); }
+.poczta-row--act { border-left-color: var(--danger-border); }
+.poczta-row__check { margin-top: 3px; flex-shrink: 0; }
+.poczta-row__main { min-width: 0; flex: 1; }
+.poczta-row__top { display: flex; justify-content: space-between; gap: var(--s-2); }
+.poczta-row__from { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poczta-row__date { color: var(--text-secondary); font-size: 12px; flex-shrink: 0; }
+.poczta-row__subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poczta-row__gist {
+  color: var(--text-secondary);
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.poczta-row__tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.poczta-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.poczta-tag--act { border-color: var(--danger-border); color: var(--danger); }
+.poczta-tag--nowa { border-color: var(--accent-border); color: var(--accent); }
+.poczta-tag--zadanie,
+.poczta-tag--zalatwiona { border-color: var(--success-border, var(--border-default)); color: var(--success); }
+
+.poczta-detail__subject { margin: 0 0 var(--s-2); }
+.poczta-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--s-3);
+  margin: 0;
+}
+.poczta-meta dt { color: var(--text-secondary); }
+.poczta-meta dd { margin: 0; overflow-wrap: anywhere; }
+.poczta-state { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); align-items: center; color: var(--text-secondary); }
+.poczta-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+.poczta-actions__assign { min-width: 200px; }
+
+.poczta-ai {
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-md);
+  background: var(--accent-subtle);
+  padding: var(--s-3);
+}
+.poczta-ai h4 { margin: 0 0 var(--s-2); display: flex; align-items: center; gap: 6px; }
+.poczta-ai__verdict { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
+.poczta-ai__conf { color: var(--text-secondary); font-size: 12px; }
+.poczta-ai__summary { margin: 0 0 var(--s-2); }
+.poczta-ai__note { margin: 0; color: var(--text-secondary); }
+.poczta-ai__community { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
+.poczta-ai__label { color: var(--text-secondary); }
+.poczta-ai__picker { min-width: 240px; }
+
+.poczta-attachments h4 { margin: 0 0 var(--s-2); }
+.poczta-attachments ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.poczta-attachments li { display: flex; align-items: center; gap: var(--s-2); }
+.poczta-attachments__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poczta-attachments__size { color: var(--text-secondary); font-size: 12px; }
+
+.poczta-body__bar { display: flex; justify-content: flex-end; margin-bottom: var(--s-2); }
+.poczta-body__note { margin: 0 0 var(--s-2); color: var(--text-secondary); font-size: 12px; }
+.poczta-body__note--error { color: var(--danger); }
+.poczta-body--gone { color: var(--text-secondary); font-style: italic; }
+.poczta-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  padding: var(--s-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-app, var(--bg-surface));
+}
+.poczta-frame {
+  width: 100%;
+  height: 60vh;
+  min-height: 320px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: #fff;
+}
+.poczta-thread summary { cursor: pointer; color: var(--text-secondary); }
+.poczta-thread__item { margin-top: var(--s-2); }
+.poczta-thread__head { margin-bottom: 4px; }
+.poczta-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+/* Mailbox switcher: the shared mailbox and each personal one, told apart by colour and a shield. */
+.poczta { --poczta-private: #7c3aed; }
+.poczta-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  margin-bottom: var(--s-2);
+}
+.poczta-scope__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.poczta-scope__tab.is-active {
+  border-color: var(--accent-border);
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+.poczta-scope__tab--private { border-style: dashed; }
+.poczta-scope__tab--private.is-active {
+  border-style: solid;
+  border-color: var(--poczta-private);
+  background: color-mix(in srgb, var(--poczta-private) 12%, var(--bg-surface));
+  color: var(--poczta-private);
+}
+.poczta-scope__count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.poczta-scope__manage { margin-left: auto; }
+.poczta-scope-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--s-3);
+  padding: 7px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.poczta-scope-note--private {
+  border-color: var(--poczta-private);
+  background: color-mix(in srgb, var(--poczta-private) 10%, var(--bg-surface));
+}
+.poczta-scope-note > svg { flex: none; }
+.poczta-scope-note--private > svg { color: var(--poczta-private); }
+.poczta--private .poczta-list,
+.poczta--private .poczta-detail { border-top: 3px solid var(--poczta-private); }
+.poczta-tag--private {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: var(--poczta-private);
+  color: var(--poczta-private);
+}
+.poczta-tag--team { border-color: var(--success-border, var(--border-default)); color: var(--success); }
+.poczta-tag--moved { border-color: var(--accent-border); color: var(--accent); }
+.poczta-move-btn { border-color: var(--poczta-private); color: var(--poczta-private); }
+.poczta-move-btn.is-suggested {
+  background: var(--poczta-private);
+  color: #fff;
+}
+.poczta-ai__team {
+  margin-top: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-default);
+  border-left: 3px solid var(--poczta-private);
+  border-radius: var(--r-md);
+}
+.poczta-ai__team--yes { border-left-color: var(--success); }
+.poczta-ai__team-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.poczta-move-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.poczta-boxes { list-style: none; margin: 0 0 var(--s-3); padding: 0; display: grid; gap: var(--s-2); }
+.poczta-boxes__item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-default);
+  border-left: 3px solid var(--poczta-private);
+  border-radius: var(--r-md);
+}
+.poczta-boxes__main { min-width: 0; flex: 1 1 260px; }
+.poczta-boxes__name { font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.poczta-boxes__meta { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.poczta-boxes__error { color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
+.poczta-boxes__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

@@ -1,6 +1,18 @@
 // Type definitions for Electron API exposed via preload
 
 import type { NotificationPrefs } from '../shared/notifications';
+import type {
+  PocztaLicznik,
+  PocztaLista,
+  PocztaOryginalWynik,
+  PocztaOtwarta,
+  PocztaSkanWynik,
+  PocztaSkrzynkaOsobistaInput,
+  PocztaSkrzynkaZapis,
+  PocztaTestWynik,
+  PocztaUstawienia,
+  PocztaWiadomosc,
+} from '../shared/poczta';
 import type { UpdateErrorEvent } from '../shared/update-errors';
 import type { PitDane, PodatekPit } from '../shared/podatki-pit';
 import type { PodatekZusPlatnik, PodatekZusRozliczenie, ZusPlatnikDane, ZusRozliczenieDane } from '../shared/podatki-zus';
@@ -921,6 +933,37 @@ interface ElectronAPI {
   getAppUsers: () => Promise<AppUser[]>;
   /** Name an account. Empty strings clear the name. */
   setAppUserName: (id: string, firstName: string, lastName: string) => Promise<boolean>;
+  /** What the person answers for, in the office's words — the AI uses it to propose who takes a mail. */
+  setAppUserZakres: (id: string, zakres: string) => Promise<boolean>;
+  // Poczta
+  pocztaGet: () => Promise<PocztaLista>;
+  pocztaGetOne: (id: number) => Promise<PocztaOtwarta>;
+  pocztaLicznik: () => Promise<PocztaLicznik>;
+  pocztaAssign: (id: number, email: string | null, expectedUpdatedAt: string) => Promise<PocztaWiadomosc>;
+  pocztaClose: (id: number, status: 'zalatwiona' | 'bez_akcji', expectedUpdatedAt: string) => Promise<PocztaWiadomosc>;
+  pocztaReopen: (id: number, expectedUpdatedAt: string) => Promise<PocztaWiadomosc>;
+  pocztaCloseBulk: (ids: number[]) => Promise<number>;
+  pocztaCreateTask: (
+    id: number,
+    input: ZadanieInput,
+    expectedUpdatedAt: string,
+    zalaczniki: string[],
+  ) => Promise<{ zadanie: Zadanie; wiadomosc: PocztaWiadomosc }>;
+  pocztaAttachToTask: (id: number, zadanieId: number, expectedUpdatedAt: string) => Promise<PocztaWiadomosc>;
+  pocztaSetAdres: (id: number, adresId: number | null) => Promise<boolean>;
+  pocztaOriginal: (id: number) => Promise<PocztaOryginalWynik>;
+  /** Asks where to save; null when cancelled. */
+  pocztaDownloadAttachment: (id: number, nazwa: string) => Promise<string | null>;
+  pocztaScanNow: (klucz?: string) => Promise<PocztaSkanWynik>;
+  pocztaMoveToShared: (id: number, expectedUpdatedAt: string) => Promise<PocztaWiadomosc>;
+  pocztaSkrzynkaSave: (input: PocztaSkrzynkaOsobistaInput) => Promise<PocztaSkrzynkaZapis>;
+  pocztaSkrzynkaRemove: (id: string) => Promise<number>;
+  pocztaSkrzynkaTest: (input: PocztaSkrzynkaOsobistaInput) => Promise<PocztaTestWynik>;
+  pocztaRetryAi: (id: number) => Promise<boolean>;
+  pocztaGetSettings: () => Promise<PocztaUstawienia>;
+  pocztaSetSettings: (patch: { wlaczone: boolean; host: string; port: number }) => Promise<boolean>;
+  pocztaTest: () => Promise<PocztaTestWynik>;
+  onPocztaChanged: (callback: () => void) => () => void;
   /** null = back to the automatic colour. */
   setAppUserColor: (id: string, color: string | null) => Promise<boolean>;
   getSpotkaniaTypy: () => Promise<SpotkanieTyp[]>;
@@ -1022,6 +1065,7 @@ interface ElectronAPI {
   /** Keep a thumbnail made here for everybody (WebP, at most 256 KB). Never rejects; false = not kept. */
   zadaniaStoreAttachmentThumb: (sciezka: string, bytes: Uint8Array) => Promise<boolean>;
   onOpenKsiegowania: (callback: () => void) => () => void;
+  onOpenPoczta: (callback: () => void) => () => void;
   onOpenSpotkanie: (callback: (spotkanieId: number) => void) => () => void;
   /** One entry per card that has comments — its count and newest comment. */
   getZadaniaKomentarzePodsumowanie: () => Promise<ZadanieKomentarzPodsumowanie[]>;

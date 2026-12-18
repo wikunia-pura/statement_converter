@@ -119,11 +119,14 @@
 .poz-mies__empty { padding: var(--s-4); text-align: center; color: var(--text-tertiary); }
 
 /* A payment's target, its confirmation and where it went — one line; what does not fit is cut, whole on hover. */
-.poz-zal { display: flex; align-items: center; gap: var(--s-2); min-width: 0; contain: inline-size; }
+/* A fixed grid, the same in every row, so the selects, the ticks, the descriptions and the transfers each start at
+   one x down the whole table — nothing waves from row to row. */
+.poz-zal { display: grid; grid-template-columns: 200px 52px minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: var(--s-2); min-width: 0; contain: inline-size; }
+.poz-zal__slot { display: flex; align-items: center; gap: var(--s-1); }
 .poz-zal + .poz-zal { margin-top: var(--s-1); }
 /* `contain: inline-size`: the chosen label (cut with an ellipsis) never sets the column's width, so the row's
    other parts are never pushed out of the frame — the select gives way down to its minimum instead. */
-.ui-select.poz-zal__select { flex: 0 1 200px; width: auto; min-width: 120px; contain: inline-size; }
+.ui-select.poz-zal__select { width: 100%; min-width: 0; contain: inline-size; }
 .poz-zal__select.is-manual .ui-select__trigger { border-color: var(--accent-border); background-color: var(--accent-subtle); }
 /* The confirmation is a tick only, square, as tall as the select beside it (its name is on hover). */
 .button.poz-zal__ok { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; }

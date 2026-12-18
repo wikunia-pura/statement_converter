@@ -115,27 +115,31 @@ const Zaliczenie: React.FC<{
           ...lista.map((m) => ({ value: m, label: t.pozCelMiesiac.replace('{miesiac}', miesiacLabel(m)) })),
         ]}
       />
-      {onPotwierdz && (
-        <button
-          type="button"
-          className="button button-small button-success button-icon poz-zal__ok"
-          onClick={onPotwierdz}
-          disabled={disabled}
-          aria-label={t.pozPotwierdz}
-          data-tip={`${t.pozPotwierdz} — ${t.pozPotwierdzTip}`}
-        >
-          <Icon name="check" size={14} />
-        </button>
-      )}
-      {ostrzezenia.length > 0 && (
-        <span className="poz-zal__warn" data-tip={ostrzezenia.join(' ')} aria-label={ostrzezenia.join(' ')}>
-          <Icon name="alert-triangle" size={14} />
-        </span>
-      )}
-      {poszlo && (
+      <span className="poz-zal__slot">
+        {onPotwierdz && (
+          <button
+            type="button"
+            className="button button-small button-success button-icon poz-zal__ok"
+            onClick={onPotwierdz}
+            disabled={disabled}
+            aria-label={t.pozPotwierdz}
+            data-tip={`${t.pozPotwierdz} — ${t.pozPotwierdzTip}`}
+          >
+            <Icon name="check" size={14} />
+          </button>
+        )}
+        {ostrzezenia.length > 0 && (
+          <span className="poz-zal__warn" data-tip={ostrzezenia.join(' ')} aria-label={ostrzezenia.join(' ')}>
+            <Icon name="alert-triangle" size={14} />
+          </span>
+        )}
+      </span>
+      {poszlo ? (
         <span className={`poz-zal__went${zaliczone === 0 ? ' is-credit' : ''}`} data-tip={poszlo}>
           <span>{poszlo}</span>
         </span>
+      ) : (
+        <span />
       )}
       {w.przelew && <Przelew t={t} p={w.przelew} kwota={pokazKwote ? w.kwota : undefined} />}
     </div>

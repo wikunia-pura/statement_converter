@@ -27,7 +27,8 @@ import { safeFileName } from '../pathGuards';
 import { showOpenDialog } from '../dialogs';
 import { pobierzStawkiNbp } from './nbp';
 import { czytajPlikPozwu } from './xls';
-import { DOMYSLNE_KONTA_LOKALI, przelewyLokalu } from './ksiegowania';
+import { archiwum } from '../archiwum';
+import { czytajTekst, CzytajZChmury, DOMYSLNE_KONTA_LOKALI, przelewyLokalu } from './ksiegowania';
 import { kartaDocx } from './docx';
 import { kartaPdf } from './pdf';
 
@@ -41,6 +42,20 @@ export interface PozwyDeps {
 }
 
 const XLS = /\.(xls|xlsx)$/i;
+
+/**
+ * The cloud copy of an accounting file this computer does not have — downloaded
+ * quietly (no progress window: the check runs in the background), read and removed.
+ */
+const zChmury: CzytajZChmury = async (plikKsiegowy) => {
+  const wynik = await archiwum.otworzZChmury(plikKsiegowy, () => undefined);
+  if (!wynik || !('sciezka' in wynik)) return null;
+  try {
+    return czytajTekst(wynik.sciezka);
+  } finally {
+    fs.rm(wynik.sciezka, { force: true }, () => undefined);
+  }
+};
 
 /**
  * Who read a file in, who changed the case's status and who chose the stored
@@ -143,7 +158,7 @@ export function registerPozwyHandlers(deps: PozwyDeps): void {
       const konta = typy.length
         ? { prefiksy: typy.map((t) => t.apartmentPrefix), bankowe: typy.map((t) => t.bankAccountSymbol) }
         : DOMYSLNE_KONTA_LOKALI;
-      const wynik = przelewyLokalu(
+      const wynik = await przelewyLokalu(
         [...konwersje, ...historia],
         adresy,
         adresNazwa,
@@ -152,6 +167,7 @@ export function registerPozwyHandlers(deps: PozwyDeps): void {
         await deps.who(),
         deps.sprawdzSciezke,
         konta,
+        zChmury,
       );
       log.info(
         `[POZWY] Księgowania of ${adresNazwa}, flat ${lokal}: ${wynik.przelewy.length} transfers, ` +

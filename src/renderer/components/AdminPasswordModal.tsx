@@ -15,6 +15,9 @@ import { ipcErrorMessage } from '../ipcError';
  * the window's X only hides it, so until "Zamknij FileFunky" in the tray. Kept in
  * memory only, never on disk or in localStorage, and tied to the signed-in mailbox,
  * so signing in as someone else asks again.
+ *
+ * The same password guards actions that hit the whole team at once — clearing one
+ * of the shared histories (see `useAdminGate`); one unlock covers both.
  */
 let unlockedFor: string | null = null;
 
@@ -30,9 +33,20 @@ interface AdminPasswordModalProps {
   onUnlocked: () => void;
   /** Cancel, Escape, the X, or a failure that keeps the section shut. */
   onClose: () => void;
+  /** Line under the title — by default "this section opens after the password". */
+  subtitle?: string;
+  /** The submit button — by default "Otwórz". */
+  submitLabel?: string;
 }
 
-const AdminPasswordModal: React.FC<AdminPasswordModalProps> = ({ language, userEmail, onUnlocked, onClose }) => {
+const AdminPasswordModal: React.FC<AdminPasswordModalProps> = ({
+  language,
+  userEmail,
+  onUnlocked,
+  onClose,
+  subtitle,
+  submitLabel,
+}) => {
   const t = translations[language];
   const notify = useNotify();
   const [password, setPassword] = useState('');
@@ -74,7 +88,7 @@ const AdminPasswordModal: React.FC<AdminPasswordModalProps> = ({ language, userE
     <div className="modal-overlay" onClick={close}>
       <div className="modal modal--md" onClick={(e) => e.stopPropagation()}>
         <ModalDismiss onClose={close} ariaLabel={t.close} />
-        <ModalHeader icon="shield" title={t.setSectionAdmin} subtitle={t.adminPwSubtitle} />
+        <ModalHeader icon="shield" title={t.setSectionAdmin} subtitle={subtitle ?? t.adminPwSubtitle} />
         <div className="modal-body modal-body--sectioned">
           <FormSection icon="shield" title={t.adminPwSection} description={t.adminPwSectionHint}>
             <FormField label={t.adminPwLabel} htmlFor="admin-password" error={wrong ? t.adminPwWrong : null}>
@@ -107,7 +121,7 @@ const AdminPasswordModal: React.FC<AdminPasswordModalProps> = ({ language, userE
           onCancel={close}
           cancelLabel={t.cancel}
           onSubmit={() => void submit()}
-          submitLabel={t.adminPwSubmit}
+          submitLabel={submitLabel ?? t.adminPwSubmit}
           submitIcon="check"
           submitDisabled={!password}
           submitTitle={t.adminPwEmpty}
@@ -117,5 +131,48 @@ const AdminPasswordModal: React.FC<AdminPasswordModalProps> = ({ language, userE
     </div>
   );
 };
+
+/**
+ * Runs an action only after the Administracja password — at once when it was
+ * given already while the app runs. The view renders `modal` (null until asked).
+ */
+export function useAdminGate(
+  language: Language,
+  userEmail: string | undefined,
+  texts?: { subtitle?: string; submitLabel?: string },
+): { requireAdmin: (action: () => void) => void; modal: React.ReactNode } {
+  const pending = useRef<(() => void) | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  const requireAdmin = (action: () => void) => {
+    if (isAdminUnlocked(userEmail)) {
+      action();
+      return;
+    }
+    pending.current = action;
+    setAsking(true);
+  };
+
+  const modal = asking ? (
+    <AdminPasswordModal
+      language={language}
+      userEmail={userEmail}
+      subtitle={texts?.subtitle}
+      submitLabel={texts?.submitLabel}
+      onUnlocked={() => {
+        const action = pending.current;
+        pending.current = null;
+        setAsking(false);
+        action?.();
+      }}
+      onClose={() => {
+        pending.current = null;
+        setAsking(false);
+      }}
+    />
+  ) : null;
+
+  return { requireAdmin, modal };
+}
 
 export default AdminPasswordModal;

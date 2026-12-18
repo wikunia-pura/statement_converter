@@ -84,18 +84,65 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '13.3.2',
-    date: '2026-12-17',
+    version: '13.3.3',
+    date: '2026-12-18',
     title:
-      'Szerokie tabele nie przesuwają już widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+      'Pozwy sądowe czytają przelewy także z chmury, „Wyczyść historię” tylko za hasłem administratora, ostrzeżenie o wyciągu zaksięgowanym ręcznie, szerokie tabele nie przesuwają już widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
     tagline:
-      'Szeroka tabela (np. lista adresów) nie wypycha już strony poza okno — przewija się w bok we własnej ramce, a reszta widoku stoi w miejscu. Filtr braków w Adresach to teraz jeden czytelny rząd. Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+      'Karta zadłużenia w Pozwach sądowych znajduje przelewy lokalu w plikach księgowych także wtedy, gdy powstały na innym komputerze — bierze je z chmury. Konwerter ostrzega, gdy wyciąg jest już oznaczony na Pulpicie jako zaksięgowany ręcznie. „Wyczyść historię” (konwersje, odczyty, podpisy, mailing) usuwa wpisy u wszystkich, więc pyta o hasło administratora i mówi, ile wpisów zniknie. Szeroka tabela (np. lista adresów) nie wypycha już strony poza okno — przewija się w bok we własnej ramce, a reszta widoku stoi w miejscu. Filtr braków w Adresach to teraz jeden czytelny rząd. Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
     stats: [
       { value: '9', label: 'nowych funkcji' },
-      { value: '4', label: 'usprawnienia' },
-      { value: '1', label: 'poprawka' },
+      { value: '6', label: 'usprawnień' },
+      { value: '2', label: 'poprawki' },
     ],
     highlights: [
+      {
+        id: 'pozwy-przelewy-z-chmury',
+        kind: 'fixed',
+        icon: 'scale',
+        title: 'Pozwy sądowe: przelewy lokalu znajdują się także w plikach z innych komputerów',
+        summary:
+          'Przycisk „Sprawdź w Księgowaniach” szukał przelewów lokalu w niewłaściwym pliku, a pliku, którego nie było na tym komputerze, nie próbował pobrać. Teraz czyta plik księgowy konwersji i, gdy go tu nie ma, bierze jego kopię z chmury — więc wpłaty z wyciągów skonwertowanych przez kolegów są rozpoznawane.',
+        where: ['Pozwy sądowe', 'Wpłaty miesiąc po miesiącu'],
+        steps: [
+          {
+            do: 'Otwórz wpis pozwu i w sekcji „Wpłaty miesiąc po miesiącu” kliknij „Sprawdź w Księgowaniach” (albo „Sprawdź ponownie”, jeśli sprawdzałeś wcześniej).',
+            then: 'Pod przyciskiem widać liczbę znalezionych przelewów lokalu. Miesiące, z których nie dało się odczytać pliku ani lokalnie, ani z chmury, są wymienione w żółtym komunikacie — tam wpłatę wybierasz ręcznie.',
+          },
+        ],
+        note: {
+          type: 'tip',
+          text: 'Z chmury da się wczytać tylko pliki, które komputer, na którym konwertowano wyciąg, już tam wysłał. Jeśli miesiąc nadal jest nieczytelny, uruchom aplikację na tamtym komputerze i poczekaj kilka minut.',
+        },
+      },
+      {
+        id: 'czyszczenie-historii-zespolu',
+        kind: 'improved',
+        icon: 'shield',
+        title: '„Wyczyść historię” działa na cały zespół, więc pyta o hasło administratora',
+        summary:
+          'Historia konwersji, odczytów liczników, podpisywania i mailingu jest jedna wspólna dla wszystkich w biurze. Wyczyszczenie jej kasuje wpisy u wszystkich, dlatego aplikacja najpierw prosi o hasło do Administracji, a potem pyta, czy na pewno — i podaje, ile wpisów zniknie.',
+        where: ['Konwerter / Historia', 'Odczyty liczników / Historia', 'Podpis kwalifikowany / Historia', 'Mailing / Historia'],
+        steps: [
+          {
+            do: 'W historii wybranego modułu kliknij „Wyczyść historię”.',
+            then: 'Jeśli w tej sesji nie podawałeś jeszcze hasła do Administracji, pojawia się okno z prośbą o nie. Po podaniu hasła (albo od razu, gdy już je podałeś) aplikacja pyta „Wyczyścić historię całego zespołu?” i pokazuje liczbę wpisów.',
+          },
+          {
+            do: 'Kliknij „Wyczyść u wszystkich”, żeby usunąć wpisy, albo anuluj.',
+            then: 'Wpisy znikają u wszystkich użytkowników; tego nie da się cofnąć. Stan księgowań na Pulpicie i same pliki na dyskach zostają.',
+          },
+        ],
+      },
+      {
+        id: 'konwerter-reczne-zaksiegowanie',
+        kind: 'improved',
+        icon: 'file-check',
+        title: 'Konwerter ostrzega o wyciągu oznaczonym ręcznie jako zaksięgowany',
+        summary:
+          'Jeśli ten sam wyciąg został na Pulpicie oznaczony jako „zaksięgowane” bez konwersji, konwersja go ponownie pokazuje ostrzeżenie, że jest już w DOM — z informacją, kiedy i kto go oznaczył.',
+        where: ['Konwerter'],
+      },
       {
         id: 'tabele-w-oknie',
         kind: 'fixed',

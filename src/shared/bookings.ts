@@ -374,10 +374,12 @@ export function conversionsByAccount(rows: BookingRow[], kontoTypy: KontoTyp[]):
 }
 
 /**
- * The earlier conversions of a statement about to be converted: those of the
+ * The earlier bookings of a statement about to be converted: those of the
  * same content (by hash), and — for records written before hashes were kept —
  * of the same file name. A record with a hash that differs is another file,
- * whatever it is called: banks reuse names month after month.
+ * whatever it is called: banks reuse names month after month. A manual mark
+ * ("Oznacz jako zaksięgowane" on the Pulpit) counts too: it records the
+ * pinned statement's name and hash, and the statement is already in DOM.
  */
 export function priorConversionsOf(
   rows: BookingRow[],
@@ -385,10 +387,20 @@ export function priorConversionsOf(
 ): BookingRow[] {
   const name = file.fileName.toLowerCase();
   return rows.filter((r) => {
-    if (!r.isBooking || r.manual) return false;
+    if (!r.isBooking) return false;
     if (file.hash && r.entry.inputHash) return r.entry.inputHash === file.hash;
     return r.entry.fileName.toLowerCase() === name;
   });
+}
+
+/** The newest manual mark among a statement's bookings — it was posted in DOM without a conversion. */
+export function manualMarkOf(rows: BookingRow[]): BookingRow | null {
+  let newest: BookingRow | null = null;
+  for (const r of rows) {
+    if (!r.isBooking || !r.manual) continue;
+    if (!newest || r.entry.convertedAt > newest.entry.convertedAt) newest = r;
+  }
+  return newest;
 }
 
 /**

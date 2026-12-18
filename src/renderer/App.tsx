@@ -1277,7 +1277,7 @@ const App: React.FC = () => {
               />
             )}
             {converterTab === 'history' && (
-              <History language={language} searchSeed={historySearchSeed} />
+              <History language={language} searchSeed={historySearchSeed} userEmail={session.email} />
             )}
           </>
         )}
@@ -1338,7 +1338,7 @@ const App: React.FC = () => {
                 onNavigateToHistory={() => navigate('odczyty', 'history')}
               />
             ) : (
-              <OdczytyHistoria language={language} />
+              <OdczytyHistoria language={language} userEmail={session.email} />
             )}
           </>
         )}
@@ -1367,7 +1367,7 @@ const App: React.FC = () => {
             {mailingTab === 'templates' && <MailingSzablony language={language} />}
             {mailingTab === 'types' && <MailingTypy language={language} />}
             {mailingTab === 'fields' && <MailingPola language={language} />}
-            {mailingTab === 'history' && <MailingHistoria language={language} />}
+            {mailingTab === 'history' && <MailingHistoria language={language} userEmail={session.email} />}
           </>
         )}
         {currentView === 'kalendarz' && (
@@ -1473,7 +1473,7 @@ const App: React.FC = () => {
             {podpisTab === 'sign' ? (
               <PodpisPdf language={language} files={podpisFiles} setFiles={setPodpisFiles} />
             ) : (
-              <PodpisHistoria language={language} />
+              <PodpisHistoria language={language} userEmail={session.email} />
             )}
           </>
         )}

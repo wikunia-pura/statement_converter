@@ -136,7 +136,7 @@ Konwerter → zakładka Historia: konwersje pogrupowane w dni, a w każdym dniu 
       id: 'wyczysc',
       tytul: 'Wyczyść historię',
       tresc: `
-„Wyczyść historię” usuwa tylko dziennik konwersji — **stan Pulpitu (pliki księgowe i oznaczenia DOM) zostaje**. Historia jest wspólna dla całego biura, więc czyszczenie kasuje ją wszystkim — zastanów się dwa razy. Historię można też wyeksportować i zaimportować z pliku. Odczyty liczników, Mailing i Podpis kwalifikowany mają własne historie w swoich modułach.`,
+„Wyczyść historię” usuwa tylko dziennik konwersji — **stan Pulpitu (pliki księgowe i oznaczenia DOM) zostaje**. Historia jest wspólna dla całego biura, więc czyszczenie kasuje ją wszystkim: aplikacja najpierw prosi o hasło do Administracji (raz na sesję), potem pyta „Wyczyścić historię całego zespołu?” i podaje, ile wpisów zniknie — „Wyczyść u wszystkich” tego nie cofnie. Tak samo działa to w historii Odczytów liczników, Podpisu kwalifikowanego i Mailingu. Historię można też wyeksportować i zaimportować z pliku. Odczyty liczników, Mailing i Podpis kwalifikowany mają własne historie w swoich modułach.`,
     },
   ],
 };

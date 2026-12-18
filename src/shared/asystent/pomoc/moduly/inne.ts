@@ -12,7 +12,7 @@ export const POZWY: PomocModul = {
       tresc: `
 1. „Nowy pozew” → „Wierzyciel — wspólnota” (dane z Adresów: nazwa, adres, NIP, REGON) i „Dłużnik” (imię i nazwisko, numer lokalu).
 2. „Wydruki konta lokalu (XLS)” — przeciągnij wydruki konta (jeden na rok; rok z nazwy pliku, inaczej aplikacja poprosi o wpisanie).
-3. „Wpłaty miesiąc po miesiącu” → „Sprawdź w Księgowaniach”: aplikacja znajduje przelewy lokalu w zaksięgowanych wyciągach i po tytułach rozpoznaje miesiąc (np. „czynsz za luty”). „Zaliczyć na” zmienisz ręcznie; filtr „Do sprawdzenia”. Bez tytułu wpłata idzie na najstarszą zaległość. Tytuły znane są tylko dla miesięcy, których wyciąg zaksięgowano w aplikacji.
+3. „Wpłaty miesiąc po miesiącu” → „Sprawdź w Księgowaniach”: aplikacja znajduje przelewy lokalu w zaksięgowanych wyciągach i po tytułach rozpoznaje miesiąc (np. „czynsz za luty”). „Zaliczyć na” zmienisz ręcznie; filtr „Do sprawdzenia”. Bez tytułu wpłata idzie na najstarszą zaległość. Tytuły znane są tylko dla miesięcy, których wyciąg zaksięgowano w aplikacji. Plik księgowy konwersji aplikacja czyta z dysku, a gdy go na tym komputerze nie ma, bierze jego kopię z chmury (więc widzi też wyciągi skonwertowane przez kolegów — o ile tamten komputer zdążył plik wysłać); miesiące, których nie dało się odczytać, są wymienione w żółtym komunikacie i wpłatę wybierasz w nich ręcznie.
 4. „Różnice w saldzie” — każdą rozstrzygnij: „Zaksięgowane odsetki (pomiń)” albo „Inna należność” z nazwą i datą. Do tego czasu dokumentu nie pobierzesz (sekcja „Rozliczenie” mówi, co blokuje).
 5. „Utwórz pozew” (potem „Zapisz”), „Pobierz DOCX” albo „Pobierz PDF”: należność główna, odsetki ustawowe za opóźnienie na wybrany dzień, okresy zaległości, użyte stawki.
 

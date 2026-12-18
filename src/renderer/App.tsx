@@ -167,6 +167,8 @@ interface SidebarItem {
  * and is removed in the same dialog as the views — that is how sections work.
  */
 const DEFAULT_SIDEBAR_ORDER = [
+  'asystent',
+  'divider',
   'pulpit',
   'zadania',
   'kalendarz',
@@ -189,8 +191,6 @@ const DEFAULT_SIDEBAR_ORDER = [
   'adresy',
   'kontrahenci',
   'banki',
-  'divider',
-  'asystent',
   'divider',
   'conowego',
   'settings',
@@ -228,7 +228,7 @@ function resolveSidebarOrder(saved: string[] | null): {
     if (id === SIDEBAR_DIVIDER) return;
     if (!seen.has(id)) {
       const next = DEFAULT_SIDEBAR_ORDER[i + 1];
-      const ownSection = DEFAULT_SIDEBAR_ORDER[i - 1] === SIDEBAR_DIVIDER && next === SIDEBAR_DIVIDER;
+      const ownSection = (i === 0 || DEFAULT_SIDEBAR_ORDER[i - 1] === SIDEBAR_DIVIDER) && next === SIDEBAR_DIVIDER;
       const following = DEFAULT_SIDEBAR_ORDER.slice(i + 1).find((v) => v !== SIDEBAR_DIVIDER && seen.has(v));
       const before = ownSection && following ? order.indexOf(following) : -1;
       if (before >= 0) {
@@ -995,8 +995,8 @@ const App: React.FC = () => {
     banki: { id: 'banki', icon: 'building', label: t.banki, onClick: () => setCurrentView('banki') },
     asystent: {
       id: 'asystent',
-      icon: 'bot',
-      label: t.asyTytul,
+      icon: 'message-square', // only a fallback — the sidebar draws 👾
+      label: t.asyNavLabel,
       title: t.asyNavTip,
       // The sidebar draws this one as AsystentNavItem, which toggles the panel.
       onClick: () => undefined,
@@ -1155,7 +1155,7 @@ const App: React.FC = () => {
             item === SIDEBAR_DIVIDER ? (
               <div key={`divider-${index}`} className="nav-divider" />
             ) : item.id === 'asystent' ? (
-              <AsystentNavItem key={item.id} icon={item.icon} label={item.label} title={item.title} />
+              <AsystentNavItem key={item.id} label={item.label} title={item.title} />
             ) : (
               <NavItem
                 key={item.id}

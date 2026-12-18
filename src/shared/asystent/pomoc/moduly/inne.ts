@@ -58,7 +58,7 @@ export const USTAWIENIA: PomocModul = {
       id: 'administracja',
       tytul: 'Administracja (za hasłem)',
       tresc: `
-Sekcja Administracja otwiera się po wpisaniu hasła („Otwórz”) — hasło zna administrator biura; bez internetu nie da się go sprawdzić. Raz otwarta nie pyta ponownie, dopóki aplikacja działa. W środku: **Model AI** (model używany przez wszystkie funkcje AI), **Model Asystenta AI** i **Limit Asystenta AI**, **Skrzynka do wysyłki** (SMTP), **Kopia zapasowa** (eksport, przywracanie, folder kopii), **Użytkownicy** (imię i nazwisko dla każdego konta, kolory osób), **Wysyłka e-Deklaracji** (bramka test/produkcja), **Wysyłka do ZUS** (serwer test/produkcja), **Pliki w chmurze**, **Dostępne konwertery** oraz przełącznik „NIE UŻYWAĆ — POMIŃ AKCEPTACJĘ”, którego nie należy ruszać.`,
+Sekcja Administracja otwiera się po wpisaniu hasła („Otwórz”) — hasło zna administrator biura; bez internetu nie da się go sprawdzić. Raz otwarta nie pyta ponownie, dopóki aplikacja działa. W środku: **Model AI** (model używany przez wszystkie funkcje AI), **Model Pana Funky** i **Limit Pana Funky**, **Skrzynka do wysyłki** (SMTP), **Kopia zapasowa** (eksport, przywracanie, folder kopii), **Użytkownicy** (imię i nazwisko dla każdego konta, kolory osób), **Wysyłka e-Deklaracji** (bramka test/produkcja), **Wysyłka do ZUS** (serwer test/produkcja), **Pliki w chmurze**, **Dostępne konwertery** oraz przełącznik „NIE UŻYWAĆ — POMIŃ AKCEPTACJĘ”, którego nie należy ruszać.`,
     },
     {
       id: 'uzytkownicy',
@@ -86,17 +86,19 @@ Po każdej aktualizacji raz pokazuje się okno z opisem zmian. W menu przy „Co
 
 export const ASYSTENT: PomocModul = {
   id: 'asystent',
-  tytul: 'Asystent AI (ten czat)',
-  opis: 'Jak działa asystent: co widzi, czego nie robi, prywatność rozmów, limit miesięczny, oceny odpowiedzi.',
+  tytul: 'Pan Funky (asystent AI w tym czacie)',
+  opis: 'Jak działa Pan Funky, asystent AI w aplikacji: co widzi, czego nie robi, prywatność rozmów, limit miesięczny, oceny odpowiedzi.',
   widoki: [],
   sekcje: [
     {
       id: 'co-umie',
-      tytul: 'Co umie asystent',
+      tytul: 'Co umie Pan Funky',
       tresc: `
-Asystent odpowiada na pytania o FileFunky na podstawie tej bazy wiedzy i — gdy pytanie tego wymaga — sam zagląda do danych aplikacji: kontrahentów, wspólnot (rachunki, reguły lokali), stanu Pulpitu, historii konwersji i bieżącego ekranu (np. wstrzymanej transakcji w Przeglądzie). Pod odpowiedzią pisze, co sprawdził. **Nigdy niczego nie zmienia** — nie zapisuje, nie usuwa, nie wysyła; daje linki „Przejdź do …”, a decyzję i kliknięcie zostawia Tobie. Gdy czegoś nie wie, mówi to wprost zamiast zgadywać.
+Pan Funky, asystent AI w aplikacji (ikona 👾), odpowiada na pytania o FileFunky na podstawie tej bazy wiedzy i — gdy pytanie tego wymaga — sam zagląda do danych aplikacji: kontrahentów, wspólnot (rachunki, reguły lokali), zadań z tablicy Zadania (z komentarzami i załącznikami: zdjęcia i PDF-y ogląda, pliki tekstowe czyta; do 4 załączników naraz, do ok. 3,5 MB każdy), stanu Pulpitu, historii konwersji i bieżącego ekranu (np. wstrzymanej transakcji w Przeglądzie). Pod odpowiedzią pisze, co sprawdził. **Nigdy niczego nie zmienia** — nie zapisuje, nie usuwa, nie wysyła; daje linki „Przejdź do …”, a decyzję i kliknięcie zostawia Tobie. Gdy czegoś nie wie, mówi to wprost zamiast zgadywać.
 
-Otwierasz go pozycją „Asystent AI” w menu albo ikoną kotka i lamy w prawym dolnym rogu; panel wysuwa się z prawej i nie przerywa pracy (Esc albo krzyżyk go chowa, rozmowa zostaje). Na karcie transakcji w Przeglądzie jest przycisk „Zapytaj asystenta” — wpisuje do panelu pytanie o tę transakcję, które możesz uzupełnić i wysłać; asystent widzi wtedy cały ekran Przeglądu (transakcje, powody wstrzymania, Twoje decyzje).
+Otwierasz go pozycją „Pan Funky” na samej górze menu bocznego (wyróżnioną kolorowym tłem) albo ikoną 👾 w prawym dolnym rogu; to pływające okno czatu, które nie przerywa pracy (Esc albo krzyżyk je chowa, rozmowa zostaje). Ikonę w rogu możesz ukryć przyciskiem z przekreślonym okiem u góry okna — Pan Funky zostaje wtedy w menu bocznym; ten sam przycisk (teraz z okiem) przywraca ikonę. Wybór jest zapamiętany na tym komputerze. Pusty czat podpowiada przykładowe pytania z różnych modułów aplikacji; „Inne pomysły” losuje nowe. Na karcie transakcji w Przeglądzie jest przycisk „Zapytaj Pana Funky” — wpisuje do panelu pytanie o tę transakcję, które możesz uzupełnić i wysłać; Pan Funky widzi wtedy cały ekran Przeglądu (transakcje, powody wstrzymania, Twoje decyzje).
+
+**Zdjęcia**: do pytania możesz dołączyć do 4 zdjęć — np. zrzut ekranu z miejsca, w którym coś się nie zgadza. Kliknij ikonę obrazka obok pola pytania, wklej zrzut ekranu (Ctrl+V / Cmd+V) albo przeciągnij plik do okna. Pan Funky widzi zdjęcie tylko w tej jednej wiadomości (zdjęć nie zapisuje w rozmowie, zostaje tylko adnotacja), więc w kolejnych pytaniach odwołuje się do swojej odpowiedzi — dołącz zdjęcie ponownie, gdy trzeba. Zdjęcia idą do AI tak samo jak tekst pytania, więc nie dołączaj niczego, czego nie powinno się wysyłać poza biuro. Pan Funky wpisy z tablicy Zadania też czyta (tytuł, opis, termin, osoba, komentarze) — zapytaj np. o zadanie po jego tytule.
 
 W panelu: Enter wysyła, Shift+Enter robi nową linię, kwadrat „Zatrzymaj odpowiedź” przerywa pisanie. Ikona zegara u góry to „Twoje rozmowy” (wcześniejsze rozmowy, kosz do usuwania), plus to „Nowa rozmowa”. Gdy wpisujesz pytanie, nad polem pojawia się „Z pomocy — bez AI”: pasujące fragmenty tej bazy wiedzy, które rozwijasz kliknięciem. To wyszukiwanie nie kosztuje nic i działa też po wyczerpaniu limitu.`,
     },
@@ -104,13 +106,13 @@ W panelu: Enter wysyła, Shift+Enter robi nową linię, kwadrat „Zatrzymaj odp
       id: 'prywatnosc',
       tytul: 'Historia rozmów i prywatność',
       tresc: `
-Rozmowy zapisują się na Twoim koncie — widzisz je tylko Ty i tylko Ty możesz je usunąć (kosz przy rozmowie). Są w kopii zapasowej i nie kasują się same. Administrator widzi wyłącznie odpowiedzi ocenione 👎 i te, na które asystent nie znał odpowiedzi (z nazwą konta) — żeby poprawiać bazę wiedzy. Oceniaj odpowiedzi 👍/👎; przy 👎 możesz dopisać, co było źle.`,
+Rozmowy zapisują się na Twoim koncie — widzisz je tylko Ty i tylko Ty możesz je usunąć (kosz przy rozmowie). Są w kopii zapasowej i nie kasują się same. Administrator widzi wyłącznie odpowiedzi ocenione 👎 i te, na które Pan Funky nie znał odpowiedzi (z nazwą konta) — żeby poprawiać bazę wiedzy. Oceniaj odpowiedzi 👍/👎; przy 👎 możesz dopisać, co było źle.`,
     },
     {
       id: 'limit',
       tytul: 'Limit miesięczny',
       tresc: `
-Asystent ma wspólny dla całego biura miesięczny limit kosztów (domyślnie 20 USD), ustawiany w Ustawienia → Administracja → karta „Asystent AI” → „Limit Asystenta AI”. Tam też „Model Asystenta AI” (Haiku 5.5 — domyślny, tani; Sonnet 5.5 — lepszy przy trudnych pytaniach, ok. 20× droższy), wspólny dla wszystkich komputerów i niezależny od „Model AI” używanego przy konwersji. Limit liczy się od pierwszego dnia miesiąca. Gdy się skończy, asystent mówi o tym i do końca miesiąca działa tylko wyszukiwanie w pomocy. Usunięcie rozmów nie przywraca limitu. Administrator widzi zużycie w bieżącym miesiącu, także z podziałem na osoby.`,
+Pan Funky ma wspólny dla całego biura miesięczny limit kosztów (domyślnie 20 USD), ustawiany w Ustawienia → Administracja → karta „Pan Funky” → „Limit Pana Funky”. Tam też „Model Pana Funky” (Haiku 5.5 — domyślny, tani; Sonnet 5.5 — lepszy przy trudnych pytaniach, ok. 20× droższy), wspólny dla wszystkich komputerów i niezależny od „Model AI” używanego przy konwersji. Limit liczy się od pierwszego dnia miesiąca. Gdy się skończy, Pan Funky mówi o tym i do końca miesiąca działa tylko wyszukiwanie w pomocy. Usunięcie rozmów nie przywraca limitu. Administrator widzi zużycie w bieżącym miesiącu, także z podziałem na osoby.`,
     },
   ],
 };

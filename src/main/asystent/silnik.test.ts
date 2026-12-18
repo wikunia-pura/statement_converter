@@ -55,6 +55,10 @@ const zrodla = {
   adresy: async () => [],
   banki: async () => [],
   historia: async () => [],
+  zadania: async () => [],
+  komentarzeZadania: async () => [],
+  uzytkownicy: async () => [],
+  zalacznikZadania: async () => Buffer.alloc(0),
   pulpit: async () => {
     throw new Error('unused');
   },
@@ -108,6 +112,19 @@ describe('zadajPytanie', () => {
     expect(baza.zapiszZuzycie).toHaveBeenCalledWith(
       expect.objectContaining({ autorEmail: 'ktos@example.pl', model: 'claude-sonnet-5-5', inputTokens: 1000, kosztUsd: 0.004 }),
     );
+  });
+
+  it('sends photos to the model but saves only a note that they were there', async () => {
+    vi.mocked(odpowiedzModelu).mockResolvedValue(wynik());
+    const zdarzenia: AsystentZdarzenie[] = [];
+    await zadajPytanie(
+      { ...pytanie, tresc: '', zdjecia: [{ mime: 'image/jpeg', dane: 'QUJD' }] },
+      { email: 'ktos@example.pl', apiKey: 'sk-test', zrodla, emit: (z) => zdarzenia.push(z), now: () => new Date(T) },
+    );
+    const wyslane = vi.mocked(odpowiedzModelu).mock.calls[0][0].messages.at(-1)?.content as { type: string }[];
+    expect(wyslane.map((b) => b.type)).toEqual(['image', 'text']);
+    expect(vi.mocked(baza.dodajWiadomosc).mock.calls[0][2]).toBe('📷 (dołączono zdjęcie)');
+    expect(zdarzenia.at(-1)?.typ).toBe('koniec');
   });
 
   it('says the limit is used up, kindly, and asks no model', async () => {

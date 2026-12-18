@@ -15,7 +15,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { AsystentModel, ZuzycieTokenow, kosztZapytania } from '../../shared/asystent/modele';
 import type { AsystentEkran, AsystentSprawdzenie } from '../../shared/asystent/typy';
-import { NARZEDZIA, wykonajNarzedzie, type ZrodlaDanych } from './narzedzia';
+import { NARZEDZIA, wykonajNarzedzie, type WynikNarzedzia, type ZrodlaDanych } from './narzedzia';
 
 /** A model that keeps calling tools is stopped here; it answers with what it has. */
 const MAX_KROKOW = 8;
@@ -80,6 +80,25 @@ function zPunktemCache(messages: Anthropic.MessageParam[]): Anthropic.MessagePar
     }
     return { role: m.role, content } as unknown as Anthropic.MessageParam;
   });
+}
+
+/** A tool's answer for the model: plain text, or text followed by the files it opened (each preceded by what it is). */
+export function trescWyniku(wynik: WynikNarzedzia): string | Anthropic.ToolResultBlockParam['content'] {
+  if (!wynik.pliki?.length) return wynik.tresc;
+  // The API takes a document block inside a tool result; this SDK version's typings only list text and image.
+  const bloki: unknown[] = [{ type: 'text', text: wynik.tresc }];
+  for (const plik of wynik.pliki) {
+    bloki.push({ type: 'text', text: plik.opis });
+    bloki.push(
+      plik.rodzaj === 'pdf'
+        ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: plik.dane } }
+        : {
+            type: 'image',
+            source: { type: 'base64', media_type: plik.mime as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif', data: plik.dane },
+          },
+    );
+  }
+  return bloki as Anthropic.ToolResultBlockParam['content'];
 }
 
 function bezPustych<T extends Blok>(bloki: T[]): T[] {
@@ -224,7 +243,7 @@ export async function odpowiedzModelu(o: PetlaOpcje): Promise<WynikOdpowiedzi> {
             sprawdzenia.push(wynik.sprawdzenie);
             o.onSprawdzenie?.(wynik.sprawdzenie);
           }
-          return { type: 'tool_result', tool_use_id: w.id, content: wynik.tresc };
+          return { type: 'tool_result', tool_use_id: w.id, content: trescWyniku(wynik) };
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           return { type: 'tool_result', tool_use_id: w.id, content: `Nie udało się odczytać danych: ${message}`, is_error: true };

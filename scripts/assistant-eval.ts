@@ -91,6 +91,14 @@ const EKRAN_PRZEGLADU: AsystentEkran = {
 
 const PYTANIA: Pytanie[] = [
   {
+    // From a 👎 / "don't know" on 2026-12-18: the grey dot was not in the knowledge base.
+    id: 'szare-kolko',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Na pulpicie mam wspólnotę z szarym kółkiem, co to znaczy?',
+    fakty: [['brak', 'nie ma', 'żadnego'], ['plik', 'wyciąg']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'nieksiegowalne',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Jak oznaczyć wspólnotę jako nieksięgowalną w tym miesiącu?',

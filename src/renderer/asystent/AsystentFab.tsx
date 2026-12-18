@@ -1,17 +1,16 @@
 import React from 'react';
-import maskotka from '../assets/asystent-maskotka.png';
 import { translations, Language } from '../translations';
 import { useAsystent } from './AsystentContext';
 
 /**
- * The floating mascot in the bottom-right corner — the llama and the cat from
- * the logo — that opens the assistant from anywhere. It steps aside while the
- * panel is open (the panel has its own close).
+ * The floating 👾 chat icon in the bottom-right corner that opens the assistant
+ * from anywhere. It steps aside while the panel is open (the panel has its own
+ * close) and can be hidden for good from the panel's header.
  */
 const AsystentFab: React.FC<{ language: Language }> = ({ language }) => {
   const t = translations[language];
   const asystent = useAsystent();
-  if (!asystent) return null;
+  if (!asystent || !asystent.ikonaWidoczna) return null;
   return (
     <button
       type="button"
@@ -21,7 +20,9 @@ const AsystentFab: React.FC<{ language: Language }> = ({ language }) => {
       aria-label={t.asyTytul}
       tabIndex={asystent.otwarty ? -1 : 0}
     >
-      <img src={maskotka} alt="" draggable={false} />
+      <span className="asy-fab__icon" aria-hidden="true">
+        👾
+      </span>
       <span className="asy-fab__spark" aria-hidden="true">
         ✨
       </span>

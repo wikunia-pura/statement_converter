@@ -12,9 +12,12 @@
  */
 
 import type Anthropic from '@anthropic-ai/sdk';
+import log from 'electron-log';
 import { POMOC, modulPomocy, szukajWPomocy, tekstModulu } from '../../shared/asystent/pomoc';
 import type { AsystentEkran, AsystentSprawdzenie } from '../../shared/asystent/typy';
-import type { Adres, Bank, ConversionHistory, Kontrahent } from '../../shared/types';
+import type { Adres, AppUser, Bank, ConversionHistory, Kontrahent, Zadanie, ZadanieKomentarz } from '../../shared/types';
+import { personLabel } from '../../shared/app-users';
+import { imageMimeType, isImageAttachment } from '../../shared/zadania';
 import {
   attributeToStatementMonths,
   currentMonthKey,
@@ -31,6 +34,11 @@ export interface ZrodlaDanych {
   banki(): Promise<Bank[]>;
   historia(): Promise<ConversionHistory[]>;
   pulpit(): Promise<PulpitDane>;
+  zadania(): Promise<Zadanie[]>;
+  komentarzeZadania(zadanieId: number): Promise<ZadanieKomentarz[]>;
+  uzytkownicy(): Promise<AppUser[]>;
+  /** The bytes of a task attachment, by its storage key. */
+  zalacznikZadania(sciezka: string): Promise<Buffer>;
 }
 
 /** What the Pulpit is built from — the same reads as the view. */
@@ -49,6 +57,18 @@ export interface WynikNarzedzia {
   sprawdzenie: AsystentSprawdzenie | null;
   /** `oznacz_brak_wiedzy`: the answer is an "I don't know". */
   nieWiem?: boolean;
+  /** Files the model should look at next to the text (task attachments): pictures and PDFs. */
+  pliki?: PlikDlaModelu[];
+}
+
+/** A file handed to the model inside a tool result. */
+export interface PlikDlaModelu {
+  /** Says what it is — put in front of the file, so the model knows which task it came from. */
+  opis: string;
+  rodzaj: 'obraz' | 'pdf';
+  mime: string;
+  /** base64 */
+  dane: string;
 }
 
 const MAX_WIERSZY = 15;
@@ -146,6 +166,20 @@ export const NARZEDZIA: Anthropic.Tool[] = [
       properties: {
         fraza: { type: 'string', description: 'Opcjonalnie fragment nazwy pliku, banku albo wspólnoty.' },
         dni: { type: 'number', description: 'Z ilu ostatnich dni; domyślnie 30.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'zadania',
+    description:
+      'Zadania z tablicy Zadania (tytuł, opis, status, priorytet, termin, osoba przypisana, załączniki, komentarze). Tylko odczyt. Użyj, gdy pytanie dotyczy konkretnego zadania, wpisu na tablicy, czyichś zadań albo terminów. Przy kilku pasujących zadaniach zwraca opisy i komentarze (zawęź frazę); gdy zadań jest 1–3, czyta też załączniki: zdjęcia i PDF-y widzi, pliki tekstowe czyta.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        fraza: { type: 'string', description: 'Opcjonalnie fragment tytułu albo opisu zadania.' },
+        status: { type: 'string', enum: ['todo', 'in_progress', 'done'], description: 'Opcjonalnie kolumna tablicy.' },
+        przypisany: { type: 'string', description: 'Opcjonalnie fragment imienia, nazwiska albo adresu osoby przypisanej.' },
       },
       additionalProperties: false,
     },
@@ -308,6 +342,153 @@ async function historiaKonwersji(input: Record<string, unknown>, z: ZrodlaDanych
   return { tresc: wiersze.join('\n') + reszta, sprawdzenie };
 }
 
+const STATUS_ZADANIA: Record<string, string> = { todo: 'Do zrobienia', in_progress: 'W toku', done: 'Gotowe' };
+const PRIORYTET_ZADANIA: Record<string, string> = { high: 'wysoki', normal: 'zwykły', low: 'niski' };
+/** How many tasks get their description and comments spelled out. */
+const MAX_ZADAN_ZE_SZCZEGOLAMI = 3;
+/** How many attachments one answer may open (every picture costs the model's attention and money). */
+const MAX_ZALACZNIKOW_NA_ODPOWIEDZ = 4;
+/** The API takes a picture or PDF of at most 5 MB once encoded; base64 adds a third. */
+const MAX_BAJTOW_PLIKU = 3_500_000;
+const MAX_ZNAKOW_TEKSTU = 4000;
+const MIME_OBRAZOW_DLA_MODELU = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const ROZSZERZENIA_TEKSTOWE = new Set(['txt', 'csv', 'md', 'log', 'json', 'xml']);
+
+function rozszerzenie(nazwa: string): string {
+  const kropka = nazwa.lastIndexOf('.');
+  return kropka < 0 ? '' : nazwa.slice(kropka + 1).toLowerCase();
+}
+
+/**
+ * Opens the attachments of one task for the model: pictures and PDFs go in as files,
+ * small text files are quoted, anything else is only named. Never throws — a file that
+ * cannot be fetched is reported in the text and the rest of the answer stands.
+ */
+async function otworzZalaczniki(
+  t: Zadanie,
+  z: ZrodlaDanych,
+  zostalo: { n: number },
+): Promise<{ tekst: string[]; pliki: PlikDlaModelu[] }> {
+  const tekst: string[] = [];
+  const pliki: PlikDlaModelu[] = [];
+  for (const za of t.zalaczniki) {
+    const nazwa = za.nazwa;
+    const ext = rozszerzenie(nazwa);
+    const mime = isImageAttachment(za) ? imageMimeType(nazwa) : null;
+    const jestObraz = mime !== null;
+    const jestPdf = ext === 'pdf';
+    const jestTekst = ROZSZERZENIA_TEKSTOWE.has(ext);
+    if (!jestObraz && !jestPdf && !jestTekst) {
+      tekst.push(`  załącznik „${nazwa}”: nie umiem go otworzyć (format .${ext || '?'}) — wspomnij użytkownikowi, że istnieje.`);
+      continue;
+    }
+    if (jestObraz && !MIME_OBRAZOW_DLA_MODELU.has(mime)) {
+      tekst.push(`  załącznik „${nazwa}”: ten format obrazu nie jest obsługiwany.`);
+      continue;
+    }
+    if (za.rozmiar > MAX_BAJTOW_PLIKU) {
+      tekst.push(`  załącznik „${nazwa}”: za duży, żeby go otworzyć (${Math.round(za.rozmiar / 1_000_000)} MB).`);
+      continue;
+    }
+    if (zostalo.n <= 0) {
+      tekst.push(`  załącznik „${nazwa}”: pominięty (otwieram najwyżej ${MAX_ZALACZNIKOW_NA_ODPOWIEDZ} załączniki naraz) — zawęź pytanie.`);
+      continue;
+    }
+    let bajty: Buffer;
+    try {
+      bajty = await z.zalacznikZadania(za.sciezka);
+    } catch (error) {
+      log.warn('[ASYSTENT] task attachment not read:', error instanceof Error ? error.message : String(error));
+      tekst.push(`  załącznik „${nazwa}”: nie udało się go pobrać.`);
+      continue;
+    }
+    if (bajty.length > MAX_BAJTOW_PLIKU) {
+      tekst.push(`  załącznik „${nazwa}”: za duży, żeby go otworzyć.`);
+      continue;
+    }
+    zostalo.n -= 1;
+    if (jestTekst) {
+      const zawartosc = bajty.toString('utf8').trim();
+      tekst.push(
+        `  załącznik „${nazwa}” (tekst):\n${zawartosc.slice(0, MAX_ZNAKOW_TEKSTU)}${zawartosc.length > MAX_ZNAKOW_TEKSTU ? '\n…(ucięte)' : ''}`,
+      );
+      continue;
+    }
+    tekst.push(`  załącznik „${nazwa}”: otwarty poniżej.`);
+    pliki.push({
+      opis: `Załącznik „${nazwa}” do zadania „${t.tytul}” (#${t.id}):`,
+      rodzaj: jestPdf ? 'pdf' : 'obraz',
+      mime: jestPdf ? 'application/pdf' : (mime as string),
+      dane: bajty.toString('base64'),
+    });
+  }
+  return { tekst, pliki };
+}
+
+async function zadania(input: Record<string, unknown>, z: ZrodlaDanych): Promise<WynikNarzedzia> {
+  const fraza = s(input.fraza);
+  const status = s(input.status);
+  const przypisany = s(input.przypisany);
+  const sprawdzenie = {
+    narzedzie: 'zadania',
+    opis: `Zadania${fraza ? `: „${fraza}”` : ''}${status ? `, ${STATUS_ZADANIA[status] ?? status}` : ''}${przypisany ? `, ${przypisany}` : ''}`,
+  };
+  const [wszystkie, ludzie] = await Promise.all([z.zadania(), z.uzytkownicy()]);
+  const kto = (email: string | null) => {
+    if (!email) return 'nikt';
+    const osoba = ludzie.find((u) => u.email.toLowerCase() === email.toLowerCase());
+    return osoba ? personLabel(osoba) : email;
+  };
+  const lista = wszystkie
+    .filter((t) => !t.zarchiwizowane)
+    .filter((t) => !status || t.status === status)
+    .filter((t) => !fraza || pasuje(fraza, t.tytul, t.opis))
+    .filter((t) => !przypisany || pasuje(przypisany, t.przypisanyEmail, t.przypisanyEmail ? kto(t.przypisanyEmail) : ''))
+    .sort((a, b) => (a.termin ?? '9999').localeCompare(b.termin ?? '9999') || b.updatedAt.localeCompare(a.updatedAt));
+  if (lista.length === 0) return { tresc: 'Brak zadań pasujących do tych kryteriów (zarchiwizowane pomijam).', sprawdzenie };
+  const szczegoly = lista.length <= MAX_ZADAN_ZE_SZCZEGOLAMI;
+  const bloki: string[] = [];
+  const pliki: PlikDlaModelu[] = [];
+  const zostalo = { n: MAX_ZALACZNIKOW_NA_ODPOWIEDZ };
+  for (const t of lista.slice(0, szczegoly ? MAX_ZADAN_ZE_SZCZEGOLAMI : 25)) {
+    const linia = [
+      `- „${t.tytul}” (zadanie #${t.id})`,
+      STATUS_ZADANIA[t.status] ?? t.status,
+      `priorytet: ${PRIORYTET_ZADANIA[t.priorytet] ?? t.priorytet}`,
+      t.termin ? `termin: ${t.termin}` : 'bez terminu',
+      `przypisane: ${kto(t.przypisanyEmail)}`,
+      t.zalaczniki.length ? `załączniki: ${t.zalaczniki.map((za) => za.nazwa).join('; ')}` : null,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+    if (!szczegoly) {
+      bloki.push(linia);
+      continue;
+    }
+    const komentarze = await z.komentarzeZadania(t.id);
+    const otwarte = await otworzZalaczniki(t, z, zostalo);
+    pliki.push(...otwarte.pliki);
+    bloki.push(
+      [
+        linia,
+        t.opis.trim() ? `  opis: ${t.opis.trim().slice(0, 1500)}` : '  opis: brak',
+        ...(komentarze.length
+          ? [
+              '  komentarze:',
+              ...komentarze
+                .slice(-10)
+                .map((k) => `   - ${k.createdAt.slice(0, 10)} ${kto(k.autorEmail)}: ${k.tresc.trim().slice(0, 600)}`),
+            ]
+          : ['  komentarze: brak']),
+        ...otwarte.tekst,
+      ].join('\n'),
+    );
+  }
+  const reszta = !szczegoly && lista.length > 25 ? `\n…i ${lista.length - 25} więcej — zawęź kryteria.` : '';
+  const podpowiedz = szczegoly ? '' : '\n(Zawęź frazę do 1–3 zadań, żeby zobaczyć opisy i komentarze.)';
+  return { tresc: bloki.join('\n') + reszta + podpowiedz, sprawdzenie, ...(pliki.length ? { pliki } : {}) };
+}
+
 function biezacyEkran(ekran: AsystentEkran | null | undefined): WynikNarzedzia {
   if (!ekran || !ekran.dane.trim()) {
     return {
@@ -338,6 +519,8 @@ export async function wykonajNarzedzie(
       return pulpit(input, z);
     case 'historia_konwersji':
       return historiaKonwersji(input, z);
+    case 'zadania':
+      return zadania(input, z);
     case 'biezacy_ekran':
       return biezacyEkran(ekran);
     case 'oznacz_brak_wiedzy':

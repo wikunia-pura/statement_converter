@@ -11,7 +11,14 @@ import log from 'electron-log';
 import type DatabaseService from '../database';
 import { IPC_CHANNELS } from '../../shared/types';
 import { AppError } from '../../shared/app-errors';
-import { MAX_PYTANIE, type AsystentKontekst, type AsystentPytanie, type AsystentZdarzenie } from '../../shared/asystent/typy';
+import {
+  MAX_PYTANIE,
+  zdjeciaZ,
+  type AsystentKontekst,
+  type AsystentPytanie,
+  type AsystentZdarzenie,
+} from '../../shared/asystent/typy';
+import { downloadAttachment } from '../zadaniaStorage';
 import * as baza from './baza';
 import { zadajPytanie, zatrzymaj } from './silnik';
 import type { PulpitDane, ZrodlaDanych } from './narzedzia';
@@ -42,6 +49,10 @@ export function zrodlaZBazy(database: DatabaseService): ZrodlaDanych {
     adresy: () => database.getAllAdresy(),
     banki: () => database.getAllBanks(),
     historia: () => database.getAllHistory(),
+    zadania: () => database.getZadania(),
+    komentarzeZadania: (id) => database.getZadanieKomentarze(id),
+    uzytkownicy: () => database.getAppUsers(),
+    zalacznikZadania: (sciezka) => downloadAttachment(sciezka),
     pulpit: async (): Promise<PulpitDane> => {
       const [konwersje, adresy, priorytety, uwagi, pliki, banki, nieksiegowalne] = await Promise.all([
         database.getKsiegowaniaKonwersje(),
@@ -74,6 +85,7 @@ function pytanieZ(raw: unknown): AsystentPytanie {
       zakladka: typeof k.zakladka === 'string' ? k.zakladka.slice(0, 40) : undefined,
       ekran,
     },
+    zdjecia: zdjeciaZ(p.zdjecia),
   };
 }
 
@@ -101,7 +113,7 @@ export function registerAsystentHandlers(d: AsystentDeps): void {
     };
     const email = (await d.who()).trim();
     if (!email) {
-      emit({ requestId: pytanie.requestId, typ: 'blad', kod: 'inny', komunikat: 'Zaloguj się ponownie, a chętnie odpowiem 🐱' });
+      emit({ requestId: pytanie.requestId, typ: 'blad', kod: 'inny', komunikat: 'Zaloguj się ponownie, a chętnie odpowiem 👾' });
       return true;
     }
     void zadajPytanie(pytanie, { email, apiKey: d.apiKey(), zrodla, emit }).catch((error: unknown) => {

@@ -37,7 +37,7 @@ Kafelki liczą **wspólnoty**, nie pliki, i są filtrami listy:
 
 Kolejność kafelków zmienisz w Ustawienia → Wygląd i działanie → „Zmień kolejność filtrów”. Nad listą: wyszukiwarka (nazwa wspólnoty, plik, bank), filtr „Z notatkami”, „Bank wspólnoty”, „Kto księguje”, sortowanie („Do zrobienia najpierw”, „Alfabetycznie”, „Ostatnia aktywność”, „Bank”) i „Grupowanie listy” (po bankach albo po statusie). Lista nie przestawia się pod kursorem po oznaczeniu — gdy kolejność się rozjedzie, pojawia się „Przesortuj”.
 
-Przy wspólnocie: kolorowe kółko z najważniejszą liczbą (czerwone — błędy, pomarańczowe — do konwersji lub czeka na DOM, zielone — wszystko w DOM; najedź, żeby zobaczyć zestawienie), bank (z Adresów, a gdy go brak — z wyciągów), osoba księgująca i kwadrat akcji.`,
+Przy wspólnocie: kolorowe kółko z najważniejszą liczbą (czerwone — błędy, pomarańczowe — do konwersji lub czeka na DOM, zielone — wszystko w DOM; **szare z zerem — wspólnota nie ma w tym miesiącu żadnego pliku księgowego**: nic nie skonwertowano, nic nie czeka i nic nie jest w DOM, a pasek postępu pokazuje „—”, więc zwykle brakuje wyciągu albo jeszcze go nie skonwertowano; najedź, żeby zobaczyć zestawienie), bank (z Adresów, a gdy go brak — z wyciągów), osoba księgująca i kwadrat akcji.`,
     },
     {
       id: 'kwadrat-akcji',
@@ -94,6 +94,17 @@ Gdy w danym miesiącu nie ma czego księgować (np. bank nie przysłał wyciągu
       tytul: 'Oznacz wyciąg jako zaksięgowany bez konwersji',
       tresc: `
 Gdy wyciąg trafił do DOM inną drogą (np. wpisany ręcznie), w „Pliki z folderu” przy wyciągu kliknij „⋯” → „Oznacz jako zaksięgowane” i potwierdź. Stan: „W DOM · bez konwersji”, aplikacja nie tworzy pliku księgowego. Cofasz przyciskiem „Cofnij” przy pliku. Zbiorcze „Cofnij wszystko” takich oznaczeń nie rusza. Jeśli potem ktoś wrzuci ten wyciąg do Konwertera, Konwerter ostrzeże, że jest już oznaczony jako zaksięgowany.`,
+    },
+    {
+      id: 'wspolnota-bez-pliku',
+      tytul: 'Wspólnota „bez pliku” — co zrobić',
+      tresc: `
+Wspólnota bez pliku (kafelek „Brak plików”, w wierszu „bez pliku”) znaczy, że skan folderu nie znalazł dla niej wyciągu w tym miesiącu. Co zrobić — wybierz drogę pasującą do sytuacji:
+1. **Wyciąg jest, ale skan go nie widzi** (leży poza folderem nadrzędnym, bank przysłał go inną drogą, ma inny numer rachunku niż w Adresach): wrzuć go do folderu i kliknij „Znajdź pliki księgowe” albo popraw numer rachunku w Adresach i zeskanuj ponownie.
+2. **Wyciąg masz, a nie chcesz go wkładać do folderu**: przekonwertuj go ręcznie w Konwerterze (zakładka „Konwersja”: wybierz bank i wspólnotę, wczytaj plik). Taka konwersja pojawi się na Pulpicie wspólnoty w grupie „Inne konwersje” i można ją oznaczyć „w DOM”.
+3. **Wyciąg już trafił do DOM inną drogą** (np. wpisany ręcznie): przy wyciągu w „Pliki z folderu” użyj „⋯” → „Oznacz jako zaksięgowane” — to wymaga, żeby wyciąg był przypisany do wspólnoty (droga 1), bo oznaczenie dotyczy konkretnego wyciągu.
+4. **W tym miesiącu naprawdę nie ma czego księgować** (np. bank nie przysłał wyciągu, brak ruchu): oznacz wspólnotę jako nieksięgowalną (przekreślone kółko) i wpisz powód uwagą księgowania — wspólnota przestaje blokować 100% miesiąca.
+Dobrze jest też zostawić uwagę do księgowania albo @oznaczyć osobę, która ma dosłać wyciąg.`,
     },
     {
       id: 'priorytety-uwagi',

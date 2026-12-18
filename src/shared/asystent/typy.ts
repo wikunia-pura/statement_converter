@@ -130,6 +130,24 @@ export interface AsystentKontekst {
   ekran?: AsystentEkran | null;
 }
 
+/** A photo sent with a question — a screenshot, say. Seen by the model in that message only, never stored. */
+export interface AsystentZdjecie {
+  mime: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+  /** Base64, no `data:` prefix. */
+  dane: string;
+}
+
+export const ZDJECIE_MIME: AsystentZdjecie['mime'][] = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+/** Photos in one message. */
+export const MAX_ZDJEC = 4;
+/** One photo's base64 length (≈ 4.5 MB of image) — the panel shrinks photos well below it. */
+export const MAX_ZDJECIE_ZNAKOW = 6_000_000;
+
+/** What is saved in the conversation in place of the photos, which are not kept. */
+export function znacznikZdjec(ile: number): string {
+  return ile === 1 ? '📷 (dołączono zdjęcie)' : `📷 (dołączono zdjęcia: ${ile})`;
+}
+
 export interface AsystentPytanie {
   /** The renderer's id for this question, carried by every event of its answer. */
   requestId: string;
@@ -137,6 +155,8 @@ export interface AsystentPytanie {
   rozmowaId: number | null;
   tresc: string;
   kontekst: AsystentKontekst;
+  /** Photos for this question only (at most `MAX_ZDJEC`). */
+  zdjecia?: AsystentZdjecie[];
 }
 
 /** How an answer reaches the panel while it is being written. */
@@ -161,4 +181,18 @@ export const MAX_PYTANIE = 4000;
 export function tytulRozmowy(pytanie: string): string {
   const jedna = pytanie.replace(/\s+/g, ' ').trim();
   return jedna.length > 80 ? `${jedna.slice(0, 77).trimEnd()}…` : jedna;
+}
+
+/** Photos as the main process trusts them: a known image type, base64 only, bounded in number and size. */
+export function zdjeciaZ(raw: unknown): AsystentZdjecie[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AsystentZdjecie[] = [];
+  for (const item of raw.slice(0, MAX_ZDJEC)) {
+    const z = (item ?? {}) as Partial<AsystentZdjecie>;
+    if (!ZDJECIE_MIME.includes(z.mime as AsystentZdjecie['mime'])) continue;
+    if (typeof z.dane !== 'string' || z.dane.length === 0 || z.dane.length > MAX_ZDJECIE_ZNAKOW) continue;
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(z.dane)) continue;
+    out.push({ mime: z.mime as AsystentZdjecie['mime'], dane: z.dane });
+  }
+  return out;
 }

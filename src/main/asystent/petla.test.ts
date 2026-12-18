@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type Anthropic from '@anthropic-ai/sdk';
 import { resolveAsystentModel } from '../../shared/asystent/modele';
-import { odpowiedzModelu } from './petla';
+import { odpowiedzModelu, trescWyniku } from './petla';
 import type { ZrodlaDanych } from './narzedzia';
 import type { Kontrahent } from '../../shared/types';
 
@@ -45,12 +45,37 @@ const zrodla: ZrodlaDanych = {
   adresy: async () => [],
   banki: async () => [],
   historia: async () => [],
+  zadania: async () => [],
+  komentarzeZadania: async () => [],
+  uzytkownicy: async () => [],
+  zalacznikZadania: async () => Buffer.alloc(0),
   pulpit: async () => {
     throw new Error('unused');
   },
 };
 
 const haiku = resolveAsystentModel('claude-haiku-5-5');
+
+describe('trescWyniku', () => {
+  it('stays plain text without files, and puts each file after a line saying what it is', () => {
+    expect(trescWyniku({ tresc: 'ok', sprawdzenie: null })).toBe('ok');
+    const bloki = trescWyniku({
+      tresc: 'ok',
+      sprawdzenie: null,
+      pliki: [
+        { opis: 'Zdjęcie', rodzaj: 'obraz', mime: 'image/png', dane: 'AAA' },
+        { opis: 'Umowa', rodzaj: 'pdf', mime: 'application/pdf', dane: 'BBB' },
+      ],
+    });
+    expect(bloki).toEqual([
+      { type: 'text', text: 'ok' },
+      { type: 'text', text: 'Zdjęcie' },
+      { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAA' } },
+      { type: 'text', text: 'Umowa' },
+      { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'BBB' } },
+    ]);
+  });
+});
 
 describe('odpowiedzModelu', () => {
   it('streams the text and bills the request', async () => {

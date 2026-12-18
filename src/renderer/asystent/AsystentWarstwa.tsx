@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import Icon from '../components/Icon';
 import type { Language } from '../translations';
 import type { CelLinku } from '../../shared/asystent/markdown';
 import { useAsystent } from './AsystentContext';
@@ -40,10 +39,9 @@ export const AsystentWarstwa: React.FC<{
 
 /** The sidebar's entry: opens and closes the panel rather than going to a view. */
 export const AsystentNavItem: React.FC<{
-  icon: React.ComponentProps<typeof Icon>['name'];
   label: string;
   title?: string;
-}> = ({ icon, label, title }) => {
+}> = ({ label, title }) => {
   const asystent = useAsystent();
   return (
     <div
@@ -54,7 +52,9 @@ export const AsystentNavItem: React.FC<{
       role="button"
       aria-pressed={asystent?.otwarty ?? false}
     >
-      <Icon name={icon} />
+      <span className="asy-emoji" aria-hidden="true">
+        👾
+      </span>
       <span className="nav-label">{label}</span>
     </div>
   );

@@ -526,8 +526,8 @@ export const APP_ERRORS = {
 
   // ---------------- AI assistant ----------------
   asystentBrakTabel: {
-    pl: 'Asystent AI nie ma jeszcze swoich tabel w bazie — trzeba uruchomić w Supabase plik supabase/asystent.sql (i ponownie restore-transakcja.sql).',
-    en: 'The AI assistant has no tables in the database yet — run supabase/asystent.sql in Supabase (and restore-transakcja.sql again).',
+    pl: 'Pan Funky (asystent AI) nie ma jeszcze swoich tabel w bazie — trzeba uruchomić w Supabase plik supabase/asystent.sql (i ponownie restore-transakcja.sql).',
+    en: 'Pan Funky (the AI assistant) has no tables in the database yet — run supabase/asystent.sql in Supabase (and restore-transakcja.sql again).',
   },
   asystentRozmowaNieznana: {
     pl: 'Tej rozmowy nie ma albo nie należy do Ciebie.',

@@ -18,7 +18,7 @@ Wszyscy w biurze pracują na **jednej wspólnej bazie w chmurze** (Supabase): ad
       id: 'menu',
       tytul: 'Menu boczne i nawigacja',
       tresc: `
-Domyślny układ menu (grupy rozdzielone liniami): Pulpit, Zadania, Kalendarz; Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy sądowe; Konwerter, Podsumowanie zaliczek, Noty Świadczenia, Scalanie wpłat, Homebanking, Odczyty liczników, Mailing, Podpis kwalifikowany; Adresy, Kontrahenci, Banki; Asystent AI; Co nowego, Ustawienia.
+Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżniony kolorowym tłem); Pulpit, Zadania, Kalendarz; Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy sądowe; Konwerter, Podsumowanie zaliczek, Noty Świadczenia, Scalanie wpłat, Homebanking, Odczyty liczników, Mailing, Podpis kwalifikowany; Adresy, Kontrahenci, Banki; Co nowego, Ustawienia.
 
 - **Kolejność menu** zmienisz w Ustawienia → Wygląd i działanie → „Zmień kolejność menu”: przeciągasz pozycje, „Dodaj separator” dodaje linię, ikona oka ukrywa pozycję (Ustawień nie da się ukryć), „Przywróć domyślną” wraca do układu fabrycznego.
 - **Wstecz / do przodu**: dwie strzałki nad menu, Alt+← / Alt+→ albo boczne przyciski myszy. Historia pamięta też zakładkę i otwarty rekord (np. zebranie), do 50 miejsc, do zamknięcia aplikacji.
@@ -80,7 +80,7 @@ Kopie plików z historii (konwersji, folderu wyciągów, odczytów, załącznik�
       id: 'ai-w-aplikacji',
       tytul: 'AI w aplikacji',
       tresc: `
-AI (Claude) pomaga w: dopasowaniu kontrahentów i lokali przy konwersji (tylko pozycje, których nie rozpoznały reguły, pamięć i wzorce), odczycie PDF-ów w Podsumowaniu zaliczek, propozycjach połączeń i podkategorii w sprawozdaniu, akapicie wstępnym, stawce zaliczki w planie, słowniku CIT. AI zawsze tylko proponuje — wynik zatwierdzasz Ty. Model AI wybiera administrator w Ustawienia → Administracja → „Model AI”. Raz dopasowany kontrahent jest zapamiętywany, więc kolejny wyciąg rozpoznaje go bez pytania AI; dopasowania reguł lokali nie są zapamiętywane, więc poprawiona reguła działa od najbliższej konwersji. Asystent AI (ten czat) ma własny model i miesięczny limit — „Model Asystenta AI” i „Limit Asystenta AI” w tej samej sekcji Administracji.`,
+AI (Claude) pomaga w: dopasowaniu kontrahentów i lokali przy konwersji (tylko pozycje, których nie rozpoznały reguły, pamięć i wzorce), odczycie PDF-ów w Podsumowaniu zaliczek, propozycjach połączeń i podkategorii w sprawozdaniu, akapicie wstępnym, stawce zaliczki w planie, słowniku CIT. AI zawsze tylko proponuje — wynik zatwierdzasz Ty. Model AI wybiera administrator w Ustawienia → Administracja → „Model AI”. Raz dopasowany kontrahent jest zapamiętywany, więc kolejny wyciąg rozpoznaje go bez pytania AI; dopasowania reguł lokali nie są zapamiętywane, więc poprawiona reguła działa od najbliższej konwersji. Pan Funky (asystent AI w tym czacie) ma własny model i miesięczny limit — „Model Pana Funky” i „Limit Pana Funky” w tej samej sekcji Administracji.`,
     },
   ],
 };

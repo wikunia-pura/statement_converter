@@ -12,6 +12,9 @@ export interface AsystentApi {
   przelacz: () => void;
   /** Open the panel with this question in the box — typed in, not sent. */
   zapytaj: (tresc: string) => void;
+  /** The floating icon in the corner; hidden by the person, the sidebar entry stays. */
+  ikonaWidoczna: boolean;
+  ustawIkonaWidoczna: (widoczna: boolean) => void;
 }
 
 interface AsystentStan extends AsystentApi {
@@ -25,8 +28,27 @@ interface AsystentStan extends AsystentApi {
 
 const AsystentContext = createContext<AsystentStan | null>(null);
 
+const KLUCZ_IKONY = 'asystent.ikonaWidoczna';
+
+function wczytajIkone(): boolean {
+  try {
+    return window.localStorage.getItem(KLUCZ_IKONY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
 export const AsystentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [otwarty, ustawOtwarty] = useState(false);
+  const [ikonaWidoczna, ustawIkone] = useState(wczytajIkone);
+  const ustawIkonaWidoczna = useCallback((widoczna: boolean) => {
+    ustawIkone(widoczna);
+    try {
+      window.localStorage.setItem(KLUCZ_IKONY, widoczna ? '1' : '0');
+    } catch {
+      // the choice then lasts until the app closes
+    }
+  }, []);
   const [wpis, ustawWpis] = useState<{ tresc: string; nonce: number } | null>(null);
   const zrodloEkranu = useRef<(() => AsystentEkran | null) | null>(null);
 
@@ -50,8 +72,8 @@ export const AsystentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const value = useMemo<AsystentStan>(
-    () => ({ otwarty, ustawOtwarty, przelacz, zapytaj, wpis, ekran, ustawEkran }),
-    [otwarty, przelacz, zapytaj, wpis, ekran, ustawEkran],
+    () => ({ otwarty, ustawOtwarty, przelacz, zapytaj, wpis, ekran, ustawEkran, ikonaWidoczna, ustawIkonaWidoczna }),
+    [otwarty, przelacz, zapytaj, wpis, ekran, ustawEkran, ikonaWidoczna, ustawIkonaWidoczna],
   );
   return <AsystentContext.Provider value={value}>{children}</AsystentContext.Provider>;
 };

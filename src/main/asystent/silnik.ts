@@ -14,10 +14,13 @@ import { AppError } from '../../shared/app-errors';
 import { resolveAsystentModel, type AsystentModel, type ZuzycieTokenow } from '../../shared/asystent/modele';
 import {
   MAX_PYTANIE,
+  MAX_ZDJEC,
+  znacznikZdjec,
   type AsystentLimitStan,
   type AsystentPytanie,
   type AsystentSprawdzenie,
   type AsystentZdarzenie,
+  type AsystentZdjecie,
 } from '../../shared/asystent/typy';
 import * as baza from './baza';
 import { odpowiedzModelu } from './petla';
@@ -73,9 +76,21 @@ export function zatrzymaj(requestId: string): void {
 }
 
 const KOMUNIKAT_LIMITU = (l: AsystentLimitStan) =>
-  `Ups, na ten miesiąc wyczerpał się limit Asystenta AI dla całego biura (${l.limitUsd.toFixed(2)} USD) 🦙💤 ` +
+  `Ups, na ten miesiąc wyczerpał się limit Pana Funky dla całego biura (${l.limitUsd.toFixed(2)} USD) 👾💤 ` +
   'Wracam pierwszego dnia nowego miesiąca — a do tego czasu działa wyszukiwanie w pomocy. ' +
   'Jeśli to pilne, administrator może podnieść limit w Ustawienia → Administracja.';
+
+/** The question as the model gets it: the text alone, or the photos followed by the text. */
+export function trescDlaModelu(tekst: string, zdjecia: AsystentZdjecie[]): Anthropic.MessageParam['content'] {
+  if (zdjecia.length === 0) return tekst;
+  return [
+    ...zdjecia.map((z) => ({
+      type: 'image' as const,
+      source: { type: 'base64' as const, media_type: z.mime, data: z.dane },
+    })),
+    { type: 'text' as const, text: tekst },
+  ];
+}
 
 /**
  * Answer one question. Never throws: everything that goes wrong reaches the
@@ -85,7 +100,9 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
   const now = d.now ?? (() => new Date());
   const { requestId } = p;
   const emit = (z: AsystentZdarzenie) => d.emit(z);
-  const tresc = p.tresc.trim().slice(0, MAX_PYTANIE);
+  const zdjecia = (p.zdjecia ?? []).slice(0, MAX_ZDJEC);
+  const wpisana = p.tresc.trim().slice(0, MAX_PYTANIE);
+  const tresc = wpisana || (zdjecia.length > 0 ? 'Spójrz na dołączone zdjęcie — co tu widać i co mam z tym zrobić?' : '');
   if (!tresc) {
     emit({ requestId, typ: 'blad', kod: 'inny', komunikat: 'Napisz pytanie — chętnie pomogę!' });
     return;
@@ -131,7 +148,12 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
     const rozmowa = await baza.rozmowaDlaPytania(p.rozmowaId, d.email, tresc);
     rozmowaId = rozmowa.id;
     const wczesniej = p.rozmowaId != null ? await baza.wiadomosciRozmowy(rozmowa.id, d.email) : [];
-    const pytanie = await baza.dodajWiadomosc(rozmowa.id, 'user', tresc);
+    // The photos themselves are not kept — only a note that they were there.
+    const pytanie = await baza.dodajWiadomosc(
+      rozmowa.id,
+      'user',
+      zdjecia.length > 0 ? `${wpisana || ''}${wpisana ? '\n\n' : ''}${znacznikZdjec(zdjecia.length)}` : tresc,
+    );
     emit({ requestId, typ: 'start', rozmowa, pytanie });
 
     // Stopped while the conversation was being saved: no request to the model, nothing billed.
@@ -143,7 +165,7 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
       system: promptSystemowy(p.kontekst),
       messages: [
         ...historiaDlaModelu(wczesniej),
-        { role: 'user', content: trescPytania(tresc, p.kontekst, now()) },
+        { role: 'user', content: trescDlaModelu(trescPytania(tresc, p.kontekst, now()), zdjecia) },
       ],
       zrodla: d.zrodla,
       ekran: p.kontekst.ekran,
@@ -169,8 +191,8 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
     if (!odpowiedz) {
       odpowiedz =
         wynik.koniec === 'refusal'
-          ? 'Na to pytanie nie mogę odpowiedzieć — ale w sprawach FileFunky jestem do usług! 🐱'
-          : 'Hmm, nie udało mi się złożyć odpowiedzi 🦙 Spróbuj zapytać trochę inaczej.';
+          ? 'Na to pytanie nie mogę odpowiedzieć — ale w sprawach FileFunky jestem do usług! 👾'
+          : 'Hmm, nie udało mi się złożyć odpowiedzi 👾 Spróbuj zapytać trochę inaczej.';
     } else if (wynik.koniec === 'max_tokens') {
       odpowiedz += '\n\n_(Odpowiedź urwała się na limicie długości — dopytaj o resztę.)_';
     }

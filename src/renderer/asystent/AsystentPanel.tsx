@@ -1,5 +1,4 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import maskotka from '../assets/asystent-maskotka.png';
 import Icon from '../components/Icon';
 import { useNotify } from '../components/Notifications';
 import { ipcErrorMessage, shownText } from '../ipcError';
@@ -8,11 +7,13 @@ import { modulPomocy, szukajWPomocy, type WynikPomocy } from '../../shared/asyst
 import { parsujMarkdown, type Blok, type CelLinku, type Wstawka } from '../../shared/asystent/markdown';
 import {
   MAX_PYTANIE,
+  MAX_ZDJEC,
   type AsystentLimitStan,
   type AsystentRozmowa,
   type AsystentSprawdzenie,
   type AsystentWiadomosc,
   type AsystentZdarzenie,
+  type AsystentZdjecie,
 } from '../../shared/asystent/typy';
 import { useAsystentStan } from './AsystentContext';
 import { podpowiedziWidoku } from './podpowiedzi';
@@ -27,9 +28,41 @@ interface Props {
 }
 
 /** The answer being written. */
+/** A photo waiting to be sent, or just sent: the base64 for the model, a data URL for the thumbnail. */
+interface Zdjecie extends AsystentZdjecie {
+  id: string;
+  url: string;
+}
+
+/** Longest side of a photo as sent — a screenshot stays readable, the upload stays small. */
+const MAX_BOK_ZDJECIA = 1600;
+
+/** Reads an image file into a photo no bigger than `MAX_BOK_ZDJECIA`, as JPEG (PNG when it has transparency is not worth the bytes). */
+async function wczytajZdjecie(plik: File): Promise<Zdjecie> {
+  const bitmapa = await createImageBitmap(plik);
+  const skala = Math.min(1, MAX_BOK_ZDJECIA / Math.max(bitmapa.width, bitmapa.height));
+  const plotno = document.createElement('canvas');
+  plotno.width = Math.max(1, Math.round(bitmapa.width * skala));
+  plotno.height = Math.max(1, Math.round(bitmapa.height * skala));
+  const ctx = plotno.getContext('2d');
+  if (!ctx) throw new Error('canvas');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, plotno.width, plotno.height);
+  ctx.drawImage(bitmapa, 0, 0, plotno.width, plotno.height);
+  bitmapa.close();
+  const url = plotno.toDataURL('image/jpeg', 0.85);
+  return {
+    id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+    mime: 'image/jpeg',
+    dane: url.slice(url.indexOf(',') + 1),
+    url,
+  };
+}
+
 interface Szkic {
   requestId: string;
   pytanie: string;
+  zdjecia: Zdjecie[];
   tekst: string;
   sprawdzenia: AsystentSprawdzenie[];
   /** The question is saved (the `start` event came): it shows from the list, not from here. */
@@ -214,6 +247,15 @@ const Ocena: React.FC<{
   );
 };
 
+const Miniatury: React.FC<{ lista?: Zdjecie[] }> = ({ lista }) =>
+  lista && lista.length > 0 ? (
+    <span className="asy-thumbs">
+      {lista.map((z) => (
+        <img key={z.id} src={z.url} alt="" />
+      ))}
+    </span>
+  ) : null;
+
 const PomocWynik: React.FC<{ wynik: WynikPomocy; onNawiguj: (cel: CelLinku) => void }> = ({ wynik, onNawiguj }) => {
   const [otwarty, setOtwarty] = useState(false);
   const tresc = useMemo(
@@ -253,6 +295,11 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
   const [rozmowy, setRozmowy] = useState<AsystentRozmowa[] | null>(null);
   const [szkic, setSzkic] = useState<Szkic | null>(null);
   const [pole, setPole] = useState('');
+  const [zdjecia, setZdjecia] = useState<Zdjecie[]>([]);
+  /** Thumbnails of photos sent in this session, by the saved message — the photos themselves are not stored. */
+  const [zdjeciaWiadomosci, setZdjeciaWiadomosci] = useState<Record<number, Zdjecie[]>>({});
+  const [przeciaganie, setPrzeciaganie] = useState(false);
+  const plikRef = useRef<HTMLInputElement | null>(null);
   const [limit, setLimit] = useState<AsystentLimitStan | null>(null);
   /** The month's limit is used up — the friendly notice. */
   const [limitNotka, setLimitNotka] = useState<string | null>(null);
@@ -278,6 +325,10 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
           case 'start':
             setRozmowaId(z.rozmowa.id);
             setWiadomosci((w) => [...w, z.pytanie]);
+            if (szkicRef.current?.zdjecia.length) {
+              const wyslane = szkicRef.current.zdjecia;
+              setZdjeciaWiadomosci((m) => ({ ...m, [z.pytanie.id]: wyslane }));
+            }
             setSzkic((s) => (s ? { ...s, zapisane: true } : s));
             setRozmowy((r) => (r ? [z.rozmowa, ...r.filter((x) => x.id !== z.rozmowa.id)] : r));
             break;
@@ -298,7 +349,10 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
             const s = szkicRef.current;
             setSzkic(null);
             // The question never reached the conversation: back in the box, to send again.
-            if (s && !s.zapisane) setPole((p) => (p.trim() ? p : s.pytanie));
+            if (s && !s.zapisane) {
+              setPole((p) => (p.trim() ? p : s.pytanie));
+              setZdjecia((z) => (z.length ? z : s.zdjecia));
+            }
             if (z.limit) setLimit(z.limit);
             if (z.kod === 'limit') setLimitNotka(z.komunikat);
             else if (z.kod === 'siec') setNotka(z.komunikat);
@@ -362,7 +416,8 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
 
   const wyslij = async (tekst?: string) => {
     const tresc = (tekst ?? pole).trim().slice(0, MAX_PYTANIE);
-    if (!tresc || szkic || !stan) return;
+    if ((!tresc && zdjecia.length === 0) || szkic || !stan) return;
+    const doWyslania = zdjecia;
     if (wyczerpany) {
       // Used up when last read — read again before refusing; the main process checks for real anyway.
       const teraz = await odswiezLimit();
@@ -373,8 +428,9 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
     }
     const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
     aktywny.current = requestId;
-    setSzkic({ requestId, pytanie: tresc, tekst: '', sprawdzenia: [], zapisane: false });
+    setSzkic({ requestId, pytanie: tresc, zdjecia: doWyslania, tekst: '', sprawdzenia: [], zapisane: false });
     setPole('');
+    setZdjecia([]);
     setNotka(null);
     setLimitNotka(null);
     try {
@@ -383,11 +439,13 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
         rozmowaId,
         tresc,
         kontekst: { widok, zakladka, ekran: stan.ekran() },
+        zdjecia: doWyslania.map(({ mime, dane }) => ({ mime, dane })),
       });
     } catch (err) {
       aktywny.current = null;
       setSzkic(null);
       setPole(tresc);
+      setZdjecia(doWyslania);
       notify.error(ipcErrorMessage(err, t.asyBlad), t.asyBladTytul);
     }
   };
@@ -468,10 +526,34 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
   const [pomocZwinieta, setPomocZwinieta] = useState(false);
   useEffect(() => setPomocZwinieta(false), [szukane]);
 
-  const podpowiedzi = podpowiedziWidoku(widok, language);
+  const [losowanie, setLosowanie] = useState(() => Math.floor(Math.random() * 1e9));
+  const podpowiedzi = useMemo(() => podpowiedziWidoku(widok, language, losowanie), [widok, language, losowanie]);
   const pusto = wiadomosci.length === 0 && !szkic;
   const procent = limit && limit.limitUsd > 0 ? Math.min(1, limit.wydanoUsd / limit.limitUsd) : 0;
   const locale = language === 'pl' ? 'pl-PL' : 'en-GB';
+
+  const dodajZdjecia = async (pliki: File[]) => {
+    const obrazy = pliki.filter((f) => f.type.startsWith('image/'));
+    if (obrazy.length === 0) return;
+    const wolne = MAX_ZDJEC - zdjecia.length;
+    if (obrazy.length > wolne) notify.info(t.asyZdjeciaLimit);
+    for (const plik of obrazy.slice(0, Math.max(0, wolne))) {
+      try {
+        const z = await wczytajZdjecie(plik);
+        setZdjecia((lista) => (lista.length < MAX_ZDJEC ? [...lista, z] : lista));
+      } catch {
+        notify.error(t.asyZdjecieBlad, t.asyBladTytul);
+      }
+    }
+  };
+
+  const onWklej = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pliki = Array.from(e.clipboardData.files);
+    if (pliki.some((f) => f.type.startsWith('image/'))) {
+      e.preventDefault();
+      void dodajZdjecia(pliki);
+    }
+  };
 
   const onKlawisz = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -487,9 +569,27 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
       onKeyDown={(e) => {
         if (e.key === 'Escape') stan?.ustawOtwarty(false);
       }}
+      onDragOver={(e) => {
+        if (tryb === 'czat' && Array.from(e.dataTransfer.types).includes('Files')) {
+          e.preventDefault();
+          setPrzeciaganie(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPrzeciaganie(false);
+      }}
+      onDrop={(e) => {
+        setPrzeciaganie(false);
+        if (tryb !== 'czat') return;
+        e.preventDefault();
+        void dodajZdjecia(Array.from(e.dataTransfer.files));
+      }}
     >
+      {przeciaganie && <div className="asy-drop">{t.asyPrzeciagnij}</div>}
       <header className="asy-panel__head">
-        <img src={maskotka} alt="" className="asy-panel__avatar" />
+        <span className="asy-panel__avatar" aria-hidden="true">
+          👾
+        </span>
         <div className="asy-panel__titles">
           <strong>{t.asyTytul}</strong>
           <span>{szkic ? t.asyPisze : t.asyPodtytul}</span>
@@ -514,6 +614,15 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
             aria-label={t.asyNowaRozmowa}
           >
             <Icon name="plus" size={17} />
+          </button>
+          <button
+            type="button"
+            className={`asy-icon-btn${stan?.ikonaWidoczna === false ? ' is-on' : ''}`}
+            onClick={() => stan?.ustawIkonaWidoczna(stan.ikonaWidoczna === false)}
+            data-tip={stan?.ikonaWidoczna === false ? t.asyPokazIkone : t.asyUkryjIkone}
+            aria-label={stan?.ikonaWidoczna === false ? t.asyPokazIkone : t.asyUkryjIkone}
+          >
+            <Icon name={stan?.ikonaWidoczna === false ? 'eye' : 'eye-off'} size={17} />
           </button>
           <button
             type="button"
@@ -565,7 +674,9 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
         <div className="asy-panel__body" ref={przewijanie}>
           {pusto && (
             <div className="asy-hello">
-              <img src={maskotka} alt="" className="asy-hello__mascot" />
+              <span className="asy-hello__mascot" aria-hidden="true">
+                👾
+              </span>
               <TrescMarkdown tekst={t.asyPowitanie} onNawiguj={nawiguj} />
               {!wyczerpany && (
                 <div className="asy-hello__chips">
@@ -574,6 +685,13 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
                       {p}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    className="asy-chip asy-chip--more"
+                    onClick={() => setLosowanie(Math.floor(Math.random() * 1e9))}
+                  >
+                    <Icon name="refresh" size={13} /> {t.asyInnePomysly}
+                  </button>
                 </div>
               )}
             </div>
@@ -582,11 +700,16 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
           {wiadomosci.map((w) =>
             w.rola === 'user' ? (
               <div key={w.id} className="asy-msg asy-msg--user">
-                <div className="asy-bubble">{w.tresc}</div>
+                <div className="asy-bubble">
+                  <Miniatury lista={zdjeciaWiadomosci[w.id]} />
+                  {w.tresc}
+                </div>
               </div>
             ) : (
               <div key={w.id} className="asy-msg asy-msg--bot">
-                <img src={maskotka} alt="" className="asy-msg__avatar" />
+                <span className="asy-msg__avatar" aria-hidden="true">
+                  👾
+                </span>
                 <div className="asy-msg__col">
                   <div className="asy-bubble">
                     <TrescMarkdown tekst={w.tresc} onNawiguj={nawiguj} />
@@ -603,11 +726,16 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
             <>
               {!szkic.zapisane && (
                 <div className="asy-msg asy-msg--user">
-                  <div className="asy-bubble">{szkic.pytanie}</div>
+                  <div className="asy-bubble">
+                    <Miniatury lista={szkic.zdjecia} />
+                    {szkic.pytanie}
+                  </div>
                 </div>
               )}
               <div className="asy-msg asy-msg--bot">
-                <img src={maskotka} alt="" className="asy-msg__avatar asy-msg__avatar--busy" />
+                <span className="asy-msg__avatar asy-msg__avatar--busy" aria-hidden="true">
+                  👾
+                </span>
                 <div className="asy-msg__col">
                   <div className="asy-bubble">
                     {szkic.tekst ? (
@@ -629,7 +757,7 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
           {limitNotka && (
             <div className="asy-limit-card">
               <span className="asy-limit-card__emoji" aria-hidden="true">
-                🦙💤
+                👾💤
               </span>
               <TrescMarkdown tekst={limitNotka} onNawiguj={nawiguj} />
             </div>
@@ -662,7 +790,46 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
             </div>
           )}
           {notka && <div className="asy-note">{notka}</div>}
+          {zdjecia.length > 0 && (
+            <div className="asy-attach-row">
+              {zdjecia.map((z) => (
+                <span key={z.id} className="asy-attach">
+                  <img src={z.url} alt="" />
+                  <button
+                    type="button"
+                    className="asy-attach__x"
+                    onClick={() => setZdjecia((lista) => lista.filter((x) => x.id !== z.id))}
+                    data-tip={t.asyUsunZdjecie}
+                    aria-label={t.asyUsunZdjecie}
+                  >
+                    <Icon name="x" size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <div className="asy-input">
+            <input
+              ref={plikRef}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                void dodajZdjecia(Array.from(e.target.files ?? []));
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              className="asy-attach-btn"
+              onClick={() => plikRef.current?.click()}
+              disabled={!!szkic || zdjecia.length >= MAX_ZDJEC}
+              data-tip={t.asyDodajZdjecie}
+              aria-label={t.asyDodajZdjecie}
+            >
+              <Icon name="image" size={18} />
+            </button>
             <textarea
               ref={poleRef}
               rows={2}
@@ -671,6 +838,7 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
               placeholder={wyczerpany ? t.asyPlaceholderLimit : t.asyPlaceholder}
               onChange={(e) => setPole(e.target.value)}
               onKeyDown={onKlawisz}
+              onPaste={onWklej}
             />
             {szkic ? (
               <button
@@ -687,7 +855,7 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
                 type="button"
                 className="asy-send"
                 onClick={() => void wyslij()}
-                disabled={!pole.trim()}
+                disabled={!pole.trim() && zdjecia.length === 0}
                 data-tip={t.asyWyslij}
                 aria-label={t.asyWyslij}
               >

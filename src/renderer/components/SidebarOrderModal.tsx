@@ -168,7 +168,7 @@ const SidebarOrderModal: React.FC<{
                   ) : (
                     <>
                       <span className="ks-prio-item__grip" aria-hidden="true">
-                        <Icon name={item.icon} size={16} />
+                        {item.id === 'asystent' ? <span aria-hidden="true">👾</span> : <Icon name={item.icon} size={16} />}
                       </span>
                       <span className="ks-prio-item__text">
                         <span className="ks-prio-item__name">{item.label}</span>

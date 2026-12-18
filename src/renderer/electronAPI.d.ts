@@ -20,6 +20,15 @@ import type { PlanExpected, ZebranieStatusRow } from '../shared/types';
 import { Bank, Converter, AppSettings, ConversionHistory, ConversionSummary, Kontrahent, Adres, ApartmentMapping, ConversionReviewData, ReviewDecision, TransactionForReview, KontrahentTyp, KontoTyp, BackupCounts, OdczytyHistoryEntry, OdczytySkippedRow, ZgnJednostka, ZgnPelnomocnik, ZarzadOsoba, MailingPole, MailingPoleTyp, MailingSzablon, MailingHistoryEntry, MailingSmtpConfig, MailingSmtpStatus, MailingSendResult, MailingProgressEvent, AppUser, SpotkanieTyp, SpotkanieLokalizacja, Spotkanie, SpotkanieInput, KalendarzPdfRequest, SpotkanieMailing, SpotkanieTerminStatus, SpotkanieMaterialyStatus, SpotkanieMaterialyKrok, KsiegowaniePriorytet,
   KsiegowaniePrzypisanie, KsiegowanieNieksiegowalne, KsiegowanieUwaga, KsiegowaniePlik, ScanDecision, ScanProgress, ScanReport, Zadanie, ZadanieInput, ZadanieStatus, ZadanieZalacznik, ZadanieKomentarz, ZadanieKomentarzInput, ZadanieKomentarzPodsumowanie, ZadanieNotatka, MailingAdresaci, MailingTypDef, MailingKalendarzContext, MailingZebranieContext, MailingExportRequest, MailingExportResult, Zebranie, ZebranieInput, ZebranieDokumentKlucz, ZebranieWersja, ZebranieWersjaInput, SprawozdaniaImportResult, SprawozdanieExportRequest, PlanWlasny, PlanWlasnyExportRequest, PodatekNieruchomosci, PodatekNieruchomosciDane, PodatkiImportResult, PodatkiPdfWszystkieResult, PodatkiPodpisPostep, PodatkiPodpisWieleResult, PodatkiStawki, PodatkiStawkiDane, AdresIdentyfikacja, AdresPowierzchnie, AdresyZasilenieResult, PodatekCit, PodatekCitDane, PodatkiCitPlikiResult, PodatkiCitUpoResult, PodatkiCitUstawienia, CitAiPozycja, CitAiPrzyklad, CitAiWynik, PodpisKartaStan, PodpisSlad, PodpisWybor, PodpisPdfAnaliza, PodpisPdfWynik, PodpisHistoriaEntry, ZebraniePakietRequest, SprawozdanieZapisane, SprawozdanieWstepTekst, SprawozdanieLaczenie, SprawozdanieLaczeniePropozycja, SprawozdanieGrupowanie, SprawozdanieCel, PlanGospodarczy, PlanZaliczkaAiPropozycja, ZebraniaWspolnota, AdresUdzialy, ZebraniaUstawienia, ZebranieDokumentRequest } from '../shared/types';
 import type { ArchiwumPobieranieZdarzenie, ArchiwumStan, BackupSectionKey, ZadaniePatch } from '../shared/types';
+import type {
+  AsystentAdminStan,
+  AsystentLimitStan,
+  AsystentPytanie,
+  AsystentRozmowa,
+  AsystentUstawienia,
+  AsystentWiadomosc,
+  AsystentZdarzenie,
+} from '../shared/asystent/typy';
 import type { Pozew, PozewDane, PozewKsiegowania, PozewSkrot, PozewStatus, PozwyStawkiStan, PozwyXlsWynik } from '../shared/pozwy';
 import type { AdresDokument, AdresDokumentOdmowa, AdresDokumentOpis, AdresDokumentyStan } from '../shared/adres-dokumenty';
 
@@ -403,6 +412,25 @@ interface ElectronAPI {
   archiwumAnulujPobieranie: (id: string) => Promise<boolean>;
   /** A cloud copy coming down for "Otwórz"; returns the unsubscribe. */
   onArchiwumPobieranie: (callback: (zdarzenie: ArchiwumPobieranieZdarzenie) => void) => () => void;
+  // Asystent AI
+  /** Ask; resolves at once, the answer arrives through `onAsystentZdarzenie` with the same requestId. */
+  asystentZapytaj: (pytanie: AsystentPytanie) => Promise<boolean>;
+  /** "Zatrzymaj": the answer ends with what was written so far. */
+  asystentZatrzymaj: (requestId: string) => Promise<boolean>;
+  /** The signed-in account's own conversations, newest first. */
+  asystentRozmowy: () => Promise<AsystentRozmowa[]>;
+  asystentWiadomosci: (rozmowaId: number) => Promise<AsystentWiadomosc[]>;
+  asystentUsunRozmowe: (rozmowaId: number) => Promise<boolean>;
+  /** 👍 = 1, 👎 = -1 (with an optional comment), null = take the rating back. */
+  asystentOcen: (wiadomoscId: number, ocena: 1 | -1 | null, komentarz?: string) => Promise<AsystentWiadomosc>;
+  /** This month against the office's limit. */
+  asystentLimit: () => Promise<AsystentLimitStan>;
+  /** Administracja's card: settings, this month per account, the answers to look at. */
+  asystentAdminStan: () => Promise<AsystentAdminStan>;
+  /** Administracja: the office's monthly limit and/or the assistant's model. */
+  asystentUstaw: (zmiana: { limitUsd?: number; model?: string }) => Promise<AsystentUstawienia>;
+  /** An answer being written; returns the unsubscribe. */
+  onAsystentZdarzenie: (callback: (zdarzenie: AsystentZdarzenie) => void) => () => void;
   backupOpenFolder: () => Promise<{ success: boolean }>;
   
   // Zaliczki

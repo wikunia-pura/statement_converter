@@ -1,0 +1,86 @@
+import type { PomocModul } from '../index';
+
+export const OGOLNE: PomocModul = {
+  id: 'ogolne',
+  tytul: 'FileFunky — jak działa aplikacja',
+  opis: 'Menu, nawigacja, wspólna baza, logowanie, powiadomienia, praca w tle, błędy, aktualizacje, kopie zapasowe.',
+  widoki: [],
+  sekcje: [
+    {
+      id: 'czym-jest',
+      tytul: 'Czym jest FileFunky',
+      tresc: `
+FileFunky to aplikacja biura zarządzającego wspólnotami mieszkaniowymi. Zamienia wyciągi bankowe (8 banków) na pliki księgowe do systemu DOM, pilnuje na Pulpicie, co w danym miesiącu jest już zaksięgowane, a do tego prowadzi kalendarz spotkań, zebrania (zawiadomienia, sprawozdania, plany gospodarcze, uchwały), mailing do jednostek ZGN, podatki (DN-1, CIT-8, PIT, ZUS), pozwy sądowe i inne konwersje (zaliczki, noty, odczyty liczników, scalanie wpłat, homebanking).
+
+Wszyscy w biurze pracują na **jednej wspólnej bazie w chmurze** (Supabase): adresy, kontrahenci, banki, historia konwersji, stan Pulpitu, kalendarz, zadania, zebrania i podatki są widoczne dla każdego zalogowanego. Zmiany innych osób pojawiają się najpóźniej po minucie albo po kliknięciu odświeżania. Ustawienia folderów, skrzynki pocztowej i karty do podpisu są natomiast **lokalne** — każdy komputer ustawia je sam.`,
+    },
+    {
+      id: 'menu',
+      tytul: 'Menu boczne i nawigacja',
+      tresc: `
+Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżniony kolorowym tłem); Pulpit, Zadania, Kalendarz; Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy sądowe; Konwerter, Podsumowanie zaliczek, Noty Świadczenia, Scalanie wpłat, Homebanking, Odczyty liczników, Mailing, Podpis kwalifikowany; Adresy, Kontrahenci, Banki; Co nowego, Ustawienia.
+
+- **Kolejność menu** zmienisz w Ustawienia → Wygląd i działanie → „Zmień kolejność menu”: przeciągasz pozycje, „Dodaj separator” dodaje linię, ikona oka ukrywa pozycję (Ustawień nie da się ukryć), „Przywróć domyślną” wraca do układu fabrycznego.
+- **Wstecz / do przodu**: dwie strzałki nad menu, Alt+← / Alt+→ albo boczne przyciski myszy. Historia pamięta też zakładkę i otwarty rekord (np. zebranie), do 50 miejsc, do zamknięcia aplikacji.
+- Przycisk z trzema kreskami zwija menu do samych ikon.
+- Kliknięcie logo FF w lewym górnym rogu otwiera Pulpit.
+- Pod logo jest powitanie z imieniem (z Ustawienia → Administracja → Użytkownicy), obok dzwonek z powiadomieniami.`,
+    },
+    {
+      id: 'logowanie',
+      tytul: 'Logowanie i wygasła sesja',
+      tresc: `
+Logujesz się e-mailem i hasłem konta założonego przez administratora w Supabase (aplikacja sama kont nie tworzy). Gdy sesja wygaśnie, aplikacja wraca na ekran logowania z żółtą ramką „Sesja wygasła…” — wystarczy zalogować się ponownie; przerwana konwersja niczego nie zapisała, wrzuć plik jeszcze raz. Jeśli komunikat wraca zaraz po zalogowaniu, sprawdź datę i godzinę na komputerze. Po wybudzeniu komputera sesja odświeża się sama, gdy wróci sieć.`,
+    },
+    {
+      id: 'w-tle',
+      tytul: 'Praca w tle, autostart i zamykanie',
+      tresc: `
+Zamknięcie okna (X) nie wyłącza aplikacji — chowa się przy zegarze (Windows) albo na pasku menu (macOS) i dalej wysyła powiadomienia. Aplikacja uruchamia się razem z komputerem. Żeby naprawdę ją zamknąć: prawy przycisk na ikonie FileFunky → „Zamknij FileFunky” (robi wtedy kopię zapasową). Autostart wyłączysz w systemowej liście programów startowych, ale przy następnym ręcznym uruchomieniu aplikacja włączy go z powrotem.`,
+    },
+    {
+      id: 'powiadomienia',
+      tytul: 'Powiadomienia i dzwonek',
+      tresc: `
+Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni Twoje zadanie, minie jego termin, oznaczy Cię @ w komentarzu, w notatce na Pulpicie, gdy zmieni się stan materiałów spotkania albo termin spotkania. Kliknięcie powiadomienia otwiera właściwe miejsce. Własne działania nigdy Cię nie powiadamiają.
+
+- Lista ostatnich 100 powiadomień jest pod **dzwonkiem** obok powitania w menu („Oznacz wszystkie jako przeczytane”, „Usuń wszystkie”).
+- Które powiadomienia chcesz dostawać, ustawisz w Ustawienia → Powiadomienia (ustawienie jest przypisane do konta, nie komputera). Powiadomienia z Księgowań (priorytet, notatka w priorytecie, uwaga) są domyślnie wyłączone.
+- Na macOS powiadomienie zostaje na ekranie tylko przy stylu „Alerty” (Ustawienia systemowe → Powiadomienia → FileFunky).`,
+    },
+    {
+      id: 'bledy',
+      tytul: 'Komunikaty o błędach',
+      tresc: `
+Błąd otwiera się w oknie na środku ekranu z przyciskami „OK” i „Uruchom ponownie” (restart robi kopię zapasową, zamyka i otwiera aplikację — niezapisane zmiany w formularzu przepadną). Szczegóły techniczne do zgłoszenia problemu są pod „Szczegóły techniczne”. Gdy ekran nie da się wyświetlić, „Przeładuj widok” próbuje jeszcze raz, a menu działa dalej. Chwilowy brak internetu czy serwera aktualizacji to tylko krótka informacja w stopce, nie błąd.
+
+Gdy ktoś inny zapisał to samo zadanie, spotkanie, zebranie albo plan w czasie Twojej edycji, aplikacja niczego nie nadpisuje: mówi „Ktoś inny zapisał…”, a formularz zostaje z Twoimi zmianami — kliknij „Zapisz” jeszcze raz, żeby je zapisać zamiast tamtych.`,
+    },
+    {
+      id: 'aktualizacje',
+      tytul: 'Aktualizacje',
+      tresc: `
+Aplikacja sprawdza nową wersję przy starcie i co godzinę. Gdy jest, w prawym górnym rogu pojawia się „Dostępna nowa wersja”: „Pobierz” (Windows instaluje i uruchamia się ponownie; macOS otwiera stronę z plikiem DMG) albo „Później” (zamienia się w ostrzeżenie „Aktualizacja jest konieczna”, przypomnienie wraca najpóźniej po godzinie). Praca na starej wersji grozi błędami konwersji — aktualizuj przy pierwszej okazji. Ręcznie: Ustawienia → Aktualizacje → „Sprawdź aktualizacje”; „Pobierz instalator” zapisuje instalator w Pobranych (np. na inny komputer). Wymagania: macOS 13+, Windows 10/11 64-bit. Opis zmian każdej wersji jest w „Co nowego”.`,
+    },
+    {
+      id: 'kopie',
+      tytul: 'Kopie zapasowe',
+      tresc: `
+Automatyczna kopia całej bazy powstaje co 4 godziny, gdy aplikacja działa (także w tle), i przy prawdziwym zamknięciu. Z ostatnich 2 dni zostają wszystkie kopie, ze starszych — ostatnia z każdego dnia, do 14 dni wstecz. Kopia trafia też poza komputer, do prywatnego repozytorium. Folder kopii otworzysz w Ustawienia → Administracja → Kopia zapasowa → „Otwórz folder kopii”.
+
+Ręczny eksport i **przywrócenie** kopii są w tej samej sekcji. Przywrócenie zmienia dane **wszystkim** (wspólna baza), więc aplikacja pyta dwa razy i najpierw robi kopię bezpieczeństwa. Przywraca się całość albo nic. Po przywróceniu dane są dokładnie takie jak w kopii — to, co dodano później, znika. Foldery, poczta, karta i środowisko e-Deklaracji/ZUS zostają takie, jak na tym komputerze. Pliki w chmurze (załączniki zadań, skany uchwał) nie są w pliku kopii — kopia ma tylko ich opisy.`,
+    },
+    {
+      id: 'chmura-plikow',
+      tytul: 'Pliki z historii w chmurze',
+      tresc: `
+Kopie plików z historii (konwersji, folderu wyciągów, odczytów, załączników mailingu, podpisanych PDF-ów) trafiają w tle do chmury. Gdy pliku nie ma na Twoim komputerze (np. wyciąg zeskanował ktoś inny), „Otwórz” pobiera kopię z chmury („Pobieranie pliku z chmury”, „Anuluj” przerywa). Pobrana kopia jest tymczasowa — zapisz ją, jeśli chcesz zachować. Stan chmury: Ustawienia → Administracja → „Pliki w chmurze”. Przy 85% zajętości aplikacja sama usuwa z chmury pliki najstarszych wpisów (do 70%); pliki na komputerach zostają. Plik kolegi otworzysz z chmury dopiero, gdy jego komputer ma aktualną wersję i zdążył go wysłać.`,
+    },
+    {
+      id: 'ai-w-aplikacji',
+      tytul: 'AI w aplikacji',
+      tresc: `
+AI (Claude) pomaga w: dopasowaniu kontrahentów i lokali przy konwersji (tylko pozycje, których nie rozpoznały reguły, pamięć i wzorce), odczycie PDF-ów w Podsumowaniu zaliczek, propozycjach połączeń i podkategorii w sprawozdaniu, akapicie wstępnym, stawce zaliczki w planie, słowniku CIT. AI zawsze tylko proponuje — wynik zatwierdzasz Ty. Model AI wybiera administrator w Ustawienia → Administracja → „Model AI”. Raz dopasowany kontrahent jest zapamiętywany, więc kolejny wyciąg rozpoznaje go bez pytania AI; dopasowania reguł lokali nie są zapamiętywane, więc poprawiona reguła działa od najbliższej konwersji. Pan Funky (asystent AI w tym czacie) ma własny model i miesięczny limit — „Model Pana Funky” i „Limit Pana Funky” w tej samej sekcji Administracji.`,
+    },
+  ],
+};

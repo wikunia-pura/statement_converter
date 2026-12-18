@@ -524,6 +524,20 @@ export const APP_ERRORS = {
     en: 'There is no plan to calculate the rate from.',
   },
 
+  // ---------------- AI assistant ----------------
+  asystentBrakTabel: {
+    pl: 'Pan Funky (asystent AI) nie ma jeszcze swoich tabel w bazie — trzeba uruchomić w Supabase plik supabase/asystent.sql (i ponownie restore-transakcja.sql).',
+    en: 'Pan Funky (the AI assistant) has no tables in the database yet — run supabase/asystent.sql in Supabase (and restore-transakcja.sql again).',
+  },
+  asystentRozmowaNieznana: {
+    pl: 'Tej rozmowy nie ma albo nie należy do Ciebie.',
+    en: 'This conversation does not exist or is not yours.',
+  },
+  asystentPytaniePuste: {
+    pl: 'Wpisz pytanie.',
+    en: 'Type a question.',
+  },
+
   // ---------------- AI ----------------
   aiNotConfigured: {
     pl: 'AI nie jest skonfigurowane — brak klucza API Anthropic.',

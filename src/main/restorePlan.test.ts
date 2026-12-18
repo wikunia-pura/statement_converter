@@ -348,4 +348,61 @@ describe('planRestore', () => {
     ]);
     expect(tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS))).not.toContain('adresy_dokumenty');
   });
+
+  it('restores the assistant: conversations with their messages, usage, and the limit', () => {
+    const msg = (id: number, rola: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      rozmowaId: 0,
+      rola,
+      tresc: `t${id}`,
+      sprawdzenia: [],
+      nieWiem: false,
+      ocena: null,
+      ocenaKomentarz: '',
+      model: null,
+      kosztUsd: 0,
+      createdAt: T,
+      ...extra,
+    });
+    const plan = DatabaseService.planRestore(
+      backup({
+        asystentRozmowy: [
+          {
+            id: 5,
+            autorEmail: 'a@example.pl',
+            tytul: 'Pytanie',
+            createdAt: T,
+            updatedAt: T,
+            wiadomosci: [msg(10, 'user'), msg(11, 'assistant', { ocena: -1, ocenaKomentarz: 'źle', kosztUsd: 0.0042 })],
+          },
+        ],
+        asystentZuzycie: [
+          {
+            id: 3,
+            autorEmail: 'a@example.pl',
+            model: 'claude-haiku-5-5',
+            inputTokens: 1,
+            outputTokens: 2,
+            cacheReadTokens: 3,
+            cacheWriteTokens: 4,
+            kosztUsd: 0.0042,
+            createdAt: T,
+          },
+        ],
+        asystentUstawienia: { limitUsd: 35.5, model: 'claude-sonnet-5-5', updatedAt: T, updatedBy: 'admin@example.pl' },
+      }),
+      NO_LOOKUPS,
+    );
+    expect(rows(plan, 'asystent_rozmowy')!.map((r) => [r.id, r.autor_email])).toEqual([[5, 'a@example.pl']]);
+    // Messages follow their conversation's id, whatever the backup wrote in them.
+    expect(rows(plan, 'asystent_wiadomosci')!.map((r) => [r.id, r.rozmowa_id, r.rola, r.ocena])).toEqual([
+      [10, 5, 'user', null],
+      [11, 5, 'assistant', -1],
+    ]);
+    expect(rows(plan, 'asystent_zuzycie')!.map((r) => [r.id, r.koszt_usd])).toEqual([[3, 0.0042]]);
+    expect(rows(plan, 'asystent_ustawienia')!.map((r) => [r.id, r.limit_usd, r.model])).toEqual([[1, 35.5, 'claude-sonnet-5-5']]);
+    // An older backup leaves the live tables alone.
+    const old = tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS));
+    expect(old.filter((t) => t.startsWith('asystent_'))).toEqual([]);
+  });
 });

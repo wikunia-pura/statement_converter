@@ -27,6 +27,8 @@ import { ModalFooter, ModalHeader } from './Modal';
 import { FormField, FormRow, FormSection } from './FormSection';
 import { ipcErrorMessage } from '../ipcError';
 import { Spinner } from './Loader';
+import { useAsystent, useAsystentEkran } from '../asystent/AsystentContext';
+import { opisPrzegladu } from '../../shared/asystent/ekran-przegladu';
 
 /** Card text for a row held for review whatever it matched. */
 const HOLD_REASON_KEYS = {
@@ -491,6 +493,8 @@ interface TransactionCardProps {
   /** Expense counterpart of the apartment rule: teach a contractor the spelling
    *  this bank uses, so the deterministic matcher catches it next time — no AI. */
   onSaveAlternativeName: (index: number, contractorId: number, alternativeName: string) => Promise<void>;
+  /** "Zapytaj asystenta o tę transakcję"; absent outside the app's assistant. */
+  onAskAssistant?: (trn: TransactionForReview, position: number) => void;
 }
 
 /**
@@ -528,6 +532,7 @@ const TransactionCard = React.memo(function TransactionCard({
   mappingChoice,
   onChooseMappingTarget,
   onSaveAlternativeName,
+  onAskAssistant,
 }: TransactionCardProps) {
   const [pdfResult, setPdfResult] = useState<PdfSearchMatch | null>(null);
   const [pdfSearching, setPdfSearching] = useState(false);
@@ -894,6 +899,16 @@ const TransactionCard = React.memo(function TransactionCard({
       <span className={`review-badge conf ${confTone}`}>
         {trn.transactionType === 'income' ? t.revConfidence : t.revMatch}: {conf}%
       </span>
+      {onAskAssistant && (
+        <button
+          type="button"
+          className="review-card__ask button button-small button-subtle"
+          onClick={() => onAskAssistant(trn, idx)}
+          data-tip={t.asyZapytajOTransakcjeTip}
+        >
+          <Icon name="bot" size={13} /> {t.asyZapytajOTransakcje}
+        </button>
+      )}
     </header>
 
     <div className="review-card__grid">
@@ -2006,6 +2021,33 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     });
   }, []);
 
+  // The assistant reads this screen when asked (its `biezacy_ekran` tool) —
+  // built only at that moment, never on render.
+  const asystent = useAsystent();
+  const zapytajAsystenta = asystent?.zapytaj;
+  useAsystentEkran(() => ({
+    tytul: `Przegląd transakcji — ${reviewData.fileName}`,
+    dane: opisPrzegladu({
+      fileName: reviewData.fileName,
+      bankName: reviewData.bankName,
+      adresName: reviewData.adresName,
+      transactions,
+      decisions,
+      powodWstrzymania: (trn) => (trn.extracted.holdReason ? t[HOLD_REASON_KEYS[trn.extracted.holdReason]] : null),
+    }),
+  }));
+  const askAssistant = useCallback(
+    (trn: TransactionForReview, position: number) =>
+      zapytajAsystenta?.(
+        t.asyPytanieOTransakcje
+          .replace('{n}', String(position + 1))
+          .replace('{date}', trn.original.date)
+          .replace('{amount}', `${trn.original.amount} PLN`)
+          .replace('{who}', trn.original.counterparty || trn.original.description.slice(0, 60)),
+      ),
+    [zapytajAsystenta, t],
+  );
+
   // Save a new apartment-mapping rule under the address this acceptance concerns.
   // The rule is auto-attached to reviewData.adresId (no address picker needed).
   // Afterwards the current transaction is treated as a confirmed match (same as
@@ -2247,6 +2289,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         mappingChoice={mappingChoices.get(trn.index)}
         onChooseMappingTarget={handleMappingChoice}
         onSaveAlternativeName={handleSaveAlternativeName}
+        onAskAssistant={asystent ? askAssistant : undefined}
       />
     );
   };

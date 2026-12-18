@@ -1,0 +1,195 @@
+/**
+ * The assistant's knowledge base: how FileFunky works, module by module,
+ * written from the code (not from the release notes — those tell what changed,
+ * not what is). Shipped with the app, so an answer always describes the build
+ * the person is running.
+ *
+ * KEEP IT TRUE. A release that changes how something behaves fixes the module
+ * describing it in the same commit as the version bump, and `npm run
+ * assistant:eval` passes before the tag — the same standing rule as the "Co
+ * nowego" entry. A wrong sentence here is a wrong answer in every office.
+ *
+ * How it reaches the model (src/main/asystent): the system prompt carries the
+ * table of contents (every module with its sections' titles) and the whole
+ * module of the view the person is on; the model reads any other module with
+ * the `czytaj_pomoc` tool. Sending all of it with every question would cross
+ * Haiku 5.5's 100K-token price threshold and cost five times as much.
+ *
+ * The same text feeds the panel's free search (`szukajWPomocy`), shown at once
+ * while the model is still writing — and the only help there is when the
+ * limit is used up or the network is down.
+ */
+
+import { MODULY } from './moduly';
+
+export interface PomocSekcja {
+  /** Unique within its module; `modul#sekcja` names it everywhere. */
+  id: string;
+  tytul: string;
+  /** Markdown-lite: paragraphs, `- ` lists, `**bold**`. */
+  tresc: string;
+}
+
+export interface PomocModul {
+  id: string;
+  tytul: string;
+  /** One line for the table of contents: what the module is for. */
+  opis: string;
+  /** The app's view ids this module describes; the first view's module goes into the prompt. */
+  widoki: string[];
+  sekcje: PomocSekcja[];
+}
+
+export const POMOC: readonly PomocModul[] = MODULY;
+
+/**
+ * The release this knowledge base was last checked against. Every release that
+ * changes what the app does updates the base (Wiktor: "koniecznie"), so a test
+ * fails once release-notes.ts carries a newer release: go through that
+ * release's changes, fix the modules they touch, then set this to its version.
+ */
+export const POMOC_WERSJA = '13.3.3';
+
+export function modulPomocy(id: string): PomocModul | null {
+  return POMOC.find((m) => m.id === id) ?? null;
+}
+
+/** The module describing a view, or null for a view without one. */
+export function modulDlaWidoku(widok: string): PomocModul | null {
+  return POMOC.find((m) => m.widoki.includes(widok)) ?? null;
+}
+
+/** A module as the model reads it. */
+export function tekstModulu(m: PomocModul): string {
+  return [`# ${m.tytul} [${m.id}]`, m.opis, '', ...m.sekcje.map((s) => `## ${s.tytul} [${m.id}#${s.id}]\n${s.tresc.trim()}\n`)].join(
+    '\n',
+  );
+}
+
+/** Every module and its sections' titles — what the model knows it can read. */
+export function spisTresci(): string {
+  return POMOC.map(
+    (m) => `- ${m.id} — ${m.tytul}: ${m.opis}\n  Sekcje: ${m.sekcje.map((s) => s.tytul).join('; ')}`,
+  ).join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Search without AI
+// ---------------------------------------------------------------------------
+
+const DIAKRYTYKI: Record<string, string> = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
+
+function normalizuj(text: string): string {
+  return text.toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => DIAKRYTYKI[c] ?? c);
+}
+
+/** Words that say nothing about the topic. */
+const POMIJANE = new Set(
+  'a i o u w z ze na do od po za co jak jako jaki jaka jakie czy to jest sa są sie się nie tak ten ta te tego tej ktory który ktora która moge mogę mozna można mam ma byc być kiedy gdzie dlaczego czemu jesli jeśli albo lub oraz ale bo by mi mnie ja my wy oni ich jego jej tu tam juz już jeszcze tylko prosze proszę zrobic zrobić the and'
+    .split(' ')
+    .map(normalizuj),
+);
+
+/** Polish inflects: two words match when they share a stem of up to 5 letters ("wyciągu" ~ "wyciągi"). */
+function rdzen(word: string): string {
+  return word.length > 5 ? word.slice(0, 5) : word;
+}
+
+function slowa(text: string): string[] {
+  return normalizuj(text)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 2 && !POMIJANE.has(w));
+}
+
+export interface WynikPomocy {
+  modulId: string;
+  modulTytul: string;
+  sekcjaId: string;
+  sekcjaTytul: string;
+  /** The section's opening, for the result list. */
+  fragment: string;
+  wynik: number;
+}
+
+interface IndeksSekcji {
+  modul: PomocModul;
+  sekcja: PomocSekcja;
+  tytul: Set<string>;
+  tresc: Map<string, number>;
+}
+
+interface Indeks {
+  sekcje: IndeksSekcji[];
+  /** How many sections use each stem — a word found everywhere ("wspólnota") says little. */
+  wystapienia: Map<string, number>;
+}
+
+let indeks: Indeks | null = null;
+
+function zbudujIndeks(): Indeks {
+  const sekcje = POMOC.flatMap((modul) =>
+    modul.sekcje.map((sekcja) => {
+      const tresc = new Map<string, number>();
+      for (const w of slowa(sekcja.tresc)) tresc.set(rdzen(w), (tresc.get(rdzen(w)) ?? 0) + 1);
+      return {
+        modul,
+        sekcja,
+        tytul: new Set(slowa(`${sekcja.tytul} ${modul.tytul}`).map(rdzen)),
+        tresc,
+      };
+    }),
+  );
+  const wystapienia = new Map<string, number>();
+  for (const s of sekcje) {
+    for (const w of new Set([...s.tytul, ...s.tresc.keys()])) wystapienia.set(w, (wystapienia.get(w) ?? 0) + 1);
+  }
+  return { sekcje, wystapienia };
+}
+
+function fragmentOf(tresc: string): string {
+  const plain = tresc
+    .replace(/\*\*/g, '')
+    .replace(/^- /gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.length > 220 ? `${plain.slice(0, 217).trimEnd()}…` : plain;
+}
+
+/**
+ * The sections a question is most likely about, best first. A word in a
+ * section's title weighs more than one in its text, a rare word more than a
+ * common one, repeats in the text less and less, and a word the question
+ * repeats counts once.
+ */
+export function szukajWPomocy(fraza: string, limit = 5): WynikPomocy[] {
+  const pytanie = [...new Set(slowa(fraza).map(rdzen))];
+  if (pytanie.length === 0) return [];
+  indeks ??= zbudujIndeks();
+  const n = indeks.sekcje.length;
+  const wyniki: WynikPomocy[] = [];
+  for (const s of indeks.sekcje) {
+    let wynik = 0;
+    let trafione = 0;
+    for (const w of pytanie) {
+      const wTytule = s.tytul.has(w);
+      const wTresci = s.tresc.get(w) ?? 0;
+      if (!wTytule && !wTresci) continue;
+      trafione++;
+      // A rare word decides more than a common one; repeats in the text add less and less.
+      const waga = Math.log(1 + n / (indeks.wystapienia.get(w) ?? 1));
+      wynik += waga * ((wTytule ? 4 : 0) + (wTresci ? Math.min(1 + Math.log2(wTresci), 2.5) : 0));
+    }
+    if (trafione === 0) continue;
+    // A section that answers more of the question's words wins over one that repeats a single word.
+    wynik *= trafione / pytanie.length;
+    wyniki.push({
+      modulId: s.modul.id,
+      modulTytul: s.modul.tytul,
+      sekcjaId: s.sekcja.id,
+      sekcjaTytul: s.sekcja.tytul,
+      fragment: fragmentOf(s.sekcja.tresc),
+      wynik,
+    });
+  }
+  return wyniki.sort((a, b) => b.wynik - a.wynik).slice(0, limit);
+}

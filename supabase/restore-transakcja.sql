@@ -129,6 +129,12 @@ declare
     -- Documents of the communities (adresy-dokumenty.sql): after `adresy`,
     -- which they point at; the bytes stay in the bucket.
     ['adresy_dokumenty', 'zastap'],
+    -- The AI assistant (asystent.sql): conversations before their messages;
+    -- the usage and the one settings row point at nothing.
+    ['asystent_rozmowy', 'zastap'],
+    ['asystent_wiadomosci', 'zastap'],
+    ['asystent_zuzycie', 'zastap'],
+    ['asystent_ustawienia', 'zastap'],
     ['app_users', 'nazwy']
   ];
   znane text[] := array(select porzadek[i][1] from generate_subscripts(porzadek, 1) as i);

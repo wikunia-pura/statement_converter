@@ -1,0 +1,46 @@
+/**
+ * Every module of the assistant's knowledge base, in the order the table of
+ * contents lists them. A new module of the app gets its entry here (and the
+ * view id in `widoki`, so the assistant opens it in the prompt when the person
+ * is on that view).
+ */
+
+import type { PomocModul } from '../index';
+import { OGOLNE } from './ogolne';
+import { PULPIT } from './pulpit';
+import { HISTORIA, KONWERTER, PRZEGLAD } from './konwerter';
+import { ADRESY, BANKI, KONTRAHENCI } from './kartoteki';
+import { HOMEBANKING, NOTY, ODCZYTY, SCALANIE, ZALICZKI } from './konwersje';
+import { MAILING } from './mailing';
+import { KALENDARZ, ZADANIA } from './kalendarz';
+import { PLANY, SPRAWOZDANIA, ZEBRANIA } from './zebrania';
+import { PODATKI } from './podatki';
+import { ASYSTENT, CONOWEGO, PODPIS, POZWY, USTAWIENIA } from './inne';
+
+export const MODULY: PomocModul[] = [
+  OGOLNE,
+  PULPIT,
+  KONWERTER,
+  PRZEGLAD,
+  HISTORIA,
+  ADRESY,
+  KONTRAHENCI,
+  BANKI,
+  ZALICZKI,
+  NOTY,
+  SCALANIE,
+  HOMEBANKING,
+  ODCZYTY,
+  MAILING,
+  KALENDARZ,
+  ZADANIA,
+  ZEBRANIA,
+  SPRAWOZDANIA,
+  PLANY,
+  PODATKI,
+  POZWY,
+  PODPIS,
+  USTAWIENIA,
+  CONOWEGO,
+  ASYSTENT,
+];

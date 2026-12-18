@@ -164,6 +164,8 @@ import {
 import { randomUUID } from 'crypto';
 import { AppError, type AppErrorCode } from '../shared/app-errors';
 import { getSupabase, onTableWrite } from './supabaseClient';
+import * as asystentBaza from './asystent/baza';
+import { normalizujLimit as normalizujLimitAsystenta, resolveAsystentModel } from '../shared/asystent/modele';
 import { removeAttachments } from './zadaniaStorage';
 import { ZADANIE_ATTACHMENT_MAX_BYTES, ZADANIE_STORAGE_KEY, isValidDayKey } from '../shared/zadania';
 import { NOTIFICATION_DEFS } from '../shared/notifications';
@@ -6944,6 +6946,9 @@ class DatabaseService {
       pozwyStawki,
       archiwumPliki,
       adresyDokumenty,
+      asystentRozmowy,
+      asystentZuzycie,
+      asystentUstawienia,
     ] = await Promise.all([
       this.getAllBanks(),
       this.getAllKontrahenci(),
@@ -6989,6 +6994,9 @@ class DatabaseService {
       optionalSection('pozwyStawki', () => this.getPozwyStawki()),
       optionalSection('archiwumPliki', () => this.getArchiwumPliki()),
       optionalSection('adresyDokumenty', () => this.getAdresyDokumenty()),
+      optionalSection('asystentRozmowy', () => asystentBaza.wszystkieRozmowy()),
+      optionalSection('asystentZuzycie', () => asystentBaza.caleZuzycie()),
+      optionalSection('asystentUstawienia', () => asystentBaza.wierszUstawien()),
     ]);
     return {
       format: 'filefunky-backup',
@@ -7040,6 +7048,9 @@ class DatabaseService {
         pozwyStawki,
         archiwumPliki,
         adresyDokumenty,
+        asystentRozmowy,
+        asystentZuzycie,
+        asystentUstawienia,
         // The `app_users` ROWS are deliberately absent: they mirror the Supabase
         // auth accounts, rebuilt by a trigger, not data this app authors — and
         // the participants stored on each meeting carry their own snapshot. The
@@ -7863,6 +7874,73 @@ class DatabaseService {
         ];
       });
       put('adresy_dokumenty', lastPer(rows, (r) => r.obiekt));
+    }
+
+    // The AI assistant. A message whose conversation is not in the backup has
+    // nowhere to live; usage points at nothing and travels whole.
+    if (d.asystentRozmowy) {
+      const ids = idsOf(d.asystentRozmowy);
+      put(
+        'asystent_rozmowy',
+        d.asystentRozmowy.map((r, i) => ({
+          id: ids[i],
+          autor_email: r.autorEmail ?? '',
+          tytul: r.tytul ?? '',
+          created_at: r.createdAt || now,
+          updated_at: r.updatedAt || r.createdAt || now,
+        })),
+      );
+      const wiadomosci = d.asystentRozmowy.flatMap((r, i) => (r.wiadomosci ?? []).map((w) => ({ ...w, rozmowaId: ids[i] })));
+      const wiadomoscIds = idsOf(wiadomosci);
+      put(
+        'asystent_wiadomosci',
+        wiadomosci.map((w, i) => ({
+          id: wiadomoscIds[i],
+          rozmowa_id: w.rozmowaId,
+          rola: w.rola === 'assistant' ? 'assistant' : 'user',
+          tresc: w.tresc ?? '',
+          sprawdzenia: Array.isArray(w.sprawdzenia) ? w.sprawdzenia : [],
+          nie_wiem: w.nieWiem === true,
+          ocena: w.ocena === 1 || w.ocena === -1 ? w.ocena : null,
+          ocena_komentarz: w.ocenaKomentarz ?? '',
+          model: w.model ?? null,
+          koszt_usd: Number(w.kosztUsd) || 0,
+          created_at: w.createdAt || now,
+        })),
+      );
+    }
+    if (d.asystentZuzycie) {
+      const ids = idsOf(d.asystentZuzycie);
+      put(
+        'asystent_zuzycie',
+        d.asystentZuzycie.map((z, i) => ({
+          id: ids[i],
+          autor_email: z.autorEmail ?? '',
+          model: z.model ?? '',
+          input_tokens: Number(z.inputTokens) || 0,
+          output_tokens: Number(z.outputTokens) || 0,
+          cache_read_tokens: Number(z.cacheReadTokens) || 0,
+          cache_write_tokens: Number(z.cacheWriteTokens) || 0,
+          koszt_usd: Number(z.kosztUsd) || 0,
+          created_at: z.createdAt || now,
+        })),
+      );
+    }
+    if (d.asystentUstawienia !== undefined) {
+      put(
+        'asystent_ustawienia',
+        d.asystentUstawienia
+          ? [
+              {
+                id: 1,
+                limit_usd: normalizujLimitAsystenta(d.asystentUstawienia.limitUsd),
+                model: resolveAsystentModel(d.asystentUstawienia.model).id,
+                updated_at: d.asystentUstawienia.updatedAt || now,
+                updated_by: d.asystentUstawienia.updatedBy ?? '',
+              },
+            ]
+          : [],
+      );
     }
 
     // Księgowania. Each key is absent in backups written before it existed.

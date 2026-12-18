@@ -367,6 +367,16 @@ const IPC_CHANNELS = {
   // Pliki z historii w chmurze
   ARCHIWUM_STAN: 'archiwum:stan',
   ARCHIWUM_POBIERANIE_ANULUJ: 'archiwum:pobieranie-anuluj',
+  // Asystent AI: asking (the answer streams as 'asystent:zdarzenie'), conversations, the limit
+  ASYSTENT_ZAPYTAJ: 'asystent:zapytaj',
+  ASYSTENT_ZATRZYMAJ: 'asystent:zatrzymaj',
+  ASYSTENT_ROZMOWY: 'asystent:rozmowy',
+  ASYSTENT_WIADOMOSCI: 'asystent:wiadomosci',
+  ASYSTENT_USUN_ROZMOWE: 'asystent:usun-rozmowe',
+  ASYSTENT_OCEN: 'asystent:ocen',
+  ASYSTENT_LIMIT: 'asystent:limit',
+  ASYSTENT_ADMIN_STAN: 'asystent:admin-stan',
+  ASYSTENT_USTAW: 'asystent:ustaw',
 } as const;
 
 /** True only when both objects have the same keys with the same literal values. */
@@ -583,6 +593,23 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const listener = (_event: unknown, zdarzenie: unknown) => callback(zdarzenie);
     ipcRenderer.on('archiwum:pobieranie', listener);
     return () => ipcRenderer.off('archiwum:pobieranie', listener);
+  },
+
+  // Asystent AI
+  asystentZapytaj: (pytanie: unknown) => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_ZAPYTAJ, pytanie),
+  asystentZatrzymaj: (requestId: string) => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_ZATRZYMAJ, requestId),
+  asystentRozmowy: () => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_ROZMOWY),
+  asystentWiadomosci: (rozmowaId: number) => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_WIADOMOSCI, rozmowaId),
+  asystentUsunRozmowe: (rozmowaId: number) => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_USUN_ROZMOWE, rozmowaId),
+  asystentOcen: (wiadomoscId: number, ocena: 1 | -1 | null, komentarz?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_OCEN, wiadomoscId, ocena, komentarz ?? ''),
+  asystentLimit: () => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_LIMIT),
+  asystentAdminStan: () => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_ADMIN_STAN),
+  asystentUstaw: (zmiana: { limitUsd?: number; model?: string }) => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_USTAW, zmiana),
+  onAsystentZdarzenie: (callback: (zdarzenie: unknown) => void) => {
+    const listener = (_event: unknown, zdarzenie: unknown) => callback(zdarzenie);
+    ipcRenderer.on('asystent:zdarzenie', listener);
+    return () => ipcRenderer.off('asystent:zdarzenie', listener);
   },
 
   // Zaliczki

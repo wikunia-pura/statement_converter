@@ -47,10 +47,14 @@ export async function uploadAttachment(filePath: string, who: string): Promise<Z
   if (!checked.ok) throw new Error(checked.error);
 
   const buffer = await fs.promises.readFile(filePath);
-  // Re-checked on the bytes actually read: the file could have grown since the stat.
+  return uploadAttachmentBytes(path.basename(filePath), buffer, who);
+}
+
+/** The same upload for bytes already in memory (a file of an incoming mail). */
+export async function uploadAttachmentBytes(nazwa: string, buffer: Uint8Array, who: string): Promise<ZadanieZalacznik> {
+  // Checked on the bytes actually read: the file could have grown since the stat.
   if (buffer.length > ZADANIE_ATTACHMENT_MAX_BYTES) throw new Error('too_large');
 
-  const nazwa = path.basename(filePath);
   const ext = path.extname(nazwa).toLowerCase();
   const id = randomUUID();
   const sciezka = /^\.[a-z0-9]{1,16}$/.test(ext) ? `${id}${ext}` : id;

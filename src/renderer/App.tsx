@@ -78,6 +78,7 @@ function lazyView<T extends React.ComponentType<any>>(load: () => Promise<{ defa
 
 const Kalendarz = lazyView(() => import('./views/Kalendarz'));
 const Zadania = lazyView(() => import('./views/Zadania'));
+const Poczta = lazyView(() => import('./views/Poczta'));
 const Zebrania = lazyView(() => import('./views/Zebrania'));
 const Adresy = lazyView(() => import('./views/Adresy'));
 const Mailing = lazyView(() => import('./views/Mailing'));
@@ -169,6 +170,7 @@ const DEFAULT_SIDEBAR_ORDER = [
   'divider',
   'pulpit',
   'zadania',
+  'poczta',
   'kalendarz',
   'divider',
   'zebrania',
@@ -279,6 +281,7 @@ type View =
   | 'podpis'
   | 'pozwy'
   | 'zadania'
+  | 'poczta'
   | 'conowego';
 
 /**
@@ -452,6 +455,12 @@ const App: React.FC = () => {
     // Same reasoning as the effect below: `navigate` is stable enough.
   }, []);
 
+  // A notification about a mail assigned to me was clicked.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.electronAPI) return;
+    return window.electronAPI.onOpenPoczta(() => navigate('poczta'));
+  }, []);
+
   /** The open screen's unsaved-edits question (`useLeaveGuard`); null when it has nothing to lose. */
   const leaveGuard = useRef<LeaveCheck | null>(null);
   // The question is on screen: another Back or click waits for its answer instead of asking again.
@@ -518,9 +527,34 @@ const App: React.FC = () => {
     // before the view mounts, so its reads arrive after it.
     void window.electronAPI.invalidateDataCache().catch(() => undefined);
     if (target.view === 'ksiegowania') navigate('pulpit');
+    else if (target.view === 'poczta') navigate('poczta');
     else if (target.view === 'kalendarz') openSpotkanie(target.spotkanieId);
     else openZadaniaCard(target.zadanieId);
   };
+
+  // The Poczta menu dot: mails waiting for review, or assigned to me. Counted by the
+  // cloud (cheap head counts), refreshed on a change and once a minute.
+  const [pocztaBadge, setPocztaBadge] = useState(false);
+  useEffect(() => {
+    if (!session || typeof window === 'undefined' || !window.electronAPI) return;
+    let cancelled = false;
+    const refresh = () => {
+      window.electronAPI
+        .pocztaLicznik()
+        .then((c) => {
+          if (!cancelled) setPocztaBadge(c.nowe > 0 || c.moje > 0 || c.osobiste > 0);
+        })
+        .catch(() => undefined);
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    const off = window.electronAPI.onPocztaChanged(refresh);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      off();
+    };
+  }, [session]);
 
   // A system notification about a meeting was clicked.
   useEffect(() => {
@@ -852,6 +886,7 @@ const App: React.FC = () => {
       podpis: t.podpisTitle,
       pozwy: t.pozTitle,
       zadania: t.zadania,
+      poczta: t.poczta,
       conowego: t.whatsNew,
     };
     const tabs: Record<string, string> = {
@@ -948,6 +983,13 @@ const App: React.FC = () => {
           setZadaniaOpen(null);
           setCurrentView('zadania');
         }),
+    },
+    poczta: {
+      id: 'poczta',
+      icon: 'mail',
+      label: t.poczta,
+      badge: pocztaBadge,
+      onClick: () => setCurrentView('poczta'),
     },
     converter: {
       id: 'converter',
@@ -1470,6 +1512,7 @@ const App: React.FC = () => {
               openSpotkanie(s.id, true);
             }}
           />}
+        {currentView === 'poczta' && <Poczta language={language} userEmail={session.email} />}
         {currentView === 'conowego' && (
           <CoNowego language={language} appVersion={appVersion} />
         )}

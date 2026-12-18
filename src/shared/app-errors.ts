@@ -38,6 +38,15 @@ export const APP_ERRORS = {
     en: 'This task changed in the meantime (somebody else saved it). Open it again to see the current version.',
   },
 
+  pocztaConflict: {
+    pl: 'Ta wiadomość zmieniła się w międzyczasie (ktoś inny ją przypisał lub zamknął). Widok został odświeżony.',
+    en: 'This message changed in the meantime (somebody else assigned or closed it). The view has been refreshed.',
+  },
+  pocztaGone: {
+    pl: 'Tej wiadomości już nie ma na liście.',
+    en: 'This message is no longer in the list.',
+  },
+
   // ---------------- Session and sign-in ----------------
   sessionExpired: {
     pl: 'Sesja wygasła — zaloguj się ponownie. Wspólne dane (banki, adresy, kontrahenci, historia) są widoczne tylko dla zalogowanego użytkownika.',

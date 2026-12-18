@@ -8,6 +8,7 @@ import type { EDeklaracjeSrodowisko, EDeklaracjeWysylka } from './e-deklaracje';
 import type { Pozew, PozwyStawkaZapis } from './pozwy';
 import type { AdresDokument } from './adres-dokumenty';
 import type { AsystentRozmowaZWiadomosciami, AsystentUstawienia, AsystentZuzycieWpis } from './asystent/typy';
+import type { PocztaWiadomosc } from './poczta';
 
 export interface Bank {
   id: number;
@@ -1191,6 +1192,8 @@ export interface AppUser {
   lastName?: string | null;
   /** `#rrggbb` chosen in Ustawienia → Użytkownicy; null = derived from the mailbox. */
   color?: string | null;
+  /** What the person is responsible for, in a sentence — handed to the AI of "Poczta" to suggest who takes a mail. */
+  zakres?: string | null;
   createdAt: string;
 }
 
@@ -1219,6 +1222,8 @@ export interface AppUserName {
   lastName?: string | null;
   /** The colour chosen for the person; absent in backups that predate colours. */
   color?: string | null;
+  /** What the person is responsible for; absent in backups that predate the field. */
+  zakres?: string | null;
 }
 
 /**
@@ -2653,6 +2658,7 @@ export interface KalendarzPdfRequest {
 export type NotificationTarget =
   | { view: 'zadania'; zadanieId?: number }
   | { view: 'ksiegowania' }
+  | { view: 'poczta' }
   | { view: 'kalendarz'; spotkanieId: number };
 
 /** One entry of the bell's list in the sidebar. */
@@ -3074,6 +3080,10 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * document's description and object key, so after a restore the list points at
  * the same scans; the scans themselves are kept only there, so the bucket is the
  * one copy — the same trade as the Zadania attachments), the
+ * `poczta_skan` row (the shared mailbox scan's lease and watermark: live state of
+ * the running system, a restore must not rewind it) and the texts of the mails in
+ * `poczta_wiadomosci` (`pocztaWiadomosci` carries everything but the text: a
+ * copy of what stays in the mailbox), the
  * module files on disk (mailing PDFs, attachment copies) — history entries stay
  * readable without them — and `userData/zaliczki-cache` (the per-page OCR
  * results for "Podsumowanie zaliczek"). That cache is derived, not authored: its
@@ -3222,6 +3232,13 @@ export interface BackupData {
     /** The office's monthly limit; null when nobody has changed the default. */
     asystentUstawienia?: AsystentUstawienia | null;
     /**
+     * The mails of the shared mailbox ("Poczta") — who took each, what came of
+     * it and the AI's card. NOT the text of the mails (a copy of the mailbox,
+     * dropped 90 days after closing anyway), so a restored mail has no body.
+     * Absent in backups written before it existed.
+     */
+    pocztaWiadomosci?: PocztaWiadomosc[];
+    /**
      * Only the `PORTABLE_SETTINGS`. Backups written before the list existed carry
      * every setting, the machine-local ones too — a restore ignores those.
      */
@@ -3292,6 +3309,7 @@ export interface BackupCounts {
   asystentRozmowy: number;
   asystentWiadomosci: number;
   asystentZuzycie: number;
+  pocztaWiadomosci: number;
 }
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -3344,6 +3362,7 @@ export function countBackup(data: BackupData): BackupCounts {
     asystentRozmowy: data.data.asystentRozmowy?.length ?? 0,
     asystentWiadomosci: (data.data.asystentRozmowy ?? []).reduce((n, r) => n + (r.wiadomosci?.length ?? 0), 0),
     asystentZuzycie: data.data.asystentZuzycie?.length ?? 0,
+    pocztaWiadomosci: data.data.pocztaWiadomosci?.length ?? 0,
   };
 }
 
@@ -3683,6 +3702,30 @@ export const IPC_CHANNELS = {
   GET_APP_USERS: 'kalendarz:get-app-users',
   SET_APP_USER_NAME: 'users:set-name',
   SET_APP_USER_COLOR: 'users:set-color',
+  // Poczta (the team's mailbox, read and analysed by the AI)
+  POCZTA_GET: 'poczta:get',
+  POCZTA_GET_ONE: 'poczta:get-one',
+  POCZTA_LICZNIK: 'poczta:licznik',
+  POCZTA_ASSIGN: 'poczta:assign',
+  POCZTA_CLOSE: 'poczta:close',
+  POCZTA_REOPEN: 'poczta:reopen',
+  POCZTA_CLOSE_BULK: 'poczta:close-bulk',
+  POCZTA_CREATE_TASK: 'poczta:create-task',
+  POCZTA_ATTACH_TO_TASK: 'poczta:attach-to-task',
+  POCZTA_SET_ADRES: 'poczta:set-adres',
+  POCZTA_ORIGINAL: 'poczta:original',
+  POCZTA_DOWNLOAD_ATTACHMENT: 'poczta:download-attachment',
+  POCZTA_SCAN_NOW: 'poczta:scan-now',
+  POCZTA_RETRY_AI: 'poczta:retry-ai',
+  POCZTA_GET_SETTINGS: 'poczta:get-settings',
+  POCZTA_SET_SETTINGS: 'poczta:set-settings',
+  POCZTA_TEST: 'poczta:test',
+  POCZTA_MOVE_TO_SHARED: 'poczta:move-to-shared',
+  POCZTA_SKRZYNKA_SAVE: 'poczta:skrzynka-save',
+  POCZTA_SKRZYNKA_REMOVE: 'poczta:skrzynka-remove',
+  POCZTA_SKRZYNKA_TEST: 'poczta:skrzynka-test',
+  POCZTA_CHANGED: 'poczta:changed',
+  SET_APP_USER_ZAKRES: 'users:set-zakres',
   GET_SPOTKANIA_TYPY: 'kalendarz:get-typy',
   ADD_SPOTKANIE_TYP: 'kalendarz:add-typ',
   UPDATE_SPOTKANIE_TYP: 'kalendarz:update-typ',

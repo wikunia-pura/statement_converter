@@ -21,6 +21,7 @@ import { PodpisKartaUstawienia } from '../components/PodpisKarta';
 import { AI_MODELS, DEFAULT_AI_MODEL } from '../../shared/ai-models';
 import EDeklaracjeUstawienia from '../components/EDeklaracjeUstawienia';
 import ZusUstawienia from '../components/ZusUstawienia';
+import PocztaUstawienia from '../components/PocztaUstawienia';
 import { ipcErrorMessage } from '../ipcError';
 import TableScroll from '../components/TableScroll';
 
@@ -219,6 +220,7 @@ const Settings: React.FC<SettingsProps> = ({
   // here is a compile error rather than a blank row.
   const notificationText: Record<NotificationId, [string, string]> = {
     zadanieAssigned: [t.notifZadanieAssigned, t.notifZadanieAssignedDesc],
+    pocztaAssigned: [t.notifPocztaAssigned, t.notifPocztaAssignedDesc],
     zadanieChanged: [t.notifZadanieChanged, t.notifZadanieChangedDesc],
     zadanieOverdue: [t.notifZadanieOverdue, t.notifZadanieOverdueDesc],
     zadanieMention: [t.notifZadanieMention, t.notifZadanieMentionDesc],
@@ -469,7 +471,8 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{adresyDokumenty}', String(counts.adresyDokumenty))
       .replace('{asystentRozmowy}', String(counts.asystentRozmowy))
       .replace('{asystentWiadomosci}', String(counts.asystentWiadomosci))
-      .replace('{asystentZuzycie}', String(counts.asystentZuzycie));
+      .replace('{asystentZuzycie}', String(counts.asystentZuzycie))
+      .replace('{pocztaWiadomosci}', String(counts.pocztaWiadomosci));
   };
 
   const handleDownloadInstaller = async () => {
@@ -1023,6 +1026,9 @@ const Settings: React.FC<SettingsProps> = ({
               </button>
             </div>
           </FormSection>
+
+          {/* Poczta — receiving into the Poczta view, same account as the SMTP above (machine-local) */}
+          <PocztaUstawienia language={language} />
 
           <FormSection
             icon="shield"

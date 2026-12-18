@@ -294,6 +294,30 @@ const IPC_CHANNELS = {
   GET_APP_USERS: 'kalendarz:get-app-users',
   SET_APP_USER_NAME: 'users:set-name',
   SET_APP_USER_COLOR: 'users:set-color',
+  // Poczta (the team's mailbox, read and analysed by the AI)
+  POCZTA_GET: 'poczta:get',
+  POCZTA_GET_ONE: 'poczta:get-one',
+  POCZTA_LICZNIK: 'poczta:licznik',
+  POCZTA_ASSIGN: 'poczta:assign',
+  POCZTA_CLOSE: 'poczta:close',
+  POCZTA_REOPEN: 'poczta:reopen',
+  POCZTA_CLOSE_BULK: 'poczta:close-bulk',
+  POCZTA_CREATE_TASK: 'poczta:create-task',
+  POCZTA_ATTACH_TO_TASK: 'poczta:attach-to-task',
+  POCZTA_SET_ADRES: 'poczta:set-adres',
+  POCZTA_ORIGINAL: 'poczta:original',
+  POCZTA_DOWNLOAD_ATTACHMENT: 'poczta:download-attachment',
+  POCZTA_SCAN_NOW: 'poczta:scan-now',
+  POCZTA_RETRY_AI: 'poczta:retry-ai',
+  POCZTA_GET_SETTINGS: 'poczta:get-settings',
+  POCZTA_SET_SETTINGS: 'poczta:set-settings',
+  POCZTA_TEST: 'poczta:test',
+  POCZTA_MOVE_TO_SHARED: 'poczta:move-to-shared',
+  POCZTA_SKRZYNKA_SAVE: 'poczta:skrzynka-save',
+  POCZTA_SKRZYNKA_REMOVE: 'poczta:skrzynka-remove',
+  POCZTA_SKRZYNKA_TEST: 'poczta:skrzynka-test',
+  POCZTA_CHANGED: 'poczta:changed',
+  SET_APP_USER_ZAKRES: 'users:set-zakres',
   GET_SPOTKANIA_TYPY: 'kalendarz:get-typy',
   ADD_SPOTKANIE_TYP: 'kalendarz:add-typ',
   UPDATE_SPOTKANIE_TYP: 'kalendarz:update-typ',
@@ -927,6 +951,42 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Pozwy sądowe
   pozwyLista: () => ipcRenderer.invoke(IPC_CHANNELS.POZWY_LISTA),
   pozwyGet: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_GET, id),
+  // Poczta
+  pocztaGet: () => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_GET),
+  pocztaGetOne: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_GET_ONE, id),
+  pocztaLicznik: () => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_LICZNIK),
+  pocztaAssign: (id: number, email: string | null, expectedUpdatedAt: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_ASSIGN, id, email, expectedUpdatedAt),
+  pocztaClose: (id: number, status: 'zalatwiona' | 'bez_akcji', expectedUpdatedAt: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_CLOSE, id, status, expectedUpdatedAt),
+  pocztaReopen: (id: number, expectedUpdatedAt: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_REOPEN, id, expectedUpdatedAt),
+  pocztaCloseBulk: (ids: number[]) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_CLOSE_BULK, ids),
+  pocztaCreateTask: (id: number, input: unknown, expectedUpdatedAt: string, zalaczniki: string[]) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_CREATE_TASK, id, input, expectedUpdatedAt, zalaczniki),
+  pocztaAttachToTask: (id: number, zadanieId: number, expectedUpdatedAt: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_ATTACH_TO_TASK, id, zadanieId, expectedUpdatedAt),
+  pocztaSetAdres: (id: number, adresId: number | null) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_SET_ADRES, id, adresId),
+  pocztaOriginal: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_ORIGINAL, id),
+  pocztaDownloadAttachment: (id: number, nazwa: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_DOWNLOAD_ATTACHMENT, id, nazwa),
+  pocztaScanNow: (klucz?: string) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_SCAN_NOW, klucz),
+  pocztaMoveToShared: (id: number, expectedUpdatedAt: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_MOVE_TO_SHARED, id, expectedUpdatedAt),
+  pocztaSkrzynkaSave: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_SKRZYNKA_SAVE, input),
+  pocztaSkrzynkaRemove: (id: string) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_SKRZYNKA_REMOVE, id),
+  pocztaSkrzynkaTest: (input: unknown) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_SKRZYNKA_TEST, input),
+  pocztaRetryAi: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_RETRY_AI, id),
+  pocztaGetSettings: () => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_GET_SETTINGS),
+  pocztaSetSettings: (patch: { wlaczone: boolean; host: string; port: number }) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_SET_SETTINGS, patch),
+  pocztaTest: () => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_TEST),
+  onPocztaChanged: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on(IPC_CHANNELS.POCZTA_CHANGED, listener);
+    return () => ipcRenderer.off(IPC_CHANNELS.POCZTA_CHANGED, listener);
+  },
+  setAppUserZakres: (id: string, zakres: string) => ipcRenderer.invoke(IPC_CHANNELS.SET_APP_USER_ZAKRES, id, zakres),
   pozwyDodaj: (adresNazwa: string, dane: unknown) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_DODAJ, adresNazwa, dane),
   pozwyZapisz: (id: number, adresNazwa: string, dane: unknown, wczytano: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.POZWY_ZAPISZ, id, adresNazwa, dane, wczytano),
@@ -1032,6 +1092,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const listener = () => callback();
     ipcRenderer.on('ksiegowania:open', listener);
     return () => ipcRenderer.off('ksiegowania:open', listener);
+  },
+  /** A notification about a mail assigned to me was clicked — open Poczta. */
+  onOpenPoczta: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('poczta:open', listener);
+    return () => ipcRenderer.off('poczta:open', listener);
   },
   /** A notification about a meeting (its materials) was clicked — open it in Kalendarz. */
   onOpenSpotkanie: (callback: (spotkanieId: number) => void) => {

@@ -46,3 +46,57 @@ export function sanitizeHtml(html: string | null | undefined): string {
   if (!html) return '';
   return DOMPurify.sanitize(html, CONFIG);
 }
+
+/**
+ * A received mail — the one HTML here that comes from OUTSIDE the team. Stricter
+ * than `sanitizeHtml`: no remote images (a tracking pixel would tell the sender
+ * the mail was opened, and by whom), no `<style>` elements, and no `url(...)` /
+ * `@import` / `expression(...)` inside inline styles. Only `data:` images stay
+ * (an inline picture of the mail itself). The result is shown inside a sandboxed
+ * `<iframe srcDoc>` with its own CSP, so this is the second lock, not the only one.
+ */
+const MAIL_CONFIG: Config = {
+  ...CONFIG,
+  ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|data:image\/(?:png|jpe?g|gif|webp);)/i,
+};
+
+let mailHookInstalled = false;
+
+function installMailHook(): void {
+  if (mailHookInstalled) return;
+  mailHookInstalled = true;
+  DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+    // Hooks are global to DOMPurify: act only on the pass that asked for mail.
+    if (!(node as Element).hasAttribute || !mailPass) return;
+    const el = node as Element;
+    if (el.tagName === 'IMG') {
+      const src = el.getAttribute('src') ?? '';
+      if (!/^data:image\//i.test(src)) {
+        el.removeAttribute('src');
+        el.setAttribute('alt', el.getAttribute('alt') || '');
+      }
+    }
+    if (el.tagName === 'A') {
+      el.setAttribute('target', '_blank');
+      el.setAttribute('rel', 'noopener noreferrer');
+    }
+    const style = el.getAttribute('style');
+    if (style && /url\s*\(|@import|expression\s*\(|javascript:/i.test(style)) {
+      el.setAttribute('style', style.replace(/url\s*\([^)]*\)|@import[^;]*;?|expression\s*\([^)]*\)|javascript:/gi, ''));
+    }
+  });
+}
+
+let mailPass = false;
+
+/** A received mail's HTML made safe to show (in a sandboxed frame). */
+export function sanitizeMailHtml(html: string | null | undefined): string {
+  if (!html) return '';
+  installMailHook();
+  mailPass = true;
+  try {
+    return DOMPurify.sanitize(html, MAIL_CONFIG);
+  } finally {
+    mailPass = false;
+  }
+}

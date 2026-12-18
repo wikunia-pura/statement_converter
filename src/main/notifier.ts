@@ -12,6 +12,7 @@ import {
   Zadanie,
   ZadanieKomentarz,
 } from '../shared/types';
+import type { PocztaWiadomosc } from '../shared/poczta';
 import { addToInbox, markInboxRead } from './notificationInbox';
 import { dayKey, isOverdue } from '../shared/zadania';
 import { personLabel } from '../shared/app-users';
@@ -125,6 +126,11 @@ interface PersonState {
    * that reads it, which only takes the baseline.
    */
   terminZmiany?: Record<string, string>;
+  /**
+   * Ids of the mails assigned to me by somebody else, as last seen — one that
+   * appears is news. Absent until the first poll, which only takes the baseline.
+   */
+  poczta?: string[];
   /** The `restoredAt` this person's picture was last retaken for (see `markRestored`). */
   restoreSeen?: string;
 }
@@ -167,6 +173,8 @@ interface Deps {
   getUwagiTagging: (email: string) => Promise<KsiegowanieUwaga[]>;
   /** Id of the newest community note (0 for none) — the baseline of a first poll. */
   getLatestUwagaId: () => Promise<number>;
+  /** The mails assigned to this mailbox (open ones). */
+  getPocztaPrzypisane: (email: string) => Promise<PocztaWiadomosc[]>;
   /** Meetings starting at `fromIso` or later. */
   getSpotkania: (fromIso: string) => Promise<Spotkanie[]>;
   /** Meeting kinds — they carry the notice period the deadline comes from. */
@@ -184,6 +192,9 @@ interface Deps {
 
 const TEXT = {
   pl: {
+    pocztaTitle: 'Przypisano Ci wiadomość',
+    pocztaBody: (who: string, subject: string) => `${who}: ${subject}`,
+    pocztaNoSubject: '(bez tematu)',
     assignedTitle: 'Przypisano Ci zadanie',
     assignedBy: (who: string, title: string) => `${who}: ${title}`,
     changedTitle: 'Zadanie zostało zmienione',
@@ -225,6 +236,9 @@ const TEXT = {
     summaryBody: (n: number) => `Masz ${n} nowych powiadomień.`,
   },
   en: {
+    pocztaTitle: 'A message was assigned to you',
+    pocztaBody: (who: string, subject: string) => `${who}: ${subject}`,
+    pocztaNoSubject: '(no subject)',
     assignedTitle: 'A task was assigned to you',
     assignedBy: (who: string, title: string) => `${who}: ${title}`,
     changedTitle: 'A task was changed',
@@ -411,6 +425,11 @@ export class Notifier {
         log.warn('[NOTIFIER] comment check failed:', error instanceof Error ? error.message : error);
       }
       try {
+        events.push(...(await this.diffPoczta(email)));
+      } catch (error) {
+        log.warn('[NOTIFIER] Poczta check failed:', error instanceof Error ? error.message : error);
+      }
+      try {
         events.push(...(await this.diffKsiegowania(email)));
       } catch (error) {
         log.warn(
@@ -582,6 +601,42 @@ export class Notifier {
     // would fetch them again.
     people[email] = { ...state, lastCommentId: fresh[fresh.length - 1].id };
     this.store.set('people', people);
+    return events;
+  }
+
+  /**
+   * Mails of the shared mailbox that were assigned to me since the last poll.
+   * The first poll only takes the picture of what is assigned already.
+   */
+  private async diffPoczta(email: string): Promise<Event[]> {
+    const people = this.store.get('people');
+    const state = people[email];
+    if (!state) return [];
+    const mine = (await this.deps.getPocztaPrzypisane(email)).filter(
+      (m) => mailbox(m.przypisanyEmail) === email,
+    );
+    const ids = mine.map((m) => String(m.id));
+    const before = state.poczta === undefined ? null : new Set(state.poczta);
+    const events: Event[] = [];
+    const text = TEXT[this.deps.getLanguage()];
+    // The first poll only takes the picture; what I assigned to myself is not news.
+    if (before) {
+      for (const m of mine) {
+        if (before.has(String(m.id)) || mailbox(m.przypisanaPrzez) === email) continue;
+        events.push({
+          id: 'pocztaAssigned',
+          title: text.pocztaTitle,
+          body: text.pocztaBody(
+            await this.resolveName(m.przypisanaPrzez ?? ''),
+            m.temat.trim() || text.pocztaNoSubject,
+          ),
+          target: { view: 'poczta' },
+        });
+      }
+    }
+    const latest = this.store.get('people');
+    latest[email] = { ...latest[email], poczta: ids };
+    this.store.set('people', latest);
     return events;
   }
 
@@ -955,6 +1010,7 @@ export class Notifier {
   /** A summary opens the place all its events share, else the task board. */
   private summaryTarget(events: Event[]): NotifierTarget {
     if (events.every((e) => e.target.view === 'ksiegowania')) return { view: 'ksiegowania' };
+    if (events.every((e) => e.target.view === 'poczta')) return { view: 'poczta' };
     const first = events[0]?.target;
     if (first?.view === 'kalendarz' && events.every((e) => e.target.view === 'kalendarz')) {
       return first;

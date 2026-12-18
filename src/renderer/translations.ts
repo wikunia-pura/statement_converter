@@ -554,6 +554,8 @@ export const translations = {
     convPriorMarked: 'oznaczony {date}',
     convPriorConverted: 'Ten wyciąg był już skonwertowany {date} na {account} — nie jest jeszcze w DOM',
     convPriorConvertedNoAccount: 'Ten wyciąg był już skonwertowany {date} — nie jest jeszcze w DOM',
+    convPriorManual: 'Ten wyciąg jest już w DOM — oznaczony ręcznie jako zaksięgowany {date}, bez konwersji',
+    convPriorManualBy: 'Ten wyciąg jest już w DOM — oznaczony ręcznie jako zaksięgowany {date} przez {who}, bez konwersji',
     convPriorHint: 'Konwertuj ponownie tylko wtedy, gdy to celowa poprawka, np. na inne konto.',
     
     // Alerts
@@ -5388,6 +5390,8 @@ export const translations = {
     convPriorMarked: 'marked {date}',
     convPriorConverted: 'This statement was already converted {date} to {account} — not in DOM yet',
     convPriorConvertedNoAccount: 'This statement was already converted {date} — not in DOM yet',
+    convPriorManual: 'This statement is already in DOM — marked as posted by hand {date}, without a conversion',
+    convPriorManualBy: 'This statement is already in DOM — marked as posted by hand {date} by {who}, without a conversion',
     convPriorHint: 'Convert it again only as a deliberate correction, e.g. to another account.',
     
     // Alerts

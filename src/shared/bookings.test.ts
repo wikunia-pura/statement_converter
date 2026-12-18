@@ -6,7 +6,9 @@ import {
   communityBankOf,
   groupByAddress,
   hasCommunityNotes,
+  manualMarkOf,
   matchesBankFilter,
+  priorConversionsOf,
   sectionOf,
   sortGroups,
   statusSectionOf,
@@ -260,5 +262,70 @@ describe('status sections', () => {
   it('orders the sections as the work goes', () => {
     const arranged = arrangeBySection(sortGroups(groups, 'name', 'pl'), 'pl', (g) => sectionOf(g, 'status'));
     expect(arranged.map((g) => g.nazwa)).toEqual(['Akacjowa', 'Brzozowa', 'Cisowa', 'Dębowa']);
+  });
+});
+
+describe('earlier bookings of a statement in the Converter', () => {
+  const adresy = [adres(1, 'Akacjowa')];
+  const converted = (over: Partial<ConversionHistory>): ConversionHistory => ({ ...conversion(1, 'ING'), ...over });
+  // What "Oznacz jako zaksięgowane" writes: the pinned statement's name and hash, no file, already in DOM.
+  const manualMark = (over: Partial<ConversionHistory>): ConversionHistory =>
+    converted({
+      outputPath: '',
+      converterName: '',
+      manual: true,
+      bookedInDom: true,
+      bookedInDomAt: '2026-12-10T09:00:00Z',
+      bookedInDomBy: 'Anna',
+      ...over,
+    });
+  const priorOf = (history: ConversionHistory[], file: { fileName: string; hash: string | null }) =>
+    priorConversionsOf(toBookingRows(history, adresy), file);
+
+  it('finds a statement marked by hand as posted, by its content', () => {
+    const prior = priorOf([manualMark({ fileName: 'listopad.xml', inputHash: 'abc' })], {
+      fileName: 'renamed.xml',
+      hash: 'abc',
+    });
+    expect(prior).toHaveLength(1);
+    expect(manualMarkOf(prior)?.entry.bookedInDomBy).toBe('Anna');
+  });
+
+  it('finds a manual mark by name when it carries no hash', () => {
+    const prior = priorOf([manualMark({ fileName: 'Listopad.xml', inputHash: null })], {
+      fileName: 'listopad.xml',
+      hash: 'abc',
+    });
+    expect(manualMarkOf(prior)).not.toBeNull();
+  });
+
+  it('does not take a manual mark of another file of the same name', () => {
+    const prior = priorOf([manualMark({ fileName: 'listopad.xml', inputHash: 'other' })], {
+      fileName: 'listopad.xml',
+      hash: 'abc',
+    });
+    expect(prior).toEqual([]);
+  });
+
+  it('keeps a manual mark apart from the conversions of the same statement', () => {
+    const prior = priorOf(
+      [
+        converted({ fileName: 'listopad.xml', inputHash: 'abc', convertedAt: '2026-12-01T10:00:00Z' }),
+        manualMark({ fileName: 'listopad.xml', inputHash: 'abc', convertedAt: '2026-12-05T10:00:00Z', bookedInDomBy: 'Old' }),
+        manualMark({ fileName: 'listopad.xml', inputHash: 'abc', convertedAt: '2026-12-10T10:00:00Z' }),
+      ],
+      { fileName: 'listopad.xml', hash: 'abc' },
+    );
+    expect(prior).toHaveLength(3);
+    expect(manualMarkOf(prior)?.entry.convertedAt).toBe('2026-12-10T10:00:00Z');
+  });
+
+  it('has no manual mark when the statement was only converted', () => {
+    const prior = priorOf([converted({ fileName: 'listopad.xml', inputHash: 'abc' })], {
+      fileName: 'listopad.xml',
+      hash: 'abc',
+    });
+    expect(prior).toHaveLength(1);
+    expect(manualMarkOf(prior)).toBeNull();
   });
 });

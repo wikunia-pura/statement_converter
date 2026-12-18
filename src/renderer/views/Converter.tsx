@@ -18,6 +18,7 @@ import { PostingNoteNotice, PostingNoteNoticeItem, uwagaMeta } from '../componen
 import {
   conversionAccountLabel,
   conversionsByAccount,
+  manualMarkOf,
   openUwagiByAdresId,
   priorConversionsOf,
   toBookingRows,
@@ -841,9 +842,25 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
                               });
                               if (prior.length === 0) return null;
                               const perAccount = conversionsByAccount(prior, kontoTypy);
-                              const inDom = perAccount.some((g) => g.row.bookedInDom);
+                              // Marked on the Pulpit as posted without a conversion: in DOM, no account.
+                              const manualMark = manualMarkOf(prior);
+                              let manualText: string | null = null;
+                              if (manualMark) {
+                                const { entry } = manualMark;
+                                const date = formatNoteDate(entry.bookedInDomAt ?? entry.convertedAt);
+                                manualText = entry.bookedInDomBy
+                                  ? t.convPriorManualBy.replace('{date}', date).replace('{who}', entry.bookedInDomBy)
+                                  : t.convPriorManual.replace('{date}', date);
+                              }
+                              const inDom = !!manualMark || perAccount.some((g) => g.row.bookedInDom);
                               return (
                                 <div className={`conv-prior${inDom ? ' is-in-dom' : ''}`}>
+                                  {manualText && (
+                                    <span className="conv-prior__line">
+                                      <Icon name="check-circle" size={13} />
+                                      {manualText}
+                                    </span>
+                                  )}
                                   {perAccount.map(({ account, row }) => {
                                     const label = account ? conversionAccountLabel(account) : null;
                                     const { entry } = row;

@@ -1,0 +1,142 @@
+import type { PomocModul } from '../index';
+
+export const KONWERTER: PomocModul = {
+  id: 'konwerter',
+  tytul: 'Konwerter wyciągów',
+  opis: 'Zamiana wyciągu bankowego na plik księgowy do DOM: wybór banku, pliki, typ konta, PDF, konwersja, wyniki.',
+  widoki: ['converter'],
+  sekcje: [
+    {
+      id: 'zakladki',
+      tytul: 'Zakładki Konwertera',
+      tresc: `
+Konwerter ma trzy zakładki: **Konwersja** (wrzucanie i konwertowanie plików), **Księgowania** (ten sam ekran co Pulpit) i **Historia** (dziennik wszystkich konwersji).`,
+    },
+    {
+      id: 'banki',
+      tytul: 'Obsługiwane banki i formaty',
+      tresc: `
+Konwertery: Santander (XML), PKO BP (MT940, także paczki ZIP z dziennymi raportami), BNP Paribas (XML), Alior Bank, PKO Biznes, PKO SA, ING Bank, BOŚ Bank (XML), Bank Pocztowy (MT940). Bank w aplikacji to wpis w module Banki z przypisanym konwerterem. Pliki w kodowaniu CP852, ISO-8859-2 i Windows-1250 są rozpoznawane same.`,
+    },
+    {
+      id: 'krok-po-kroku',
+      tytul: 'Konwersja krok po kroku',
+      tresc: `
+1. Wejdź w Konwerter → Konwersja i wybierz bank (pod listą banków jest historia z ostatnich 30 dni).
+2. Upuść pliki wyciągów na pole „Dodaj pliki” (albo kliknij i wybierz). Każdy plik dostaje wiersz w tabeli. **Adres i typ konta uzupełniają się same**, gdy numer rachunku z pliku jest przypisany do wspólnoty w Adresach.
+3. Sprawdź **Typ konta** (np. „Eksploatacja (131-1)”) — od niego zależy, na które konto pójdzie plik. Bez wyboru aplikacja bierze typ domyślny.
+4. W kolumnie PDF kliknij „Dodaj PDF”, żeby dołączyć PDF wyciągu (pomaga w Przeglądzie transakcji — wyszukiwanie wpisu w PDF, pełne pole ucięte przez bank).
+5. „Konwertuj” w wierszu albo „Konwertuj wszystkie”. Trwającą konwersję przerwiesz przyciskiem „Anuluj” — nic się wtedy nie zapisuje (ani plik, ani historia, ani Pulpit).
+6. Gdy coś wymaga decyzji, otwiera się **Przegląd transakcji**. Po jego zakończeniu powstają pliki.
+7. Po konwersji: „Podgląd” (plik do sprawdzenia) i „Księgowość” (plik do importu w DOM). „Konwertuj ponownie” i „Usuń z listy” są pod „⋯”. Błąd konwersji jest w czerwonej ramce z przyciskiem „Kopiuj”, a przycisk wiersza zmienia się na „Spróbuj ponownie”.`,
+    },
+    {
+      id: 'pliki-wynikowe',
+      tytul: 'Pliki wynikowe i ich nazwy',
+      tresc: `
+Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → Foldery): **podgląd** (podfolder „podglad”) i **plik księgowy** (podfolder „accounting”) do importu w DOM. Nazwa ma adres, typ konta, datę i godzinę, np. „Aleja_Lotnikow_20_Eksploatacja_20260924_143025.txt”. Plik księgowy każdego banku ma ten sam układ kolumn i pełny tytuł przelewu. Numer dokumentu (BNK/MM) bierze miesiąc z wyciągu. Wpłaty i wydatki nierozpoznane trafiają do sekcji „NIEROZPOZNANE” pliku księgowego.`,
+    },
+    {
+      id: 'ostrzezenia',
+      tytul: 'Ostrzeżenia przy wczytaniu pliku',
+      tresc: `
+- **Wyciąg już przetworzony**: Konwerter rozpoznaje wyciąg po treści (nie po nazwie) i pisze pod nazwą pliku, gdzie już poszedł — na czerwono „Ten wyciąg jest już w DOM na …”, na żółto „…nie jest jeszcze w DOM”, a także gdy na Pulpicie oznaczono go jako zaksięgowany ręcznie. Konwersji nie blokuje — ponowna konwersja może być celową poprawką na inne konto.
+- **Uwaga do księgowania**: gdy wspólnota ma otwartą uwagę na Pulpicie, pojawia się komunikat z jej treścią (raz na sesję), a pod adresem w tabeli — wyróżniona uwaga.
+- **Linie, których nie udało się odczytać**: ekran akceptacji otwiera się zawsze, z czerwoną ramką i listą linii (nieczytelna kwota, data, układ). Trzeba zaznaczyć „Rozumiem — tych pozycji nie będzie w pliku księgowym” i zaksięgować je ręcznie. Plik z kilkoma rachunkami (np. BNP) księguje tylko rachunek wspólnoty.`,
+    },
+    {
+      id: 'jak-rozpoznaje',
+      tytul: 'Jak Konwerter rozpoznaje wpłaty i wydatki',
+      tresc: `
+**Wpłaty** (uznania) idą na konto lokalu. Numer lokalu bierze się po kolei z: **reguł lokali** wspólnoty (Adresy → Reguły numeru lokalu — fraza z opisu, np. nazwisko), pamięci wcześniejszych dopasowań, wzorców w tytule i adresie płatnika („M.12”, „lok 5”, „/12”), a dopiero na końcu z AI. Konto lokalu to prefiks + numer dopełniony zerami (np. 204-000031), chyba że reguła podaje własne konto. Wpłaty z rachunków wirtualnych SWRK są pomijane — rozlicza je moduł Scalanie wpłat.
+
+**Wydatki** (obciążenia) idą na konto kontrahenta. Kontrahent dopasowuje się po **całych słowach** nazwy i nazw alternatywnych (Kontrahenci), z NIP-u lub numeru konta; krótkie nazwy (2 znaki) dają tylko podpowiedź. Nierozpoznane trafiają do AI, a potem do Przeglądu transakcji. Prowizje i opłaty bankowe to zwykłe wydatki: dodaj kontrahenta typu „Pozostałe koszty” (np. „Prowizje bankowe”) z nazwami alternatywnymi z opisów banku, a będą się księgować same.
+
+**Typ kontrahenta** decyduje o kierunku: „Kontrahent” (wydatki), „Pozostałe koszty” (wydatki na konto kosztów), „Pozostałe przychody” (wpłaty spoza lokali, np. odsetki, najem).
+
+Gdy coś jest niepewne (rozcięty numer, lokal z literą bez konta, kod pocztowy sklejony z numerem, numer z domowego adresu płatnika, pole ucięte przez bank), wpłata **nie księguje się sama** — czeka w Przeglądzie transakcji. Aplikacja niczego nie zgaduje w ciemno.`,
+    },
+  ],
+};
+
+export const PRZEGLAD: PomocModul = {
+  id: 'przeglad',
+  tytul: 'Przegląd transakcji (akceptacja)',
+  opis: 'Ekran decyzji po konwersji: wpłaty i wydatki do potwierdzenia, wstrzymane pozycje, wybór lokalu, kontrahenta, reguły.',
+  widoki: [],
+  sekcje: [
+    {
+      id: 'kiedy',
+      tytul: 'Kiedy otwiera się Przegląd transakcji',
+      tresc: `
+Po konwersji, gdy choć jedna pozycja wymaga decyzji: niepewny lub nierozpoznany lokal, nierozpoznany kontrahent, pozycja wstrzymana albo linie wyciągu, których nie odczytano. Pozycje rozpoznane pewnie księgują się same; wpłaty dopasowane regułą lokalu pokazują się z gotowym „Akceptuj”. Gdy jest dołączony PDF wyciągu, w nagłówku jest „Otwórz PDF”, a kliknięcie opisu albo kontrahenta szuka tego wpisu w PDF.
+
+Nad listą: wyszukiwarka (opis, kontrahent, kwota, lokal), filtr „Pokaż”: Wszystkie / Wpłaty / Wydatki / Bez decyzji, licznik „Decyzje”. Plik powstaje po podjęciu decyzji przy wszystkich pozycjach.`,
+    },
+    {
+      id: 'wplaty',
+      tytul: 'Decyzje przy wpłacie',
+      tresc: `
+Wpłata trafia na konto lokalu albo do pozostałych przychodów. Możliwości:
+- **Akceptuj** — przyjmij rozpoznany lokal.
+- **Numer lokalu (wpisany ręcznie)** — wpisz numer, np. „42” albo „ZGN”.
+- **Konto lokalu** — dla lokalu z literą (np. 17A): dopisujesz część po stałym prefiksie, np. 00017A; pod polem widać „W pliku księgowym: 204-00017A”. Numeru z literą nie wpiszesz w polu numeru.
+- **Pozostałe przychody** — wybierz wpis typu „Pozostałe przychody” z Kontrahentów.
+- **Do wyjaśnienia (235-1)** — specjalne konto wyjaśnień.
+- **Oznacz jako nierozpoznane** — pozycja trafi do „NIEROZPOZNANE” w pliku księgowym.
+- **Powiąż lokal** — zapisuje regułę lokalu z tej wpłaty, żeby kolejne rozpoznały się same.`,
+    },
+    {
+      id: 'wybierz-lokal',
+      tytul: 'Ramka „Wybierz lokal” (reguła z kilkoma lokalami)',
+      tresc: `
+Gdy reguła płatnika ma kilka lokali, zamiast numeru jest niebieska ramka „WYBIERZ LOKAL” z kafelkiem na każdy lokal (numer i konto). Kliknij właściwy — ramka robi się fioletowa „Lokal wybrany z reguły”. Nic nie jest wybrane z góry. „Wyczyść wybór lokalu” cofa wybór; „Edytuj powiązanie” dopisuje lokal do reguły bez wychodzenia z przeglądu. Wpłata bez wyboru trafia do „NIEROZPOZNANE”. Kafelek lokalu z literą bez konta w regule jest nieaktywny.`,
+    },
+    {
+      id: 'wydatki',
+      tytul: 'Decyzje przy wydatku',
+      tresc: `
+Wydatek trafia na konto kontrahenta albo do pozostałych kosztów:
+- **Akceptuj** rozpoznanego kontrahenta albo wybierz innego z listy („Szukaj kontrahenta po nazwie, NIP lub koncie…”).
+- **Pozostałe koszty** — wpis typu „Pozostałe koszty”.
+- **Oznacz jako nierozpoznane** — zostaje nierozpoznany (nie wpisze się żaden kontrahent).
+- **Dodaj nazwę alternatywną** (niebieski przycisk z ołówkiem) — zapisuje pisownię z wyciągu przy kontrahencie, więc następny miesiąc dopasuje się sam. Nie poprawiaj tekstu (nawet dziwnych spacji) — dopasowanie porównuje to, co przysyła bank.
+- **Dopasuj ponownie** (u góry listy) — po dodaniu brakującego kontrahenta AI przelicza jeszcze raz wydatki bez kontrahenta; Twoje ręczne decyzje zostają.`,
+    },
+    {
+      id: 'wstrzymane',
+      tytul: 'Wstrzymane do przeglądu — powody',
+      tresc: `
+Ramka „Wstrzymane do przeglądu” zbiera pozycje, których aplikacja celowo nie księguje sama:
+- **Storno** — bank cofnął wcześniejsze księgowanie; sprawdź, czego dotyczy.
+- **Księgowanie zbiorcze** — jedna kwota za kilku kontrahentów.
+- **Obciążenie rachunku wirtualnego (SWRK)** — np. zwrot wpłaty mieszkańcowi (wpłaty SWRK rozlicza Scalanie wpłat, obciążeń nie).
+- **Niepoprawne konto wpisu „Pozostałe przychody”** — popraw symbol konta w Kontrahentach.
+- **AI nie zwróciło odpowiedzi** — wskaż lokal ręcznie.
+- **Pole ucięte przez bank** — numer lokalu stoi na samym końcu pola o stałej długości (np. „103M43” → „103M4”). Brązowa ramka pokazuje pole; z dołączonego PDF aplikacja odczytuje pełne pole i, gdy numery się różnią, daje do wyboru kafelki „Z wyciągu” i „Z PDF”. Nic nie jest wybrane z góry. Dla stałego płatnika zapisz regułę („Nowa reguła” albo „Dopisz do istniejącej”) z opcjonalnym „Rozpoznany lokal” — np. odczytano 4, a lokal to 43.
+- **Numer z domowego adresu płatnika** — „M.89” przy innej ulicy niż wspólnoty to zwykle adres wpłacającego; wskaż właściwy lokal.
+- **Rozcięty numer** („lok1 0”), **lokal z literą bez konta** („17A”), **kod pocztowy sklejony z numerem** — ostrzeżenie mówi, co aplikacja podejrzewa.`,
+    },
+  ],
+};
+
+export const HISTORIA: PomocModul = {
+  id: 'historia',
+  tytul: 'Historia konwersji',
+  opis: 'Dziennik konwersji wyciągów (Konwerter → Historia): oś czasu po dniach i bankach, wyszukiwanie, eksport, czyszczenie.',
+  widoki: [],
+  sekcje: [
+    {
+      id: 'os-czasu',
+      tytul: 'Oś czasu historii',
+      tresc: `
+Konwerter → zakładka Historia: konwersje pogrupowane w dni, a w każdym dniu — w banki. Kliknięcie dnia go rozwija, przełącznik przy dniu rozwija wszystkie banki naraz. Wyszukiwarka po nazwie pliku. Z Pulpitu ikona zegara „Pokaż w historii” otwiera historię z wpisaną nazwą pliku. Pod tabelą w Konwersji jest skrót „Historia z ostatnich 30 dni” z przyciskiem „Pełna historia”. Każda konwersja zapisuje wspólnotę, bank, typ konta, pliki i ewentualny błąd.`,
+    },
+    {
+      id: 'wyczysc',
+      tytul: 'Wyczyść historię',
+      tresc: `
+„Wyczyść historię” usuwa tylko dziennik konwersji — **stan Pulpitu (pliki księgowe i oznaczenia DOM) zostaje**. Historia jest wspólna dla całego biura, więc czyszczenie kasuje ją wszystkim — zastanów się dwa razy. Historię można też wyeksportować i zaimportować z pliku. Odczyty liczników, Mailing i Podpis kwalifikowany mają własne historie w swoich modułach.`,
+    },
+  ],
+};

@@ -14,6 +14,7 @@ import Select from '../components/Select';
 import Loader from '../components/Loader';
 import UsersCard from '../components/UsersCard';
 import ArchiwumCard from '../components/ArchiwumCard';
+import AsystentAdminCard from '../asystent/AsystentAdminCard';
 import AdminPasswordModal, { isAdminUnlocked } from '../components/AdminPasswordModal';
 import { FormField, FormRow, FormSection } from '../components/FormSection';
 import { PodpisKartaUstawienia } from '../components/PodpisKarta';
@@ -465,7 +466,10 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{pozwySadowe}', String(counts.pozwySadowe))
       .replace('{pozwyStawki}', String(counts.pozwyStawki))
       .replace('{archiwumPliki}', String(counts.archiwumPliki))
-      .replace('{adresyDokumenty}', String(counts.adresyDokumenty));
+      .replace('{adresyDokumenty}', String(counts.adresyDokumenty))
+      .replace('{asystentRozmowy}', String(counts.asystentRozmowy))
+      .replace('{asystentWiadomosci}', String(counts.asystentWiadomosci))
+      .replace('{asystentZuzycie}', String(counts.asystentZuzycie));
   };
 
   const handleDownloadInstaller = async () => {
@@ -906,6 +910,9 @@ const Settings: React.FC<SettingsProps> = ({
               className="settings-control"
             />
           </FormSection>
+
+          {/* Asystent AI — its model and the office's monthly limit (shared), this month's cost, answers to fix */}
+          <AsystentAdminCard language={language} />
 
           {/* e-Deklaracje and ZUS — which service signed documents go to (machine-local, test by default) */}
           <EDeklaracjeUstawienia language={language} />

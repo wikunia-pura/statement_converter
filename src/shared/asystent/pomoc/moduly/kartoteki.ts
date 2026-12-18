@@ -1,0 +1,111 @@
+import type { PomocModul } from '../index';
+
+export const ADRESY: PomocModul = {
+  id: 'adresy',
+  tytul: 'Adresy (wspólnoty)',
+  opis: 'Kartoteka wspólnot: rachunki, typy kont, reguły lokali, zarząd, jednostki ZGN, dane podatkowe, powierzchnie, uchwały o wyborze zarządu.',
+  widoki: ['adresy'],
+  sekcje: [
+    {
+      id: 'zakladki',
+      tytul: 'Zakładki Adresów',
+      tresc: `
+Adresy mają trzy zakładki: **Adresy wspólnot** (lista wspólnot), **Typy kont wspólnoty** i **Jednostki ZGN** (adresaci maili o zmianach stawek i ich pełnomocnicy). Lista ma wyszukiwarkę (nazwa, nazwa alternatywna, SWRK) i filtry „Braki informacji” (np. „Z brakami”, „Jednostka ZGN”) — rząd przycisków z liczbami. Import/eksport adresów do pliku TXT przenosi przypisania lokali i typy kont.`,
+    },
+    {
+      id: 'typy-kont',
+      tytul: 'Typy kont wspólnoty',
+      tresc: `
+Typ konta (np. „Eksploatacja”, „Fundusz remontowy”) to para symboli do pliku księgowego: **symbol konta bankowego** (np. 131-1) i **prefiks kont lokali** (np. 204). Konto lokalu powstaje z prefiksu i numeru lokalu dopełnionego zerami, np. 204-000031. Dokładnie jeden typ jest domyślny — używany, gdy rachunek nie ma przypisanego typu. W Konwerterze lista „Typ konta” pokazuje „nazwa (symbol)”, np. „Eksploatacja (131-1)”, a nazwa typu trafia do nazwy pliku wynikowego. Typy kont można importować i eksportować.`,
+    },
+    {
+      id: 'formularz',
+      tytul: 'Formularz adresu',
+      tresc: `
+„Edytuj” przy wspólnocie otwiera formularz ze zwiniętymi sekcjami (nagłówek mówi, co w środku); nowy adres otwiera się rozwinięty. Najważniejsze pola:
+- **Numery rachunków** wspólnoty, każdy z **typem konta** — po nich Konwerter i „Znajdź pliki księgowe” rozpoznają wspólnotę i konto. Zły rachunek = wyciąg w złej wspólnocie. Numer rachunku może należeć tylko do jednej wspólnoty.
+- **Bank** (opcjonalnie) — wtedy w Konwerterze wspólnota pokazuje się tylko przy plikach tego banku.
+- **Nazwy alternatywne** i identyfikatory **SWRK** (rachunków wirtualnych wspólnoty).
+- **Jednostka ZGN** (albo „Wspólnota nie ma jednostki ZGN”) — „Zarządzaj jednostkami” otwiera słownik w okienku.
+- **Zarząd** i **Reguły numeru lokalu** — zapisują się razem z adresem przyciskiem „Zapisz”.
+- **Dane identyfikacyjne (podatkowe)**: NIP (sprawdzana suma kontrolna), REGON, pełna nazwa, siedziba, urząd skarbowy z kodem, telefon, e-mail — korzystają z nich CIT, PIT, DN-1, ZUS i Pozwy. „Zasil danymi z DN-1” jednorazowo wypełnia puste pola z deklaracji.
+- **Powierzchnie**: całkowita, M.St. Warszawa, pożytki (z przełącznikami „Miasto nie ma tu lokali” / „Wspólnota nie ma pożytków”) — plany gospodarcze biorą nagłówek stąd.`,
+    },
+    {
+      id: 'reguly-lokali',
+      tytul: 'Reguły numeru lokalu',
+      tresc: `
+Reguła rozpoznaje płatnika po **frazie** z opisu przelewu (najczęściej nazwisku) i mówi, na który lokal księgować. Otwierasz je przyciskiem „Reguły lokali” w wierszu wspólnoty albo w formularzu adresu.
+- Reguła może mieć **kilka fraz** i **kilka lokali** („Dodaj kolejny lokal”) — wtedy wpłata czeka w Przeglądzie transakcji na wybór lokalu z kafelków. Pierwszy lokal na liście to pierwszy kafelek.
+- **Konto lokalu (opcjonalnie)** — własne konto zamiast prefiks + numer. Dla lokalu z literą (17A) jest wymagane.
+- **Rozpoznany lokal (opcjonalnie)** — reguła zadziała tylko wtedy, gdy z przelewu odczytano właśnie ten numer (przydatne przy polu uciętym przez bank: odczytano 4, a lokal to 43).
+- Kolejność ważności: Twój ręczny wpis w przeglądzie > konto z reguły > konto domyślne. Zmiana reguły działa od najbliższej konwersji.
+- Lista reguł ma wyszukiwarkę (fraza, numer lokalu, rozpoznany lokal).`,
+    },
+    {
+      id: 'zarzad',
+      tytul: 'Zarząd i uchwały o wyborze zarządu',
+      tresc: `
+Przycisk „Zarząd” w wierszu wspólnoty (liczba = liczba uchwał) otwiera skład zarządu: imię, nazwisko i opcjonalny e-mail do zawiadomień (członkowie z e-mailem mogą być adresatami mailingu i dodają się sami do spotkań wspólnoty). Pod składem jest lista **„Uchwały o wyborze zarządu”**: „Dodaj uchwałę” (PDF, JPG lub PNG do 10 MB, opcjonalnie numer i data) zapisuje od razu, do chmury, widoczne dla całego biura. Przy uchwale: „Podgląd”, „Pobierz kopię”, „Zmień numer i datę”. Uchwałę dodasz tylko do zapisanego adresu; usunięcie adresu usuwa też jego uchwały.`,
+    },
+    {
+      id: 'zgn',
+      tytul: 'Jednostki ZGN i pełnomocnicy',
+      tresc: `
+Zakładka „Jednostki ZGN”: nazwa i e-mail jednostki, licznik wspólnot, pełnomocnicy (z e-mailem do zawiadomień). Jedna jednostka obsługuje wiele wspólnot — zmiana e-maila działa od razu dla wszystkich. Wspólnota bez jednostki ZGN nie może być adresatem mailingu o zaliczkach. Usunięcie jednostki nie usuwa adresów (tracą adresata — aplikacja ostrzega). Wyszukiwarka: nazwa, e-mail, pełnomocnik, wspólnota.`,
+    },
+  ],
+};
+
+export const KONTRAHENCI: PomocModul = {
+  id: 'kontrahenci',
+  tytul: 'Kontrahenci',
+  opis: 'Słownik kontrahentów do dopasowania wydatków i pozostałych przychodów/kosztów: typ, konto, nazwy alternatywne, NIP, import z DOM.',
+  widoki: ['kontrahenci'],
+  sekcje: [
+    {
+      id: 'wpis',
+      tytul: 'Wpis kontrahenta i jego typ',
+      tresc: `
+Każdy kontrahent ma nazwę, **konto** (symbol z planu kont, np. 201-00001 albo 760-500), opcjonalnie NIP, **nazwy alternatywne** oraz jeden lub kilka **typów**:
+- **Kontrahent** — dostawcy i firmy; dopasowuje się do **wydatków**.
+- **Pozostałe koszty** — wydatki na konto kosztów (np. „Prowizje bankowe”).
+- **Pozostałe przychody** — wpłaty spoza lokali (np. odsetki, najem części wspólnych).
+
+Typ decyduje, w którą stronę wpis może się dopasować — wpis „Pozostałe przychody” nigdy nie przypisze się do wydatku i odwrotnie. Firma może mieć kilka typów naraz (np. dostawca prądu, który czasem zwraca nadpłatę).`,
+    },
+    {
+      id: 'nazwy-alternatywne',
+      tytul: 'Nazwy alternatywne — jak nauczyć dopasowania',
+      tresc: `
+Banki zapisują nazwy różnie (dodatkowe spacje, ucięty człon, inna kolejność). Dopasowanie działa po **całych słowach** nazwy i nazw alternatywnych. Najprościej dodać pisownię z wyciągu w Przeglądzie transakcji przyciskiem „Dodaj nazwę alternatywną” — trafia na stałe do kartoteki. Można też edytować nazwy alternatywne tutaj, w formularzu kontrahenta. Nie poprawiaj pisowni z banku — im wierniej, tym pewniej. Po zmianie listy kontrahentów pamięć dopasowań AI się czyści, bo nowy wpis może być lepszym dopasowaniem.`,
+    },
+    {
+      id: 'import',
+      tytul: 'Import i eksport',
+      tresc: `
+„Import z DOM” wczytuje plan kont z systemu DOM i dopasowuje istniejące wpisy **po nazwie** (dwa różne konta o tej samej nazwie dostają dopisek „(1)”, „(2)”; ponowny import tego samego pliku tylko odświeża). „Import z FileFunky” dopasowuje **po numerze konta**. Eksport zapisuje wszystkie nazwy alternatywne i typ.`,
+    },
+  ],
+};
+
+export const BANKI: PomocModul = {
+  id: 'banki',
+  tytul: 'Banki',
+  opis: 'Banki i przypisane im konwertery oraz prefiksy rachunków (dla Homebankingu).',
+  widoki: ['banki'],
+  sekcje: [
+    {
+      id: 'bank',
+      tytul: 'Dodawanie banku',
+      tresc: `
+„Dodaj Bank”: nazwa banku i **konwerter** z listy (Santander XML, PKO BP MT940, BNP XML, Alior, PKO Biznes, PKO SA, ING, BOŚ XML, Bank Pocztowy MT940). Ten bank wybierasz potem w Konwerterze. Import banków dopasowuje po nazwie i aktualizuje istniejący wpis.`,
+    },
+    {
+      id: 'prefiksy',
+      tytul: 'Prefiksy rachunku',
+      tresc: `
+Pole „Prefixy rachunku” to kod banku z numeru rachunku (druga grupa cyfr, np. 1020 dla PKO BP, albo trzecia — numer oddziału). Korzysta z niego **Homebanking**, gdy rachunku nadawcy nie ma w Adresach. Bank bez prefiksów ma dopisek „tylko rachunki z Adresów”.`,
+    },
+  ],
+};

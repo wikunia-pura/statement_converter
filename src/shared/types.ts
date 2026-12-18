@@ -7,6 +7,7 @@ import type { ZusSrodowisko, ZusWysylka } from './zus-ewd';
 import type { EDeklaracjeSrodowisko, EDeklaracjeWysylka } from './e-deklaracje';
 import type { Pozew, PozwyStawkaZapis } from './pozwy';
 import type { AdresDokument } from './adres-dokumenty';
+import type { AsystentRozmowaZWiadomosciami, AsystentUstawienia, AsystentZuzycieWpis } from './asystent/typy';
 
 export interface Bank {
   id: number;
@@ -3203,6 +3204,15 @@ export interface BackupData {
      */
     adresyDokumenty?: AdresDokument[];
     /**
+     * The AI assistant's conversations, each with its messages in `wiadomosci`.
+     * Absent in backups written before the assistant existed.
+     */
+    asystentRozmowy?: AsystentRozmowaZWiadomosciami[];
+    /** What each answer cost — kept apart, so the monthly limit survives a deleted conversation. */
+    asystentZuzycie?: AsystentZuzycieWpis[];
+    /** The office's monthly limit; null when nobody has changed the default. */
+    asystentUstawienia?: AsystentUstawienia | null;
+    /**
      * Only the `PORTABLE_SETTINGS`. Backups written before the list existed carry
      * every setting, the machine-local ones too — a restore ignores those.
      */
@@ -3270,6 +3280,9 @@ export interface BackupCounts {
   pozwyStawki: number;
   archiwumPliki: number;
   adresyDokumenty: number;
+  asystentRozmowy: number;
+  asystentWiadomosci: number;
+  asystentZuzycie: number;
 }
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -3319,6 +3332,9 @@ export function countBackup(data: BackupData): BackupCounts {
     pozwyStawki: data.data.pozwyStawki?.length ?? 0,
     archiwumPliki: data.data.archiwumPliki?.length ?? 0,
     adresyDokumenty: data.data.adresyDokumenty?.length ?? 0,
+    asystentRozmowy: data.data.asystentRozmowy?.length ?? 0,
+    asystentWiadomosci: (data.data.asystentRozmowy ?? []).reduce((n, r) => n + (r.wiadomosci?.length ?? 0), 0),
+    asystentZuzycie: data.data.asystentZuzycie?.length ?? 0,
   };
 }
 
@@ -3739,6 +3755,16 @@ export const IPC_CHANNELS = {
   // Pliki z historii w chmurze: what Settings shows about the cloud copies
   ARCHIWUM_STAN: 'archiwum:stan',
   ARCHIWUM_POBIERANIE_ANULUJ: 'archiwum:pobieranie-anuluj',
+  // Asystent AI: asking (the answer streams as 'asystent:zdarzenie'), conversations, the limit
+  ASYSTENT_ZAPYTAJ: 'asystent:zapytaj',
+  ASYSTENT_ZATRZYMAJ: 'asystent:zatrzymaj',
+  ASYSTENT_ROZMOWY: 'asystent:rozmowy',
+  ASYSTENT_WIADOMOSCI: 'asystent:wiadomosci',
+  ASYSTENT_USUN_ROZMOWE: 'asystent:usun-rozmowe',
+  ASYSTENT_OCEN: 'asystent:ocen',
+  ASYSTENT_LIMIT: 'asystent:limit',
+  ASYSTENT_ADMIN_STAN: 'asystent:admin-stan',
+  ASYSTENT_USTAW: 'asystent:ustaw',
 } as const;
 
 /**

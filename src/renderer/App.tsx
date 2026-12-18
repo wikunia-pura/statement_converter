@@ -37,6 +37,9 @@ import ArchiwumPobieranieModal from './components/ArchiwumPobieranieModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import { NotificationProvider } from './components/Notifications';
 import TipLayer from './components/TipLayer';
+import { AsystentProvider } from './asystent/AsystentContext';
+import { AsystentNavItem, AsystentWarstwa } from './asystent/AsystentWarstwa';
+import type { CelLinku } from '../shared/asystent/markdown';
 import { ConversionSessionProvider } from './conversionSession';
 import { translations, Language } from './translations';
 import { setIpcErrorLanguage } from './ipcError';
@@ -187,6 +190,8 @@ const DEFAULT_SIDEBAR_ORDER = [
   'kontrahenci',
   'banki',
   'divider',
+  'asystent',
+  'divider',
   'conowego',
   'settings',
 ] as const;
@@ -219,16 +224,26 @@ function resolveSidebarOrder(saved: string[] | null): {
     }
   }
   let previous: MenuView | null = null;
-  for (const id of DEFAULT_SIDEBAR_ORDER) {
-    if (id === SIDEBAR_DIVIDER) continue;
+  DEFAULT_SIDEBAR_ORDER.forEach((id, i) => {
+    if (id === SIDEBAR_DIVIDER) return;
     if (!seen.has(id)) {
-      const at = previous ? order.indexOf(previous) : -1;
-      if (at >= 0) order.splice(at + 1, 0, id);
-      else order.push(id);
+      const next = DEFAULT_SIDEBAR_ORDER[i + 1];
+      const ownSection = DEFAULT_SIDEBAR_ORDER[i - 1] === SIDEBAR_DIVIDER && next === SIDEBAR_DIVIDER;
+      const following = DEFAULT_SIDEBAR_ORDER.slice(i + 1).find((v) => v !== SIDEBAR_DIVIDER && seen.has(v));
+      const before = ownSection && following ? order.indexOf(following) : -1;
+      if (before >= 0) {
+        // A view that is a section of its own (the assistant) joins as one,
+        // above the view it precedes by default — not inside a neighbour's section.
+        order.splice(before, 0, SIDEBAR_DIVIDER, id, SIDEBAR_DIVIDER);
+      } else {
+        const at = previous ? order.indexOf(previous) : -1;
+        if (at >= 0) order.splice(at + 1, 0, id);
+        else order.push(id);
+      }
       seen.add(id);
     }
     previous = id;
-  }
+  });
   return { order, hidden };
 }
 
@@ -631,6 +646,9 @@ const App: React.FC = () => {
   /** Kept as the old name so every existing call site reads unchanged. */
   const setCurrentView = (view: View) => navigate(view);
 
+  /** A "Przejdź do …" link in an assistant's answer (already checked against the app's views). */
+  const openAsystentLink = (cel: CelLinku) => navigate(cel.widok as View, cel.zakladka);
+
   /** The Księgowania month, remembered on this machine for the next visit. */
   const changeKsiegMonth = (monthKey: string) => {
     setKsiegMonth(monthKey);
@@ -975,6 +993,14 @@ const App: React.FC = () => {
       onClick: () => setCurrentView('kontrahenci'),
     },
     banki: { id: 'banki', icon: 'building', label: t.banki, onClick: () => setCurrentView('banki') },
+    asystent: {
+      id: 'asystent',
+      icon: 'bot',
+      label: t.asyTytul,
+      title: t.asyNavTip,
+      // The sidebar draws this one as AsystentNavItem, which toggles the panel.
+      onClick: () => undefined,
+    },
     conowego: {
       id: 'conowego',
       icon: 'sparkles',
@@ -1067,6 +1093,7 @@ const App: React.FC = () => {
       closeItem={closeItem}
       leaveGuard={leaveGuard}
     >
+    <AsystentProvider>
     {splash}
     {/* The Converter tab's run of conversions: here, not in the view, so leaving
         the view mid-batch does not stop it (see conversionSession.tsx). */}
@@ -1127,6 +1154,8 @@ const App: React.FC = () => {
           {tidyDividers(sidebarEntries).map((item, index) =>
             item === SIDEBAR_DIVIDER ? (
               <div key={`divider-${index}`} className="nav-divider" />
+            ) : item.id === 'asystent' ? (
+              <AsystentNavItem key={item.id} icon={item.icon} label={item.label} title={item.title} />
             ) : (
               <NavItem
                 key={item.id}
@@ -1518,10 +1547,18 @@ const App: React.FC = () => {
         />
       )}
       <Footer language={language} appVersion={appVersion} />
+      {/* The assistant over every view: the mascot in the corner and its panel. */}
+      <AsystentWarstwa
+        language={language}
+        widok={currentView}
+        zakladka={nav.stack[nav.index].tab}
+        onNawiguj={openAsystentLink}
+      />
       {/* Every `data-tip` hover hint in the app is shown by this one layer. */}
       <TipLayer />
     </div>
     </ConversionSessionProvider>
+    </AsystentProvider>
     </NavigationProvider>
     </LoaderTextContext.Provider>
     </NotificationProvider>

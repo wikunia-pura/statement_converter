@@ -1,0 +1,348 @@
+/**
+ * What the assistant may look at in the app, as tools the model calls.
+ *
+ * READ ONLY, every one of them: the assistant explains and points the way, it
+ * never changes data (Wiktor's decision). A tool returns compact plain text —
+ * just enough to answer, capped in rows — and the model gets it only when it
+ * asks, so a question about how a button works sends none of the office's data.
+ *
+ * Each call also yields a line for the person ("Sprawdziłem: kontrahenci —
+ * „ENERGA”"), shown under the answer, so it is always visible what the answer
+ * is based on.
+ */
+
+import type Anthropic from '@anthropic-ai/sdk';
+import { POMOC, modulPomocy, szukajWPomocy, tekstModulu } from '../../shared/asystent/pomoc';
+import type { AsystentEkran, AsystentSprawdzenie } from '../../shared/asystent/typy';
+import type { Adres, Bank, ConversionHistory, Kontrahent } from '../../shared/types';
+import {
+  attributeToStatementMonths,
+  currentMonthKey,
+  groupByAddress,
+  toBookingRows,
+  type AddressBookingGroup,
+} from '../../shared/bookings';
+import { mappingPhrases, mappingTargets } from '../../shared/apartment-mapping';
+
+/** The reads the tools need — the DatabaseService's, injected so a test can fake them. */
+export interface ZrodlaDanych {
+  kontrahenci(): Promise<Kontrahent[]>;
+  adresy(): Promise<Adres[]>;
+  banki(): Promise<Bank[]>;
+  historia(): Promise<ConversionHistory[]>;
+  pulpit(): Promise<PulpitDane>;
+}
+
+/** What the Pulpit is built from — the same reads as the view. */
+export interface PulpitDane {
+  konwersje: ConversionHistory[];
+  adresy: Adres[];
+  priorytety: Parameters<typeof groupByAddress>[3];
+  uwagi: Parameters<typeof groupByAddress>[4];
+  pliki: Parameters<typeof groupByAddress>[5];
+  banki: Bank[];
+  nieksiegowalne: Parameters<typeof groupByAddress>[7];
+}
+
+export interface WynikNarzedzia {
+  tresc: string;
+  sprawdzenie: AsystentSprawdzenie | null;
+  /** `oznacz_brak_wiedzy`: the answer is an "I don't know". */
+  nieWiem?: boolean;
+}
+
+const MAX_WIERSZY = 15;
+
+const DIAKRYTYKI: Record<string, string> = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
+const norm = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[ąćęłńóśźż]/g, (c) => DIAKRYTYKI[c] ?? c)
+    .replace(/\s+/g, ' ')
+    .trim();
+const tylkoCyfry = (text: string) => text.replace(/\D/g, '');
+
+/** Every word of the phrase occurs in the text (diacritics and case aside); digits also match without spaces. */
+function pasuje(fraza: string, ...pola: (string | null | undefined)[]): boolean {
+  const tekst = norm(pola.filter(Boolean).join(' | '));
+  const cyfry = tylkoCyfry(fraza);
+  if (cyfry.length >= 6 && tylkoCyfry(tekst).includes(cyfry)) return true;
+  return norm(fraza)
+    .split(' ')
+    .filter((w) => w.length > 0)
+    .every((w) => tekst.includes(w));
+}
+
+const s = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+// ---------------------------------------------------------------------------
+// Definitions, as the API takes them
+// ---------------------------------------------------------------------------
+
+export const NARZEDZIA: Anthropic.Tool[] = [
+  {
+    name: 'czytaj_pomoc',
+    description:
+      'Czyta cały moduł bazy wiedzy FileFunky (jak działa dana część aplikacji). Użyj, gdy pytanie dotyczy modułu innego niż ten już podany w instrukcji, albo gdy potrzebujesz szczegółów. Id modułów są w spisie treści.',
+    input_schema: {
+      type: 'object',
+      properties: { modul: { type: 'string', enum: POMOC.map((m) => m.id), description: 'Id modułu ze spisu treści.' } },
+      required: ['modul'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'szukaj_w_pomocy',
+    description:
+      'Szuka fragmentów bazy wiedzy po słowach (bez AI). Zwraca najlepiej pasujące sekcje z różnych modułów. Użyj, gdy nie wiesz, w którym module jest odpowiedź.',
+    input_schema: {
+      type: 'object',
+      properties: { fraza: { type: 'string', description: 'Kilka słów kluczowych po polsku.' } },
+      required: ['fraza'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'kontrahenci',
+    description:
+      'Szuka kontrahentów w słowniku Kontrahenci (nazwa, nazwy alternatywne, numer konta, NIP) i zwraca ich typy i dane. Tylko odczyt. Użyj, gdy pytanie dotyczy konkretnego kontrahenta.',
+    input_schema: {
+      type: 'object',
+      properties: { fraza: { type: 'string', description: 'Fragment nazwy, numeru konta albo NIP.' } },
+      required: ['fraza'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'wspolnoty',
+    description:
+      'Szuka wspólnot w Adresach (nazwa, nazwy alternatywne, numer konta) i zwraca ich konta, bank i reguły lokali (frazy płatników przypisane do lokali). Tylko odczyt. Użyj, gdy pytanie dotyczy konkretnej wspólnoty albo reguły lokalu.',
+    input_schema: {
+      type: 'object',
+      properties: { fraza: { type: 'string', description: 'Fragment nazwy wspólnoty albo numeru konta.' } },
+      required: ['fraza'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'pulpit',
+    description:
+      'Stan księgowań z Pulpitu dla miesiąca: które wspólnoty są zaksięgowane, które czekają, które mają błędy, priorytety, oznaczenia „nieksięgowalna”. Tylko odczyt. Użyj przy pytaniach o stan pracy w danym miesiącu albo o konkretną wspólnotę na Pulpicie.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        miesiac: { type: 'string', description: 'Miesiąc w formacie RRRR-MM; domyślnie bieżący.' },
+        wspolnota: { type: 'string', description: 'Opcjonalnie fragment nazwy wspólnoty, żeby zawęzić listę.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'historia_konwersji',
+    description:
+      'Ostatnie konwersje z widoku Historia (data, plik, bank, wspólnota, status, komunikat błędu). Tylko odczyt. Użyj, gdy pytanie dotyczy konkretnej konwersji albo błędu, który się pojawił.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        fraza: { type: 'string', description: 'Opcjonalnie fragment nazwy pliku, banku albo wspólnoty.' },
+        dni: { type: 'number', description: 'Z ilu ostatnich dni; domyślnie 30.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'biezacy_ekran',
+    description:
+      'Dane z ekranu, który użytkownik ma teraz otwarty (np. przegląd transakcji z wyciągu: wstrzymane wpłaty i powody wstrzymania). Użyj, gdy pytanie dotyczy „tej” transakcji, „tego” wyciągu albo tego, co użytkownik widzi.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'oznacz_brak_wiedzy',
+    description:
+      'Wywołaj, gdy baza wiedzy ani dane z narzędzi nie odpowiadają na pytanie i musisz powiedzieć, że nie wiesz. Oznacza odpowiedź do uzupełnienia bazy wiedzy. Potem napisz użytkownikowi, że nie wiesz i do kogo się zwrócić.',
+    input_schema: {
+      type: 'object',
+      properties: { powod: { type: 'string', description: 'Czego brakuje w bazie wiedzy, jednym zdaniem.' } },
+      required: ['powod'],
+      additionalProperties: false,
+    },
+  },
+];
+
+// ---------------------------------------------------------------------------
+// The tools
+// ---------------------------------------------------------------------------
+
+function czytajPomoc(input: Record<string, unknown>): WynikNarzedzia {
+  const modul = modulPomocy(s(input.modul));
+  if (!modul) return { tresc: `Nie ma modułu „${s(input.modul)}”. Dostępne: ${POMOC.map((m) => m.id).join(', ')}.`, sprawdzenie: null };
+  return { tresc: tekstModulu(modul), sprawdzenie: null };
+}
+
+function szukajPomocy(input: Record<string, unknown>): WynikNarzedzia {
+  const wyniki = szukajWPomocy(s(input.fraza), 6);
+  if (wyniki.length === 0) return { tresc: 'Brak pasujących sekcji.', sprawdzenie: null };
+  return {
+    tresc: wyniki.map((w) => `- [${w.modulId}#${w.sekcjaId}] ${w.modulTytul} → ${w.sekcjaTytul}: ${w.fragment}`).join('\n'),
+    sprawdzenie: null,
+  };
+}
+
+async function kontrahenci(input: Record<string, unknown>, z: ZrodlaDanych): Promise<WynikNarzedzia> {
+  const fraza = s(input.fraza);
+  const sprawdzenie = { narzedzie: 'kontrahenci', opis: `Kontrahenci: „${fraza}”` };
+  if (!fraza) return { tresc: 'Podaj frazę.', sprawdzenie: null };
+  const lista = (await z.kontrahenci()).filter((k) =>
+    pasuje(fraza, k.nazwa, (k.alternativeNames ?? []).join(' '), k.kontoKontrahenta, k.nip),
+  );
+  if (lista.length === 0) return { tresc: `Brak kontrahenta pasującego do „${fraza}” w słowniku Kontrahenci.`, sprawdzenie };
+  const wiersze = lista.slice(0, MAX_WIERSZY).map((k) =>
+    [
+      `- ${k.nazwa}`,
+      `typy: ${(k.typy ?? []).join(', ') || 'Kontrahent'}`,
+      k.kontoKontrahenta ? `konto: ${k.kontoKontrahenta}` : 'konto: brak',
+      k.nip ? `NIP: ${k.nip}` : null,
+      k.alternativeNames?.length ? `nazwy alternatywne: ${k.alternativeNames.join('; ')}` : null,
+    ]
+      .filter(Boolean)
+      .join(' | '),
+  );
+  const reszta = lista.length > MAX_WIERSZY ? `\n…i ${lista.length - MAX_WIERSZY} więcej — zawęź frazę.` : '';
+  return { tresc: wiersze.join('\n') + reszta, sprawdzenie };
+}
+
+async function wspolnoty(input: Record<string, unknown>, z: ZrodlaDanych): Promise<WynikNarzedzia> {
+  const fraza = s(input.fraza);
+  const sprawdzenie = { narzedzie: 'wspolnoty', opis: `Adresy: „${fraza}”` };
+  if (!fraza) return { tresc: 'Podaj frazę.', sprawdzenie: null };
+  const [adresy, banki] = await Promise.all([z.adresy(), z.banki()]);
+  const lista = adresy.filter((a) =>
+    pasuje(fraza, a.nazwa, (a.alternativeNames ?? []).join(' '), (a.accountNumbers ?? []).join(' ')),
+  );
+  if (lista.length === 0) return { tresc: `Brak wspólnoty pasującej do „${fraza}” w Adresach.`, sprawdzenie };
+  const bankName = (id: number | null | undefined) => (id != null ? banki.find((b) => b.id === id)?.name ?? null : null);
+  const opis = lista.slice(0, 5).map((a) => {
+    const reguly = (a.apartmentMappings ?? []).map((m) => {
+      const cele = mappingTargets(m)
+        .map((t) => `lokal ${t.apartmentNumber}${t.kontoLokalu ? ` (konto ${t.kontoLokalu})` : ''}`)
+        .join(' albo ');
+      const rozpoznany = m.recognizedApartment ? `, tylko gdy odczytano lokal ${m.recognizedApartment}` : '';
+      return `  - frazy: ${mappingPhrases(m)
+        .map((p) => `„${p}”`)
+        .join(', ')} → ${cele}${rozpoznany}${m.note ? ` (notatka: ${m.note})` : ''}`;
+    });
+    return [
+      `- ${a.nazwa}${a.alternativeNames?.length ? ` (inne nazwy: ${a.alternativeNames.join('; ')})` : ''}`,
+      `  bank: ${bankName(a.bankId) ?? 'nie przypisano (wspólnota dostępna dla każdego banku)'}`,
+      `  konta: ${(a.accountNumbers ?? []).join(', ') || 'brak'}`,
+      reguly.length ? `  reguły lokali (${reguly.length}):\n${reguly.join('\n')}` : '  reguły lokali: brak',
+    ].join('\n');
+  });
+  const reszta = lista.length > 5 ? `\n…i ${lista.length - 5} więcej — zawęź frazę.` : '';
+  return { tresc: opis.join('\n') + reszta, sprawdzenie };
+}
+
+const STAN: Record<string, string> = {
+  missing: 'brak konwersji w tym miesiącu',
+  todo: 'pliki wygenerowane, czekają na zaksięgowanie w DOM',
+  partial: 'część plików zaksięgowana w DOM',
+  done: 'zaksięgowane',
+};
+
+function opisGrupy(g: AddressBookingGroup): string {
+  const czesci = [
+    g.nieksiegowalne ? 'oznaczona jako nieksięgowalna w tym miesiącu' : STAN[g.state] ?? g.state,
+    g.generated ? `plików księgowych: ${g.generated}, zaksięgowanych w DOM: ${g.booked}` : null,
+    g.errors ? `błędów: ${g.errors}` : null,
+    g.ready ? `wyciągów gotowych do konwersji: ${g.ready}` : null,
+    g.noPdf ? `bez PDF: ${g.noPdf}` : null,
+    g.priorityRank ? `priorytet nr ${g.priorityRank}` : null,
+    g.openUwagi ? `otwartych uwag: ${g.openUwagi}` : null,
+    g.lastBookingEverAt ? `ostatnio księgowana: ${g.lastBookingEverAt.slice(0, 10)}` : null,
+  ];
+  return `- ${g.unassigned ? 'Nieprzypisane (konwersje bez wspólnoty)' : g.nazwa}: ${czesci.filter(Boolean).join('; ')}`;
+}
+
+async function pulpit(input: Record<string, unknown>, z: ZrodlaDanych): Promise<WynikNarzedzia> {
+  const miesiac = /^\d{4}-\d{2}$/.test(s(input.miesiac)) ? s(input.miesiac) : currentMonthKey();
+  const fraza = s(input.wspolnota);
+  const sprawdzenie = { narzedzie: 'pulpit', opis: `Pulpit: ${miesiac}${fraza ? `, „${fraza}”` : ''}` };
+  const d = await z.pulpit();
+  const rows = attributeToStatementMonths(toBookingRows(d.konwersje, d.adresy), d.pliki ?? []);
+  const { groups, totals } = groupByAddress(rows, d.adresy, miesiac, d.priorytety, d.uwagi, d.pliki, d.banki, d.nieksiegowalne);
+  const wybrane = fraza ? groups.filter((g) => pasuje(fraza, g.nazwa)) : groups;
+  const naglowek = [
+    `Miesiąc ${miesiac}. Wspólnot na liście: ${totals.addresses} (zaksięgowane w DOM: ${totals.dom}, ${totals.domPercent}%)`,
+    `czekają na zaksięgowanie w DOM: ${totals.waiting}; bez żadnego pliku księgowego: ${totals.unbooked}`,
+    `z błędem konwersji: ${totals.withErrors}; z wyciągiem gotowym do konwersji: ${totals.ready}; bez plików: ${totals.noFiles}`,
+    `bez PDF: ${totals.noPdf}; nieksięgowalne w tym miesiącu: ${totals.excluded}`,
+    `Plików księgowych: ${totals.generated} (zaksięgowanych: ${totals.booked}, czeka: ${totals.todo}); nieudanych konwersji: ${totals.errors}`,
+  ].join('\n');
+  if (wybrane.length === 0) return { tresc: `${naglowek}\nBrak wspólnoty pasującej do „${fraza}”.`, sprawdzenie };
+  const limit = fraza ? 10 : 40;
+  const lista = wybrane.slice(0, limit).map(opisGrupy);
+  const reszta = wybrane.length > limit ? `\n…i ${wybrane.length - limit} więcej.` : '';
+  return { tresc: `${naglowek}\n${lista.join('\n')}${reszta}`, sprawdzenie };
+}
+
+async function historiaKonwersji(input: Record<string, unknown>, z: ZrodlaDanych): Promise<WynikNarzedzia> {
+  const fraza = s(input.fraza);
+  const dni = Math.min(Math.max(Number(input.dni) || 30, 1), 365);
+  const sprawdzenie = { narzedzie: 'historia_konwersji', opis: `Historia: ${dni} dni${fraza ? `, „${fraza}”` : ''}` };
+  const od = Date.now() - dni * 86_400_000;
+  const lista = (await z.historia())
+    .filter((h) => Date.parse(h.convertedAt) >= od)
+    .filter((h) => !fraza || pasuje(fraza, h.fileName, h.bankName, h.adresNazwa, h.converterName))
+    .sort((a, b) => b.convertedAt.localeCompare(a.convertedAt));
+  if (lista.length === 0) return { tresc: 'Brak konwersji w tym okresie.', sprawdzenie };
+  const wiersze = lista.slice(0, 20).map((h) =>
+    [
+      `- ${h.convertedAt.slice(0, 16).replace('T', ' ')}`,
+      h.fileName,
+      h.bankName,
+      h.adresNazwa ?? 'bez wspólnoty',
+      h.status === 'success' ? 'OK' : `BŁĄD: ${h.errorMessage ?? 'bez opisu'}`,
+    ].join(' | '),
+  );
+  const reszta = lista.length > 20 ? `\n…i ${lista.length - 20} więcej — zawęź frazę.` : '';
+  return { tresc: wiersze.join('\n') + reszta, sprawdzenie };
+}
+
+function biezacyEkran(ekran: AsystentEkran | null | undefined): WynikNarzedzia {
+  if (!ekran || !ekran.dane.trim()) {
+    return {
+      tresc: 'Ten ekran nie przekazuje asystentowi żadnych danych. Poproś użytkownika, żeby opisał, co widzi.',
+      sprawdzenie: { narzedzie: 'biezacy_ekran', opis: 'Bieżący ekran (bez danych)' },
+    };
+  }
+  return { tresc: `${ekran.tytul}\n${ekran.dane}`, sprawdzenie: { narzedzie: 'biezacy_ekran', opis: `Ekran: ${ekran.tytul}` } };
+}
+
+/** Runs one tool call. A failure is the tool's answer, not the conversation's end. */
+export async function wykonajNarzedzie(
+  nazwa: string,
+  input: Record<string, unknown>,
+  z: ZrodlaDanych,
+  ekran: AsystentEkran | null | undefined,
+): Promise<WynikNarzedzia> {
+  switch (nazwa) {
+    case 'czytaj_pomoc':
+      return czytajPomoc(input);
+    case 'szukaj_w_pomocy':
+      return szukajPomocy(input);
+    case 'kontrahenci':
+      return kontrahenci(input, z);
+    case 'wspolnoty':
+      return wspolnoty(input, z);
+    case 'pulpit':
+      return pulpit(input, z);
+    case 'historia_konwersji':
+      return historiaKonwersji(input, z);
+    case 'biezacy_ekran':
+      return biezacyEkran(ekran);
+    case 'oznacz_brak_wiedzy':
+      return { tresc: 'Zapisane. Teraz napisz użytkownikowi, że tego nie wiesz.', sprawdzenie: null, nieWiem: true };
+    default:
+      return { tresc: `Nie ma narzędzia „${nazwa}”.`, sprawdzenie: null };
+  }
+}

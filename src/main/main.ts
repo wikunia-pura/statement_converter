@@ -172,6 +172,7 @@ import { parsePodatkiXlsx } from './podatki/importXlsx';
 import { registerPitHandlers } from './podatki/pitHandlers';
 import { registerZusHandlers } from './podatki/zusHandlers';
 import { registerPozwyHandlers } from './pozwy/handlers';
+import { registerAsystentHandlers } from './asystent/handlers';
 import { archiwum } from './archiwum';
 import { opisProblemu, problemyDN1, zDataPodpisu } from '../shared/podatki';
 import { opisProblemuCit, przegladPozycjiCit, problemyCIT8Xml } from '../shared/podatki-cit';
@@ -4429,6 +4430,14 @@ function setupIpcHandlers() {
     // local, or under a folder configured here — never a network host nobody set up.
     sprawdzSciezke: (sciezka) => checkLocalPathString(sciezka, { networkRoots: configuredFolders() }),
     downloads: app.getPath('downloads'),
+  });
+
+  // ---- Asystent AI ----
+
+  registerAsystentHandlers({
+    database,
+    who: zebraniaWho,
+    apiKey: () => converterRegistry.getAnthropicApiKey(),
   });
 
   // ---- Podatki: ZUS ----

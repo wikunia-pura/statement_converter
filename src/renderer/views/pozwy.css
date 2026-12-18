@@ -62,15 +62,33 @@
 /* -------------------------- Month by month -------------------------- */
 /* Built on the statements' table (.zfin-table): one line a row, every row the same height,
    figures as narrow as they are, transfers hung under their month on the tree line. */
-.poz-mies-wrap { display: flex; flex-direction: column; gap: var(--s-3); }
-.poz-mies-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.poz-mies-wrap { display: flex; flex-direction: column; }
+/* The filters and the confirm-all button float with the header: stuck flush under the screen's head like the
+   header's own offset (see below), the header right under them. Its padding is the gap above the table. */
+.poz-mies-toolbar {
+  position: sticky;
+  top: calc(-1 * var(--s-8));
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) 0 var(--s-3);
+  background: var(--bg-surface);
+}
 .poz-mies-toolbar__end { margin-left: auto; }
 /* `clip`, not `hidden`: the frame keeps its round corners without becoming the scroller the sticky header would stick to. */
 .poz-mies-frame { border: 1px solid var(--border-default); border-radius: var(--r-md); overflow: clip; }
 /* The header stays in view down a long table, flush under the screen's head (see `.data-table thead th`). */
+/* The screen is as wide as the window (not the form's usual column) and the table exactly as wide as the screen,
+   so it never becomes a scroller of its own — a scroller would take the sticky header away from the page. The
+   figures take what they need, the payment's target takes the rest; only a line that does not fit even then is
+   cut with an ellipsis, whole on hover (the transfer's title first). */
+.poz-mies { width: 100%; }
+.poz-mies thead th:last-child { width: 100%; }
 .poz-mies thead th {
   position: sticky;
-  top: calc(-1 * var(--s-8));
+  top: calc(-1 * var(--s-8) + var(--poz-toolbar-h, 0px));
   z-index: 2;
   border-bottom: none;
   box-shadow: inset 0 -1px 0 var(--border-default);
@@ -86,20 +104,22 @@
 .poz-mies__month { width: 1%; white-space: nowrap; }
 .poz-mies__label { font-weight: 600; }
 .poz-mies__flag { margin-left: 6px; vertical-align: 1px; }
-.poz-mies__opening td { color: var(--text-secondary); }
-.poz-mies__opening .poz-mies__label { font-weight: 500; font-style: italic; }
+/* A year's opening balance: a faint accent wash, so the year's start reads at a glance. */
+.poz-mies__opening td { color: var(--text-secondary); background: color-mix(in srgb, var(--accent-subtle) 55%, transparent); }
+.poz-mies__opening .poz-mies__label { font-weight: 600; color: var(--text-primary); }
 
 /* Under a month: a transfer of it, as one quiet line — the day, then the title cut short. */
 .poz-mies__sub td { font-size: var(--fs-sm); }
 .poz-mies__sub.is-info td { color: var(--text-tertiary); }
-.poz-mies__transfer { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; max-width: 360px; }
+.poz-mies__transfer { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; flex: 0 3 auto; font-size: var(--fs-sm); color: var(--text-tertiary); }
+.poz-zal > .poz-mies__transfer { padding-left: var(--s-2); border-left: 1px solid var(--border-default); }
 .poz-mies__transfer-day { flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .poz-mies__transfer-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poz-mies__note { font-style: italic; color: var(--text-tertiary); white-space: nowrap; }
 .poz-mies__empty { padding: var(--s-4); text-align: center; color: var(--text-tertiary); }
 
 /* A payment's target, its confirmation and where it went — one line; what does not fit is cut, whole on hover. */
-.poz-zal { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.poz-zal { display: flex; align-items: center; gap: var(--s-2); min-width: 0; contain: inline-size; }
 .poz-zal + .poz-zal { margin-top: var(--s-1); }
 /* `contain: inline-size`: the chosen label (cut with an ellipsis) never sets the column's width, so the row's
    other parts are never pushed out of the frame — the select gives way down to its minimum instead. */
@@ -114,15 +134,16 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 1 1 140px;
+  flex: 0 1 auto;
   min-width: 0;
-  contain: inline-size;
   font-size: var(--fs-sm);
   color: var(--text-secondary);
 }
-.poz-zal__went > svg { flex-shrink: 0; }
 .poz-zal__went > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poz-zal__went.is-credit { color: var(--text-tertiary); font-style: italic; }
+
+/* The entry's screen uses the window's whole width: a table with long titles must not leave the sides empty. */
+.page-form.poz-page { max-width: none; }
 
 /* ------------------------------ The result ------------------------------ */
 .poz-result { display: flex; flex-direction: column; gap: var(--s-3); }

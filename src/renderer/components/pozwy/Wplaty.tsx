@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   MiesiacKey,
   PozewMiesiac,
@@ -51,12 +51,13 @@ const Kwota: React.FC<{ gr: number }> = ({ gr }) =>
   gr === 0 ? <span className="cell-empty">—</span> : <>{kwota(gr)}</>;
 
 /** A transfer in one line: its day and title (cut short, whole on hover). */
-const Przelew: React.FC<{ t: T; p: PozewPrzelew }> = ({ t, p }) => {
+const Przelew: React.FC<{ t: T; p: PozewPrzelew; kwota?: number }> = ({ t, p, kwota: gr }) => {
   const tytul = `„${p.tytul || t.pozNoTitle}”`;
   return (
-    <span className="poz-mies__transfer" data-tip={p.tytul ? tytul : undefined}>
+    <span className="poz-mies__transfer" data-tip={p.tytul ? `${dataLabel(p.data)} ${tytul}` : undefined}>
       <span className="poz-mies__transfer-day">{dataLabel(p.data)}</span>
       <span className="poz-mies__transfer-title">{tytul}</span>
+      {gr !== undefined && <span className="poz-mies__transfer-day">{kwota(gr)}</span>}
     </span>
   );
 };
@@ -74,8 +75,10 @@ const Zaliczenie: React.FC<{
   onWybor: (wybor: CelWyboru) => void;
   /** Set when the automatic target is to be checked: keeps it, as the user's own choice. */
   onPotwierdz?: () => void;
+  /** Show the payment's amount beside its transfer (when the month has several payments, the month's column adds them up). */
+  pokazKwote?: boolean;
   disabled: boolean;
-}> = ({ t, w, miesiace, wybor, nazwaPozycji, onWybor, onPotwierdz, disabled }) => {
+}> = ({ t, w, miesiace, wybor, nazwaPozycji, onWybor, onPotwierdz, pokazKwote, disabled }) => {
   const auto =
     w.wykryte.length === 1
       ? t.pozCelAutoTytul.replace('{miesiac}', miesiacLabel(w.wykryte[0]))
@@ -131,10 +134,10 @@ const Zaliczenie: React.FC<{
       )}
       {poszlo && (
         <span className={`poz-zal__went${zaliczone === 0 ? ' is-credit' : ''}`} data-tip={poszlo}>
-          <Icon name="arrow-right" size={11} />
           <span>{poszlo}</span>
         </span>
       )}
+      {w.przelew && <Przelew t={t} p={w.przelew} kwota={pokazKwote ? w.kwota : undefined} />}
     </div>
   );
 };
@@ -158,6 +161,20 @@ export const WplatyMiesiac: React.FC<{
 }> = ({ t, wynik, przypisania, nazwaPozycji, onPrzypisz, disabled, sprawdzono }) => {
   // The view's own state, never the entry's: filtering does not make the entry unsaved.
   const [filtr, setFiltr] = useState<Filtr>('wszystkie');
+  // The toolbar floats with the header under it: the header sticks right below the toolbar, whatever its height
+  // (it wraps in a narrow window), so the toolbar's height is handed to the CSS.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    const bar = toolbarRef.current;
+    if (!wrap || !bar || typeof ResizeObserver === 'undefined') return;
+    const set = () => wrap.style.setProperty('--poz-toolbar-h', `${bar.offsetHeight}px`);
+    set();
+    const observer = new ResizeObserver(set);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
 
   const miesiace = miesiaceDoWyboru(wynik);
   const wplatyMiesiaca = new Map<MiesiacKey, PozewWplata[]>();
@@ -226,7 +243,7 @@ export const WplatyMiesiac: React.FC<{
   // Confirming keeps where the payment goes now: the title's month, or the oldest debt.
   const potwierdz = (lista: PozewWplata[]) => lista.forEach((w) => onPrzypisz(w.id, w.cel));
 
-  const zaliczenie = (w: PozewWplata, wymaga: boolean) => (
+  const zaliczenie = (w: PozewWplata, wymaga: boolean, pokazKwote = false) => (
     <Zaliczenie
       t={t}
       w={w}
@@ -235,6 +252,7 @@ export const WplatyMiesiac: React.FC<{
       nazwaPozycji={nazwaPozycji}
       onWybor={(v) => onPrzypisz(w.id, v)}
       onPotwierdz={wymaga ? () => potwierdz([w]) : undefined}
+      pokazKwote={pokazKwote}
       disabled={disabled}
     />
   );
@@ -242,10 +260,9 @@ export const WplatyMiesiac: React.FC<{
   const wierszMiesiaca = (w: Wiersz) => {
     const { m } = w;
     const wymaga = new Set(w.doPotwierdzenia.map((x) => x.id));
-    // Transfers matched one by one hang under the month; the month's payments as a whole sit in its own row.
-    const wCalosci = w.wplaty.filter((x) => !x.przelew);
+    // Every payment of the month — a transfer matched one by one included — sits in the month's own row, its
+    // transfer written beside its target; only transfers shown for information hang under the month.
     const pod: Podwiersz[] = [
-      ...w.wplaty.flatMap((x) => (x.przelew ? [{ klucz: x.id, przelew: x.przelew, kwota: x.kwota, wplata: x }] : [])),
       ...(w.przelewyInfo
         ? m.przelewy.map((p, i) => ({ klucz: `${m.klucz}~${i}`, przelew: p, kwota: Math.round(p.kwota * 100), wplata: null }))
         : []),
@@ -266,6 +283,11 @@ export const WplatyMiesiac: React.FC<{
                 {f.tekst}
               </span>
             ))}
+            {(w.wplaty.some((x) => x.przelew) || (m.przelewy.length > 0 && !w.przelewyInfo)) && (
+              <span className="status-badge status-success poz-mies__flag" data-tip={t.pozZnalezionoWKsiegowaniachTip}>
+                {t.pozZnalezionoWKsiegowaniach}
+              </span>
+            )}
           </td>
           <td className="zfin-num">
             <Kwota gr={m.wn} />
@@ -278,26 +300,22 @@ export const WplatyMiesiac: React.FC<{
           </td>
           <td className="zfin-num">{kwota(m.saldoNar)}</td>
           <td className="poz-mies__target">
-            {wCalosci.map((x) => (
-              <React.Fragment key={x.id}>{zaliczenie(x, wymaga.has(x.id))}</React.Fragment>
+            {w.wplaty.map((x) => (
+              <React.Fragment key={x.id}>{zaliczenie(x, wymaga.has(x.id), w.wplaty.length > 1)}</React.Fragment>
             ))}
           </td>
         </tr>
         {pod.map((p, i) => (
           <tr
             key={p.klucz}
-            className={`is-subitem poz-mies__sub${p.wplata ? '' : ' is-info'}${i === pod.length - 1 ? ' is-last' : ''}`}
+            className={`is-subitem poz-mies__sub is-info${i === pod.length - 1 ? ' is-last' : ''}`}
           >
             <td colSpan={3}>
               <Przelew t={t} p={p.przelew} />
             </td>
             <td className="zfin-num">{kwota(p.kwota)}</td>
             <td />
-            {p.wplata ? (
-              <td className="poz-mies__target">{zaliczenie(p.wplata, wymaga.has(p.wplata.id))}</td>
-            ) : (
-              <td className="poz-mies__note">{t.pozPrzelewInfo}</td>
-            )}
+            <td className="poz-mies__note">{t.pozPrzelewInfo}</td>
           </tr>
         ))}
       </React.Fragment>
@@ -311,8 +329,8 @@ export const WplatyMiesiac: React.FC<{
   ];
 
   return (
-    <div className="poz-mies-wrap">
-      <div className="poz-mies-toolbar">
+    <div className="poz-mies-wrap" ref={wrapRef}>
+      <div className="poz-mies-toolbar" ref={toolbarRef}>
         <div className="zad-seg" role="group" aria-label={t.pozSecPayments}>
           {filtry.map((f) => (
             <button

@@ -636,7 +636,7 @@ export const PozewScreen: React.FC<{
       </div>
 
       <div className="content-body">
-        <div className="page-form">
+        <div className="page-form poz-page">
           <StawkiCallout t={t} locale={locale} stawki={stawki} onRetry={onStawkiRetry} onUzyj={onUzyjZapisanych} />
 
           {wycofane && (

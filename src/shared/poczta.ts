@@ -41,6 +41,9 @@ export const POCZTA_ZALACZNIK_MAX_BYTES = 5 * 1024 * 1024;
 /** The key of the team's own mailbox (`skrzynka_klucz` of its mails). */
 export const POCZTA_WSPOLNA = 'wspolna';
 
+/** At most this many proposed next steps are kept on a card. */
+export const POCZTA_KROKI_MAX = 4;
+
 /* -------------------------------- Types -------------------------------- */
 
 export interface PocztaZalacznik {
@@ -65,6 +68,8 @@ export interface PocztaAiKarta {
   termin: string | null;
   tytulZadania: string;
   opisZadania: string;
+  /** The proposed next steps, in the order to take them (short, imperative). Older cards have none. */
+  kroki: string[];
   /**
    * Only asked for mail read from a PERSONAL mailbox: whether the mail is a general
    * matter of the office (fine for the shared view) — false for anything private,
@@ -289,7 +294,7 @@ export type PocztaOryginalWynik =
   | { ok: true; html: string | null; tekst: string }
   | { ok: false; kod: 'auth' | 'siec' | 'uidvalidity' | 'brak' | 'inny'; blad: string };
 
-export type PocztaFiltr = 'do-przejrzenia' | 'moje' | 'przypisane' | 'zadania' | 'zamkniete' | 'automatyczne';
+export type PocztaFiltr = 'wszystkie' | 'do-przejrzenia' | 'moje' | 'przypisane' | 'zadania' | 'zamkniete' | 'automatyczne';
 
 /* ----------------------------- Pure rules ----------------------------- */
 
@@ -452,6 +457,8 @@ export function pasujeDoFiltra(
   const moj = mojEmail.trim().toLowerCase();
   const przypisany = (w.przypisanyEmail ?? '').trim().toLowerCase();
   switch (filtr) {
+    case 'wszystkie':
+      return true;
     case 'do-przejrzenia':
       return w.status === 'nowa';
     case 'moje':
@@ -514,6 +521,12 @@ export function walidujKarteAi(
     termin,
     tytulZadania: tekst(r.tytulZadania, 160),
     opisZadania: tekst(r.opisZadania, 4000),
+    kroki: Array.isArray(r.kroki)
+      ? r.kroki
+          .map((k) => tekst(k, 200))
+          .filter((k) => k !== '')
+          .slice(0, POCZTA_KROKI_MAX)
+      : [],
     ...(typeof r.dlaZespolu === 'boolean'
       ? { dlaZespolu: r.dlaZespolu, dlaZespoluPowod: tekst(r.dlaZespoluPowod, 400) }
       : {}),

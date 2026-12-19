@@ -14382,6 +14382,15 @@ input[type='text'].zplan-input--rate { width: 84px; }
 }
 .ksieg-plik__files > .ksieg-node { flex: 0 1 auto; max-width: min(440px, 100%); }
 .ksieg-plik__files .ksieg-node__label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ksieg-plik__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+.ksieg-plik__chips:empty { display: none; }
 .ksieg-plik__plus { color: var(--text-tertiary); font-size: var(--fs-sm); }
 .ksieg-plik__meta {
   display: flex;

@@ -3195,9 +3195,9 @@ const PlikiSection: React.FC<{
               ) : (
                 <span className="ksieg-plik-chip ksieg-plik-chip--warn">{t.ksFileNoPdf}</span>
               )}
-              {/* What the file is and where it stands, read with its name. */}
-              {statusChips(s)}
             </div>
+            {/* What the file is and where it stands, under its name. */}
+            <div className="ksieg-plik__chips">{statusChips(s)}</div>
             <span className="ksieg-plik__meta">
               {s.plik.accountTypeName && <span>{s.plik.accountTypeName}</span>}
               <span>{formatPeriod(s.plik.periodFrom, s.plik.periodTo)}</span>

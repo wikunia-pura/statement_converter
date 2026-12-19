@@ -79,6 +79,9 @@
 .poz-mies-toolbar__end { margin-left: auto; }
 /* `clip`, not `hidden`: the frame keeps its round corners without becoming the scroller the sticky header would stick to. */
 .poz-mies-frame { border: 1px solid var(--border-default); border-radius: var(--r-md); overflow: clip; }
+/* TableScroll turns the frame into an overflow-x scroller the moment the table is a pixel wider; the sticky header would then
+   stick to the frame (shifted down over the first row) instead of the page. Never let it. */
+.table-fit.poz-mies-frame.is-overflowing { overflow: clip; }
 /* The header stays in view down a long table, flush under the screen's head (see `.data-table thead th`). */
 /* The screen is as wide as the window (not the form's usual column) and the table exactly as wide as the screen,
    so it never becomes a scroller of its own — a scroller would take the sticky header away from the page. The
@@ -86,12 +89,13 @@
    cut with an ellipsis, whole on hover (the transfer's title first). */
 .poz-mies { width: 100%; }
 /* Description and transfer: one line each, the column as wide as its longest line (a very long one is cut, whole on hover). */
-.poz-mies__went { white-space: nowrap; }
+/* Wrappable text clamped to one line: its widest is the whole text (the screen widens for it), its narrowest a word, so when
+   the window is too narrow the table shrinks it and the line ends in an ellipsis (whole text on hover). */
+.poz-mies__went { white-space: normal; }
 /* The description, a dot, the transfer: one line, the transfer right after the description. */
-.poz-zal__line { display: flex; align-items: center; gap: var(--s-2); }
-.poz-zal__dot { flex: none; color: var(--text-tertiary); }
+.poz-zal__line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; font-size: var(--fs-sm); line-height: 1.5; }
+.poz-zal__dot { margin: 0 var(--s-2); color: var(--text-tertiary); }
 .poz-mies__more td { border-top: none; }
-.poz-mies thead th:last-child { width: 100%; }
 .poz-mies thead th {
   position: sticky;
   top: calc(-1 * var(--s-8) + var(--poz-toolbar-h, 0px));
@@ -117,9 +121,10 @@
 /* Under a month: a transfer of it, as one quiet line — the day, then the title cut short. */
 .poz-mies__sub td { font-size: var(--fs-sm); }
 .poz-mies__sub.is-info td { color: var(--text-tertiary); }
-.poz-mies__transfer { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; max-width: 520px; font-size: var(--fs-sm); color: var(--text-tertiary); }
-.poz-mies__transfer-day { flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-.poz-mies__transfer-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poz-mies__transfer { font-size: var(--fs-sm); color: var(--text-tertiary); }
+.poz-mies__transfer-day { margin-right: var(--s-2); white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.poz-mies__transfer-title { margin-right: var(--s-2); }
+.poz-mies__transfer-title:last-child { margin-right: 0; }
 .poz-mies__note { font-style: italic; color: var(--text-tertiary); white-space: nowrap; }
 .poz-mies__empty { padding: var(--s-4); text-align: center; color: var(--text-tertiary); }
 
@@ -136,16 +141,7 @@
 .button.poz-zal__ok { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; }
 .poz-zal__warn { display: inline-flex; flex: none; color: var(--warning); }
 /* The description of where the payment went: one line, cut (whole on hover) only past a generous cap. */
-.poz-zal__went {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  max-width: 640px;
-  font-size: var(--fs-sm);
-  color: var(--text-secondary);
-}
-.poz-zal__went > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poz-zal__went { color: var(--text-secondary); }
 .poz-zal__went.is-credit { color: var(--text-tertiary); font-style: italic; }
 
 /* The entry's screen is as wide as its widest content needs, between the usual column and the window. */

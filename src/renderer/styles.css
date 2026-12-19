@@ -7623,6 +7623,42 @@ body.dark-mode .month-art {
   gap: var(--s-3);
 }
 
+/* Two rows: the list (search, sort, grouping) over its filters. */
+.ksieg-toolbars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.ksieg-toolbar--filters { gap: var(--s-2); }
+.ksieg-toolbar__label {
+  flex: 0 0 auto;
+  margin-right: var(--s-1);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+.ksieg-toolbar__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex: 0 0 auto;
+  height: var(--control-h);
+  margin-left: auto;
+  padding: 0 var(--s-3);
+  border: none;
+  border-radius: var(--r-md);
+  background: none;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ksieg-toolbar__clear:hover { color: var(--text-primary); background: var(--bg-surface-hover); }
+.ksieg-toolbar__clear:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .ksieg-search {
   flex: 1 1 auto;
   /* With the sort, "Kto", bank and grouping beside it the toolbar wraps
@@ -7686,6 +7722,8 @@ body.dark-mode .month-art {
 .ksieg-toolbar__sort {
   width: auto;
   flex: 0 0 auto;
+  /* Search and count on the left, how the list is ordered and cut on the right. */
+  margin-left: auto;
   min-width: 200px;
 }
 
@@ -8353,6 +8391,20 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 }
 
 .ksieg-file__stamp { color: var(--success); font-weight: 550; }
+
+/* The days a booking covers, under the date it was made. A part of the month
+   is blue, so the short ones stand out in a long list without opening a tooltip. */
+.ksieg-file__period {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+.ksieg-file__period.is-partial { color: var(--info); font-weight: 650; }
+.ksieg-partial-badge__range { font-weight: 600; opacity: 0.85; }
 .ksieg-file__error { color: var(--danger); }
 
 .ksieg-file__actions {
@@ -8376,6 +8428,14 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   gap: var(--s-2);
   min-width: 0;
   flex-wrap: wrap;
+}
+
+.ksieg-file__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
 }
 
 .ksieg-flow__arrow { color: var(--text-tertiary); flex-shrink: 0; }
@@ -10000,11 +10060,16 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   border: 1px solid var(--accent-border);
   color: var(--accent);
 }
-.ksieg-uwaga-badge,
-.ksieg-partial-badge {
+.ksieg-uwaga-badge {
   background: var(--warning-bg);
   border: 1px solid var(--warning-border);
   color: var(--warning);
+}
+/* Informative, not a warning: the month is posted in part, nothing is wrong. */
+.ksieg-partial-badge {
+  background: var(--info-bg);
+  border: 1px solid var(--info-border);
+  color: var(--info);
 }
 
 /* The community's bank beside its name — neutral: identity, not a state.

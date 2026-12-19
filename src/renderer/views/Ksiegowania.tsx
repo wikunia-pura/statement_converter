@@ -1583,132 +1583,154 @@ const Ksiegowania: React.FC<Props> = ({
         <BookingTiles totals={totals} language={language} filter={filter} onFilter={setFilter} order={tiles} />
 
         {/* ----------------------------- Toolbar ---------------------------- */}
-        <div className="ksieg-toolbar">
-          <div className="ksieg-search">
-            <Icon name="search" size={15} />
-            <input
-              type="text"
-              placeholder={t.ksSearch}
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
+        <div className="ksieg-toolbars">
+          {/* The list itself: find a community, and how the result is ordered and cut. */}
+          <div className="ksieg-toolbar">
+            <div className="ksieg-search">
+              <Icon name="search" size={15} />
+              <input
+                type="text"
+                placeholder={t.ksSearch}
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+              />
+              {(searchActive || searchInput.trim().length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('');
+                    setSearch('');
+                  }}
+                  data-tip={t.close}
+                  aria-label={t.close}
+                >
+                  <Icon name="x" size={14} />
+                </button>
+              )}
+            </div>
+            <span className="ksieg-toolbar__count">
+              {plural(visible.length, language, ['wspólnota', 'wspólnoty', 'wspólnot'], ['community', 'communities'])}
+            </span>
+            <Select
+              value={sort}
+              size="sm"
+              options={[
+                { value: 'todo-first', label: t.ksSortTodo },
+                { value: 'name', label: t.ksSortName },
+                { value: 'recent', label: t.ksSortRecent },
+                { value: 'bank', label: t.ksSortBank },
+              ]}
+              onChange={(value) => setSort(value as BookingSort)}
+              className="ksieg-toolbar__sort"
             />
-            {(searchActive || searchInput.trim().length > 0) && (
+            {/* A view, not a filter: every community stays, cut into sections. */}
+            <Select
+              size="sm"
+              className={`ksieg-toolbar__group${grouping === 'none' ? '' : ' is-active'}`}
+              value={grouping}
+              options={[
+                { value: 'none', label: t.ksGroupNone },
+                { value: 'bank', label: t.ksGroupBank },
+                { value: 'status', label: t.ksGroupStatus },
+              ]}
+              onChange={(value) => setGrouping(value as BookingGrouping)}
+              ariaLabel={t.ksGroupLabel}
+              title={t.ksGroupLabel}
+            />
+            {orderStale && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchInput('');
-                  setSearch('');
-                }}
-                data-tip={t.close}
-                aria-label={t.close}
+                className="ksieg-resort"
+                onClick={() => setSettleId((id) => id + 1)}
+                data-tip={t.ksResortHint}
               >
-                <Icon name="x" size={14} />
+                <Icon name="refresh" size={13} />
+                <span>{t.ksResort}</span>
               </button>
             )}
           </div>
-          <span className="ksieg-toolbar__count">
-            {plural(visible.length, language, ['wspólnota', 'wspólnoty', 'wspólnot'], ['community', 'communities'])}
-          </span>
-          <Select
-            value={sort}
-            size="sm"
-            options={[
-              { value: 'todo-first', label: t.ksSortTodo },
-              { value: 'name', label: t.ksSortName },
-              { value: 'recent', label: t.ksSortRecent },
-              { value: 'bank', label: t.ksSortBank },
-            ]}
-            onChange={(value) => setSort(value as BookingSort)}
-            className="ksieg-toolbar__sort"
-          />
-          {/* Kto: whose communities this month — like the Zadania board's filter. */}
-          <SearchableSelect
-            size="sm"
-            overlay
-            className={`ksieg-toolbar__who${whoFilter.kind === 'all' ? '' : ' is-active'}`}
-            menuMinWidth={240}
-            value={whoFilterValue(whoFilter)}
-            options={[
-              { value: 'all', label: t.ksWhoAll },
-              { value: 'mine', label: t.ksWhoMine },
-              { value: 'none', label: t.ksWhoNone },
-              ...peopleOptions.map((o) => ({ ...o, value: `p:${o.value}` })),
-            ]}
-            onChange={(value) => setWhoFilter(parseWhoFilter(value))}
-            searchPlaceholder={t.zadSearchPerson}
-            emptyText={t.zadNoPersonFound}
-            ariaLabel={t.ksWhoLabel}
-            title={t.ksWhoLabel}
-          />
-          {/* Bank: only one bank's communities — a filter like "Kto". */}
-          <Select
-            size="sm"
-            className={`ksieg-toolbar__bank${bankFilter === 'all' ? '' : ' is-active'}`}
-            value={bankFilter}
-            options={[
-              { value: 'all', label: t.ksBankFilterAll },
-              ...bankChoices.banks.map((b) => ({ value: b.key, label: b.name })),
-              ...(bankChoices.multi || bankFilter === 'multi' ? [{ value: 'multi', label: t.ksBankMulti }] : []),
-              ...(bankChoices.none || bankFilter === 'none' ? [{ value: 'none', label: t.ksBankNone }] : []),
-              // A remembered bank no longer on the list stays choosable, so the
-              // picker never shows an empty value while it still filters.
-              ...(bankFilter.startsWith('bank:') && !bankChoices.banks.some((b) => b.key === bankFilter)
-                ? [{ value: bankFilter, label: bankFilter.slice('bank:'.length) }]
-                : []),
-            ]}
-            onChange={setBankFilter}
-            ariaLabel={t.ksBankFilterLabel}
-            title={t.ksBankFilterLabel}
-          />
-          {/* Only communities with a note — a toggle, counted like the tiles. */}
-          <button
-            type="button"
-            className={`ksieg-toolbar__notes${notesOnly ? ' is-active' : ''}`}
-            aria-pressed={notesOnly}
-            onClick={() => setNotesOnly(!notesOnly)}
-            data-tip={t.ksNotesFilterHint}
-          >
-            <Icon name="message-square" size={14} />
-            <span>{t.ksNotesFilter}</span>
-            <span className="ksieg-toolbar__notes-count">{notesCount}</span>
-          </button>
-          {/* Only communities whose posted statement stops short of the month. */}
-          <button
-            type="button"
-            className={`ksieg-toolbar__notes${partialOnly ? ' is-active' : ''}`}
-            aria-pressed={partialOnly}
-            onClick={() => setPartialOnly(!partialOnly)}
-            data-tip={t.ksPartialFilterHint}
-          >
-            <Icon name="calendar" size={14} />
-            <span>{t.ksPartialFilter}</span>
-            <span className="ksieg-toolbar__notes-count">{partialCount}</span>
-          </button>
-          {/* A view, not a filter: every community stays, cut into sections. */}
-          <Select
-            size="sm"
-            className={`ksieg-toolbar__group${grouping === 'none' ? '' : ' is-active'}`}
-            value={grouping}
-            options={[
-              { value: 'none', label: t.ksGroupNone },
-              { value: 'bank', label: t.ksGroupBank },
-              { value: 'status', label: t.ksGroupStatus },
-            ]}
-            onChange={(value) => setGrouping(value as BookingGrouping)}
-            ariaLabel={t.ksGroupLabel}
-            title={t.ksGroupLabel}
-          />
-          {orderStale && (
+          {/* What narrows the list: each control marks itself while it does. */}
+          <div className="ksieg-toolbar ksieg-toolbar--filters">
+            <span className="ksieg-toolbar__label">{t.ksFiltersLabel}</span>
+            {/* Kto: whose communities this month — like the Zadania board's filter. */}
+            <SearchableSelect
+              size="sm"
+              overlay
+              className={`ksieg-toolbar__who${whoFilter.kind === 'all' ? '' : ' is-active'}`}
+              menuMinWidth={240}
+              value={whoFilterValue(whoFilter)}
+              options={[
+                { value: 'all', label: t.ksWhoAll },
+                { value: 'mine', label: t.ksWhoMine },
+                { value: 'none', label: t.ksWhoNone },
+                ...peopleOptions.map((o) => ({ ...o, value: `p:${o.value}` })),
+              ]}
+              onChange={(value) => setWhoFilter(parseWhoFilter(value))}
+              searchPlaceholder={t.zadSearchPerson}
+              emptyText={t.zadNoPersonFound}
+              ariaLabel={t.ksWhoLabel}
+              title={t.ksWhoLabel}
+            />
+            {/* Bank: only one bank's communities — a filter like "Kto". */}
+            <Select
+              size="sm"
+              className={`ksieg-toolbar__bank${bankFilter === 'all' ? '' : ' is-active'}`}
+              value={bankFilter}
+              options={[
+                { value: 'all', label: t.ksBankFilterAll },
+                ...bankChoices.banks.map((b) => ({ value: b.key, label: b.name })),
+                ...(bankChoices.multi || bankFilter === 'multi' ? [{ value: 'multi', label: t.ksBankMulti }] : []),
+                ...(bankChoices.none || bankFilter === 'none' ? [{ value: 'none', label: t.ksBankNone }] : []),
+                // A remembered bank no longer on the list stays choosable, so the
+                // picker never shows an empty value while it still filters.
+                ...(bankFilter.startsWith('bank:') && !bankChoices.banks.some((b) => b.key === bankFilter)
+                  ? [{ value: bankFilter, label: bankFilter.slice('bank:'.length) }]
+                  : []),
+              ]}
+              onChange={setBankFilter}
+              ariaLabel={t.ksBankFilterLabel}
+              title={t.ksBankFilterLabel}
+            />
+            {/* Only communities with a note — a toggle, counted like the tiles. */}
             <button
               type="button"
-              className="ksieg-resort"
-              onClick={() => setSettleId((id) => id + 1)}
-              data-tip={t.ksResortHint}
+              className={`ksieg-toolbar__notes${notesOnly ? ' is-active' : ''}`}
+              aria-pressed={notesOnly}
+              onClick={() => setNotesOnly(!notesOnly)}
+              data-tip={t.ksNotesFilterHint}
             >
-              <Icon name="refresh" size={13} />
-              <span>{t.ksResort}</span>
+              <Icon name="message-square" size={14} />
+              <span>{t.ksNotesFilter}</span>
+              <span className="ksieg-toolbar__notes-count">{notesCount}</span>
             </button>
-          )}
+            {/* Only communities whose posted statement stops short of the month. */}
+            <button
+              type="button"
+              className={`ksieg-toolbar__notes${partialOnly ? ' is-active' : ''}`}
+              aria-pressed={partialOnly}
+              onClick={() => setPartialOnly(!partialOnly)}
+              data-tip={t.ksPartialFilterHint}
+            >
+              <Icon name="calendar" size={14} />
+              <span>{t.ksPartialFilter}</span>
+              <span className="ksieg-toolbar__notes-count">{partialCount}</span>
+            </button>
+            {(whoFilter.kind !== 'all' || bankFilter !== 'all' || notesOnly || partialOnly) && (
+              <button
+                type="button"
+                className="ksieg-toolbar__clear"
+                onClick={() => {
+                  setWhoFilter({ kind: 'all' });
+                  setBankFilter('all');
+                  setNotesOnly(false);
+                  setPartialOnly(false);
+                }}
+              >
+                <Icon name="x" size={13} />
+                <span>{t.ksFiltersClear}</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* -------------------------- The communities ------------------------ */}
@@ -2496,6 +2518,23 @@ const CommunityRow = React.memo(function CommunityRow({
                 </span>
               </span>
             )}
+            {group.partial && (
+              <span
+                className="ksieg-partial-badge"
+                data-tip={t.ksPartialBadgeHint.replace(
+                  '{periods}',
+                  [...group.partialConversionIds]
+                    .map((id) => group.periodByConversionId.get(id))
+                    .filter((p): p is StatementDays => !!p)
+                    .map((p) => formatPeriod(p.from, p.to))
+                    .filter((text, i, all) => all.indexOf(text) === i)
+                    .join(', '),
+                )}
+              >
+                {t.ksPartialBadge}
+                {partialRange(group) && <span className="ksieg-partial-badge__range">{partialRange(group)}</span>}
+              </span>
+            )}
             {/* "Brak pliku" means no booking file yet — but a statement found in
                 the folder is that file's way in, so say what is next instead. */}
             {/* The mark wins over the files, as in the tiles: the row says it
@@ -2535,23 +2574,6 @@ const CommunityRow = React.memo(function CommunityRow({
                   .replace('{ready}', String(group.ready))}
               >
                 {t.ksFileNoPdf}
-              </span>
-            )}
-            {group.partial && (
-              <span
-                className="ksieg-partial-badge"
-                data-tip={t.ksPartialBadgeHint.replace(
-                  '{periods}',
-                  [...group.partialConversionIds]
-                    .map((id) => group.periodByConversionId.get(id))
-                    .filter((p): p is StatementDays => !!p)
-                    .map((p) => formatPeriod(p.from, p.to))
-                    .filter((text, i, all) => all.indexOf(text) === i)
-                    .join(', '),
-                )}
-              >
-                <Icon name="calendar" size={11} />
-                {t.ksPartialBadge}
               </span>
             )}
             {group.openUwagi > 0 && (
@@ -2967,6 +2989,33 @@ const CommunityRow = React.memo(function CommunityRow({
 
 /* ---------------------- Files pinned by the folder scan --------------------- */
 
+/** "01.12 – 15.12": the days a booking covers, without the year — the Pulpit already shows one month. */
+function formatDaysShort(days: StatementDays): string {
+  const short = (iso: string) => {
+    const [, m, d] = iso.slice(0, 10).split('-');
+    return `${d}.${m}`;
+  };
+  return days.from === days.to ? short(days.from) : `${short(days.from)} – ${short(days.to)}`;
+}
+
+/**
+ * What the "Niepełny miesiąc" badge says beside its name: the days posted, or
+ * — when several accounts fall short differently — the first and how many more.
+ */
+function partialRange(group: AddressBookingGroup): string {
+  const texts = [
+    ...new Set(
+      [...group.partialConversionIds]
+        .map((id) => group.periodByConversionId.get(id))
+        .filter((p): p is StatementDays => !!p)
+        .sort((a, b) => a.from.localeCompare(b.from))
+        .map(formatDaysShort),
+    ),
+  ];
+  if (texts.length === 0) return '';
+  return texts.length === 1 ? texts[0] : `${texts[0]} +${texts.length - 1}`;
+}
+
 /**
  * Where a conversion stands, the same words for a pinned statement and for an
  * accounting file: "W DOM na …" once posted, otherwise "Skonwertowany …" and
@@ -3303,7 +3352,20 @@ const FileRow: React.FC<{
         row.discarded ? ' is-discarded' : ''
       }`}
     >
-      <div className="ksieg-file__when">{formatDateTime(entry.convertedAt)}</div>
+      <div className="ksieg-file__when">
+        {formatDateTime(entry.convertedAt)}
+        {/* The days this booking covers — right under when it was made, where the eye already is. */}
+        {period && row.isBooking && (
+          <span
+            className={`ksieg-file__period${partial ? ' is-partial' : ''}`}
+            data-tip={`${t.ksFilePeriod.replace('{period}', formatPeriod(period.from, period.to))}${
+              partial ? `\n${t.ksFilePeriodPartialHint}` : ''
+            }`}
+          >
+            {formatDaysShort(period)}
+          </span>
+        )}
+      </div>
 
       <div className="ksieg-file__files">
         <div className="ksieg-flow">
@@ -3351,39 +3413,36 @@ const FileRow: React.FC<{
               <span className="ksieg-node__label">{pdf.fileName}</span>
             </button>
           )}
-          {/* The same facts the folder's file shows: when it was converted, and to which account. */}
-          {row.isBooking && !row.manual && conversionChips(t, formatDateTime, row, account, true)}
-          {row.discarded && (
-            <>
-              <span className="ksieg-plik-chip ksieg-plik-chip--ok">
-                {t.ksFileConverted.replace('{date}', formatDateTime(entry.convertedAt))}
-              </span>
-              <span
-                className="ksieg-plik-chip ksieg-plik-chip--discarded"
-                data-tip={
-                  entry.discardedAt
-                    ? (entry.discardedBy ? t.ksDiscardedAtBy : t.ksDiscardedAt)
-                        .replace('{date}', formatDateTime(entry.discardedAt))
-                        .replace('{who}', entry.discardedBy ?? '')
-                    : undefined
-                }
-              >
-                {t.ksDiscarded}
-              </span>
-            </>
-          )}
         </div>
+        {/* The badges under the file tiles, so the tiles keep their line to themselves. */}
+        {(row.discarded || (row.isBooking && !row.manual)) && (
+          <div className="ksieg-file__chips">
+            {/* The same facts the folder's file shows: when it was converted, and to which account. */}
+            {row.isBooking && !row.manual && conversionChips(t, formatDateTime, row, account, true)}
+            {row.discarded && (
+              <>
+                <span className="ksieg-plik-chip ksieg-plik-chip--ok">
+                  {t.ksFileConverted.replace('{date}', formatDateTime(entry.convertedAt))}
+                </span>
+                <span
+                  className="ksieg-plik-chip ksieg-plik-chip--discarded"
+                  data-tip={
+                    entry.discardedAt
+                      ? (entry.discardedBy ? t.ksDiscardedAtBy : t.ksDiscardedAt)
+                          .replace('{date}', formatDateTime(entry.discardedAt))
+                          .replace('{who}', entry.discardedBy ?? '')
+                      : undefined
+                  }
+                >
+                  {t.ksDiscarded}
+                </span>
+              </>
+            )}
+          </div>
+        )}
         <div className="ksieg-file__meta">
           {entry.bankName && <span>{entry.bankName}</span>}
           {entry.converterName && <span>{entry.converterName}</span>}
-          {period && row.isBooking && (
-            <span className="ksieg-file__period">{t.ksFilePeriod.replace('{period}', formatPeriod(period.from, period.to))}</span>
-          )}
-          {partial && row.isBooking && (
-            <span className="ksieg-plik-chip ksieg-plik-chip--warn" data-tip={t.ksFilePeriodPartialHint}>
-              {t.ksFilePeriodPartial}
-            </span>
-          )}
           {stamp() && <span className="ksieg-file__stamp">{stamp()}</span>}
           {entry.status === 'error' && entry.errorMessage && (
             <span className="ksieg-file__error">{ipcErrorMessage(entry.errorMessage, '')}</span>

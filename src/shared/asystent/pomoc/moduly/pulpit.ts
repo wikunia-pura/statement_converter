@@ -21,6 +21,18 @@ Baner miesiąca: nazwa miesiąca z grafiką pory roku, strzałki ‹ ›, lista 
 Plik księgowy liczy się w miesiącu, **za który jest wyciąg** (okres z transakcji), a nie w miesiącu konwersji. Wyciąg za wrzesień skonwertowany w październiku jest na Pulpicie we wrześniu — przełącz Pulpit na wrzesień, żeby go oznaczyć w DOM.`,
     },
     {
+      id: 'niepelny-miesiac',
+      tytul: 'Niepełny miesiąc (wyciąg za część miesiąca)',
+      tresc: `
+Wspólnota może wyglądać na zaksięgowaną, choć wyciąg obejmuje tylko część miesiąca (np. 1–15 grudnia) — reszta dni nie jest wtedy zaksięgowana. Pulpit to wykrywa:
+- Konwersja zapisuje **pierwszy i ostatni dzień wyciągu** (z transakcji). W rozwiniętym wierszu, pod datą konwersji, widać zakres dni tego księgowania (np. „01.12 – 15.12”); gdy to część miesiąca, jest niebieski.
+- Wspólnota dostaje niebieski znaczek **„Niepełny miesiąc”** z zakresem dni, obok znaczka banku — po najechaniu widać, jakie okresy są zaksięgowane i że brakujące dni trzeba zaksięgować **osobnym wyciągiem**.
+- W drugim rzędzie paska (FILTRY) jest przełącznik **„Niepełny miesiąc”** z licznikiem — pokazuje tylko takie wspólnoty; „Wyczyść filtry” wyłącza wszystkie filtry naraz.
+- Co liczy się jako niepełny: wyciąg zaczyna się później albo kończy wcześniej niż 3 dni od brzegu miesiąca (weekend i święto na początku/końcu nie liczą się jako dziura), albo jest dziura większa niż 3 dni między wyciągami. Kilka wyciągów jedno po drugim (1–15, potem 16–31) pokrywa miesiąc razem. Sprawdzane jest **każde konto osobno** (Eksploatacja, Remontowe…). Gdy aplikacja nie zna dni wyciągu, wspólnoty nie oznacza — nigdy na domysł.
+- Znaczek jest ostrzeżeniem, nie blokadą: nie zmienia statusu „zaksięgowane w DOM”. Naprawa: wrzuć brakujący wyciąg (ikona wrzucania wyciągu przy wspólnocie albo „Znajdź pliki księgowe”), skonwertuj i oznacz w DOM.
+- Starsze konwersje (sprzed tej funkcji) nie mają zapisanego okresu — aplikacja uzupełnia go z pliku źródłowego, o ile da się go jeszcze odczytać; do tego czasu bierze okres przypiętego wyciągu.`,
+    },
+    {
       id: 'kafelki',
       tytul: 'Kafelki (filtry) i lista wspólnot',
       tresc: `

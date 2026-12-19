@@ -1571,6 +1571,8 @@ export const translations = {
     ksStatusDoneHint: 'wszystko oznaczone w DOM',
     ksNotesFilter: 'Z notatkami',
     ksNotesFilterHint: 'Tylko wspólnoty z notatką — otwartą uwagą albo notatką przy priorytecie',
+    ksFiltersLabel: 'Filtry',
+    ksFiltersClear: 'Wyczyść filtry',
     ksPartialFilter: 'Niepełny miesiąc',
     ksPartialFilterHint:
       'Tylko wspólnoty, w których zaksięgowany wyciąg nie obejmuje całego miesiąca — brakuje dni na początku, na końcu albo w środku',
@@ -1578,7 +1580,6 @@ export const translations = {
     ksPartialBadgeHint:
       'Zaksięgowane wyciągi obejmują tylko część miesiąca: {periods}. Brakujące dni trzeba zaksięgować osobnym wyciągiem.',
     ksFilePeriod: 'Okres {period}',
-    ksFilePeriodPartial: 'Niepełny miesiąc',
     ksFilePeriodPartialHint: 'Wyciąg nie obejmuje całego miesiąca — dni spoza tego okresu nie są zaksięgowane.',
     ksBankFilterLabel: 'Bank wspólnoty',
     ksBankFilterAll: 'Wszystkie banki',
@@ -6499,6 +6500,8 @@ export const translations = {
     ksStatusDoneHint: 'everything ticked in DOM',
     ksNotesFilter: 'With notes',
     ksNotesFilterHint: 'Only communities with a note — an open note or a note on the priority',
+    ksFiltersLabel: 'Filters',
+    ksFiltersClear: 'Clear filters',
     ksPartialFilter: 'Partial month',
     ksPartialFilterHint:
       'Only communities whose posted statement does not cover the whole month — days are missing at the start, at the end or in the middle',
@@ -6506,7 +6509,6 @@ export const translations = {
     ksPartialBadgeHint:
       'The posted statements cover only part of the month: {periods}. The missing days need a statement of their own.',
     ksFilePeriod: 'Period {period}',
-    ksFilePeriodPartial: 'Partial month',
     ksFilePeriodPartialHint: 'The statement does not cover the whole month — days outside this period are not posted.',
     ksBankFilterLabel: "Community's bank",
     ksBankFilterAll: 'All banks',

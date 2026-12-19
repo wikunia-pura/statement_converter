@@ -111,6 +111,13 @@ const PYTANIA: Pytanie[] = [
     fakty: [['numer rachunku', 'rachunk'], ['inn', 'nie jest przypisany'], ['nie blokuje', 'tylko ostrzega']],
   },
   {
+    id: 'niepelny-miesiac',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Wspólnota ma znaczek „Niepełny miesiąc”, a plik jest zaksięgowany w DOM. Co to znaczy i co z tym zrobić?',
+    fakty: [['część miesiąca', 'czesc miesiaca', 'nie obejmuje', 'nie pokrywa'], ['osobny wyciąg', 'osobnym wyciągiem', 'brakując', 'dosłać', 'wrzuć']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'nieksiegowalne',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Jak oznaczyć wspólnotę jako nieksięgowalną w tym miesiącu?',

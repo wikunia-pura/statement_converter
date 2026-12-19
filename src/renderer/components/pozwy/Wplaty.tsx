@@ -100,7 +100,9 @@ const Zaliczenie: React.FC<{
     ...(w.celNiedostepny && w.cel !== 'najstarsze' ? [t.pozProbCelNiedostepny.replace('{cel}', miesiacLabel(w.cel))] : []),
   ];
   return (
-    <div className="poz-zal">
+    <>
+      <td className="poz-mies__target">
+      <div className="poz-zal">
       <Select
         size="sm"
         overlay
@@ -134,15 +136,20 @@ const Zaliczenie: React.FC<{
           </span>
         )}
       </span>
-      {poszlo ? (
-        <span className={`poz-zal__went${zaliczone === 0 ? ' is-credit' : ''}`} data-tip={poszlo}>
-          <span>{poszlo}</span>
-        </span>
-      ) : (
-        <span />
-      )}
-      {w.przelew && <Przelew t={t} p={w.przelew} kwota={pokazKwote ? w.kwota : undefined} />}
-    </div>
+      </div>
+      </td>
+      <td className="poz-mies__went">
+        <div className="poz-zal__line">
+          {poszlo && (
+            <span className={`poz-zal__went${zaliczone === 0 ? ' is-credit' : ''}`} data-tip={poszlo}>
+              <span>{poszlo}</span>
+            </span>
+          )}
+          {poszlo && w.przelew && <span className="poz-zal__dot" aria-hidden="true">·</span>}
+          {w.przelew && <Przelew t={t} p={w.przelew} kwota={pokazKwote ? w.kwota : undefined} />}
+        </div>
+      </td>
+    </>
   );
 };
 
@@ -271,44 +278,55 @@ export const WplatyMiesiac: React.FC<{
         ? m.przelewy.map((p, i) => ({ klucz: `${m.klucz}~${i}`, przelew: p, kwota: Math.round(p.kwota * 100), wplata: null }))
         : []),
     ];
+    // One table row a payment, the month's own cells spanning them: the target, its description and the transfer are
+    // columns of the table, so they line up row to row by themselves.
+    const rzedy: (PozewWplata | null)[] = w.wplaty.length > 0 ? w.wplaty : [null];
+    const miesiacCells = (
+      <>
+        <td className="poz-mies__month" rowSpan={rzedy.length}>
+          <span className="poz-mies__label">
+            {m.mies === 0
+              ? lata.length > 1
+                ? `${t.pozMiesiacOtwarcie} ${m.rok}`
+                : t.pozMiesiacOtwarcie
+              : miesiacLabel(m.klucz)}
+          </span>
+          {w.flagi.map((f) => (
+            <span key={f.tekst} className="status-badge status-pending poz-mies__flag" data-tip={f.tip}>
+              {f.tekst}
+            </span>
+          ))}
+          {(w.wplaty.some((x) => x.przelew) || (m.przelewy.length > 0 && !w.przelewyInfo)) && (
+            <span className="status-badge status-success poz-mies__flag" data-tip={t.pozZnalezionoWKsiegowaniachTip}>
+              {t.pozZnalezionoWKsiegowaniach}
+            </span>
+          )}
+        </td>
+        <td className="zfin-num" rowSpan={rzedy.length}>
+          <Kwota gr={m.wn} />
+        </td>
+        <td className="zfin-num" rowSpan={rzedy.length}>
+          <Kwota gr={m.wnR} />
+        </td>
+        <td className="zfin-num" rowSpan={rzedy.length}>
+          <Kwota gr={m.ma} />
+        </td>
+        <td className="zfin-num" rowSpan={rzedy.length}>
+          {kwota(m.saldoNar)}
+        </td>
+      </>
+    );
     return (
       <React.Fragment key={m.klucz}>
-        <tr className={m.mies === 0 ? 'poz-mies__opening' : undefined}>
-          <td className="poz-mies__month">
-            <span className="poz-mies__label">
-              {m.mies === 0
-                ? lata.length > 1
-                  ? `${t.pozMiesiacOtwarcie} ${m.rok}`
-                  : t.pozMiesiacOtwarcie
-                : miesiacLabel(m.klucz)}
-            </span>
-            {w.flagi.map((f) => (
-              <span key={f.tekst} className="status-badge status-pending poz-mies__flag" data-tip={f.tip}>
-                {f.tekst}
-              </span>
-            ))}
-            {(w.wplaty.some((x) => x.przelew) || (m.przelewy.length > 0 && !w.przelewyInfo)) && (
-              <span className="status-badge status-success poz-mies__flag" data-tip={t.pozZnalezionoWKsiegowaniachTip}>
-                {t.pozZnalezionoWKsiegowaniach}
-              </span>
-            )}
-          </td>
-          <td className="zfin-num">
-            <Kwota gr={m.wn} />
-          </td>
-          <td className="zfin-num">
-            <Kwota gr={m.wnR} />
-          </td>
-          <td className="zfin-num">
-            <Kwota gr={m.ma} />
-          </td>
-          <td className="zfin-num">{kwota(m.saldoNar)}</td>
-          <td className="poz-mies__target">
-            {w.wplaty.map((x) => (
-              <React.Fragment key={x.id}>{zaliczenie(x, wymaga.has(x.id), w.wplaty.length > 1)}</React.Fragment>
-            ))}
-          </td>
-        </tr>
+        {rzedy.map((x, i) => (
+          <tr
+            key={x ? x.id : m.klucz}
+            className={`${m.mies === 0 ? 'poz-mies__opening' : ''}${i > 0 ? ' poz-mies__more' : ''}`.trim() || undefined}
+          >
+            {i === 0 && miesiacCells}
+            {x ? zaliczenie(x, wymaga.has(x.id), w.wplaty.length > 1) : <td colSpan={2} />}
+          </tr>
+        ))}
         {pod.map((p, i) => (
           <tr
             key={p.klucz}
@@ -319,7 +337,9 @@ export const WplatyMiesiac: React.FC<{
             </td>
             <td className="zfin-num">{kwota(p.kwota)}</td>
             <td />
-            <td className="poz-mies__note">{t.pozPrzelewInfo}</td>
+            <td className="poz-mies__note" colSpan={2}>
+              {t.pozPrzelewInfo}
+            </td>
           </tr>
         ))}
       </React.Fragment>
@@ -375,14 +395,14 @@ export const WplatyMiesiac: React.FC<{
               <th className="zfin-num">{t.pozColWnR}</th>
               <th className="zfin-num">{t.pozColMa}</th>
               <th className="zfin-num">{t.pozColSaldoNar}</th>
-              <th>{t.pozColWplaty}</th>
+              <th colSpan={2}>{t.pozColWplaty}</th>
             </tr>
           </thead>
           <tbody>
             {widoczne.map(wierszMiesiaca)}
             {widoczne.length === 0 && (
               <tr>
-                <td colSpan={6} className="poz-mies__empty">
+                <td colSpan={7} className="poz-mies__empty">
                   {t.pozFiltrPusto}
                 </td>
               </tr>

@@ -85,6 +85,12 @@
    figures take what they need, the payment's target takes the rest; only a line that does not fit even then is
    cut with an ellipsis, whole on hover (the transfer's title first). */
 .poz-mies { width: 100%; }
+/* Description and transfer: one line each, the column as wide as its longest line (a very long one is cut, whole on hover). */
+.poz-mies__went { white-space: nowrap; }
+/* The description, a dot, the transfer: one line, the transfer right after the description. */
+.poz-zal__line { display: flex; align-items: center; gap: var(--s-2); }
+.poz-zal__dot { flex: none; color: var(--text-tertiary); }
+.poz-mies__more td { border-top: none; }
 .poz-mies thead th:last-child { width: 100%; }
 .poz-mies thead th {
   position: sticky;
@@ -111,8 +117,7 @@
 /* Under a month: a transfer of it, as one quiet line — the day, then the title cut short. */
 .poz-mies__sub td { font-size: var(--fs-sm); }
 .poz-mies__sub.is-info td { color: var(--text-tertiary); }
-.poz-mies__transfer { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; flex: 0 3 auto; font-size: var(--fs-sm); color: var(--text-tertiary); }
-.poz-zal > .poz-mies__transfer { padding-left: var(--s-2); border-left: 1px solid var(--border-default); }
+.poz-mies__transfer { display: flex; align-items: baseline; gap: var(--s-2); min-width: 0; max-width: 520px; font-size: var(--fs-sm); color: var(--text-tertiary); }
 .poz-mies__transfer-day { flex-shrink: 0; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .poz-mies__transfer-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poz-mies__note { font-style: italic; color: var(--text-tertiary); white-space: nowrap; }
@@ -121,32 +126,33 @@
 /* A payment's target, its confirmation and where it went — one line; what does not fit is cut, whole on hover. */
 /* A fixed grid, the same in every row, so the selects, the ticks, the descriptions and the transfers each start at
    one x down the whole table — nothing waves from row to row. */
-.poz-zal { display: grid; grid-template-columns: 200px 52px minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: var(--s-2); min-width: 0; contain: inline-size; }
-.poz-zal__slot { display: flex; align-items: center; gap: var(--s-1); }
+.poz-zal { display: flex; align-items: center; gap: var(--s-2); }
+.poz-zal__slot { display: flex; align-items: center; gap: var(--s-1); width: 52px; flex: none; }
 .poz-zal + .poz-zal { margin-top: var(--s-1); }
-/* `contain: inline-size`: the chosen label (cut with an ellipsis) never sets the column's width, so the row's
-   other parts are never pushed out of the frame — the select gives way down to its minimum instead. */
-.ui-select.poz-zal__select { width: 100%; min-width: 0; contain: inline-size; }
+/* The select is as wide in every row, so the ticks and descriptions after it start at one x. */
+.ui-select.poz-zal__select { flex: none; width: 200px; }
 .poz-zal__select.is-manual .ui-select__trigger { border-color: var(--accent-border); background-color: var(--accent-subtle); }
 /* The confirmation is a tick only, square, as tall as the select beside it (its name is on hover). */
 .button.poz-zal__ok { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; }
 .poz-zal__warn { display: inline-flex; flex: none; color: var(--warning); }
-/* Its own share of the line, given up together with the select's when the row is tight — never squeezed to
-   the arrow alone; `contain` keeps the text from widening the table (the whole of it is on hover). */
+/* The description of where the payment went: one line, cut (whole on hover) only past a generous cap. */
 .poz-zal__went {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 0 1 auto;
   min-width: 0;
+  max-width: 640px;
   font-size: var(--fs-sm);
   color: var(--text-secondary);
 }
 .poz-zal__went > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poz-zal__went.is-credit { color: var(--text-tertiary); font-style: italic; }
 
-/* The entry's screen uses the window's whole width: a table with long titles must not leave the sides empty. */
-.page-form.poz-page { max-width: none; }
+/* The entry's screen is as wide as its widest content needs, between the usual column and the window. */
+.page-form.poz-page { width: fit-content; min-width: min(1120px, 100%); max-width: 100%; }
+/* The payments section's body is not a size container, so its table's width counts toward the screen's: the
+   screen is as wide as that table needs (and no wider than the window), not the window's whole width. */
+.poz-page .form-section__body:has(.poz-mies-wrap) { container-type: normal; }
 
 /* ------------------------------ The result ------------------------------ */
 .poz-result { display: flex; flex-direction: column; gap: var(--s-3); }

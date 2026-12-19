@@ -38,11 +38,12 @@ import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import { FormField, FormRow, FormSection, RequiredNote } from '../components/FormSection';
 import Select from '../components/Select';
 import SearchableSelect from '../components/SearchableSelect';
-import ZadanieKomentarze, { CommentText } from '../components/ZadanieKomentarze';
+import ZadanieKomentarze from '../components/ZadanieKomentarze';
 import ZadaniaNotatki from '../components/ZadaniaNotatki';
 import SpotkaniePreviewModal from '../components/SpotkaniePreviewModal';
 import { ImageLightbox, ImageStrip } from '../components/ZadanieImages';
 import { ipcErrorMessage, isIpcError } from '../ipcError';
+import { SeenComments, loadSeenComments, saveSeenComments } from '../zadaniaSeen';
 
 interface Props {
   language: Language;
@@ -172,9 +173,6 @@ function useAttachmentDownload(t: (typeof translations)['pl']) {
 
 /** `busyId` while every file of a card is coming down — never an attachment's uuid. */
 const ALL_ATTACHMENTS = 'all';
-
-/** Picture tiles on a board card; one more picture and the last tile says "+N". */
-const CARD_PICTURES = 4;
 
 /** "Pobierz wszystkie", offered wherever a card's files are listed and there are two or more. */
 const DownloadAllButton: React.FC<{
@@ -663,46 +661,6 @@ export const ZadanieFormModal: React.FC<FormModalProps> = ({
   );
 };
 
-interface CommentStripProps {
-  summary: ZadanieKomentarzPodsumowanie;
-  usersByEmail: Map<string, AppUser>;
-  userEmail: string;
-  t: (typeof translations)['pl'];
-  onOpen: () => void;
-}
-
-/**
- * The newest comment on a card and how many there are. The whole strip is the button: a click opens the conversation. Tagged
- * people are pills here too, so a comment that names someone reads the same on
- * the card as in the list.
- */
-const CommentStrip: React.FC<CommentStripProps> = ({ summary, usersByEmail, userEmail, t, onOpen }) => {
-  const k = summary.ostatni;
-  const labels = k.mentions.flatMap((email) => {
-    const u = usersByEmail.get(email.trim().toLowerCase());
-    return u ? [{ label: personLabel(u), me: sameMailbox(u.email, userEmail) }] : [];
-  });
-  return (
-    <button
-      type="button"
-      className="zad-card__comment"
-      data-tip={t.zadCommentOpen}
-      // A card is draggable; the strip must not start a drag.
-      draggable={false}
-      onClick={onOpen}
-    >
-      <Icon name="message-square" size={13} />
-      <span className="zad-card__comment-body">
-        <span className="zad-card__comment-text">
-          <CommentText text={k.tresc} labels={labels} />
-        </span>
-      </span>
-      {/* No author here: who wrote it is in the details, where the whole list is. */}
-      {summary.liczba > 1 && <span className="zad-card__comment-count">{summary.liczba}</span>}
-    </button>
-  );
-};
-
 interface CommentsModalProps {
   language: Language;
   zadanie: Zadanie;
@@ -1105,19 +1063,7 @@ const Zadania: React.FC<Props> = ({
 }) => {
   const t = translations[language];
   const notify = useNotify();
-  const {
-    busyId: downloadingId,
-    download: downloadAttachment,
-    downloadAll: downloadAllAttachments,
-  } = useAttachmentDownload(t);
   const [zadania, setZadania] = useState<Zadanie[]>([]);
-  // A card's picture open in the viewer, by card — so a reload shows that card's current files.
-  const [cardViewer, setCardViewer] = useState<{ id: number; index: number } | null>(null);
-  const cardViewerImages = useMemo(() => {
-    if (!cardViewer) return [];
-    const card = zadania.find((c) => c.id === cardViewer.id);
-    return card ? card.zalaczniki.filter(isImageAttachment) : [];
-  }, [cardViewer, zadania]);
   const [users, setUsers] = useState<AppUser[]>([]);
   // Only to name the meeting a card belongs to.
   const [spotkaniaById, setSpotkaniaById] = useState<Map<number, Spotkanie>>(new Map());
@@ -1149,6 +1095,9 @@ const Zadania: React.FC<Props> = ({
   } | null>(null);
   // What each card shows of its conversation: the count and the newest comment.
   const [summaries, setSummaries] = useState<Map<number, ZadanieKomentarzPodsumowanie>>(new Map());
+  // The newest comment of each card this person has read (see zadaniaSeen.ts).
+  const [seen, setSeen] = useState<SeenComments>({});
+  const seenRef = useRef<SeenComments>({});
   // The comments modal: the card, and whether it opened to write (the quick button).
   const [commentsFor, setCommentsFor] = useState<{ zadanie: Zadanie; focus: boolean } | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
@@ -1187,6 +1136,15 @@ const Zadania: React.FC<Props> = ({
     try {
       const rows = await window.electronAPI.getZadaniaKomentarzePodsumowanie();
       setSummaries(new Map(rows.map((r) => [r.zadanieId, r])));
+      // The first time this person opens the board there is nothing to compare
+      // with: what is written by now counts as read, or every card would shout.
+      let stored = loadSeenComments(userEmail);
+      if (stored === null) {
+        stored = Object.fromEntries(rows.map((r) => [r.zadanieId, r.ostatni.id]));
+        saveSeenComments(userEmail, stored);
+      }
+      seenRef.current = stored;
+      setSeen(stored);
     } catch {
       setSummaries(new Map());
     }
@@ -1202,6 +1160,24 @@ const Zadania: React.FC<Props> = ({
       setSpotkaniaById(new Map());
     }
   };
+
+  /** The card's newest comment has been in front of this person: its mark goes out. */
+  const markSeen = (zadanieId: number, commentId: number) => {
+    if ((seenRef.current[zadanieId] ?? 0) >= commentId) return;
+    seenRef.current = { ...seenRef.current, [zadanieId]: commentId };
+    setSeen(seenRef.current);
+    saveSeenComments(userEmail, seenRef.current);
+  };
+
+  // A card read (preview) or its conversation open: whatever is newest on it is read.
+  // Keyed on the summaries too, so a comment that lands while it is open is read as well.
+  const openCardId = preview?.id ?? commentsFor?.zadanie.id ?? null;
+  useEffect(() => {
+    if (openCardId === null) return;
+    const newest = summaries.get(openCardId)?.ostatni.id;
+    if (newest !== undefined) markSeen(openCardId, newest);
+    // `markSeen` only reads a ref and a setter.
+  }, [openCardId, summaries]);
 
   /** A conversation changed in a modal: the card under it shows the same. */
   const handleCommentsChange = (zadanieId: number, komentarze: ZadanieKomentarz[]) => {
@@ -1773,9 +1749,17 @@ const Zadania: React.FC<Props> = ({
                         email: z.przypisanyEmail,
                       })
                     : null;
-                  // Pictures as tiles (a click opens the viewer), other files as chips.
-                  const pictures = z.zalaczniki.filter(isImageAttachment);
-                  const files = z.zalaczniki.filter((a) => !isImageAttachment(a));
+                  // The card is a summary: what is attached or said shows as a mark,
+                  // never as content — that is for the preview.
+                  const pictureCount = z.zalaczniki.filter(isImageAttachment).length;
+                  const fileCount = z.zalaczniki.length - pictureCount;
+                  const summary = summaries.get(z.id);
+                  // The newest comment is someone else's and past the one last read.
+                  const unseen =
+                    !!summary &&
+                    !sameMailbox(summary.ostatni.autorEmail, userEmail) &&
+                    summary.ostatni.id > (seen[z.id] ?? 0);
+                  const meeting = z.spotkanieId !== null ? spotkaniaById.get(z.spotkanieId) : undefined;
                   return (
                     <div
                       key={z.id}
@@ -1825,10 +1809,26 @@ const Zadania: React.FC<Props> = ({
                         setDropAt(null);
                       }}
                     >
-                      <div className="zad-card__head">
-                        {/* What the task is, read top-down: title, its meeting,
-                            its description — beside the corner, not under it. */}
-                        <div className="zad-card__main">
+                      {/* Top row: how important, and when. Each is a control —
+                          a click changes it; on a card with no date the "add"
+                          is a faint dashed pill, shown on hover. */}
+                      <div className="zad-card__top">
+                        <PriorityBadge
+                          zadanie={z}
+                          t={t}
+                          onChange={(priorytet) => void patchCard(z, { priorytet })}
+                        />
+                        <DueBadge
+                          zadanie={z}
+                          today={today}
+                          locale={locale}
+                          t={t}
+                          onChange={(termin) => void patchCard(z, { termin })}
+                        />
+                      </div>
+                      {/* What the task is: a title and the start of its description,
+                          both cut to fit — every card is the same height. */}
+                      <div className="zad-card__text">
                         {renaming?.id === z.id ? (
                           <input
                             className="zad-card__title-input"
@@ -1859,103 +1859,8 @@ const Zadania: React.FC<Props> = ({
                             {z.tytul}
                           </div>
                         )}
-                        {z.spotkanieId !== null && (
-                          <SpotkanieLink
-                            spotkanie={spotkaniaById.get(z.spotkanieId)}
-                            t={t}
-                            locale={locale}
-                            onOpen={setMeetingPreview}
-                          />
-                        )}
                         {z.opis && <div className="zad-card__desc">{z.opis}</div>}
-                        </div>
-                        {/* Top right, where the eye goes to ask "when?". Clicking it
-                            opens the date picker; on a card with no date there is
-                            a faint "add" in the same spot, shown on hover. */}
-                        <div className="zad-card__side">
-                          <DueBadge
-                            zadanie={z}
-                            today={today}
-                            locale={locale}
-                            t={t}
-                            onChange={(termin) => void patchCard(z, { termin })}
-                          />
-                          {/* Under the date, the same size as it. Click to change. */}
-                          <PriorityBadge
-                            zadanie={z}
-                            t={t}
-                            onChange={(priorytet) => void patchCard(z, { priorytet })}
-                          />
-                        </div>
                       </div>
-                      {z.zalaczniki.length > 0 && (
-                        <div className="zad-card__files">
-                          <ImageStrip
-                            images={pictures}
-                            t={t}
-                            size="sm"
-                            limit={CARD_PICTURES}
-                            onOpen={(index) => setCardViewer({ id: z.id, index })}
-                          />
-                          {files.slice(0, 3).map((a) => (
-                            <button
-                              key={a.id}
-                              type="button"
-                              className={`zad-card__file${downloadingId === a.id ? ' is-busy' : ''}`}
-                              data-tip={`${t.zadAttachDownload}: ${a.nazwa} (${formatBytes(a.rozmiar)})`}
-                              disabled={downloadingId !== null}
-                              // A card is draggable; the button must not start a drag.
-                              draggable={false}
-                              onClick={() => void downloadAttachment(a)}
-                            >
-                              <Icon name="paperclip" size={13} />
-                              <span className="zad-card__file-name">{a.nazwa}</span>
-                              <span className="zad-card__file-size">{formatBytes(a.rozmiar)}</span>
-                            </button>
-                          ))}
-                          {files.length > 3 && (
-                            <button
-                              type="button"
-                              className="zad-card__file zad-card__file--more"
-                              data-tip={t.zadAttachCount.replace(
-                                '{count}',
-                                String(z.zalaczniki.length)
-                              )}
-                              onClick={() => {
-                                setError(null);
-                                setFormState({ editing: z, status: z.status });
-                              }}
-                            >
-                              {t.zadDashMore.replace('{count}', String(files.length - 3))}
-                            </button>
-                          )}
-                          {z.zalaczniki.length > 1 && (
-                            <button
-                              type="button"
-                              className={`zad-card__file zad-card__file--more${downloadingId === ALL_ATTACHMENTS ? ' is-busy' : ''}`}
-                              data-tip={t.zadAttachCount.replace(
-                                '{count}',
-                                String(z.zalaczniki.length)
-                              )}
-                              disabled={downloadingId !== null}
-                              draggable={false}
-                              onClick={() => void downloadAllAttachments(z.zalaczniki)}
-                            >
-                              <Icon name="download" size={13} />
-                              {t.zadAttachDownloadAll}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                      {summaries.get(z.id) && (
-                        <CommentStrip
-                          summary={summaries.get(z.id)!}
-                          usersByEmail={usersByEmail}
-                          userEmail={userEmail}
-                          t={t}
-                          onOpen={() => setCommentsFor({ zadanie: z, focus: false })}
-                        />
-                      )}
                       <div className="zad-card__foot">
                         {/* The person IS the control: clicking the name opens the
                             same searchable list as the form, and picking someone
@@ -1985,19 +1890,65 @@ const Zadania: React.FC<Props> = ({
                             title={t.zadReassign}
                           />
                         </span>
-                        <span className="zad-card__actions">
-                          {/* Two shortcuts that disappear once they have nothing to do. */}
-                          {z.termin !== today && (
+                        {/* Only the fact that there is something, with its count. */}
+                        <span className="zad-card__marks">
+                          {meeting && (
                             <button
                               type="button"
-                              className="zad-icon-btn"
-                              data-tip={t.zadDueSetToday}
-                              aria-label={t.zadDueSetToday}
-                              onClick={() => void patchCard(z, { termin: today })}
+                              className="zad-mark"
+                              data-tip={t.zadMarkMeeting.replace('{name}', meeting.nazwa)}
+                              aria-label={t.zadMarkMeeting.replace('{name}', meeting.nazwa)}
+                              draggable={false}
+                              onClick={() => setMeetingPreview(meeting)}
                             >
-                              <Icon name="clock" size={14} />
+                              <Icon name="calendar" size={13} />
                             </button>
                           )}
+                          {pictureCount > 0 && (
+                            <span
+                              className="zad-mark"
+                              data-tip={t.zadMarkImages.replace('{count}', String(pictureCount))}
+                            >
+                              <Icon name="image" size={13} />
+                              {pictureCount}
+                            </span>
+                          )}
+                          {fileCount > 0 && (
+                            <span
+                              className="zad-mark"
+                              data-tip={t.zadMarkFiles.replace('{count}', String(fileCount))}
+                            >
+                              <Icon name="paperclip" size={13} />
+                              {fileCount}
+                            </span>
+                          )}
+                          {summary && (
+                            <button
+                              type="button"
+                              className={`zad-mark zad-mark--comment${unseen ? ' is-unseen' : ''}`}
+                              data-tip={
+                                unseen
+                                  ? t.zadMarkCommentsNew
+                                  : t.zadMarkComments.replace('{count}', String(summary.liczba))
+                              }
+                              aria-label={
+                                unseen
+                                  ? t.zadMarkCommentsNew
+                                  : t.zadMarkComments.replace('{count}', String(summary.liczba))
+                              }
+                              // A card is draggable; the mark must not start a drag.
+                              draggable={false}
+                              onClick={() => setCommentsFor({ zadanie: z, focus: false })}
+                            >
+                              <Icon name="message-square" size={13} />
+                              {summary.liczba}
+                              {unseen && <span className="zad-mark__dot" aria-hidden="true" />}
+                            </button>
+                          )}
+                        </span>
+                        {/* Over the marks while the pointer is on the card. */}
+                        <span className="zad-card__actions">
+                          {/* Two shortcuts that disappear once they have nothing to do; "assign to me" leads. */}
                           {!sameMailbox(z.przypisanyEmail, userEmail) && (
                             <button
                               type="button"
@@ -2009,16 +1960,29 @@ const Zadania: React.FC<Props> = ({
                               <Icon name="user-plus" size={14} />
                             </button>
                           )}
-                          {/* Always there, even on a card with no comments yet. */}
-                          <button
-                            type="button"
-                            className="zad-icon-btn"
-                            data-tip={t.zadCommentAddQuick}
-                            aria-label={t.zadCommentAddQuick}
-                            onClick={() => setCommentsFor({ zadanie: z, focus: true })}
-                          >
-                            <Icon name="message-square" size={14} />
-                          </button>
+                          {z.termin !== today && (
+                            <button
+                              type="button"
+                              className="zad-icon-btn"
+                              data-tip={t.zadDueSetToday}
+                              aria-label={t.zadDueSetToday}
+                              onClick={() => void patchCard(z, { termin: today })}
+                            >
+                              <Icon name="clock" size={14} />
+                            </button>
+                          )}
+                          {/* A card that has comments opens them from its mark. */}
+                          {!summary && (
+                            <button
+                              type="button"
+                              className="zad-icon-btn"
+                              data-tip={t.zadCommentAddQuick}
+                              aria-label={t.zadCommentAddQuick}
+                              onClick={() => setCommentsFor({ zadanie: z, focus: true })}
+                            >
+                              <Icon name="message-square" size={14} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="zad-icon-btn"
@@ -2098,18 +2062,6 @@ const Zadania: React.FC<Props> = ({
             setPreview(null);
           }}
           onClose={() => setPreview(null)}
-        />
-      )}
-
-      {cardViewer && (
-        <ImageLightbox
-          key={cardViewer.id}
-          images={cardViewerImages}
-          startIndex={cardViewer.index}
-          t={t}
-          onClose={() => setCardViewer(null)}
-          onDownload={(a) => void downloadAttachment(a)}
-          downloading={downloadingId !== null}
         />
       )}
 

@@ -135,14 +135,12 @@ const ZadanieKomentarze: React.FC<Props> = ({
   };
 
   const locale = language === 'en' ? 'en-GB' : 'pl-PL';
-  const formatWhen = (iso: string) =>
-    new Date(iso).toLocaleString(locale, {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+  // The bubble carries the time only; the date is said once per day, on a divider.
+  const formatTime = (iso: string) =>
+    new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  const dayKey = (iso: string) => new Date(iso).toDateString();
+  const formatDay = (iso: string) =>
+    new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 
   const tooLong = draftLength > ZADANIE_KOMENTARZ_MAX_LENGTH;
 
@@ -165,7 +163,8 @@ const ZadanieKomentarze: React.FC<Props> = ({
         ) : komentarze.length === 0 ? (
           <div className="zad-comments__empty">{t.zadCommentsEmpty}</div>
         ) : (
-          komentarze.map((k) => {
+          komentarze.map((k, index) => {
+            const newDay = index === 0 || dayKey(komentarze[index - 1].createdAt) !== dayKey(k.createdAt);
             const author = usersByEmail.get(k.autorEmail.trim().toLowerCase());
             const mine = same(k.autorEmail, userEmail);
             const labels = k.mentions.flatMap((email) => {
@@ -173,7 +172,13 @@ const ZadanieKomentarze: React.FC<Props> = ({
               return u ? [{ label: personLabel(u), me: same(u.email, userEmail) }] : [];
             });
             return (
-              <div key={k.id} className="zad-comment">
+              <React.Fragment key={k.id}>
+                {newDay && (
+                  <div className="zad-comments__day" role="separator">
+                    <span>{formatDay(k.createdAt)}</span>
+                  </div>
+                )}
+              <div className={`zad-comment${mine ? ' zad-comment--mine' : ''}`}>
                 {/* The person's colour bead, as on the card — not initials. */}
                 <span
                   className={`zad-avatar zad-comment__avatar${author ? '' : ' zad-avatar--none'}`}
@@ -185,7 +190,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
                     <span className="zad-comment__author">
                       {author ? personLabel(author) : k.autorEmail}
                     </span>
-                    <span className="zad-comment__time">{formatWhen(k.createdAt)}</span>
+                    <span className="zad-comment__time">{formatTime(k.createdAt)}</span>
                     {mine &&
                       (confirmId === k.id ? (
                         <span className="zad-comment__confirm">
@@ -222,6 +227,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
                   </div>
                 </div>
               </div>
+              </React.Fragment>
             );
           })
         )}

@@ -62,7 +62,7 @@ export const ZADANIA: PomocModul = {
       id: 'tablica',
       tytul: 'Tablica zadań',
       tresc: `
-Kolumny „Do zrobienia”, „W toku”, „Gotowe”, wspólne dla całego biura. „Dodaj zadanie” (albo „+” w kolumnie): tytuł (wymagany), opis, „Przypisane do” (pierwsza pozycja „Przypisz do mnie”), termin, status, priorytet, załączniki. Na karcie zmieniasz od razu: tytuł (klik), osobę (klik w imię), termin (klik w datę), priorytet (plakietka: Wysoki / Zwykły / Niski). Kartę przeciągasz między kolumnami i w kolumnie (niebieska linia pokazuje miejsce). Termin po dacie jest czerwony; zadanie w „Gotowe” nigdy nie jest przeterminowane. Zadanie przy spotkaniu ma odnośnik do spotkania. „Archiwizuj zadanie” jest w stopce formularza edycji („Przywróć z archiwum” cofa).`,
+Kolumny „Do zrobienia”, „W toku”, „Gotowe”, wspólne dla całego biura. „Dodaj zadanie” (albo „+” w kolumnie): tytuł (wymagany), opis, „Przypisane do” (pierwsza pozycja „Przypisz do mnie”), termin, status, priorytet, załączniki. Na karcie zmieniasz od razu: tytuł (klik), osobę (klik w imię), termin (klik w datę), priorytet (plakietka: Wysoki / Zwykły / Niski). Wszystkie karty mają tę samą wysokość: widać na nich priorytet, termin, tytuł, początek opisu i osobę — reszta jest po kliknięciu w kartę (podgląd z pełnym opisem, plikami i komentarzami). Zdjęcia, pliki, spotkanie i komentarze pokazują się na karcie tylko jako małe ikony z liczbą (obrazek, spinacz, kalendarz, dymek) — bez treści. Dymek z niebieską kropką i podświetleniem znaczy **nowy komentarz**, którego jeszcze nie widziałeś (od kogoś innego); znika, gdy otworzysz kartę albo rozmowę; stan „widziane” jest zapamiętywany na tym komputerze. Szybkie akcje (termin na dziś, przypisz do mnie, dodaj komentarz, edytuj, archiwizuj, usuń) pojawiają się nad ikonami, gdy najedziesz na kartę. Kartę przeciągasz między kolumnami i w kolumnie (niebieska linia pokazuje miejsce). Termin po dacie jest czerwony; zadanie w „Gotowe” nigdy nie jest przeterminowane. Zadanie przy spotkaniu ma odnośnik do spotkania. „Archiwizuj zadanie” jest w stopce formularza edycji („Przywróć z archiwum” cofa).`,
     },
     {
       id: 'filtry',
@@ -74,7 +74,7 @@ Nad tablicą trzy grupy łączące się ze sobą: **Kto** (Wszystkie, Przypisane
       id: 'komentarze-zalaczniki',
       tytul: 'Komentarze, załączniki, przypięte notatki',
       tresc: `
-- **Komentarze**: ikona dymka na karcie. „@” + imię oznacza osobę (dostaje powiadomienie; osoba przypisana też). Ctrl/Cmd+Enter wysyła. Do 2000 znaków, usuwasz tylko własne, edycji nie ma.
+- **Komentarze**: ikona dymka z liczbą na karcie (klik otwiera rozmowę; karta bez komentarzy ma „Dodaj komentarz” wśród akcji po najechaniu). „@” + imię oznacza osobę (dostaje powiadomienie; osoba przypisana też). Ctrl/Cmd+Enter wysyła. Do 2000 znaków, usuwasz tylko własne (ikona kosza pojawia się po najechaniu na komentarz), edycji nie ma. W rozmowie Twoje komentarze są po prawej, cudze po lewej, a data jest raz na dzień na poziomej linii.
 - **Załączniki**: dowolny plik do 5 MB, wspólny dla biura (w chmurze). Zdjęcia (JPG, PNG, GIF, WebP, BMP) mają miniatury i podgląd na cały ekran (kółko myszy powiększa, ← → przełącza, Esc zamyka); HEIC nie ma podglądu. „Pobierz wszystkie” przy co najmniej dwóch plikach. Kopia zapasowa ma tylko opisy załączników, nie pliki.
 - **Przypięte notatki** pod filtrami: uwagi do całej tablicy (do 1000 znaków), edytujesz i usuwasz tylko swoje.
 

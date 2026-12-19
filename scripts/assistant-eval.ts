@@ -143,6 +143,12 @@ const PYTANIA: Pytanie[] = [
     fakty: [['dodaj nazwę alternatywną', 'nazwę alternatywną', 'nazwy alternatywne']],
   },
   {
+    id: 'zadania-nowy-komentarz',
+    kontekst: { widok: 'zadania' },
+    pytanie: 'Na karcie zadania widzę dymek z kropką. Co to znaczy i jak to zdjąć?',
+    fakty: [['nowy komentarz', 'nieprzeczytan', 'jeszcze nie widziałeś', 'nie widziałeś'], ['otwórz', 'kliknij']],
+  },
+  {
     id: 'kopia',
     kontekst: { widok: 'settings' },
     pytanie: 'Jak często robi się kopia zapasowa i gdzie ją znajdę?',

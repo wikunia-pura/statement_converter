@@ -9837,7 +9837,16 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 
 .zad-card {
   position: relative;
-  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  /* One height for every card, whatever it holds: the board reads as a grid. */
+  box-sizing: border-box;
+  height: 148px;
+  /* A step lighter than the column, so the card lifts off the board. The actions
+     overlay fades into the same colour. */
+  --zc-bg: color-mix(in srgb, var(--bg-tile) 55%, var(--bg-surface));
+  background: var(--zc-bg);
   border: 1px solid var(--border-default);
   border-radius: var(--r-md);
   padding: var(--s-3);
@@ -9860,8 +9869,13 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 .zad-card__title {
   font-size: var(--fs-base);
   font-weight: 600;
+  line-height: 19px;
   color: var(--text-primary);
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 /* The meeting a task belongs to — on a card, and in the preview. */
@@ -9882,29 +9896,6 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   cursor: pointer;
 }
 
-/* On a card the link is a strip of its own, shaped like the comment strip
-   below it (same height, same full width), in the accent instead of amber. */
-.zad-card .zad-meeting {
-  display: flex;
-  gap: var(--s-2);
-  width: 100%;
-  margin-top: var(--s-3);
-  padding: var(--s-2) var(--s-3);
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--border-default));
-  border-radius: var(--r-lg);
-  font-size: var(--fs-sm);
-  font-weight: 550;
-  line-height: 1.5;
-  text-align: left;
-}
-
-.zad-card .zad-meeting > svg {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  color: var(--accent);
-}
-
 .zad-meeting:hover:not(:disabled) {
   border-color: var(--accent);
   color: var(--text-primary);
@@ -9919,26 +9910,21 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 }
 
 .zad-card__desc {
-  margin-top: var(--s-1);
-  font-size: var(--fs-md);
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  line-height: 17px;
   color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.zad-card__foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2);
-  margin-top: var(--s-3);
-}
-
 .zad-card__who {
+  grid-column: 1;
+  grid-row: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
@@ -9958,10 +9944,30 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   white-space: nowrap;
 }
 
+/* The quick actions sit over the person (never over the marks, which must stay
+   readable) and show only while the pointer (or the keyboard) is on the card. */
 .zad-card__actions {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  /* Above the person's select, which spans the same cell and would take the clicks. */
+  position: relative;
+  z-index: 2;
   display: inline-flex;
-  flex-shrink: 0;
+  align-items: center;
   gap: 2px;
+  padding: 2px 2px 2px var(--s-4);
+  border-radius: var(--r-md);
+  background: linear-gradient(to right, transparent, var(--zc-bg) var(--s-4));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-fast);
+}
+
+.zad-card:hover .zad-card__actions,
+.zad-card:focus-within .zad-card__actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .zad-icon-btn {
@@ -10778,77 +10784,6 @@ body.dark-mode .ks-kal-hero--zad .ks-kal-hero__facts {
   padding-bottom: 0;
 }
 
-/* --- Zadania: attachments on a card --------------------------------------- */
-.zad-card__files {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--s-1);
-  margin-top: var(--s-3);
-}
-
-/* A file is a small chip, not a link: a paperclip in the brand colour, the name,
-   and the size at the far end. It is a button all the way, so it has to say so
-   with a border and a hover, and it must not inherit the browser's own button. */
-.zad-card__file {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-width: 0;
-  padding: 5px var(--s-2);
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-md);
-  background: var(--bg-surface-sunken);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: var(--fs-sm);
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--t-fast), border-color var(--t-fast);
-}
-
-.zad-card__file > svg {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-
-.zad-card__file-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.zad-card__file-size {
-  flex-shrink: 0;
-  font-size: var(--fs-xs);
-  color: var(--text-tertiary);
-}
-
-.zad-card__file:hover:not(:disabled) {
-  background: var(--accent-subtle);
-  border-color: var(--accent-border);
-}
-
-.zad-card__file:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.zad-card__file--more {
-  justify-content: center;
-  background: none;
-  border-style: dashed;
-  color: var(--text-secondary);
-}
-
-.zad-card__file.is-busy,
-.zad-file__name.is-busy {
-  opacity: 0.5;
-  cursor: progress;
-}
-
 /* --- Zadania: picture attachments ---------------------------------------- */
 /* A picture is a square tile showing it, cropped to fill; a click opens the
    viewer. Until the picture is in (it is fetched once the tile is in view) and
@@ -10861,10 +10796,6 @@ body.dark-mode .ks-kal-hero--zad .ks-kal-hero__facts {
 
 .zad-thumbs--sm {
   gap: var(--s-1);
-}
-
-.zad-card__files .zad-thumbs--sm {
-  margin-bottom: 2px;
 }
 
 .zad-thumbs--md {
@@ -11136,29 +11067,7 @@ body.dark-mode .ks-kal-hero--zad .ks-kal-hero__facts {
 }
 
 /* --- Zadania: card header, date top right, the person as a control --------- */
-.zad-card__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--s-2);
-}
-
-.zad-card__main {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  flex: 1;
-  min-width: 0;
-}
-
-.zad-card__main > .zad-card__title,
-.zad-card__main > .zad-card__title-input {
-  align-self: stretch;
-  min-width: 0;
-}
-
-/* The date rides the corner and never wraps or shrinks. */
-.zad-card__head .zad-due-wrap {
+.zad-due-wrap {
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -11166,48 +11075,6 @@ body.dark-mode .ks-kal-hero--zad .ks-kal-hero__facts {
 .zad-due-wrap {
   position: relative;
   display: inline-flex;
-}
-
-/* The corner of a card: the date and the priority, stacked, and ALWAYS the same
-   size — whatever the date says ("Dziś", "03.10.2026", "Dodaj termin") and
-   whichever priority it is, both are one fixed pill, so the column never wobbles. */
-.zad-card__side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.zad-card__side .zad-due-wrap {
-  display: flex;
-  width: 108px;
-  height: 24px;
-}
-
-.zad-card__side .zad-due--button,
-.zad-card__side .zad-prio {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 108px;
-  height: 24px;
-  min-height: 24px;
-  max-height: 24px;
-  margin: 0;
-  padding: 0 var(--s-2);
-  font-size: var(--fs-xs);
-  line-height: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.zad-card__side svg {
-  display: block;
-  flex-shrink: 0;
 }
 
 /* The badge, as a button: reset to the badge's own look, plus a hover. */
@@ -11429,10 +11296,36 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
 .zad-comments__list {
   display: flex;
   flex-direction: column;
-  gap: var(--s-3);
+  gap: var(--s-2);
   max-height: 260px;
   overflow-y: auto;
   margin-bottom: var(--s-3);
+  /* Room for the scrollbar, so it never lies over a bubble. */
+  padding-right: var(--s-2);
+}
+
+/* The date is said once per day, on a hairline, not on every message. */
+.zad-comments__day {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin: var(--s-2) 0 var(--s-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-tertiary);
+}
+
+.zad-comments__day::before,
+.zad-comments__day::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-default);
+}
+
+.zad-comments__day:first-child {
+  margin-top: 0;
 }
 
 .zad-comments__empty,
@@ -11448,19 +11341,40 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
 
 .zad-comment {
   display: flex;
+  align-items: flex-start;
   gap: var(--s-2);
 }
 
+/* Mine on the right, in the accent tint; everyone else on the left. Who said what
+   is then clear before a single name is read. */
+.zad-comment--mine {
+  flex-direction: row-reverse;
+}
+
+/* The bubble. */
 .zad-comment__main {
-  flex: 1;
   min-width: 0;
+  max-width: 86%;
+  box-sizing: border-box;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  border-top-left-radius: var(--r-sm, 4px);
+  background: var(--bg-surface-sunken);
+}
+
+.zad-comment--mine .zad-comment__main {
+  border-color: var(--accent-border);
+  border-radius: var(--r-md);
+  border-top-right-radius: var(--r-sm, 4px);
+  background: var(--accent-subtle);
 }
 
 .zad-comment__meta {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--s-2);
+  min-height: 20px;
   font-size: var(--fs-xs);
 }
 
@@ -11480,6 +11394,16 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
 
 .zad-comment__delete {
   margin-left: auto;
+  width: 20px;
+  height: 20px;
+  /* Out of the way until the pointer or the keyboard is on the bubble. */
+  opacity: 0;
+  transition: opacity var(--t-fast);
+}
+
+.zad-comment__main:hover .zad-comment__delete,
+.zad-comment__main:focus-within .zad-comment__delete {
+  opacity: 1;
 }
 
 .zad-comment__confirm {
@@ -11511,7 +11435,8 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
 .zad-comment__text {
   margin-top: 2px;
   font-size: var(--fs-md);
-  color: var(--text-secondary);
+  line-height: 1.5;
+  color: var(--text-primary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -11522,9 +11447,17 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
   font-size: inherit;
 }
 
-/* In a posted comment the pill is a label, not a control. */
+/* In a posted comment the pill is a label, not a control — and a quiet one: it
+   sits in the line of text instead of towering over it. */
 .zad-pill--static {
   cursor: default;
+}
+
+.zad-comment__text .ff-chip {
+  padding: 0 6px;
+  font-size: 0.92em;
+  line-height: inherit;
+  vertical-align: baseline;
 }
 
 /* A tag of the signed-in person stands out from the other tags. */
@@ -11536,6 +11469,8 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
 
 .zad-comments__compose {
   position: relative;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--border-default);
 }
 
 .zad-comments__actions {
@@ -11544,6 +11479,18 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
   justify-content: space-between;
   gap: var(--s-3);
   margin-top: var(--s-2);
+}
+
+.zad-comments__actions .zad-upload__hint {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.zad-comments__actions .button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 /* The @ list opens ABOVE the box: the box sits at the bottom of the modal, where
@@ -11665,65 +11612,130 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
   max-height: min(50vh, 420px);
 }
 
-/* --- Zadania: the newest comment on a card -------------------------------- */
-/* The amber of a note in Księgowania (`.ksieg-uwaga`): a comment on a card and a
-   note on a community are the same kind of remark, so they look alike. */
-.zad-card__comment {
+/* --- Zadania: the card's three bands ---------------------------------------
+   top: priority and deadline · text: title and the start of the description ·
+   foot: the person, and a mark for whatever is attached or said. */
+.zad-card__top {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--s-2);
+  flex-shrink: 0;
+  height: 22px;
+}
+
+.zad-card__text {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.zad-card__text > .zad-card__title-input {
   width: 100%;
-  margin-top: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--note-border);
-  border-radius: var(--r-lg);
-  background: var(--note-bg);
-  color: var(--warning);
+}
+
+.zad-card__foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+  flex-shrink: 0;
+  min-height: 26px;
+}
+
+/* Priority and deadline are small pills of their own width; "normal" is the
+   quiet one, so a high or low priority and a late date are what stand out. */
+.zad-card__top .zad-prio,
+.zad-card__top .zad-due--button {
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 var(--s-2);
+  font-size: var(--fs-xs);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.zad-card__top .zad-prio--normal {
+  background: none;
+  border-color: transparent;
+  color: var(--text-tertiary);
+  padding-left: 0;
+}
+
+.zad-card__top .zad-prio--normal:hover {
+  border-color: var(--border-default);
+  padding-left: var(--s-2);
+}
+
+.zad-card__top svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Marks: an icon and a count. They say "there is something" and nothing more —
+   the content is behind a click on the card. */
+.zad-card__marks {
+  grid-column: 2;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: var(--s-1);
+}
+
+.zad-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--text-tertiary);
   font: inherit;
-  text-align: left;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.zad-mark > svg {
+  flex-shrink: 0;
+}
+
+button.zad-mark {
   cursor: pointer;
 }
 
-.zad-card__comment:hover {
-  border-color: color-mix(in srgb, var(--warning) 45%, var(--border-default));
-}
-
-.zad-card__comment > svg {
-  flex-shrink: 0;
-}
-
-/* Smaller pills, so a tag does not make its line taller than the text around it. */
-.zad-card__comment .zad-pill {
-  padding: 0 6px;
-  font-size: var(--fs-xs);
-  vertical-align: middle;
-}
-
-.zad-card__comment-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.zad-card__comment-text {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  font-size: var(--fs-sm);
+button.zad-mark:hover {
+  background: var(--bg-surface-hover);
   color: var(--text-primary);
-  overflow-wrap: anywhere;
 }
 
-.zad-card__comment-count {
-  flex-shrink: 0;
-  padding: 0 var(--s-2);
-  border-radius: var(--r-pill);
-  background: var(--note-chip);
-  color: var(--warning);
-  font-size: var(--fs-xs);
-  font-weight: 700;
+button.zad-mark:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A comment this person has not read yet: the mark takes the accent and a dot
+   sits on its corner. */
+.zad-mark--comment.is-unseen,
+button.zad-mark--comment.is-unseen:hover {
+  background: var(--accent-subtle);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.zad-mark__dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg-surface);
 }
 
 /* Where a dragged card would land: a line in the gap above or below this one. */

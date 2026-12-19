@@ -16394,128 +16394,6 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 =======
 /* ------------------------------ Poczta ------------------------------ */
 
-.poczta-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--s-3);
-  margin-bottom: var(--s-3);
-}
-.poczta-head__scan {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-}
-.poczta-head__status {
-  color: var(--text-secondary);
-  font-size: var(--fs-sm, 12px);
-}
-.poczta .callout { margin-bottom: var(--s-3); }
-
-.poczta-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  margin-bottom: var(--s-3);
-}
-.poczta-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-}
-.poczta-chip.is-active {
-  border-color: var(--accent-border);
-  background: var(--accent-subtle);
-  color: var(--accent);
-}
-.poczta-chip__count {
-  min-width: 18px;
-  text-align: center;
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-.poczta-search {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-}
-.poczta-search input {
-  border: 0;
-  outline: 0;
-  background: transparent;
-  min-width: 240px;
-  padding: 7px 0;
-  color: var(--text-primary);
-}
-
-.poczta-split {
-  display: grid;
-  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
-  gap: var(--s-3);
-  align-items: start;
-}
-.poczta-list,
-.poczta-detail {
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--shadow-sm);
-  min-width: 0;
-}
-.poczta-list { max-height: calc(100vh - 280px); overflow-y: auto; }
-.poczta-detail { padding: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3); }
-.poczta-empty { padding: var(--s-5, 24px); color: var(--text-secondary); text-align: center; }
-.poczta-bulk {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-2) var(--s-3);
-  background: var(--accent-subtle);
-  border-bottom: 1px solid var(--accent-border);
-}
-.poczta-rows { list-style: none; margin: 0; padding: 0; }
-.poczta-row {
-  display: flex;
-  gap: var(--s-2);
-  padding: var(--s-3);
-  border-bottom: 1px solid var(--border-default);
-  border-left: 3px solid transparent;
-  cursor: pointer;
-}
-.poczta-row:hover { background: var(--accent-subtle); }
-.poczta-row.is-selected { background: var(--accent-subtle); border-left-color: var(--accent); }
-.poczta-row--act { border-left-color: var(--danger-border); }
-.poczta-row__check { margin-top: 3px; flex-shrink: 0; }
-.poczta-row__main { min-width: 0; flex: 1; }
-.poczta-row__top { display: flex; justify-content: space-between; gap: var(--s-2); }
-.poczta-row__from { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.poczta-row__date { color: var(--text-secondary); font-size: 12px; flex-shrink: 0; }
-.poczta-row__subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.poczta-row__gist {
-  color: var(--text-secondary);
-  font-size: 12px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.poczta-row__tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .poczta-tag {
   display: inline-block;
   padding: 1px 8px;
@@ -16540,7 +16418,6 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 .poczta-meta dd { margin: 0; overflow-wrap: anywhere; }
 .poczta-state { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); align-items: center; color: var(--text-secondary); }
 .poczta-actions { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
-.poczta-actions__assign { min-width: 200px; }
 
 .poczta-ai {
   border: 1px solid var(--accent-border);
@@ -16551,11 +16428,43 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 .poczta-ai h4 { margin: 0 0 var(--s-2); display: flex; align-items: center; gap: 6px; }
 .poczta-ai__verdict { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
 .poczta-ai__conf { color: var(--text-secondary); font-size: 12px; }
-.poczta-ai__summary { margin: 0 0 var(--s-2); }
+.poczta-ai__summary { margin: 0 0 var(--s-2); font-size: 14px; }
 .poczta-ai__note { margin: 0; color: var(--text-secondary); }
-.poczta-ai__community { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); }
 .poczta-ai__label { color: var(--text-secondary); }
-.poczta-ai__picker { min-width: 240px; }
+.poczta-ai__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.poczta-ai__why { margin: var(--s-2) 0 0; font-size: 13px; color: var(--text-secondary); }
+
+/* The open mail's card: community → problem → who → what to do → the full mail. */
+.poczta-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: var(--s-1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary, var(--text-secondary));
+}
+.poczta-ai { background: var(--bg-surface); border-color: var(--border-default); border-left: 4px solid var(--accent); }
+.poczta-ai__summary { font-size: 16px; line-height: 1.45; font-weight: 500; color: var(--text-primary); }
+.poczta-assignee__propose { border-color: var(--accent-border); background: var(--accent-subtle); color: var(--accent); }
+.poczta-reco {
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  padding: var(--s-3);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.poczta-reco.is-act { border-color: var(--danger-border); border-left: 4px solid var(--danger); background: color-mix(in srgb, var(--danger) 6%, var(--bg-surface)); }
+.poczta-reco .poczta-section-label { margin-bottom: 0; }
+.poczta-reco__steps { margin: 0; padding-left: 22px; display: grid; gap: 4px; font-size: 14px; font-weight: 500; color: var(--text-primary); }
+.poczta-reco__none { margin: 0; color: var(--text-secondary); font-size: 13px; }
+.poczta-fullmail__toggle { display: inline-flex; align-items: center; gap: 6px; }
+.poczta-fullmail__att { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; color: var(--text-secondary); font-size: 12px; }
+.poczta-fullmail__body { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--border-default); display: flex; flex-direction: column; gap: var(--s-3); }
 
 .poczta-attachments h4 { margin: 0 0 var(--s-2); }
 .poczta-attachments ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -16591,7 +16500,25 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 .poczta-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 
 /* Mailbox switcher: the shared mailbox and each personal one, told apart by colour and a shield. */
-.poczta { --poczta-private: #7c3aed; }
+.poczta {
+  --poczta-private: #7c3aed;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+/* .content-body is a fixed-height scroller: without this the flex column
+   squashes the hero and the rows instead of letting the page scroll. */
+.poczta > * {
+  flex-shrink: 0;
+}
+/* Seven tiles: wrap onto a second row instead of breaking words mid-label. */
+.poczta .ksieg-tiles {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.poczta .ksieg-tile {
+  overflow-wrap: normal;
+}
 .poczta-scope {
   display: flex;
   flex-wrap: wrap;
@@ -16634,7 +16561,6 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   line-height: 18px;
   text-align: center;
 }
-.poczta-scope__manage { margin-left: auto; }
 .poczta-scope-note {
   display: flex;
   align-items: center;
@@ -16653,8 +16579,6 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 }
 .poczta-scope-note > svg { flex: none; }
 .poczta-scope-note--private > svg { color: var(--poczta-private); }
-.poczta--private .poczta-list,
-.poczta--private .poczta-detail { border-top: 3px solid var(--poczta-private); }
 .poczta-tag--private {
   display: inline-flex;
   align-items: center;
@@ -16695,3 +16619,70 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 .poczta-boxes__meta { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .poczta-boxes__error { color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
 .poczta-boxes__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* The list: the Pulpit's own row (`.ksieg-row`), so the mailbox reads like the rest of the app.
+   Community first and biggest, the AI's problem under it, the next step in the accent, and the
+   person who has the mail in a column of its own on the right — visible without opening a thing. */
+.poczta-rows > .ksieg-row { margin-left: 0; }
+.poczta-row__unknown { color: var(--text-tertiary); font-weight: 500; font-style: italic; }
+.poczta-row__problem {
+  font-size: var(--fs-md);
+  line-height: 1.35;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.poczta-row__next {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent);
+}
+.poczta-row__next > svg { flex-shrink: 0; margin-top: 2px; }
+.poczta-row__next > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poczta-row__chev > svg { transition: transform var(--t-fast); }
+.poczta-row__chev.is-open > svg { transform: rotate(180deg); }
+.poczta-who__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.poczta .ksieg-toolbar__who { min-width: 190px; }
+
+/* The open row: who wrote what and where it belongs, then the problem beside what to do about it. */
+.poczta-detail { display: flex; flex-direction: column; gap: var(--s-4); }
+.poczta-detail__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-5);
+}
+.poczta-detail__mail { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 320px; }
+.poczta-detail__subject-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.poczta-detail__from { font-size: var(--fs-sm); color: var(--text-secondary); }
+.poczta-detail__community { display: flex; flex-direction: column; gap: 2px; min-width: 230px; }
+.poczta-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--s-3);
+  align-items: stretch;
+}

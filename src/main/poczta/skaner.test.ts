@@ -25,7 +25,7 @@ function mail(uid: number): PocztaNowaWiadomosc {
 
 const KARTA: PocztaAiKarta = {
   wymagaDzialania: true, pewnosc: 'wysoka', kategoria: 'pytanie', streszczenie: 's', adresId: null,
-  proponowanyEmail: null, uzasadnienie: 'u', priorytet: 'normal', termin: null, tytulZadania: 't', opisZadania: 'o',
+  proponowanyEmail: null, uzasadnienie: 'u', priorytet: 'normal', termin: null, tytulZadania: 't', opisZadania: 'o', kroki: [],
 };
 
 function przygotuj(over: { skan?: Partial<PocztaSkanStan>; partie?: unknown[]; apiKey?: string | null; wlaczone?: boolean; osobiste?: SkrzynkaOsobistaLokalna[]; stanOsobistej?: Partial<PocztaSkrzynkaStan> | null; przejmijOsobista?: boolean } = {}) {

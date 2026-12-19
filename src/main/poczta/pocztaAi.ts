@@ -48,7 +48,7 @@ export interface KontekstAi {
   adresy: AiAdres[];
 }
 
-const ANSWER_TOKENS = 900;
+const ANSWER_TOKENS = 1100;
 /** Earlier mails of the thread handed over, newest last, and how much of each. */
 const WATEK_MAX_WIADOMOSCI = 5;
 const WATEK_TRESC_MAX = 1_500;
@@ -63,7 +63,8 @@ For one mail, decide:
 - termin: a date (YYYY-MM-DD) ONLY when the mail itself names a deadline or a day something has to happen by; otherwise null. Resolve relative dates ("do piątku") from "Today" in the request.
 - tytulZadania: a short imperative title of the task in Polish, as the person would write it ("Odpowiedzieć na pytanie o fakturę"). Empty when no action is needed.
 - opisZadania: 2-5 sentences in Polish: what is asked, by whom, what exactly to do, anything to check. No greeting, no quoting the whole mail.
-- streszczenie: 1-3 sentences in Polish — what the mail is about.
+- streszczenie: 1-3 sentences in Polish — what the problem or request is, concretely (who, what, which property), not "mail about…".
+- kroki: 1-4 proposed next steps in Polish, in the order to take them, each a short imperative sentence naming the concrete thing to do ("Sprawdzić wpłatę lokalu 12 za listopad", "Odpisać mieszkańcowi z potwierdzeniem terminu", "Zgłosić awarię administratorowi"). Empty array when no action is needed.
 - kategoria: 1-3 words in Polish (e.g. "zapytanie", "faktura", "awaria", "reklamacja", "zebranie", "wpłata", "informacja").
 - pewnosc: "wysoka" | "srednia" | "niska" — how sure you are of the verdict and of the person.
 - uzasadnienie: one sentence in Polish — why this person / why no action.
@@ -73,7 +74,7 @@ RULES
 - Write all text fields in Polish. Be concrete; do not repeat the subject as the title.
 - When a mail is a reply in an existing thread, use the earlier mails only as context; judge the NEW text.
 - Newsletters, marketing, system notifications and out-of-office replies need no action.
-- Answer with ONE JSON object and nothing else, with exactly these keys: wymagaDzialania, pewnosc, kategoria, streszczenie, adresId, proponowanyEmail, uzasadnienie, priorytet, termin, tytulZadania, opisZadania{PRIVATE_KEYS}.`;
+- Answer with ONE JSON object and nothing else, with exactly these keys: wymagaDzialania, pewnosc, kategoria, streszczenie, adresId, proponowanyEmail, uzasadnienie, priorytet, termin, tytulZadania, opisZadania, kroki{PRIVATE_KEYS}.`;
 
 /**
  * This mail sits in a PERSON's own mailbox, where only that person sees it. The

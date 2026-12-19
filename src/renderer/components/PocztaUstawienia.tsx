@@ -53,6 +53,7 @@ const PocztaUstawienia: React.FC<{ language: Language }> = ({ language }) => {
       await window.electronAPI.pocztaSetSettings({ wlaczone, host: host.trim(), port });
       const wynik = await window.electronAPI.pocztaTest();
       if (wynik.ok) notify.success(t.pocztaSettingsTestOk.replace('{count}', String(wynik.liczba ?? 0)));
+      else if (wynik.blad === 'smtp-missing') notify.error(t.pocztaSettingsNoAccount);
       else notify.error(t.pocztaSettingsTestFailed.replace('{error}', wynik.blad ?? ''));
     } catch (err: unknown) {
       notify.error(ipcErrorMessage(err, t.errorUnexpected));

@@ -114,6 +114,7 @@ describe('statuses and filters', () => {
   });
   it('filters the queue', () => {
     const w = (status: never, przypisanyEmail: string | null = null) => ({ status, rodzaj: 'zwykla' as const, przypisanyEmail });
+    expect(pasujeDoFiltra(w('zalatwiona' as never, 'x@example.test'), 'wszystkie', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('nowa' as never), 'do-przejrzenia', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('przypisana' as never, 'ME@example.test'), 'moje', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('przypisana' as never, 'x@example.test'), 'moje', 'me@example.test')).toBe(false);
@@ -130,6 +131,15 @@ describe('walidujKarteAi', () => {
     expect(walidujKarteAi(null, znane)).toBeNull();
     expect(walidujKarteAi([], znane)).toBeNull();
     expect(walidujKarteAi({ streszczenie: 'x' }, znane)).toBeNull();
+  });
+  it('keeps the proposed steps trimmed, without empty ones and at most four', () => {
+    const k = walidujKarteAi(
+      { wymagaDzialania: true, kroki: [' Sprawdzić wpłatę ', '', 5, 'Odpisać', 'Trzeci', 'Czwarty', 'Piąty'] },
+      znane,
+    );
+    expect(k?.kroki).toEqual(['Sprawdzić wpłatę', 'Odpisać', 'Trzeci', 'Czwarty']);
+    expect(walidujKarteAi({ wymagaDzialania: false, kroki: 'nie lista' }, znane)?.kroki).toEqual([]);
+    expect(walidujKarteAi({ wymagaDzialania: false }, znane)?.kroki).toEqual([]);
   });
   it('keeps what is valid and empties what the code cannot vouch for', () => {
     const k = walidujKarteAi(

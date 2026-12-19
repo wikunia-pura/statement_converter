@@ -12,6 +12,9 @@ import { ConversionSessionProvider } from '../conversionSession';
  * review screen opens full-screen above it, as in the Converter, and closing
  * it comes back to this list.
  *
+ * Opened without files and with `dropFor`, it starts on a drop zone — the
+ * statement is brought by hand — and turns into this list once it is dropped.
+ *
  * The list is its own, not the Converter tab's: what was being converted
  * there stays where it was.
  */
@@ -19,13 +22,19 @@ const ConversionModal: React.FC<{
   language: Language;
   title: string;
   entries: FileEntry[];
+  /**
+   * The list starts empty, with a drop zone: whatever the user drops is
+   * converted for this community (and bank, when it has one — otherwise the
+   * dialog asks for it). Without it the files arrive already recognised.
+   */
+  dropFor?: { adresId: number; bankId: number | null };
   /** `converted` — at least one file finished; the dashboard reloads. */
   onClose: (converted: boolean) => void;
-}> = ({ language, title, entries, onClose }) => {
+}> = ({ language, title, entries, dropFor, onClose }) => {
   const t = translations[language];
   const [files, setFiles] = useState<FileEntry[]>(entries);
   const [selectedBank, setSelectedBank] = useState<number | null>(
-    entries.find((e) => e.bankId != null)?.bankId ?? null,
+    entries.find((e) => e.bankId != null)?.bankId ?? dropFor?.bankId ?? null,
   );
   const busy = files.some((f) => f.status === 'processing');
   const done = files.filter((f) => f.status === 'success').length;
@@ -44,7 +53,11 @@ const ConversionModal: React.FC<{
         <ModalHeader
           icon="zap"
           title={title}
-          subtitle={t.ksConvModalProgress.replace('{done}', String(done)).replace('{total}', String(files.length))}
+          subtitle={
+            files.length === 0
+              ? undefined
+              : t.ksConvModalProgress.replace('{done}', String(done)).replace('{total}', String(files.length))
+          }
         />
         <div className="conv-modal__body">
           {/* Its own run: a batch going on in the Converter tab is not this one. */}
@@ -56,6 +69,7 @@ const ConversionModal: React.FC<{
               selectedBank={selectedBank}
               setSelectedBank={setSelectedBank}
               embedded
+              dropForAdresId={dropFor?.adresId}
             />
           </ConversionSessionProvider>
         </div>

@@ -482,6 +482,15 @@ export interface ConversionHistory {
    */
   monthKey?: string | null;
   /**
+   * The days the converted statement covers (`YYYY-MM-DD`, first and last
+   * transaction), read from the file when it was converted. A month posted from
+   * a statement that stops short of it is "niepełny miesiąc" on the Pulpit.
+   * Dashboard records only; absent on older rows (filled in from the source
+   * file where it is still readable, else taken from the pinned statement).
+   */
+  periodFrom?: string | null;
+  periodTo?: string | null;
+  /**
    * SHA-1 of the converted input file — the hash the folder scan keeps in
    * `KsiegowaniePlik.fileHash` — so the conversion stays linked to its pinned
    * statement after the file is renamed or moved. Only the dashboard's own

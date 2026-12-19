@@ -2048,12 +2048,17 @@ function setupIpcHandlers() {
     data: Parameters<typeof database.addConversionHistory>[0],
   ): Promise<string | null> => {
     let monthKey: string | null = null;
+    let periodFrom: string | null = null;
+    let periodTo: string | null = null;
     let inputHash: string | null = null;
     if (data.inputPath && fs.existsSync(data.inputPath)) {
       // Labels for the dashboard — never fail a conversion over either.
       if (converterId) {
         try {
-          monthKey = (await statementPeriodOf(converterId, data.inputPath))?.monthKey ?? null;
+          const period = await statementPeriodOf(converterId, data.inputPath);
+          monthKey = period?.monthKey ?? null;
+          periodFrom = period?.from ?? null;
+          periodTo = period?.to ?? null;
         } catch {
           monthKey = null;
         }
@@ -2065,7 +2070,7 @@ function setupIpcHandlers() {
       }
     }
     try {
-      const recordError = (await database.addConversionHistory({ ...data, monthKey, inputHash })).error;
+      const recordError = (await database.addConversionHistory({ ...data, monthKey, periodFrom, periodTo, inputHash })).error;
       // The statement, accounting file and preview to the cloud, in the background.
       if (data.status === 'success') {
         // Off the conversion's path: the community's name is one more read.
@@ -2984,8 +2989,9 @@ function setupIpcHandlers() {
   const backfillSourceFacts = async (rows: ConversionHistory[]): Promise<void> => {
     const todo = rows.filter(
       (r) =>
-        (!r.monthKey || !r.inputHash) &&
+        (!r.monthKey || !r.periodFrom || !r.inputHash) &&
         r.status === 'success' &&
+        !r.manual &&
         !sourceBackfillTried.has(r.id) &&
         !!r.inputPath &&
         fs.existsSync(r.inputPath),
@@ -2996,12 +3002,21 @@ function setupIpcHandlers() {
     let hashes = 0;
     for (const row of todo) {
       sourceBackfillTried.add(row.id);
-      const facts: { monthKey?: string; inputHash?: string } = {};
-      if (!row.monthKey) {
+      const facts: { monthKey?: string; periodFrom?: string; periodTo?: string; inputHash?: string } = {};
+      if (!row.monthKey || !row.periodFrom) {
         const bank = banks.find((b) => b.name === row.bankName && !!b.converterId);
         try {
           const period = bank ? await statementPeriodOf(bank.converterId, row.inputPath) : null;
-          if (period) facts.monthKey = period.monthKey;
+          if (period) {
+            if (!row.monthKey) facts.monthKey = period.monthKey;
+            // The days only from a file unchanged since the conversion: a newer
+            // version under the same name may cover other days than what was posted.
+            const { mtimeMs } = await fs.promises.stat(row.inputPath);
+            if (mtimeMs <= Date.parse(row.convertedAt) + HASH_CLOCK_SKEW_MS) {
+              facts.periodFrom = period.from;
+              facts.periodTo = period.to;
+            }
+          }
         } catch {
           /* unreadable now — it stays in the month it was converted in */
         }
@@ -3014,7 +3029,7 @@ function setupIpcHandlers() {
           /* unreadable now — it links by file name, as before */
         }
       }
-      if (facts.monthKey || facts.inputHash) {
+      if (facts.monthKey || facts.periodFrom || facts.inputHash) {
         try {
           await database.setKsiegowanieSourceFacts(row.id, facts);
           if (facts.monthKey) months++;

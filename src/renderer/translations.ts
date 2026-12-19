@@ -2,7 +2,7 @@ export const translations = {
   pl: {
     // Navigation
     pulpit: 'Pulpit',
-    converter: 'Konwerter',
+    converter: 'Księgowania',
     settings: 'Ustawienia',
     history: 'Historia',
     goBack: 'Powrót',
@@ -38,6 +38,12 @@ export const translations = {
     chooseBank: 'Wybierz bank...',
     dragDropFiles: 'Przeciągnij i upuść pliki tutaj lub kliknij aby wybrać',
     pleaseSelectBank: 'Proszę najpierw wybrać bank',
+    convDropPdfHint: 'Wyciąg do skonwertowania, opcjonalnie razem z jego PDF-em (ta sama nazwa pliku).',
+    convMismatchTitle: 'To najprawdopodobniej zły plik',
+    convMismatchPrior: 'Ten wyciąg był już konwertowany dla wspólnoty „{name}”.',
+    convMismatchAccountOther: 'Numer rachunku z pliku należy do wspólnoty „{name}”.',
+    convMismatchAccountUnknown: 'Numer rachunku z pliku nie jest przypisany do tej wspólnoty.',
+    convMismatchBank: 'Wspólnota ma w Adresach bank „{adres}”, a plik wczytano jako „{file}”.',
     files: 'Pliki',
     convFilesDesc: 'Każdy plik możesz przetworzyć osobno albo wszystkie naraz przyciskiem na dole.',
     convClear: 'Wyczyść listę',
@@ -1565,6 +1571,15 @@ export const translations = {
     ksStatusDoneHint: 'wszystko oznaczone w DOM',
     ksNotesFilter: 'Z notatkami',
     ksNotesFilterHint: 'Tylko wspólnoty z notatką — otwartą uwagą albo notatką przy priorytecie',
+    ksPartialFilter: 'Niepełny miesiąc',
+    ksPartialFilterHint:
+      'Tylko wspólnoty, w których zaksięgowany wyciąg nie obejmuje całego miesiąca — brakuje dni na początku, na końcu albo w środku',
+    ksPartialBadge: 'Niepełny miesiąc',
+    ksPartialBadgeHint:
+      'Zaksięgowane wyciągi obejmują tylko część miesiąca: {periods}. Brakujące dni trzeba zaksięgować osobnym wyciągiem.',
+    ksFilePeriod: 'Okres {period}',
+    ksFilePeriodPartial: 'Niepełny miesiąc',
+    ksFilePeriodPartialHint: 'Wyciąg nie obejmuje całego miesiąca — dni spoza tego okresu nie są zaksięgowane.',
     ksBankFilterLabel: 'Bank wspólnoty',
     ksBankFilterAll: 'Wszystkie banki',
     ksBankMulti: 'Kilka banków',
@@ -1648,6 +1663,7 @@ export const translations = {
 
     // Uwagi do księgowania — uwaga przy wspólnocie, niezależna od priorytetów
     ksUwagaButton: 'Uwaga do księgowania',
+    ksDropStatementTip: 'Wrzuć wyciąg i skonwertuj go dla tej wspólnoty',
     ksUwagaButtonOpen: 'Uwagi do księgowania: {n} otwarte — kliknij, aby dodać kolejną',
     ksUwagaBadge: 'Uwaga',
     ksUwagaTitle: 'Uwaga do księgowania',
@@ -4918,7 +4934,7 @@ export const translations = {
   en: {
     // Navigation
     pulpit: 'Dashboard',
-    converter: 'Converter',
+    converter: 'Bookings',
     settings: 'Settings',
     history: 'History',
     goBack: 'Go Back',
@@ -4954,6 +4970,12 @@ export const translations = {
     chooseBank: 'Choose a bank...',
     dragDropFiles: 'Drag & drop files here or click to select',
     pleaseSelectBank: 'Please select a bank first',
+    convDropPdfHint: 'The statement to convert, optionally with its PDF (same file name).',
+    convMismatchTitle: 'This is most likely the wrong file',
+    convMismatchPrior: 'This statement was already converted for the community "{name}".',
+    convMismatchAccountOther: 'The account number in the file belongs to the community "{name}".',
+    convMismatchAccountUnknown: 'The account number in the file is not assigned to this community.',
+    convMismatchBank: 'The community\'s bank in Adresy is "{adres}", but the file was loaded as "{file}".',
     files: 'Files',
     convFilesDesc: 'Process each file on its own, or all of them at once with the button at the bottom.',
     convClear: 'Clear the list',
@@ -6477,6 +6499,15 @@ export const translations = {
     ksStatusDoneHint: 'everything ticked in DOM',
     ksNotesFilter: 'With notes',
     ksNotesFilterHint: 'Only communities with a note — an open note or a note on the priority',
+    ksPartialFilter: 'Partial month',
+    ksPartialFilterHint:
+      'Only communities whose posted statement does not cover the whole month — days are missing at the start, at the end or in the middle',
+    ksPartialBadge: 'Partial month',
+    ksPartialBadgeHint:
+      'The posted statements cover only part of the month: {periods}. The missing days need a statement of their own.',
+    ksFilePeriod: 'Period {period}',
+    ksFilePeriodPartial: 'Partial month',
+    ksFilePeriodPartialHint: 'The statement does not cover the whole month — days outside this period are not posted.',
     ksBankFilterLabel: "Community's bank",
     ksBankFilterAll: 'All banks',
     ksBankMulti: 'Several banks',
@@ -6560,6 +6591,7 @@ export const translations = {
 
     // Posting notes — a remark on a community, independent of priorities
     ksUwagaButton: 'Posting note',
+    ksDropStatementTip: 'Drop a statement and convert it for this community',
     ksUwagaButtonOpen: 'Posting notes: {n} open — click to add another',
     ksUwagaBadge: 'Note',
     ksUwagaTitle: 'Posting note',

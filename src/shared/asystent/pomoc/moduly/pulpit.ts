@@ -10,7 +10,7 @@ export const PULPIT: PomocModul = {
       id: 'uklad',
       tytul: 'Układ Pulpitu',
       tresc: `
-Pulpit to pierwszy ekran po uruchomieniu. Ma trzy sekcje: „Spotkania — do zrobienia” (z Kalendarza, liczone od dziś w przód), „Moje zadania” (kafelki Przeterminowane, Dzisiaj, Nadchodzące, Wszystkie — klik otwiera Zadania z filtrem) i **Księgowania** wybranego miesiąca. Ten sam ekran Księgowań jest zakładką „Księgowania” w Konwerterze.
+Pulpit to pierwszy ekran po uruchomieniu. Ma trzy sekcje: „Spotkania — do zrobienia” (z Kalendarza, liczone od dziś w przód), „Moje zadania” (kafelki Przeterminowane, Dzisiaj, Nadchodzące, Wszystkie — klik otwiera Zadania z filtrem) i **Księgowania** wybranego miesiąca. Ten sam ekran Księgowań jest zakładką „Księgowania” w widoku Księgowania (w menu dawniej „Konwerter”).
 
 Baner miesiąca: nazwa miesiąca z grafiką pory roku, strzałki ‹ ›, lista miesięcy, „Dziś”, kółeczko odświeżania (pobiera zmiany innych osób bez czyszczenia ekranu), strzałka zwijania Księgowań. Pod nazwą: ile wspólnot ma księgowanie i ile zostaje bez oznaczenia w DOM, zdanie z następnym krokiem i pasek „Zaksięgowane w DOM” (X z Y wspólnot, procent). Miesiąc z błędem konwersji nie jest skończony („Najpierw błędy…”).`,
     },
@@ -101,7 +101,7 @@ Gdy wyciąg trafił do DOM inną drogą (np. wpisany ręcznie), w „Pliki z fol
       tresc: `
 Wspólnota bez pliku (kafelek „Brak plików”, w wierszu „bez pliku”) znaczy, że skan folderu nie znalazł dla niej wyciągu w tym miesiącu. Co zrobić — wybierz drogę pasującą do sytuacji:
 1. **Wyciąg jest, ale skan go nie widzi** (leży poza folderem nadrzędnym, bank przysłał go inną drogą, ma inny numer rachunku niż w Adresach): wrzuć go do folderu i kliknij „Znajdź pliki księgowe” albo popraw numer rachunku w Adresach i zeskanuj ponownie.
-2. **Wyciąg masz, a nie chcesz go wkładać do folderu**: przekonwertuj go ręcznie w Konwerterze (zakładka „Konwersja”: wybierz bank i wspólnotę, wczytaj plik). Taka konwersja pojawi się na Pulpicie wspólnoty w grupie „Inne konwersje” i można ją oznaczyć „w DOM”.
+2. **Wyciąg masz, a nie chcesz go wkładać do folderu**: przekonwertuj go ręcznie: w widoku Księgowania przy wspólnocie kliknij ikonę wrzucania wyciągu (po prawej od przycisku uwagi) i wrzuć plik do okna konwersji. Taka konwersja pojawi się na Pulpicie wspólnoty w grupie „Inne konwersje” i można ją oznaczyć „w DOM”.
 3. **Wyciąg już trafił do DOM inną drogą** (np. wpisany ręcznie): przy wyciągu w „Pliki z folderu” użyj „⋯” → „Oznacz jako zaksięgowane” — to wymaga, żeby wyciąg był przypisany do wspólnoty (droga 1), bo oznaczenie dotyczy konkretnego wyciągu.
 4. **W tym miesiącu naprawdę nie ma czego księgować** (np. bank nie przysłał wyciągu, brak ruchu): oznacz wspólnotę jako nieksięgowalną (przekreślone kółko) i wpisz powód uwagą księgowania — wspólnota przestaje blokować 100% miesiąca.
 Dobrze jest też zostawić uwagę do księgowania albo @oznaczyć osobę, która ma dosłać wyciąg.`,

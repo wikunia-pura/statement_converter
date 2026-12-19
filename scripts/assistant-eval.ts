@@ -99,6 +99,18 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem'],
   },
   {
+    id: 'reczna-konwersja',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Mam wyciąg, którego nie ma w folderze. Jak go przekonwertować dla wspólnoty?',
+    fakty: [['ikon', 'przycisk'], ['wrzuć', 'wrzuc', 'upuść', 'upusc'], ['przy wspólnocie', 'w wierszu', 'przy adresie']],
+  },
+  {
+    id: 'zly-plik',
+    kontekst: { widok: 'converter' },
+    pytanie: 'W oknie konwersji pojawiło się czerwone ostrzeżenie „To najprawdopodobniej zły plik”. Co to znaczy?',
+    fakty: [['numer rachunku', 'rachunk'], ['inn', 'nie jest przypisany'], ['nie blokuje', 'tylko ostrzega']],
+  },
+  {
     id: 'nieksiegowalne',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Jak oznaczyć wspólnotę jako nieksięgowalną w tym miesiącu?',

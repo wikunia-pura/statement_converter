@@ -12,6 +12,7 @@ import Select from '../components/Select';
 import { FormSection } from '../components/FormSection';
 import SearchableSelect from '../components/SearchableSelect';
 import { findAdresByAccountNumbers, normalizeAccount } from '../../shared/account-extractor';
+import { statementMismatches, StatementMismatch } from '../../shared/statement-mismatch';
 import { resolveOutputFilePath } from '../../shared/outputPaths';
 import ConversionHistoryTimeline from '../components/ConversionHistoryTimeline';
 import { PostingNoteNotice, PostingNoteNoticeItem, uwagaMeta } from '../components/PostingNotes';
@@ -99,9 +100,15 @@ interface ConverterProps {
    * drop zone and the recent-activity panel give way to the list alone.
    */
   embedded?: boolean;
+  /**
+   * With `embedded`: the community the user brings a statement for. While the
+   * list is empty the dialog shows a drop zone (and a bank picker when the
+   * bank is not known); what is dropped is converted for this community.
+   */
+  dropForAdresId?: number;
 }
 
-const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, selectedBank, setSelectedBank, onAddAdresWithAccount, onNavigateToHistory, embedded = false }) => {
+const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, selectedBank, setSelectedBank, onAddAdresWithAccount, onNavigateToHistory, embedded = false, dropForAdresId }) => {
   const t = translations[language];
   const notify = useNotify();
   const [banks, setBanks] = useState<Bank[]>([]);
@@ -381,8 +388,12 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
   };
 
   const handleFileSelect = async () => {
+    if (!selectedBank) {
+      notify.warning(t.pleaseSelectBank);
+      return;
+    }
     const selectedFiles = await window.electronAPI.selectFiles();
-    if (selectedFiles.length > 0 && selectedBank) {
+    if (selectedFiles.length > 0) {
       const { duplicates, uniqueFiles } = checkForDuplicates(selectedFiles);
       
       if (duplicates.length > 0) {
@@ -436,7 +447,8 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
     const freshUwagi = await loadUwagi();
 
     // Create file entries, auto-pairing PDFs by matching base name
-    const fileEntries: FileEntry[] = conversionFiles.map((file, idx) => {
+    const fileEntries: FileEntry[] = [];
+    conversionFiles.forEach((file, idx) => {
       const baseName = file.fileName.replace(/\.[^.]+$/, '').toLowerCase();
       const matchedPdf = pdfByBaseName.get(baseName);
       if (matchedPdf) pdfByBaseName.delete(baseName);
@@ -446,20 +458,24 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
       // Duplicate prevention at save-time means at most one match here in practice.
       const match = findAdresByAccountNumbers(detectedAccounts, adresy, bankId);
 
+      // A statement brought for one community stays with it; if the file says
+      // otherwise, the row warns (see `statementMismatches`) rather than refuses.
+      const adresId = dropForAdresId ?? match.adres?.id ?? null;
+
       const entry: FileEntry = {
         id: generateId(),
         fileName: file.fileName,
         filePath: file.filePath,
         bankId,
         bankName: bank?.name || null,
-        adresId: match.adres?.id ?? null,
+        adresId,
         status: 'pending',
         ...(matchedPdf ? { pdfPath: matchedPdf } : {}),
       };
       if (detectedAccounts.length > 0) entry.detectedAccounts = detectedAccounts;
       if (match.adres) entry.adresAutoMatched = true;
-      entry.accountTypeId = resolveAccountTypeId(match.adres?.id ?? null, detectedAccounts);
-      return entry;
+      entry.accountTypeId = resolveAccountTypeId(adresId, detectedAccounts);
+      fileEntries.push(entry);
     });
 
     // Also try to match remaining PDFs to already-existing files without a PDF
@@ -694,6 +710,40 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
           </>
           )}
 
+          {/* A statement brought by hand for one community: the drop zone is all
+              there is until something is dropped, then the list takes over. */}
+          {embedded && dropForAdresId != null && files.length === 0 && (
+            <>
+              {/* The community's own bank settles it; without one, the user says which. */}
+              {!selectedBank && (
+                <div className="bank-selector-inline" style={{ marginBottom: '16px' }}>
+                  <label style={{ fontSize: '14px', fontWeight: '500', marginBottom: '8px', display: 'block' }}>
+                    {t.selectBank}
+                  </label>
+                  <Select
+                    size="lg"
+                    value={selectedBank}
+                    onChange={(v) => setSelectedBank(v ? Number(v) : null)}
+                    placeholder={t.chooseBank}
+                    options={banks.map((bank) => ({ value: String(bank.id), label: bank.name }))}
+                    style={{ width: '100%' }}
+                  />
+                </div>
+              )}
+              <div
+                className={`drop-zone${dragOver ? ' drag-over' : ''}`}
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onClick={handleFileSelect}
+              >
+                <div className="drop-zone-icon"><Icon name="upload" size={40} /></div>
+                <div className="drop-zone-text">{t.dragDropFiles}</div>
+                <div className="drop-zone-hint">{t.convDropPdfHint}</div>
+              </div>
+            </>
+          )}
+
           {files.length > 0 && (
             <>
               {!embedded && <hr className="card-separator" />}
@@ -809,6 +859,36 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
                           <td>{index + 1}</td>
                           <td>
                             <div className="conv-table__name" data-tip={file.filePath}>{file.fileName}</div>
+                            {(() => {
+                              // Something does not agree between the file and the community
+                              // it is loaded for — most likely the wrong file.
+                              if (file.status === 'success') return null;
+                              const prior = fileHashes.has(file.filePath)
+                                ? priorConversionsOf(bookingRows, {
+                                    fileName: file.fileName,
+                                    hash: fileHashes.get(file.filePath) ?? null,
+                                  })
+                                : [];
+                              const problems = statementMismatches(file, adresy, banks, prior);
+                              if (problems.length === 0) return null;
+                              const reason = (m: StatementMismatch): string => {
+                                if (m.kind === 'prior-other-community') return t.convMismatchPrior.replace('{name}', m.name);
+                                if (m.kind === 'account-other-community') return t.convMismatchAccountOther.replace('{name}', m.name);
+                                if (m.kind === 'account-not-registered') return t.convMismatchAccountUnknown;
+                                return t.convMismatchBank.replace('{adres}', m.adresBank).replace('{file}', m.fileBank);
+                              };
+                              return (
+                                <div className="conv-mismatch" role="alert">
+                                  <span className="conv-mismatch__title">
+                                    <Icon name="alert-triangle" size={13} />
+                                    {t.convMismatchTitle}
+                                  </span>
+                                  {problems.map((m) => (
+                                    <span key={m.kind} className="conv-mismatch__line">{reason(m)}</span>
+                                  ))}
+                                </div>
+                              );
+                            })()}
                             {(() => {
                               // Not on a file converted just now: it is the one in the records.
                               if (file.status === 'success') return null;

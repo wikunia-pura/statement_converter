@@ -6,6 +6,7 @@ import {
   communityBankOf,
   groupByAddress,
   hasCommunityNotes,
+  leavesMonthUncovered,
   manualMarkOf,
   matchesBankFilter,
   priorConversionsOf,
@@ -327,5 +328,85 @@ describe('earlier bookings of a statement in the Converter', () => {
     });
     expect(prior).toHaveLength(1);
     expect(manualMarkOf(prior)).toBeNull();
+  });
+});
+
+describe('leavesMonthUncovered', () => {
+  const m = '2026-12';
+  it('a statement through the whole month covers it', () => {
+    expect(leavesMonthUncovered(m, [{ from: '2026-12-01', to: '2026-12-31' }])).toBe(false);
+  });
+  it('lets the first and last banking day be a few days off the edges', () => {
+    // 1 Jan on a holiday: the first transaction on the 4th, three days short.
+    expect(leavesMonthUncovered('2027-01', [{ from: '2027-01-04', to: '2027-01-29' }])).toBe(false);
+    expect(leavesMonthUncovered(m, [{ from: '2026-12-02', to: '2026-12-29' }])).toBe(false);
+  });
+  it('flags a statement that stops mid-month', () => {
+    expect(leavesMonthUncovered(m, [{ from: '2026-12-01', to: '2026-12-17' }])).toBe(true);
+    expect(leavesMonthUncovered(m, [{ from: '2026-12-10', to: '2026-12-31' }])).toBe(true);
+  });
+  it('two statements that follow each other cover it together; a hole between them does not', () => {
+    expect(
+      leavesMonthUncovered(m, [
+        { from: '2026-12-01', to: '2026-12-15' },
+        { from: '2026-12-16', to: '2026-12-31' },
+      ]),
+    ).toBe(false);
+    expect(
+      leavesMonthUncovered(m, [
+        { from: '2026-12-01', to: '2026-12-10' },
+        { from: '2026-12-20', to: '2026-12-31' },
+      ]),
+    ).toBe(true);
+  });
+  it('clips a statement that runs over the month edge', () => {
+    expect(leavesMonthUncovered(m, [{ from: '2026-11-28', to: '2027-01-02' }])).toBe(false);
+  });
+});
+
+describe('partial months on the group', () => {
+  const adresy = [adres(1, 'Alfa'), adres(2, 'Beta'), adres(3, 'Gamma')];
+  const posted = (adresId: number, from: string | null, to: string | null, output: string): ConversionHistory => ({
+    ...conversion(adresId, 'ING'),
+    outputPath: `/out/${output}`,
+    periodFrom: from,
+    periodTo: to,
+  });
+
+  it('flags a community whose posted statement stops short of the month, and only that one', () => {
+    const groups = groupsFor(adresy, [
+      posted(1, '2026-11-01', '2026-11-17', 'Alfa_Eksploatacja_20261118_100000.txt'),
+      posted(2, '2026-11-01', '2026-11-30', 'Beta_Eksploatacja_20261118_100000.txt'),
+      posted(3, null, null, 'Gamma_Eksploatacja_20261118_100000.txt'),
+    ]);
+    expect(byName(groups, 'Alfa').partial).toBe(true);
+    expect(byName(groups, 'Alfa').partialConversionIds.size).toBe(1);
+    expect(byName(groups, 'Beta').partial).toBe(false);
+    // Nothing known about the days: never flagged on a guess.
+    expect(byName(groups, 'Gamma').partial).toBe(false);
+  });
+
+  it('two accounts are judged apart: a full one does not cover for a short one', () => {
+    const groups = groupsFor(adresy, [
+      posted(1, '2026-11-01', '2026-11-30', 'Alfa_Eksploatacja_20261118_100000.txt'),
+      posted(1, '2026-11-01', '2026-11-10', 'Alfa_Remontowe_20261118_100000.txt'),
+    ]);
+    expect(byName(groups, 'Alfa').partial).toBe(true);
+    expect(byName(groups, 'Alfa').partialConversionIds.size).toBe(1);
+  });
+
+  it('halves of one account that join up are a full month', () => {
+    const groups = groupsFor(adresy, [
+      posted(1, '2026-11-01', '2026-11-15', 'Alfa_Eksploatacja_20261116_100000.txt'),
+      posted(1, '2026-11-16', '2026-11-30', 'Alfa_Eksploatacja_20261201_100000.txt'),
+    ]);
+    expect(byName(groups, 'Alfa').partial).toBe(false);
+  });
+
+  it('takes the days of the pinned statement when the record has none', () => {
+    const plik = { ...statement(1, 'Alfa', null, 'ING'), periodFrom: '2026-11-01', periodTo: '2026-11-12' };
+    const conv = { ...posted(1, null, null, 'Alfa_Eksploatacja_20261118_100000.txt'), fileName: plik.fileName, inputHash: plik.fileHash };
+    const groups = groupsFor(adresy, [conv], [plik]);
+    expect(byName(groups, 'Alfa').partial).toBe(true);
   });
 });

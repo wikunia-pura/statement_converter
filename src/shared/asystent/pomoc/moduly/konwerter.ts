@@ -10,7 +10,7 @@ export const KONWERTER: PomocModul = {
       id: 'zakladki',
       tytul: 'Zakładki Konwertera',
       tresc: `
-Konwerter ma trzy zakładki: **Konwersja** (wrzucanie i konwertowanie plików), **Księgowania** (ten sam ekran co Pulpit) i **Historia** (dziennik wszystkich konwersji).`,
+Widok Księgowania (w menu dawniej „Konwerter”) ma dwie zakładki: **Księgowania** (ten sam ekran co Pulpit) i **Historia** (dziennik wszystkich konwersji). Osobnej zakładki „Konwersja” już nie ma — wyciąg wrzucony ręcznie konwertujesz z wiersza wspólnoty (patrz „Konwersja krok po kroku”).`,
     },
     {
       id: 'banki',
@@ -22,8 +22,8 @@ Konwertery: Santander (XML), PKO BP (MT940, także paczki ZIP z dziennymi raport
       id: 'krok-po-kroku',
       tytul: 'Konwersja krok po kroku',
       tresc: `
-1. Wejdź w Konwerter → Konwersja i wybierz bank (pod listą banków jest historia z ostatnich 30 dni).
-2. Upuść pliki wyciągów na pole „Dodaj pliki” (albo kliknij i wybierz). Każdy plik dostaje wiersz w tabeli. **Adres i typ konta uzupełniają się same**, gdy numer rachunku z pliku jest przypisany do wspólnoty w Adresach.
+1. Wejdź w Księgowania → Księgowania i przy wspólnocie, po prawej od przycisku uwagi, kliknij ikonę wrzucania wyciągu („Wrzuć wyciąg i skonwertuj go dla tej wspólnoty”). Otwiera się okno konwersji z pustym polem.
+2. Upuść plik wyciągu (opcjonalnie z jego PDF-em o tej samej nazwie) na pole albo kliknij i wybierz. Jeśli wspólnota nie ma przypisanego banku, najpierw wybierz bank w oknie. Plik dostaje wiersz w tabeli — **wspólnota jest już ustawiona** (zablokowana), a typ konta uzupełnia się z numeru rachunku z pliku. Plik, którego numer rachunku należy do innej wspólnoty, aplikacja pomija z komunikatem.
 3. Sprawdź **Typ konta** (np. „Eksploatacja (131-1)”) — od niego zależy, na które konto pójdzie plik. Bez wyboru aplikacja bierze typ domyślny.
 4. W kolumnie PDF kliknij „Dodaj PDF”, żeby dołączyć PDF wyciągu (pomaga w Przeglądzie transakcji — wyszukiwanie wpisu w PDF, pełne pole ucięte przez bank).
 5. „Konwertuj” w wierszu albo „Konwertuj wszystkie”. Trwającą konwersję przerwiesz przyciskiem „Anuluj” — nic się wtedy nie zapisuje (ani plik, ani historia, ani Pulpit).
@@ -41,6 +41,7 @@ Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → F
       tytul: 'Ostrzeżenia przy wczytaniu pliku',
       tresc: `
 - **Wyciąg już przetworzony**: Konwerter rozpoznaje wyciąg po treści (nie po nazwie) i pisze pod nazwą pliku, gdzie już poszedł — na czerwono „Ten wyciąg jest już w DOM na …”, na żółto „…nie jest jeszcze w DOM”, a także gdy na Pulpicie oznaczono go jako zaksięgowany ręcznie. Konwersji nie blokuje — ponowna konwersja może być celową poprawką na inne konto.
+- **„To najprawdopodobniej zły plik”**: czerwona ramka pod nazwą pliku, gdy coś się nie zgadza z wspólnotą, dla której plik wczytano — numer rachunku z pliku należy do innej wspólnoty albo nie jest przypisany do tej, ten sam wyciąg był już konwertowany dla innej wspólnoty, albo bank wspólnoty z Adresów różni się od banku pliku. Ramka tylko ostrzega, konwersji nie blokuje; zwykle trzeba zamknąć okno i wrzucić właściwy plik.
 - **Uwaga do księgowania**: gdy wspólnota ma otwartą uwagę na Pulpicie, pojawia się komunikat z jej treścią (raz na sesję), a pod adresem w tabeli — wyróżniona uwaga.
 - **Linie, których nie udało się odczytać**: ekran akceptacji otwiera się zawsze, z czerwoną ramką i listą linii (nieczytelna kwota, data, układ). Trzeba zaznaczyć „Rozumiem — tych pozycji nie będzie w pliku księgowym” i zaksięgować je ręcznie. Plik z kilkoma rachunkami (np. BNP) księguje tylko rachunek wspólnoty.`,
     },
@@ -123,14 +124,14 @@ Ramka „Wstrzymane do przeglądu” zbiera pozycje, których aplikacja celowo n
 export const HISTORIA: PomocModul = {
   id: 'historia',
   tytul: 'Historia konwersji',
-  opis: 'Dziennik konwersji wyciągów (Konwerter → Historia): oś czasu po dniach i bankach, wyszukiwanie, eksport, czyszczenie.',
+  opis: 'Dziennik konwersji wyciągów (Księgowania → Historia): oś czasu po dniach i bankach, wyszukiwanie, eksport, czyszczenie.',
   widoki: [],
   sekcje: [
     {
       id: 'os-czasu',
       tytul: 'Oś czasu historii',
       tresc: `
-Konwerter → zakładka Historia: konwersje pogrupowane w dni, a w każdym dniu — w banki. Kliknięcie dnia go rozwija, przełącznik przy dniu rozwija wszystkie banki naraz. Wyszukiwarka po nazwie pliku. Z Pulpitu ikona zegara „Pokaż w historii” otwiera historię z wpisaną nazwą pliku. Pod tabelą w Konwersji jest skrót „Historia z ostatnich 30 dni” z przyciskiem „Pełna historia”. Każda konwersja zapisuje wspólnotę, bank, typ konta, pliki i ewentualny błąd.`,
+Księgowania → zakładka Historia: konwersje pogrupowane w dni, a w każdym dniu — w banki. Kliknięcie dnia go rozwija, przełącznik przy dniu rozwija wszystkie banki naraz. Wyszukiwarka po nazwie pliku. Z Pulpitu ikona zegara „Pokaż w historii” otwiera historię z wpisaną nazwą pliku. Każda konwersja zapisuje wspólnotę, bank, typ konta, pliki i ewentualny błąd.`,
     },
     {
       id: 'wyczysc',

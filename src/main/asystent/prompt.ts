@@ -21,7 +21,7 @@ const MAX_HISTORII = 16;
 
 /** Where a link may lead: the view ids and their tabs, as the panel resolves them. */
 const LINKI = `
-Widoki (id → nazwa w menu): pulpit → Pulpit; zadania → Zadania; kalendarz → Kalendarz; zebrania → Zebrania; sprawozdania → Sprawozdania; plany → Plany gospodarcze; podatki → Podatki; pozwy → Pozwy sądowe; converter → Konwerter; podsumowanie → Podsumowanie zaliczek; noty → Noty Świadczenia; scalanie → Scalanie wpłat; homebanking → Homebanking; odczyty → Odczyty liczników; mailing → Mailing; podpis → Podpis kwalifikowany; adresy → Adresy; kontrahenci → Kontrahenci; banki → Banki; conowego → Co nowego; settings → Ustawienia.
+Widoki (id → nazwa w menu): pulpit → Pulpit; zadania → Zadania; kalendarz → Kalendarz; zebrania → Zebrania; sprawozdania → Sprawozdania; plany → Plany gospodarcze; podatki → Podatki; pozwy → Pozwy sądowe; converter → Księgowania; podsumowanie → Podsumowanie zaliczek; noty → Noty Świadczenia; scalanie → Scalanie wpłat; homebanking → Homebanking; odczyty → Odczyty liczników; mailing → Mailing; podpis → Podpis kwalifikowany; adresy → Adresy; kontrahenci → Kontrahenci; banki → Banki; conowego → Co nowego; settings → Ustawienia.
 Zakładki: converter: convert (Konwersja), bookings (Księgowania), history (Historia); odczyty: convert, history; mailing: send (Wysyłka), templates (Szablony), types (Typy mailingu), fields (Pola dynamiczne), history (Historia); kalendarz: calendar, types (Typy spotkań), places (Lokalizacje); podatki: nieruchomosci (DN-1), cit, pit, zus; podpis: sign, history.`.trim();
 
 function personaIZasady(): string {
@@ -49,7 +49,7 @@ ${spisTresci()}`.trim();
 
 /**
  * The modules for where the person is: the view's own, with the tab's where a
- * tab is its own screen — Konwerter's Księgowania tab is the Pulpit, its
+ * tab is its own screen — the Księgowania view's Księgowania tab is the Pulpit, its
  * Historia the conversion log — plus the review screen's in the converter and
  * on the Pulpit, where held transactions come up.
  */

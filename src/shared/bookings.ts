@@ -492,6 +492,54 @@ function pdfsOfConversions(
   return out;
 }
 
+/* ------------------------ Months posted in part -------------------------- */
+
+/** The days a statement covers: first and last transaction, `YYYY-MM-DD`. */
+export interface StatementDays {
+  from: string;
+  to: string;
+}
+
+/**
+ * How many days at either end of a month may have no transaction before the
+ * statement counts as covering "less than the month". A month does not start
+ * and end on banking days: 1 January falls on a holiday, the 31st on a Sunday,
+ * and Christmas leaves a hole of its own — three days is the weekend plus the
+ * holiday that touches it, and no more.
+ */
+export const PARTIAL_MONTH_EDGE_DAYS = 3;
+
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / 86_400_000;
+}
+
+/**
+ * Whether the statements of ONE account leave days of the month unposted: the
+ * first one starts late, the last one ends early, or there is a hole between
+ * two of them. Statements are clipped to the month, so one that runs over its
+ * edge is not "late". Several statements that follow each other (1–15, then
+ * 16–31) cover it together.
+ */
+export function leavesMonthUncovered(monthKey: string, periods: StatementDays[]): boolean {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m || periods.length === 0) return false;
+  const first = Date.UTC(y, m - 1, 1) / 86_400_000;
+  const last = Date.UTC(y, m, 0) / 86_400_000;
+  const clipped = periods
+    .map((p) => ({ from: Math.max(dayNumber(p.from), first), to: Math.min(dayNumber(p.to), last) }))
+    .filter((p) => p.from <= p.to)
+    .sort((a, b) => a.from - b.from);
+  if (clipped.length === 0) return true; // posted from a statement of another month entirely
+  let to = clipped[0].to;
+  if (clipped[0].from - first > PARTIAL_MONTH_EDGE_DAYS) return true;
+  for (const p of clipped.slice(1)) {
+    if (p.from - to - 1 > PARTIAL_MONTH_EDGE_DAYS) return true;
+    to = Math.max(to, p.to);
+  }
+  return last - to > PARTIAL_MONTH_EDGE_DAYS;
+}
+
 /* --------------------------- Per-address groups ------------------------- */
 
 export type AddressBookingState = 'missing' | 'todo' | 'partial' | 'done';
@@ -557,6 +605,20 @@ export interface AddressBookingGroup {
   noPdf: number;
   /** Pinned files no converter could read (still unresolved) — part of `errors`. */
   fileErrors: KsiegowaniePlik[];
+  /**
+   * The days each accounting file's statement covers, by conversion record id —
+   * from the record itself, else from the pinned statement it was made from.
+   * Files whose period is unknown are absent.
+   */
+  periodByConversionId: Map<number, StatementDays>;
+  /**
+   * The month is posted in part: the files of some account do not cover it
+   * (see `leavesMonthUncovered`) — "Niepełny miesiąc". False when nothing is
+   * known about the days, so a community is never flagged on a guess.
+   */
+  partial: boolean;
+  /** The files of the accounts that leave the month uncovered — the ones to mark. */
+  partialConversionIds: Set<number>;
 }
 
 /**
@@ -935,6 +997,36 @@ export function groupByAddress(
       (p) => p.status === 'error' && !goodAccounts.has(p.accountNumber),
     );
     const errors = conversionErrors + fileErrors.length;
+
+    // The days each file covers: its own record, else the statement it was made
+    // from (an older record the source file could not be read for).
+    const periodByConversionId = new Map<number, StatementDays>();
+    for (const s of statements) {
+      if (!s.plik.periodFrom || !s.plik.periodTo) continue;
+      for (const r of s.conversions) {
+        periodByConversionId.set(r.entry.id, { from: s.plik.periodFrom, to: s.plik.periodTo });
+      }
+    }
+    for (const r of bookings) {
+      if (r.entry.periodFrom && r.entry.periodTo) {
+        periodByConversionId.set(r.entry.id, { from: r.entry.periodFrom, to: r.entry.periodTo });
+      }
+    }
+    // Per account (the type its file name carries): two statements of one
+    // account may cover the month between them, two accounts never do.
+    const postedByAccount = new Map<string, BookingRow[]>();
+    for (const r of bookings) {
+      if (r.manual || !periodByConversionId.has(r.entry.id)) continue;
+      const account = typeOfOutput(r);
+      const bucket = postedByAccount.get(account);
+      if (bucket) bucket.push(r);
+      else postedByAccount.set(account, [r]);
+    }
+    const partialConversionIds = new Set<number>();
+    for (const accountRows of postedByAccount.values()) {
+      const days = accountRows.map((r) => periodByConversionId.get(r.entry.id)!);
+      if (leavesMonthUncovered(monthKey, days)) for (const r of accountRows) partialConversionIds.add(r.entry.id);
+    }
     return {
       adresId,
       key,
@@ -964,6 +1056,9 @@ export function groupByAddress(
       pdfByConversionId,
       noPdf: statements.filter((s) => !s.pdf).length + bookingsWithoutPdf,
       fileErrors,
+      periodByConversionId,
+      partial: partialConversionIds.size > 0,
+      partialConversionIds,
     };
   };
 

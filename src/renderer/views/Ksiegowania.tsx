@@ -65,6 +65,7 @@ import {
   groupByAddress,
   hasCommunityNotes,
   isBookingFinished,
+  type StatementDays,
   matchesBookingFilter,
   matchesBookingSearch,
   monthLabel,
@@ -88,6 +89,7 @@ const WHO_FILTER_KEY = 'ksiegowania.whoFilter';
 const GROUPING_KEY = 'ksiegowania.grouping';
 const BANK_FILTER_KEY = 'ksiegowania.bankFilter';
 const NOTES_FILTER_KEY = 'ksiegowania.notesOnly';
+const PARTIAL_FILTER_KEY = 'ksiegowania.partialOnly';
 const EXPANDED_SECTIONS_KEY = 'ksiegowania.expandedSections';
 
 function readLocal(key: string): string | null {
@@ -172,6 +174,13 @@ interface Props {
   onToggleBookings?: () => void;
   /** The filter tiles' saved order (filter ids, set in Ustawienia); null = the default. */
   tileOrder?: string[] | null;
+  /**
+   * Give each community's row a button that opens the conversion dialog on an
+   * empty list: the user drops a statement there and it is converted for that
+   * community. Only the Księgowania module wants it — the dashboard converts
+   * what the folder scan pinned.
+   */
+  allowDropStatement?: boolean;
 }
 
 /** Last path segment, both separators — what the user recognises as "the file". */
@@ -351,6 +360,7 @@ const Ksiegowania: React.FC<Props> = ({
   bookingsCollapsed = false,
   onToggleBookings,
   tileOrder = null,
+  allowDropStatement = false,
 }) => {
   const t = translations[language];
   // Folding needs a host that can remember it; without one the area never folds.
@@ -376,7 +386,13 @@ const Ksiegowania: React.FC<Props> = ({
   const [statementsFolder, setStatementsFolder] = useState('');
   const [showScan, setShowScan] = useState(false);
   // The conversion dialog's files, and the communities ticked for converting together.
-  const [conversion, setConversion] = useState<{ title: string; entries: FileEntry[] } | null>(null);
+  // `dropFor`: the list starts empty, with a drop zone, and whatever is dropped
+  // is converted for this community (and its bank, when it has one).
+  const [conversion, setConversion] = useState<{
+    title: string;
+    entries: FileEntry[];
+    dropFor?: { adresId: number; bankId: number | null };
+  } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** The queue row being dragged, and the one it is over (group keys). */
   const [prioDrag, setPrioDrag] = useState<{ from: string; over: string | null } | null>(null);
@@ -422,6 +438,12 @@ const Ksiegowania: React.FC<Props> = ({
   const setNotesOnly = (value: boolean) => {
     setNotesOnlyState(value);
     writeLocal(NOTES_FILTER_KEY, value ? '1' : '0');
+  };
+  // Only communities posted for part of the month (see `AddressBookingGroup.partial`).
+  const [partialOnly, setPartialOnlyState] = useState<boolean>(() => readLocal(PARTIAL_FILTER_KEY) === '1');
+  const setPartialOnly = (value: boolean) => {
+    setPartialOnlyState(value);
+    writeLocal(PARTIAL_FILTER_KEY, value ? '1' : '0');
   };
   // Sections start folded — the grouped list is an overview, one line per bank
   // or status — so what is kept is the ones opened, by section key
@@ -606,7 +628,7 @@ const Ksiegowania: React.FC<Props> = ({
     return sameMailbox(email, whoFilter.email);
   };
 
-  const orderKey = `${monthKey}|${filter}|${sort}|${search.trim().toLowerCase()}|${whoFilterValue(whoFilter)}|${grouping}|${bankFilter}|${notesOnly}|${settleId}`;
+  const orderKey = `${monthKey}|${filter}|${sort}|${search.trim().toLowerCase()}|${whoFilterValue(whoFilter)}|${grouping}|${bankFilter}|${notesOnly}|${partialOnly}|${settleId}`;
   const settled = useRef<{ key: string; keys: string[] }>({ key: '', keys: [] });
 
   const { visible, orderStale } = useMemo(() => {
@@ -616,7 +638,8 @@ const Ksiegowania: React.FC<Props> = ({
         matchesBookingSearch(g, search) &&
         matchesWho(g) &&
         matchesBankFilter(g, bankFilter) &&
-        (!notesOnly || hasCommunityNotes(g)),
+        (!notesOnly || hasCommunityNotes(g)) &&
+        (!partialOnly || g.partial),
     );
     // The chosen sort decides the order; the priority queue is stuck on top of it
     // afterwards (`pinPriorities`) rather than being a sort of its own.
@@ -692,6 +715,8 @@ const Ksiegowania: React.FC<Props> = ({
   }, [sections, expandedSections, searchActive]);
   /** The month's communities with a note — the toggle's count (like the tiles, whatever else is filtered). */
   const notesCount = useMemo(() => groups.filter(hasCommunityNotes).length, [groups]);
+  /** The month's communities posted in part — the toggle's count. */
+  const partialCount = useMemo(() => groups.filter((g) => g.partial).length, [groups]);
   /** The bank filter's choices: the banks of the month's communities. */
   const bankChoices = useMemo(() => banksOnList(groups, locale), [groups, locale]);
   /** A lone result needs no second click; searching surfaces every hit. */
@@ -1124,6 +1149,17 @@ const Ksiegowania: React.FC<Props> = ({
     setConversion({ title, entries: statuses.map(entryFor) });
   };
 
+  /** The row's "wrzuć wyciąg": the dialog opens empty, for a statement the folder scan has not found. */
+  const dropStatementFor = (group: AddressBookingGroup) => {
+    if (group.adresId == null) return;
+    const adres = adresy.find((a) => a.id === group.adresId);
+    setConversion({
+      title: group.nazwa,
+      entries: [],
+      dropFor: { adresId: group.adresId, bankId: adres?.bankId ?? null },
+    });
+  };
+
   const waitingOf = (group: AddressBookingGroup) => group.statements.filter((s) => !s.conversion);
 
   const convertGroup = (group: AddressBookingGroup) => openConversion(waitingOf(group), group.nazwa);
@@ -1278,6 +1314,7 @@ const Ksiegowania: React.FC<Props> = ({
   const rowShowInHistory = useStableCallback((query: string) => onShowInHistory?.(query));
   const rowConvert = useStableCallback(convertGroup);
   const rowConvertOne = useStableCallback(convertOne);
+  const rowDropStatement = useStableCallback(dropStatementFor);
   const rowToggleSelected = useStableCallback(toggleSelected);
   const rowAssign = useStableCallback((group: AddressBookingGroup, email: string | null) => void assign(group, email));
   const reorderActions = useMemo<ReorderActions>(
@@ -1635,6 +1672,18 @@ const Ksiegowania: React.FC<Props> = ({
             <span>{t.ksNotesFilter}</span>
             <span className="ksieg-toolbar__notes-count">{notesCount}</span>
           </button>
+          {/* Only communities whose posted statement stops short of the month. */}
+          <button
+            type="button"
+            className={`ksieg-toolbar__notes${partialOnly ? ' is-active' : ''}`}
+            aria-pressed={partialOnly}
+            onClick={() => setPartialOnly(!partialOnly)}
+            data-tip={t.ksPartialFilterHint}
+          >
+            <Icon name="calendar" size={14} />
+            <span>{t.ksPartialFilter}</span>
+            <span className="ksieg-toolbar__notes-count">{partialCount}</span>
+          </button>
           {/* A view, not a filter: every community stays, cut into sections. */}
           <Select
             size="sm"
@@ -1721,6 +1770,7 @@ const Ksiegowania: React.FC<Props> = ({
                   plikActions={plikActions}
                   onConvert={rowConvert}
                   onConvertOne={rowConvertOne}
+                  onDropStatement={allowDropStatement ? rowDropStatement : undefined}
                   selected={selected.has(group.key)}
                   onToggleSelected={rowToggleSelected}
                   assignee={assigneeOf(group)}
@@ -1861,6 +1911,7 @@ const Ksiegowania: React.FC<Props> = ({
           language={language}
           title={conversion.title}
           entries={conversion.entries}
+          dropFor={conversion.dropFor}
           onClose={(converted) => {
             setConversion(null);
             if (converted) {
@@ -2171,6 +2222,7 @@ const CommunityRow = React.memo(function CommunityRow({
   plikActions,
   onConvert,
   onConvertOne,
+  onDropStatement,
   selected,
   onToggleSelected,
   assignee,
@@ -2206,6 +2258,8 @@ const CommunityRow = React.memo(function CommunityRow({
   onConvert: (group: AddressBookingGroup) => void;
   /** Convert one of them. */
   onConvertOne: (group: AddressBookingGroup, status: PlikStatus) => void;
+  /** Open the conversion dialog for a statement of this community that the user brings by hand. */
+  onDropStatement?: (group: AddressBookingGroup) => void;
   /** Ticked for converting together with other communities. */
   selected: boolean;
   /** `range`: Shift was held — tick everything since the last tick. */
@@ -2313,6 +2367,8 @@ const CommunityRow = React.memo(function CommunityRow({
       key={row.entry.id}
       row={row}
       pdf={group.pdfByConversionId.get(row.entry.id) ?? null}
+      period={group.periodByConversionId.get(row.entry.id) ?? null}
+      partial={group.partialConversionIds.has(row.entry.id)}
       onOpenPlik={plikActions.open}
       language={language}
       saving={saving.has(row.entry.id)}
@@ -2481,6 +2537,23 @@ const CommunityRow = React.memo(function CommunityRow({
                 {t.ksFileNoPdf}
               </span>
             )}
+            {group.partial && (
+              <span
+                className="ksieg-partial-badge"
+                data-tip={t.ksPartialBadgeHint.replace(
+                  '{periods}',
+                  [...group.partialConversionIds]
+                    .map((id) => group.periodByConversionId.get(id))
+                    .filter((p): p is StatementDays => !!p)
+                    .map((p) => formatPeriod(p.from, p.to))
+                    .filter((text, i, all) => all.indexOf(text) === i)
+                    .join(', '),
+                )}
+              >
+                <Icon name="calendar" size={11} />
+                {t.ksPartialBadge}
+              </span>
+            )}
             {group.openUwagi > 0 && (
               <span className="ksieg-uwaga-badge" data-tip={t.ksUwagaTitle}>
                 <Icon name="message-square" size={11} />
@@ -2555,6 +2628,17 @@ const CommunityRow = React.memo(function CommunityRow({
             >
               <Icon name="message-square" size={16} />
             </button>
+            {onDropStatement && (
+              <button
+                type="button"
+                className="ksieg-tool"
+                onClick={() => onDropStatement(group)}
+                data-tip={t.ksDropStatementTip}
+                aria-label={`${t.ksDropStatementTip}: ${group.nazwa}`}
+              >
+                <Icon name="upload" size={16} />
+              </button>
+            )}
           </span>
         )}
         {/* One small square in the slot, a monogram for the step it stands for,
@@ -3165,6 +3249,10 @@ const FileRow: React.FC<{
   row: BookingRow;
   /** The statement's PDF found by the folder scan, when there is one. */
   pdf: KsiegowaniePlik | null;
+  /** The days the statement covers, when known. */
+  period: StatementDays | null;
+  /** The month is posted in part and this file is one of the accounts that fall short. */
+  partial: boolean;
   onOpenPlik: (plik: KsiegowaniePlik) => void;
   language: Language;
   saving: boolean;
@@ -3181,6 +3269,8 @@ const FileRow: React.FC<{
 }> = ({
   row,
   pdf,
+  period,
+  partial,
   onOpenPlik,
   language,
   saving,
@@ -3286,6 +3376,14 @@ const FileRow: React.FC<{
         <div className="ksieg-file__meta">
           {entry.bankName && <span>{entry.bankName}</span>}
           {entry.converterName && <span>{entry.converterName}</span>}
+          {period && row.isBooking && (
+            <span className="ksieg-file__period">{t.ksFilePeriod.replace('{period}', formatPeriod(period.from, period.to))}</span>
+          )}
+          {partial && row.isBooking && (
+            <span className="ksieg-plik-chip ksieg-plik-chip--warn" data-tip={t.ksFilePeriodPartialHint}>
+              {t.ksFilePeriodPartial}
+            </span>
+          )}
           {stamp() && <span className="ksieg-file__stamp">{stamp()}</span>}
           {entry.status === 'error' && entry.errorMessage && (
             <span className="ksieg-file__error">{ipcErrorMessage(entry.errorMessage, '')}</span>

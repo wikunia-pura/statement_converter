@@ -350,6 +350,8 @@ async function fetchAllPaged<T>(
  */
 const KS_KONWERSJE_OPTIONAL: Record<string, string> = {
   month_key: 'monthKey:month_key',
+  period_from: 'periodFrom:period_from',
+  period_to: 'periodTo:period_to',
   input_hash: 'inputHash:input_hash',
   recznie: 'manual:recznie',
   odrzucone_at: 'discardedAt:odrzucone_at',
@@ -1377,6 +1379,9 @@ class DatabaseService {
     adresId?: number | null;
     /** The month the statement covers (`YYYY-MM`), when it could be read. */
     monthKey?: string | null;
+    /** The first and last day the statement covers, when it could be read. */
+    periodFrom?: string | null;
+    periodTo?: string | null;
     /** SHA-1 of the input file, when it could be read. */
     inputHash?: string | null;
   }): Promise<{ error: string | null }> {
@@ -1414,6 +1419,8 @@ class DatabaseService {
     const { error: bookingError } = await this.insertKsKonwersja({
       ...row,
       month_key: data.monthKey ?? null,
+      period_from: data.periodFrom ?? null,
+      period_to: data.periodTo ?? null,
       input_hash: data.inputHash ?? null,
     });
     if (bookingError) log.error(`[KSIEGOWANIA] conversion record not saved: ${bookingError.message}`);
@@ -1585,13 +1592,25 @@ class DatabaseService {
    */
   async setKsiegowanieSourceFacts(
     id: number,
-    facts: { monthKey?: string; inputHash?: string },
+    facts: { monthKey?: string; periodFrom?: string; periodTo?: string; inputHash?: string },
   ): Promise<void> {
     const patch: Record<string, string> = {};
     if (facts.monthKey) patch.month_key = facts.monthKey;
+    if (facts.periodFrom && facts.periodTo) {
+      patch.period_from = facts.periodFrom;
+      patch.period_to = facts.periodTo;
+    }
     if (facts.inputHash) patch.input_hash = facts.inputHash;
     if (Object.keys(patch).length === 0) return;
-    const { error } = await getSupabase().from('ksiegowania_konwersje').update(patch).eq('id', id);
+    let { error } = await getSupabase().from('ksiegowania_konwersje').update(patch).eq('id', id);
+    // The period columns come with ksiegowania-okres.sql: without them the month
+    // and the hash are still written.
+    if (error && 'period_from' in patch && missingColumn(error.message, ['period_from', 'period_to'])) {
+      delete patch.period_from;
+      delete patch.period_to;
+      if (Object.keys(patch).length === 0) return;
+      ({ error } = await getSupabase().from('ksiegowania_konwersje').update(patch).eq('id', id));
+    }
     if (error) throw new Error(`setKsiegowanieSourceFacts: ${error.message}`);
   }
 
@@ -8010,9 +8029,10 @@ class DatabaseService {
     if (d.ksiegowaniaKonwersje) {
       // The manual flag and the discard columns go on every row or on none, so
       // a backup without any still restores into a database that has not had
-      // ksiegowania-recznie.sql / ksiegowania-odrzucone.sql run.
+      // ksiegowania-recznie.sql / ksiegowania-odrzucone.sql / ksiegowania-okres.sql run.
       const anyManual = d.ksiegowaniaKonwersje.some((h) => h.manual === true);
       const anyDiscarded = d.ksiegowaniaKonwersje.some((h) => !!h.discardedAt);
+      const anyPeriod = d.ksiegowaniaKonwersje.some((h) => !!h.periodFrom);
       const ids = idsOf(d.ksiegowaniaKonwersje);
       put(
         'ksiegowania_konwersje',
@@ -8033,6 +8053,7 @@ class DatabaseService {
           booked_in_dom_by: h.bookedInDom ? h.bookedInDomBy ?? null : null,
           month_key: h.monthKey ?? null,
           input_hash: h.inputHash ?? null,
+          ...(anyPeriod ? { period_from: h.periodFrom ?? null, period_to: h.periodTo ?? null } : {}),
           ...(anyManual ? { recznie: h.manual === true } : {}),
           ...(anyDiscarded
             ? { odrzucone_at: h.discardedAt ?? null, odrzucone_by: h.discardedAt ? h.discardedBy ?? null : null }

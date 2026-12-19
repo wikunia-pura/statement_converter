@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useCallback, useMemo, useRef, useState, useEffect } from 'react';
-import Converter from './views/Converter';
 import Settings from './views/Settings';
 import History from './views/History';
 import Ksiegowania, { bookingTileOrderItems } from './views/Ksiegowania';
@@ -40,10 +39,9 @@ import TipLayer from './components/TipLayer';
 import { AsystentProvider } from './asystent/AsystentContext';
 import { AsystentNavItem, AsystentWarstwa } from './asystent/AsystentWarstwa';
 import type { CelLinku } from '../shared/asystent/markdown';
-import { ConversionSessionProvider } from './conversionSession';
 import { translations, Language } from './translations';
 import { setIpcErrorLanguage } from './ipcError';
-import { AppUser, FileEntry, NotificationTarget } from '../shared/types';
+import { AppUser, NotificationTarget } from '../shared/types';
 import {
   BookingFilter,
   DEFAULT_BOOKING_TILE_ORDER,
@@ -348,8 +346,6 @@ const App: React.FC = () => {
   // here (and in settings) so it survives navigating away and restarting.
   const [bookingsCollapsed, setBookingsCollapsed] = useState(false);
   const [bookingsTileOrder, setBookingsTileOrder] = useState<string[] | null>(null);
-  const [files, setFiles] = useState<FileEntry[]>([]);
-  const [selectedBank, setSelectedBank] = useState<number | null>(null);
   const [zaliczkiFiles, setZaliczkiFiles] = useState<ZaliczkiFileEntry[]>([]);
   const [zaliczkiGeneratedPath, setZaliczkiGeneratedPath] = useState<string | null>(null);
   const [notyFiles, setNotyFiles] = useState<NotyFileEntry[]>([]);
@@ -359,7 +355,7 @@ const App: React.FC = () => {
   const [podpisFiles, setPodpisFiles] = useState<PodpisPlikEntry[]>([]);
   // Each module keeps its own Konwersja/Historia tab, so switching modules and
   // coming back lands where the user left off.
-  const [converterTab, setConverterTab] = useState<'convert' | 'bookings' | 'history'>('convert');
+  const [converterTab, setConverterTab] = useState<'bookings' | 'history'>('bookings');
   // Księgowania: month + filter live here so a detour to Konwersja or Historia
   // comes back to the same month, and "Pokaż w historii" can seed the search.
   const [ksiegMonth, setKsiegMonth] = useState<string>(() => currentMonthKey());
@@ -1095,9 +1091,6 @@ const App: React.FC = () => {
     >
     <AsystentProvider>
     {splash}
-    {/* The Converter tab's run of conversions: here, not in the view, so leaving
-        the view mid-batch does not stop it (see conversionSession.tsx). */}
-    <ConversionSessionProvider files={files} setFiles={setFiles} language={language}>
     <div className="app">
       <UpdateNotification language={language} />
       <BackupNotifier language={language} />
@@ -1234,27 +1227,12 @@ const App: React.FC = () => {
           <>
             <ModuleTabs
               tabs={[
-                { id: 'convert', label: t.tabConversion, icon: 'folder' },
                 { id: 'bookings', label: t.tabBookings, icon: 'book' },
                 { id: 'history', label: t.tabHistory, icon: 'history' },
               ]}
               active={converterTab}
               onChange={(id) => navigate('converter', id)}
             />
-            {converterTab === 'convert' && (
-              <Converter
-                language={language}
-                files={files}
-                setFiles={setFiles}
-                selectedBank={selectedBank}
-                setSelectedBank={setSelectedBank}
-                onAddAdresWithAccount={(acc) => {
-                  setAdresyPrefillAccount(acc);
-                  navigate('adresy');
-                }}
-                onNavigateToHistory={() => navigate('converter', 'history')}
-              />
-            )}
             {converterTab === 'bookings' && (
               <Ksiegowania
                 language={language}
@@ -1265,6 +1243,7 @@ const App: React.FC = () => {
                 userEmail={session.email}
                 tileOrder={bookingsTileOrder}
                 showCalendar={false}
+                allowDropStatement
                 onShowInHistory={(query) => {
                   setHistorySearchSeed(query);
                   navigate('converter', 'history');
@@ -1557,7 +1536,6 @@ const App: React.FC = () => {
       {/* Every `data-tip` hover hint in the app is shown by this one layer. */}
       <TipLayer />
     </div>
-    </ConversionSessionProvider>
     </AsystentProvider>
     </NavigationProvider>
     </LoaderTextContext.Provider>

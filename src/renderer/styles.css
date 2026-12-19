@@ -2150,6 +2150,12 @@ body.dark-mode .ks-kal-hero__facts {
   font-weight: 500;
 }
 
+.drop-zone-hint {
+  margin-top: var(--s-2);
+  color: var(--text-tertiary);
+  font-size: var(--fs-sm);
+}
+
 /* ==========================================================================
    Status badges
    ========================================================================== */
@@ -4719,6 +4725,24 @@ body.dark-mode .conversion-progress-bar-text {
 .conv-prior__line { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; }
 .conv-prior__line > svg { flex-shrink: 0; margin-top: 1px; }
 .conv-prior__hint { color: var(--text-secondary); padding-left: 19px; }
+/* The file disagrees with the community it is loaded for: probably the wrong file. */
+.conv-mismatch {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+  padding: 5px 9px;
+  max-width: 100%;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--r-sm);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+}
+.conv-mismatch__title { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.conv-mismatch__title > svg { flex-shrink: 0; }
+.conv-mismatch__line { padding-left: 19px; color: var(--text-secondary); }
 /* The file name keeps a share of the width, not all that is left, so the Bank
    column starts close to the name; the rest goes to the other columns (in the
    dialog: to the address). */
@@ -7876,6 +7900,7 @@ body.dark-mode .month-art {
 .ksieg-row__name > .status-badge,
 .ksieg-row__name > .ksieg-prio-badge,
 .ksieg-row__name > .ksieg-uwaga-badge,
+.ksieg-row__name > .ksieg-partial-badge,
 .ksieg-row__name > .ksieg-files-badge,
 .ksieg-row__name > .ksieg-bank-badge {
   box-sizing: border-box;
@@ -9958,7 +9983,8 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 }
 
 .ksieg-prio-badge,
-.ksieg-uwaga-badge {
+.ksieg-uwaga-badge,
+.ksieg-partial-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -9974,7 +10000,8 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   border: 1px solid var(--accent-border);
   color: var(--accent);
 }
-.ksieg-uwaga-badge {
+.ksieg-uwaga-badge,
+.ksieg-partial-badge {
   background: var(--warning-bg);
   border: 1px solid var(--warning-border);
   color: var(--warning);

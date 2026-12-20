@@ -161,7 +161,8 @@ const Sprawdzenia: React.FC<{ lista: AsystentSprawdzenie[]; label: string }> = (
 const Ocena: React.FC<{
   wiadomosc: AsystentWiadomosc;
   language: Language;
-  onOcen: (ocena: 1 | -1 | null, komentarz?: string) => Promise<void>;
+  /** Resolves true when the rating was saved (a failure is already said out loud by the caller). */
+  onOcen: (ocena: 1 | -1 | null, komentarz?: string) => Promise<boolean>;
 }> = ({ wiadomosc, language, onOcen }) => {
   const t = translations[language];
   const [komentarz, setKomentarz] = useState(wiadomosc.ocenaKomentarz);
@@ -172,7 +173,7 @@ const Ocena: React.FC<{
   const ocen = async (ocena: 1 | -1 | null, tekst?: string) => {
     setBusy(true);
     try {
-      await onOcen(ocena, tekst);
+      return await onOcen(ocena, tekst);
     } finally {
       setBusy(false);
     }
@@ -235,7 +236,8 @@ const Ocena: React.FC<{
                 type="button"
                 className="button button-small button-secondary"
                 disabled={busy || !komentarz.trim()}
-                onClick={() => void ocen(-1, komentarz).then(() => setWyslano(true))}
+                // "Thanks" only once the comment is really saved: on a failure the box stays for another try.
+                onClick={() => void ocen(-1, komentarz).then((ok) => ok && setWyslano(true))}
               >
                 {t.asyWyslijKomentarz}
               </button>
@@ -508,12 +510,14 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
     }
   };
 
-  const ocen = async (w: AsystentWiadomosc, ocena: 1 | -1 | null, komentarz?: string) => {
+  const ocen = async (w: AsystentWiadomosc, ocena: 1 | -1 | null, komentarz?: string): Promise<boolean> => {
     try {
       const nowa = await window.electronAPI.asystentOcen(w.id, ocena, komentarz);
       setWiadomosci((lista) => lista.map((x) => (x.id === nowa.id ? nowa : x)));
+      return true;
     } catch (err) {
       notify.error(ipcErrorMessage(err, t.asyBlad), t.asyBladTytul);
+      return false;
     }
   };
 

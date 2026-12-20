@@ -55,6 +55,10 @@ export const APP_ERRORS = {
     pl: 'Brak zalogowanego użytkownika.',
     en: 'No user is signed in.',
   },
+  adminLocked: {
+    pl: 'Ta zmiana wymaga hasła do Administracji — otwórz sekcję Administracja i spróbuj ponownie.',
+    en: 'This change needs the Administration password — open the Administration section and try again.',
+  },
   adminPasswordMissing: {
     pl: 'Nie da się sprawdzić hasła do Administracji: w Supabase (tabela app_config) brakuje wpisu admin_password albo jest zapisany błędnie. Sekcja zostaje zamknięta.',
     en: 'The Administration password cannot be checked: the admin_password entry in Supabase (table app_config) is missing or malformed. The section stays locked.',
@@ -774,6 +778,10 @@ export const APP_ERRORS = {
   zusRozliczenieGone: {
     pl: 'Tego rozliczenia już nie ma — mogło zostać usunięte.',
     en: 'This settlement no longer exists — it may have been deleted.',
+  },
+  zusPayerHasUpo: {
+    pl: 'Tego płatnika nie można usunąć: ZUS przyjął już jego dokumenty ({count} wysyłek z UPO), a UPO to jedyny dowód złożenia. Wysyłki zostają przy płatniku.',
+    en: 'This payer cannot be deleted: ZUS has accepted its documents ({count} sends with UPO), and the UPO is the only proof of filing. The sends stay with the payer.',
   },
   zusDocumentGone: {
     pl: 'Tego dokumentu już nie ma.',

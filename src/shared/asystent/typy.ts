@@ -177,6 +177,12 @@ export type AsystentZdarzenie =
 /** The longest question the panel sends. */
 export const MAX_PYTANIE = 4000;
 
+/**
+ * The most one question may cost (USD), whatever is left of the month: eight model steps with long
+ * answers could otherwise eat a good part of the monthly limit in one go. Also capped by what is left.
+ */
+export const MAX_KOSZT_PYTANIA_USD = 1;
+
 /** A conversation's label from its first question. */
 export function tytulRozmowy(pytanie: string): string {
   const jedna = pytanie.replace(/\s+/g, ' ').trim();

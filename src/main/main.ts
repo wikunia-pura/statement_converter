@@ -136,7 +136,7 @@ import { checkLocalPathString, checkOpenablePath, isInsideDir, safeFileName } fr
 import { parseSprawozdaniaPdf } from './zebrania/sprawozdanieParser';
 import { nazwaPliku, planPdf, planXlsx, sprawozdaniePdf, sprawozdanieXlsx } from './zebrania/dokumenty';
 import { kalendarzPdf, kalendarzPdfName } from './kalendarz/pdf';
-import { KALENDARZ_PDF_MAX_MIESIECY, kalendarzOkresProblem } from '../shared/calendar';
+import { KALENDARZ_PDF_MAX_MIESIECY, kalendarzOkresProblem, toDayKey } from '../shared/calendar';
 import { nazwaNieruchomosci, normalizePlan } from '../shared/plan-gospodarczy';
 import { formatData, normalizeWstepTekst, sprawozdanieWersji, zastosujLaczenia } from '../shared/sprawozdanie';
 import { planWZebraniach, planyZZebran } from '../shared/plany';
@@ -144,7 +144,7 @@ import { eksportujPakiet } from './zebrania/pakiet';
 import { wersjaLabel } from '../shared/zebrania';
 import { imageMimeType } from '../shared/zadania';
 import { AppError, localizeErrorMessage } from '../shared/app-errors';
-import { ADMIN_PASSWORD_KEY, checkAdminPassword, isServerUnreachable } from './adminPassword';
+import { ADMIN_PASSWORD_KEY, checkAdminPassword, isServerUnreachable, markAdminUnlocked } from './adminPassword';
 import { isTransientUpdateError, type UpdateErrorEvent } from '../shared/update-errors';
 import { errorTextIn } from './errorText';
 import { dn1Pdf } from './podatki/dn1Pdf';
@@ -2762,7 +2762,9 @@ function setupIpcHandlers() {
       log.error(`[Admin] app_config.${ADMIN_PASSWORD_KEY} is ${stored ? 'malformed' : 'missing'} — Administracja stays locked`);
       throw new AppError('adminPasswordMissing');
     }
-    return match ? 'ok' : 'wrong';
+    if (!match) return 'wrong';
+    markAdminUnlocked((await authService.getSession().catch(() => null))?.email ?? '');
+    return 'ok';
   });
 
   ipcMain.handle(IPC_CHANNELS.SET_E_DEKLARACJE_SRODOWISKO, async (_, srodowisko: unknown) => {
@@ -2913,7 +2915,7 @@ function setupIpcHandlers() {
 
   ipcMain.handle(IPC_CHANNELS.EXPORT_HISTORY_TO_FILE, async () => {
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = toDayKey(new Date());
       const result = await dialog.showSaveDialog(mainWindow!, {
         title: 'Export Historia',
         defaultPath: `historia-konwersji-${today}.json`,
@@ -3144,7 +3146,7 @@ function setupIpcHandlers() {
   // Backup — full snapshot (Supabase tables + local settings) to a single JSON file
   ipcMain.handle(IPC_CHANNELS.BACKUP_EXPORT, async () => {
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = toDayKey(new Date());
       const result = await dialog.showSaveDialog(mainWindow!, {
         title: 'Utwórz kopię zapasową',
         defaultPath: `filefunky-backup-${today}.json`,

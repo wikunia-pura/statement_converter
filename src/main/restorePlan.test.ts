@@ -3,6 +3,8 @@
  * writes, with which ids and links. The SQL that applies it is
  * supabase/restore-transakcja.sql.
  */
+import fs from 'fs';
+import path from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({
@@ -399,10 +401,89 @@ describe('planRestore', () => {
       [10, 5, 'user', null],
       [11, 5, 'assistant', -1],
     ]);
-    expect(rows(plan, 'asystent_zuzycie')!.map((r) => [r.id, r.koszt_usd])).toEqual([[3, 0.0042]]);
+    // The usage ledger is never restored: the monthly limit counts from it.
+    expect(rows(plan, 'asystent_zuzycie')).toBeUndefined();
     expect(rows(plan, 'asystent_ustawienia')!.map((r) => [r.id, r.limit_usd, r.model])).toEqual([[1, 35.5, 'claude-sonnet-5-5']]);
     // An older backup leaves the live tables alone.
     const old = tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS));
     expect(old.filter((t) => t.startsWith('asystent_'))).toEqual([]);
+  });
+
+  it('writes only columns the SQL declares, and every NOT NULL column without a default (new tables)', () => {
+    const sqlDir = path.resolve(__dirname, '../../supabase');
+    const sql = fs
+      .readdirSync(sqlDir)
+      .filter((f) => f.endsWith('.sql'))
+      .map((f) => fs.readFileSync(path.join(sqlDir, f), 'utf8').replace(/--.*$/gm, ''))
+      .join('\n');
+    // table -> column -> "must be written" (NOT NULL, no default, not an identity/serial id).
+    const columns = new Map<string, Map<string, boolean>>();
+    const column = (tabela: string, name: string, def: string) => {
+      const cols = columns.get(tabela) ?? new Map<string, boolean>();
+      const required = /\bnot null\b/i.test(def) && !/\bdefault\b|\bgenerated\b|\bbigserial\b|\bserial\b/i.test(def);
+      cols.set(name, required);
+      columns.set(tabela, cols);
+    };
+    for (const m of sql.matchAll(/create table (?:if not exists )?public\.(\w+)\s*\(([\s\S]*?)\n\);/gi)) {
+      for (const line of m[2].split('\n')) {
+        const c = /^\s*([a-z_][a-z0-9_]*)\s+(\S.*)$/i.exec(line);
+        if (c && !/^(constraint|unique|primary|check|foreign)$/i.test(c[1])) column(m[1], c[1], c[2]);
+      }
+    }
+    for (const m of sql.matchAll(/alter table (?:only )?public\.(\w+)\s+([^;]*);/gi)) {
+      for (const a of m[2].matchAll(/add column (?:if not exists )?([a-z_][a-z0-9_]*)\s+([^,]*)/gi)) column(m[1], a[1], a[2]);
+    }
+
+    const sha = 'b'.repeat(64);
+    const plan = DatabaseService.planRestore(
+      backup({
+        adresy: [adres(11, 'Lipowa 1', { bezZgn: true, powierzchnie: { calkowita: 100 } })],
+        pozwySadowe: [{ id: 3, adresNazwa: 'Lipowa 1', dane: {}, createdAt: T, createdBy: 'a', updatedAt: T, updatedBy: 'a' }],
+        pozwyStawki: [{ id: 1, obowiazujeOd: '2016-01-01', stopaReferencyjna: 1.5, stawka: 7, zrodlo: 'nbp', pobranoAt: T, sprawdzonoAt: T }],
+        archiwumPliki: [
+          {
+            id: 1, zrodlo: 'konwersja', wpis: 'w', wpisAt: T, rola: 'wyciag', nazwa: 'a.txt', sciezka: '/a.txt', klucz: '/a.txt',
+            sha256: sha, obiekt: `${sha}.txt.gz`, rozmiar: 1, rozmiarOryginalu: 2, gzip: true, adresNazwa: null, dodanyBy: 'a', dodanyAt: T,
+          },
+        ],
+        adresyDokumenty: [
+          { id: 1, adresId: 11, adresNazwa: 'Lipowa 1', rodzaj: 'uchwala_zarzad', nazwa: 'u.pdf', numer: '1', dataDokumentu: '2020-01-01',
+            obiekt: '00000001-0000-4000-8000-000000000000.pdf', rozmiar: 1, dodanyBy: 'a', dodanyAt: T },
+        ],
+        asystentRozmowy: [
+          { id: 5, autorEmail: 'a@example.pl', tytul: 't', createdAt: T, updatedAt: T,
+            wiadomosci: [{ id: 10, rozmowaId: 5, rola: 'user', tresc: 'x', sprawdzenia: [], nieWiem: false, ocena: null, ocenaKomentarz: '', model: null, kosztUsd: 0, createdAt: T }] },
+        ],
+        asystentZuzycie: [
+          { id: 3, autorEmail: 'a@example.pl', model: 'claude-haiku-5-5', inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, kosztUsd: 0.1, createdAt: T },
+        ],
+        asystentUstawienia: { limitUsd: 20, model: 'claude-haiku-5-5', updatedAt: T, updatedBy: 'a' },
+        ksiegowaniaNieksiegowalne: [{ id: 1, monthKey: '2026-01', adresNazwa: 'Lipowa 1', createdBy: 'a', createdAt: T }],
+        podatkiZus: [{ id: 1, nip: '1234563218', dane: {}, createdAt: T, createdBy: 'a', updatedAt: T, updatedBy: 'a' }],
+        podatkiZusRozliczenia: [
+          { id: 1, nip: '1234563218', okres: '2026-01', identyfikator: 1, dane: {}, createdAt: T, createdBy: 'a', updatedAt: T, updatedBy: 'a' },
+        ],
+        podatkiZusWysylki: [{ id: 1, nip: '1234563218', okres: '2026-01', dokument: 'DRA', srodowisko: 'test', at: T, identyfikator: 1 }],
+      }),
+      NO_LOOKUPS,
+    );
+    const checked = new Set<string>();
+    for (const { tabela, wiersze } of plan.tables) {
+      if (tabela === 'app_users' || wiersze.length === 0) continue;
+      const cols = columns.get(tabela);
+      if (!cols) continue; // a table created by schema.sql in a form this reader does not parse
+      checked.add(tabela);
+      const keys = new Set(Object.keys(wiersze[0]));
+      for (const k of keys) expect(cols.has(k), `${tabela}.${k} is not a column in supabase/*.sql`).toBe(true);
+      for (const [name, required] of cols) {
+        if (required && name !== 'id') expect(keys.has(name), `${tabela}.${name} is NOT NULL without a default and is not written`).toBe(true);
+      }
+    }
+    for (const t of [
+      'adresy', 'pozwy_sadowe', 'pozwy_stawki', 'archiwum_pliki', 'adresy_dokumenty', 'asystent_rozmowy', 'asystent_wiadomosci',
+      'asystent_ustawienia', 'ksiegowania_nieksiegowalne', 'podatki_zus', 'podatki_zus_rozliczenia', 'podatki_zus_wysylki',
+    ]) {
+      expect(checked.has(t), `${t} was not compared with its SQL`).toBe(true);
+    }
   });
 });

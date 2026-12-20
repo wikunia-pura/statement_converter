@@ -17,7 +17,16 @@ const EDeklaracjeUstawienia: React.FC<{ language: Language }> = ({ language }) =
   const [srodowisko, setSrodowisko] = useState<EDeklaracjeSrodowisko>('test');
 
   useEffect(() => {
-    void window.electronAPI.getSettings().then((s) => setSrodowisko(normalizeSrodowisko(s.eDeklaracjeSrodowisko)));
+    let cancelled = false;
+    window.electronAPI
+      .getSettings()
+      .then((s) => {
+        if (!cancelled) setSrodowisko(normalizeSrodowisko(s.eDeklaracjeSrodowisko));
+      })
+      .catch(() => undefined); // the default service stays on screen
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const zmien = async (prod: boolean) => {

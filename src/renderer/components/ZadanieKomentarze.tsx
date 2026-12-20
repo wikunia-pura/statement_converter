@@ -7,6 +7,7 @@ import { pollWhileVisible } from '../hooks/pollWhileVisible';
 import { useNotify } from './Notifications';
 import Icon from './Icon';
 import { Spinner } from './Loader';
+import { useRequestSeq } from '../hooks/useRequestSeq';
 
 interface Props {
   language: Language;
@@ -52,6 +53,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
   const list = useRef<HTMLDivElement>(null);
   const stickToEnd = useRef(true);
   const onChangeRef = useRef(onChange);
+  const seq = useRequestSeq();
   onChangeRef.current = onChange;
 
   const usersByEmail = useMemo(() => {
@@ -64,8 +66,10 @@ const ZadanieKomentarze: React.FC<Props> = ({
     let cancelled = false;
     const load = async (first: boolean) => {
       try {
+        const ticket = seq.next();
         const rows = await window.electronAPI.getZadanieKomentarze(zadanieId);
-        if (cancelled) return;
+        // A comment added or deleted here meanwhile (seq.next()) makes this read older than the screen.
+        if (cancelled || !seq.isLatest(ticket)) return;
         // Only a longer conversation scrolls the list down — a refresh that found
         // nothing new must not yank it away from what is being read.
         setKomentarze((prev) => {
@@ -89,7 +93,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
       cancelled = true;
       stopPolling();
     };
-  }, [zadanieId]);
+  }, [zadanieId, seq]);
 
   // Tell the board, so the card under the modal shows the same last comment.
   // Held back until the first read: an empty list that has not loaded yet is not
@@ -114,6 +118,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
     setIsSending(true);
     try {
       const created = await window.electronAPI.addZadanieKomentarz({ zadanieId, tresc, mentions });
+      seq.next();
       stickToEnd.current = true;
       setKomentarze((prev) => [...prev, created]);
       box.clear();
@@ -128,6 +133,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
     setConfirmId(null);
     try {
       await window.electronAPI.deleteZadanieKomentarz(id);
+      seq.next();
       setKomentarze((prev) => prev.filter((k) => k.id !== id));
     } catch {
       notify.error(t.zadCommentDeleteError);

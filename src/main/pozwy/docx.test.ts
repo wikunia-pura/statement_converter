@@ -7,7 +7,7 @@ import { parseStringPromise } from 'xml2js';
 import { kartaDocx, kartaDocumentXml } from './docx';
 import { przelewyZPliku } from './ksiegowania';
 import { kartaPozwu } from '../../shared/pozwy-karta';
-import { PozewWierszXls, obliczPozew, pustyPozew } from '../../shared/pozwy';
+import { PozewStawkiZrodlo, PozewWierszXls, obliczPozew, pustyPozew } from '../../shared/pozwy';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
@@ -99,5 +99,21 @@ describe('przelewyZPliku', () => {
     expect(przelewyZPliku(plik, '2', 'a.txt')).toEqual([]);
     const konta = { prefiksy: ['204', '205'], bankowe: ['131-1', '142-2'] };
     expect(przelewyZPliku(plik, '2', 'a.txt', konta).map((p) => p.konto)).toEqual(['205-000002']);
+  });
+});
+
+describe('kartaPozwu dates', () => {
+  it('prints the local day of an instant, not its UTC day', () => {
+    const d = dane();
+    const wynik = obliczPozew({ ...d, stawki: STAWKI });
+    // 00:30 local time on 8 December — in any zone east of Greenwich its UTC
+    // instant is still 7 December, which `iso.slice(0, 10)` would print.
+    const lokalnie = new Date(2026, 11, 8, 0, 30).toISOString();
+    const karta = (stawkiZrodlo: PozewStawkiZrodlo) =>
+      JSON.stringify(kartaPozwu({ adresNazwa: 'Przykładowa 1', dane: d, wynik, stawkiZrodlo, teraz: lokalnie }));
+    const model = kartaPozwu({ adresNazwa: 'Przykładowa 1', dane: d, wynik, stawkiZrodlo: null, teraz: lokalnie });
+    expect(model.stopka).toContain('wygenerowano 08.12.2026');
+    expect(karta({ rodzaj: 'nbp', sprawdzono: null, at: lokalnie })).toContain('(static.nbp.pl) 08.12.2026.');
+    expect(karta({ rodzaj: 'zapisane', sprawdzono: lokalnie, at: lokalnie })).toContain('ostatnio potwierdzonej 08.12.2026');
   });
 });

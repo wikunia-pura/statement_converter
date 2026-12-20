@@ -294,22 +294,36 @@ export async function ustawieniaAsystenta(): Promise<AsystentUstawienia> {
 /**
  * Saves the office's limit and/or model. A field left out keeps its saved
  * value: the row is read first, so saving the limit never resets the model.
+ * The write is a compare-and-swap on `updated_at`: two admins saving at once
+ * (one the limit, one the model) each re-read and re-apply, so neither change is lost.
  */
 export async function ustawUstawienia(
   zmiana: { limitUsd?: number; model?: string },
   email: string,
 ): Promise<AsystentUstawienia> {
-  const obecne = await ustawieniaAsystenta();
-  const limit = zmiana.limitUsd === undefined ? obecne.limitUsd : normalizujLimit(zmiana.limitUsd);
-  const model = zmiana.model === undefined ? obecne.model : resolveAsystentModel(zmiana.model).id;
-  const { error } = await getSupabase()
-    .from('asystent_ustawienia')
-    .upsert(
-      { id: 1, limit_usd: limit, model, updated_at: new Date().toISOString(), updated_by: email },
-      { onConflict: 'id' },
-    );
-  if (error) throw blad('asystent: zapis ustawień', error);
-  return ustawieniaAsystenta();
+  for (let proba = 0; proba < 3; proba++) {
+    const obecne = await ustawieniaAsystenta();
+    const limit = zmiana.limitUsd === undefined ? obecne.limitUsd : normalizujLimit(zmiana.limitUsd);
+    const model = zmiana.model === undefined ? obecne.model : resolveAsystentModel(zmiana.model).id;
+    const wiersz = { limit_usd: limit, model, updated_at: new Date().toISOString(), updated_by: email };
+    if (obecne.updatedAt === null) {
+      // No row yet (or a restore left none): the first writer inserts, a second one loses on the key and retries.
+      const { error } = await getSupabase().from('asystent_ustawienia').insert({ id: 1, ...wiersz });
+      if (!error) return ustawieniaAsystenta();
+      if (error.code === '23505') continue;
+      throw blad('asystent: zapis ustawień', error);
+    }
+    const { data, error } = await getSupabase()
+      .from('asystent_ustawienia')
+      .update(wiersz)
+      .eq('id', 1)
+      .eq('updated_at', obecne.updatedAt)
+      .select('id');
+    if (error) throw blad('asystent: zapis ustawień', error);
+    if ((data ?? []).length > 0) return ustawieniaAsystenta();
+    // Someone saved in between: read their row and apply this change on top of it.
+  }
+  throw blad('asystent: zapis ustawień', { message: 'the settings kept changing under the save' });
 }
 
 const doCentow = (usd: number) => Math.round(usd * 1_000_000) / 1_000_000;

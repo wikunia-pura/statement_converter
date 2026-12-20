@@ -55,3 +55,18 @@ const UNREACHABLE =
 export function isServerUnreachable(message: string): boolean {
   return hasAppErrorCode(message, 'cloudUnreachable') || UNREACHABLE.test(message);
 }
+
+/**
+ * Who opened Administracja while the app runs — held here too, so main can refuse an admin-only
+ * write that did not come through the password (the renderer's lock is only a UI one). Memory only,
+ * tied to the mailbox like the renderer's `unlockedFor`.
+ */
+let adminUnlockedFor: string | null = null;
+
+export function markAdminUnlocked(email: string): void {
+  adminUnlockedFor = email.trim() || null;
+}
+
+export function isAdminUnlockedFor(email: string): boolean {
+  return adminUnlockedFor !== null && adminUnlockedFor === email.trim();
+}

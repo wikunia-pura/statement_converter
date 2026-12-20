@@ -42,6 +42,7 @@ import {
   niepewnaOtwarta,
   normalizeZusSrodowisko,
   odstepMs,
+  przyjetaPrzezZus,
   swiezaWysylka,
 } from '../../shared/zus-ewd';
 import { AppError, hasAppErrorCode, localizeErrorMessage } from '../../shared/app-errors';
@@ -233,6 +234,10 @@ export function registerZusWysylki(deps: ZusWysylkiDeps): ZusWysylkiApi {
       for (const d of lista) {
         const klucz = kluczWysylki(d.id, d.rozliczenie?.identyfikator ?? null);
         const trwa = wysylki.find((w) => blokujeDokument(w) && kluczWysylki(w.dokument, w.identyfikator) === klucz);
+        // A send ZUS took whose "sent" mark failed to save would otherwise let the same document go a second time.
+        const przyjeta = prod
+          ? wysylki.find((w) => w.srodowisko === 'prod' && przyjetaPrzezZus(w) && kluczWysylki(w.dokument, w.identyfikator) === klucz)
+          : undefined;
         let powod: string | null = null;
         if (maBladZus(d.problemy)) {
           powod = d.problemy
@@ -241,6 +246,10 @@ export function registerZusWysylki(deps: ZusWysylkiDeps): ZusWysylkiApi {
             .join('\n');
         } else if (prod && d.wyslane) {
           powod = 'Ten dokument jest oznaczony jako wysłany. Żeby wysłać go jeszcze raz, najpierw zdejmij oznaczenie (zmiana w rozliczeniu to korekta).';
+        } else if (przyjeta) {
+          // Mend the missing mark on the way, so the list shows the document as sent again.
+          await oznacz(przyjeta, przyjeta.potwierdzenie?.at ?? przyjeta.rozstrzygnieta?.at ?? new Date().toISOString());
+          powod = `ZUS przyjął już ten dokument (wysyłka nr ${przyjeta.idPrzesylki ?? '—'}). Ponowna wysyłka byłaby duplikatem — zmianę w rozliczeniu wysyła się korektą.`;
         } else if (trwa) {
           powod = niepewnaOtwarta(trwa)
             ? 'Wcześniejsza wysyłka tego dokumentu nie dostała odpowiedzi ZUS i mogła dotrzeć — sprawdź ją w eZUS i rozstrzygnij na liście wysyłek.'

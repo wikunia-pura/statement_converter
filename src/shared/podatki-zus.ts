@@ -704,6 +704,29 @@ export function wiekZwalniaZFp(o: Pick<ZusUbezpieczony, 'pesel' | 'plec' | 'data
   return okres > okresUrodzin;
 }
 
+/** Calendar days of `okres` (`YYYY-MM`). */
+export function dniMiesiaca(okres: string): number {
+  return new Date(Date.UTC(Number(okres.slice(0, 4)), Number(okres.slice(5, 7)), 0)).getUTCDate();
+}
+
+/**
+ * Calendar days of `okres` the person was insured on any of these titles (`od`..`do`, inclusive).
+ * A title with no dates counts as the whole month; the result is never 0, so it can scale a threshold.
+ */
+export function dniUbezpieczenia(tytuly: Pick<ZusTytul, 'od' | 'do'>[], okres: string): number {
+  const wszystkie = dniMiesiaca(okres);
+  const pierwszy = `${okres}-01`;
+  const ostatni = `${okres}-${String(wszystkie).padStart(2, '0')}`;
+  const dni = new Set<number>();
+  for (const t of tytuly) {
+    const od = t.od && t.od > pierwszy ? t.od : pierwszy;
+    const doDnia = t.do && t.do < ostatni ? t.do : ostatni;
+    if (od > doDnia) continue;
+    for (let d = Number(od.slice(8, 10)); d <= Number(doDnia.slice(8, 10)); d++) dni.add(d);
+  }
+  return dni.size === 0 ? wszystkie : dni.size;
+}
+
 /* ================================== Figures ================================== */
 
 const gr = (zl: number) => Math.round(zl * 100 + (zl >= 0 ? 1e-7 : -1e-7));
@@ -846,11 +869,17 @@ export function obliczRozliczenie(
   for (const [klucz, lista] of poOsobie) {
     const osoba = lista[0].osoba;
     const podstawaGr = lista.reduce((s, w) => s + gr(w.skladki.podstawaER), 0);
-    const zwolniona = !platnik.fp || wiekZwalniaZFp(osoba, okres) || lista.some((w) => w.tytul.bezFp);
-    const fpOsoby1 = !zwolniona && podstawaGr >= gr(placaMinimalna) ? skladka(podstawaGr, ZUS_STAWKI.fp) : 0;
+    // Age (55/60) and the bezFp reasons (back from maternity, 50+ hired from unemployment) free the
+    // person from FGŚP as well as from FP (art. 9 ust. 2b ustawy o ochronie roszczeń pracowniczych).
+    const zwolnionaOsoba = wiekZwalniaZFp(osoba, okres) || lista.some((w) => w.tytul.bezFp);
+    const zwolniona = !platnik.fp || zwolnionaOsoba;
+    // The minimum-wage test is "w przeliczeniu na okres miesiąca": a person insured for part of the
+    // month compares with the minimum wage scaled to the days they were insured.
+    const progGr = Math.round((gr(placaMinimalna) * dniUbezpieczenia(lista.map((w) => w.tytul), okres)) / dniMiesiaca(okres));
+    const fpOsoby1 = !zwolniona && podstawaGr >= progGr ? skladka(podstawaGr, ZUS_STAWKI.fp) : 0;
     fpOsoby.set(klucz, fpOsoby1);
     fp = suma(fp, fpOsoby1);
-    if (platnik.fgsp) fgsp = suma(fgsp, skladka(podstawaGr, ZUS_STAWKI.fgsp));
+    if (platnik.fgsp && !zwolnionaOsoba) fgsp = suma(fgsp, skladka(podstawaGr, ZUS_STAWKI.fgsp));
   }
 
   const S = (f: (s: ZusSkladki) => number) => suma(...pozycje.map((w) => f(w.skladki)));

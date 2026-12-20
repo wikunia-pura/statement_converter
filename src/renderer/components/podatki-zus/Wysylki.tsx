@@ -160,7 +160,16 @@ export const wysylkaTrwa = (w: ZusWysylka | null): boolean =>
 export function useZusSrodowisko(): ZusSrodowisko | null {
   const [srodowisko, setSrodowisko] = useState<ZusSrodowisko | null>(null);
   useEffect(() => {
-    void window.electronAPI.getSettings().then((s) => setSrodowisko(normalizeZusSrodowisko(s.zusSrodowisko)));
+    let cancelled = false;
+    window.electronAPI
+      .getSettings()
+      .then((s) => {
+        if (!cancelled) setSrodowisko(normalizeZusSrodowisko(s.zusSrodowisko));
+      })
+      .catch(() => undefined); // unknown service = the send stays disabled (submitDisabled on !srodowisko)
+    return () => {
+      cancelled = true;
+    };
   }, []);
   return srodowisko;
 }

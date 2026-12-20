@@ -11,6 +11,7 @@ import log from 'electron-log';
 import type DatabaseService from '../database';
 import { IPC_CHANNELS } from '../../shared/types';
 import { AppError } from '../../shared/app-errors';
+import { isAdminUnlockedFor } from '../adminPassword';
 import {
   MAX_PYTANIE,
   zdjeciaZ,
@@ -190,16 +191,27 @@ export function registerAsystentHandlers(d: AsystentDeps): void {
 
   ipcMain.handle(IPC_CHANNELS.ASYSTENT_LIMIT, async () => baza.stanLimitu());
 
-  ipcMain.handle(IPC_CHANNELS.ASYSTENT_ADMIN_STAN, async () => baza.stanAdmina());
+  /** The limit and the model are the office's money: only whoever gave the Administracja password here. */
+  const admin = async (): Promise<string> => {
+    const email = await zalogowany(d.who);
+    if (!isAdminUnlockedFor(email)) throw new AppError('adminLocked');
+    return email;
+  };
+
+  ipcMain.handle(IPC_CHANNELS.ASYSTENT_ADMIN_STAN, async () => {
+    await admin();
+    return baza.stanAdmina();
+  });
 
   ipcMain.handle(IPC_CHANNELS.ASYSTENT_USTAW, async (_, zmiana: unknown) => {
     const z = (zmiana ?? {}) as { limitUsd?: unknown; model?: unknown };
+    const email = await admin();
     return baza.ustawUstawienia(
       {
         limitUsd: typeof z.limitUsd === 'number' ? z.limitUsd : undefined,
         model: typeof z.model === 'string' ? z.model : undefined,
       },
-      await zalogowany(d.who),
+      email,
     );
   });
 }

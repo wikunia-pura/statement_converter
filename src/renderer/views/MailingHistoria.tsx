@@ -74,7 +74,13 @@ const MailingHistoria: React.FC<Props> = ({ language, userEmail }) => {
       .replace('{count}', String(filesInfo.fileCount))
       .replace('{size}', formatBytes(filesInfo.totalBytes));
     if (!(await notify.confirm(message, { danger: true }))) return;
-    const result = await window.electronAPI.mailingCleanupFiles();
+    let result: Awaited<ReturnType<typeof window.electronAPI.mailingCleanupFiles>>;
+    try {
+      result = await window.electronAPI.mailingCleanupFiles();
+    } catch (err: unknown) {
+      notify.error(`${t.mailingCleanupError}: ${ipcErrorMessage(err, t.errorUnexpected)}`);
+      return;
+    }
     if (result.error) {
       notify.error(`${t.mailingCleanupError}: ${ipcErrorMessage(result.error, t.errorUnexpected)}`);
       return;

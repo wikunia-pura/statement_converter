@@ -951,7 +951,7 @@ interface ElectronAPI {
   /** Refused when the NIP is already in the register. */
   addPodatekZus: (nip: string, dane: ZusPlatnikDane) => Promise<PodatekZusPlatnik>;
   /** Save an edited payer; the "sent" marks and downloads are kept from the stored row. */
-  setPodatekZus: (id: number, dane: ZusPlatnikDane) => Promise<PodatekZusPlatnik>;
+  setPodatekZus: (id: number, dane: ZusPlatnikDane, expectedUpdatedAt?: string) => Promise<PodatekZusPlatnik>;
   /** The payer and all its monthly sets. */
   deletePodatekZus: (id: number) => Promise<boolean>;
   addZusRozliczenie: (nip: string, okres: string, identyfikator: number, dane: ZusRozliczenieDane) => Promise<PodatekZusRozliczenie>;

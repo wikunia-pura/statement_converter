@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { translations, Language } from '../translations';
 import { ipcErrorMessage } from '../ipcError';
+import { useRequestSeq } from '../hooks/useRequestSeq';
 import { useNotify } from '../components/Notifications';
 import { FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
@@ -76,12 +77,16 @@ const OdczytyLicznikow: React.FC<Props> = ({
     filesRef.current = files;
   }, [files]);
 
+  /** Overlapping reads (the one after a conversion, a quick second one): only the newest answer lands. */
+  const historySeq = useRequestSeq();
   const loadHistory = async () => {
+    const ticket = historySeq.next();
     try {
-      setHistory(await window.electronAPI.odczytyGetHistory());
+      const rows = await window.electronAPI.odczytyGetHistory();
+      if (historySeq.isLatest(ticket)) setHistory(rows);
     } catch (error) {
       console.error('Error loading odczyty history:', error);
-      notify.error(t.odczytyHistoryLoadError);
+      if (historySeq.isLatest(ticket)) notify.error(t.odczytyHistoryLoadError);
     }
   };
 
@@ -97,7 +102,18 @@ const OdczytyLicznikow: React.FC<Props> = ({
   }, [history]);
 
   const analyzeOne = async (filePath: string) => {
-    const res = await window.electronAPI.odczytyAnalyzeFile(filePath);
+    let res: Awaited<ReturnType<typeof window.electronAPI.odczytyAnalyzeFile>>;
+    try {
+      res = await window.electronAPI.odczytyAnalyzeFile(filePath);
+    } catch (err: unknown) {
+      // A call that throws marks only this file — the rest of the drop still gets analyzed.
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.filePath === filePath ? { ...f, status: 'error' as const, error: ipcErrorMessage(err, t.errorUnexpected) } : f,
+        ),
+      );
+      return;
+    }
     setFiles((prev) =>
       prev.map((f) => {
         if (f.filePath !== filePath) return f;
@@ -192,7 +208,26 @@ const OdczytyLicznikow: React.FC<Props> = ({
    * Convert `entries` — the whole ready set from the toolbar button, or a single
    * file from its row button.
    */
+  // Set at the very top of a run: the buttons only disable after the first await, so a second
+  // click in that window would start another conversion of the same files.
+  const convertRunning = useRef(false);
+
   const convert = async (entries: OdczytyFileEntry[], singlePath?: string) => {
+    if (convertRunning.current) return;
+    convertRunning.current = true;
+    try {
+      await convertOnce(entries, singlePath);
+    } catch (err: unknown) {
+      setStatusMessage(`${t.odczytyError}: ${ipcErrorMessage(err, t.errorUnexpected)}`);
+      setStatusIsError(true);
+    } finally {
+      convertRunning.current = false;
+      setIsProcessing(false);
+      setConvertingPath(null);
+    }
+  };
+
+  const convertOnce = async (entries: OdczytyFileEntry[], singlePath?: string) => {
     if (entries.length === 0) {
       setStatusMessage(t.odczytyNothingToConvert);
       setStatusIsError(true);

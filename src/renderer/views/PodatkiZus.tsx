@@ -2142,7 +2142,7 @@ const PlatnikScreen: React.FC<{
     setBusy('save');
     try {
       const p = rekord
-        ? await window.electronAPI.setPodatekZus(rekord.id, dane)
+        ? await window.electronAPI.setPodatekZus(rekord.id, dane, rekord.updatedAt)
         : await window.electronAPI.addPodatekZus(nip, dane);
       let r: PodatekZusRozliczenie | null = rozlRekord;
       if (rozl && !takieSameRozl(rozl, baseline?.rozl ?? null)) {

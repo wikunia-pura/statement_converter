@@ -745,6 +745,12 @@ const DeklaracjaScreen: React.FC<{
   const notify = useNotify();
   const [nip, setNip] = useState(rekord?.nip ?? nipStart ?? '');
   const [dane, setDane] = useState<PodatekNieruchomosciDane>(rekord?.dane ?? szablon);
+  // A stable key per land row (rows have no id): with the index as the key, deleting a middle row
+  // let the row below inherit the focus and the field state of the deleted one.
+  const gruntKeys = useRef<number[]>([]);
+  const nextGruntKey = useRef(1);
+  while (gruntKeys.current.length < dane.grunty.length) gruntKeys.current.push(nextGruntKey.current++);
+  if (gruntKeys.current.length > dane.grunty.length) gruntKeys.current.length = dane.grunty.length;
   const [baseline, setBaseline] = useState(() => (rekord ? snapshot(rekord.nip, rekord.dane) : ''));
   const [busy, setBusy] = useState<null | 'save' | 'pdf' | 'delete'>(null);
   const [podpisOpen, setPodpisOpen] = useState(false);
@@ -772,7 +778,10 @@ const DeklaracjaScreen: React.FC<{
         ],
       };
     });
-  const removeGrunt = (i: number) => setDane((d) => ({ ...d, grunty: d.grunty.filter((_, j) => j !== i) }));
+  const removeGrunt = (i: number) => {
+    gruntKeys.current.splice(i, 1);
+    setDane((d) => ({ ...d, grunty: d.grunty.filter((_, j) => j !== i) }));
+  };
 
   /** Unsaved edits: save, leave without saving, or stay — resolves false to stay. */
   const confirmLeave = async (): Promise<boolean> => {
@@ -1123,7 +1132,7 @@ const DeklaracjaScreen: React.FC<{
                 {dane.grunty.map((g, i) => {
                   const forma = g.formaWladania && !formy.includes(g.formaWladania) ? [g.formaWladania, ...formy] : formy;
                   return (
-                    <li key={i} className="record-row record-row--top">
+                    <li key={gruntKeys.current[i]} className="record-row record-row--top">
                       <span className="record-row__index">{i + 1}</span>
                       <div className="record-row__main">
                         <div className="pod-grid">

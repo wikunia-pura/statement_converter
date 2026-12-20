@@ -950,7 +950,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Podatki — ZUS (register, registrations, DRA + RCA + RSA)
   getPodatkiZus: () => ipcRenderer.invoke(IPC_CHANNELS.PODATKI_ZUS_LISTA),
   addPodatekZus: (nip: string, dane: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PODATKI_ZUS_ADD, nip, dane),
-  setPodatekZus: (id: number, dane: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PODATKI_ZUS_SET, id, dane),
+  setPodatekZus: (id: number, dane: unknown, expectedUpdatedAt?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.PODATKI_ZUS_SET, id, dane, expectedUpdatedAt),
   deletePodatekZus: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.PODATKI_ZUS_DELETE, id),
   addZusRozliczenie: (nip: string, okres: string, identyfikator: number, dane: unknown) =>
     ipcRenderer.invoke(IPC_CHANNELS.PODATKI_ZUS_ROZL_ADD, nip, okres, identyfikator, dane),

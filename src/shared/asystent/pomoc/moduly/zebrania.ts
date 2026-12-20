@@ -121,5 +121,23 @@ export const PLANY: PomocModul = {
       tresc: `
 Zbiera plany ze wszystkich zebrań (źródło prawdy — „Otwórz w Zebraniach” przenosi do edycji) i pozwala utworzyć plan dla wspólnoty bez zebrania: „Nowy plan” → wspólnota, „Okres sprawozdania”, „Założenia” (wzrost kosztów) → „Utwórz plan”. Gdy Zebrania mają już plan tej wspólnoty na ten rok, okno proponuje „Pokaż plan”. Plan samodzielny ma zakładki **Sprawozdania finansowe** (połączenia, podkategorie, wstęp — jak w zebraniu, tylko dla tego planu) i **Plan gospodarczy** (ten sam edytor co w zebraniu). W PDF planu spoza zebrania datę zebrania wpisujesz ręcznie. Gdy później w Zebraniach powstanie plan tej wspólnoty na ten rok, plan samodzielny dostaje znaczek „zastąpiony” (do wglądu, można usunąć).`,
     },
+    {
+      id: 'lista',
+      tytul: 'Lista planów i co można edytować',
+      tresc: `
+Lista pokazuje plany wszystkich wspólnot, z filtrem po roku („Wszystkie lata”) i wyszukiwarką. Przy każdym planie widać jego **źródło**: plan z Zebrań (źródło prawdy — tutaj tylko go **podglądasz i pobierasz**, zmienisz go w Zebraniach, w wersji materiałów, którą wskazuje komunikat nad planem) albo plan utworzony tutaj (ten edytujesz i usuwasz — usunięcie jest z potwierdzeniem). Plan samodzielny z znaczkiem „zastąpiony” przestaje obowiązywać, bo Zebrania mają już plan tej wspólnoty na ten rok.`,
+    },
+    {
+      id: 'nowy',
+      tytul: 'Jak powstaje nowy plan i na jaki rok',
+      tresc: `
+„Nowy plan” bierze **sprawozdanie z biblioteki** (moduł Sprawozdania): wybierasz wspólnotę, potem „Okres sprawozdania”, a aplikacja sama liczy rok planu — to **rok następny po okresie sprawozdania** (okno pokazuje „Plan na … rok”). „Założenia” to wzrost kosztów, który nakładasz na pozycje. Gdy w bibliotece nie ma jeszcze żadnego sprawozdania, okno podpowiada, żeby najpierw wgrać plik z vDom w Sprawozdaniach. Jeśli Zebrania mają już plan tej wspólnoty na ten rok, okno nie tworzy drugiego — proponuje „Pokaż plan”.`,
+    },
+    {
+      id: 'brak-sprawozdania',
+      tytul: 'Plan bez sprawozdania w bibliotece',
+      tresc: `
+Gdy sprawozdanie, z którego powstał plan, zostało potem usunięte z modułu Sprawozdania, plan nadal się otwiera, ale nad nim pojawia się komunikat „Brak sprawozdania w module Sprawozdania”. Wgraj to sprawozdanie ponownie — dopiero wtedy możesz łączyć pozycje, tworzyć podkategorie i pisać wstęp.`,
+    },
   ],
 };

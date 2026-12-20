@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Adres,
   AppUser,
@@ -339,6 +339,18 @@ const Kalendarz: React.FC<Props> = ({
   const setCountTip = countTipStore.set;
   /** Overlapping reloads: only the newest one's answer lands (see useRequestSeq). */
   const loadSeq = useRequestSeq();
+  /** The same for the parts read apart from the calendar: only the newest answer of each lands. */
+  const zebraniaSeq = useRequestSeq();
+  const zgnSeq = useRequestSeq();
+  const zadaniaSeq = useRequestSeq();
+  /** When the last "could not read" notice of a part went up — three parts failing together say it once. */
+  const lastPartErrorAt = useRef(0);
+  const notifyPartError = () => {
+    const now = Date.now();
+    if (now - lastPartErrorAt.current < 3000) return;
+    lastPartErrorAt.current = now;
+    notify.error(t.kalLoadError);
+  };
   /**
    * The month as a grid with one day open beside it, or every meeting of the
    * month as full cards, one after another. Remembered on this computer only — a
@@ -432,7 +444,12 @@ const Kalendarz: React.FC<Props> = ({
     await Promise.all([
       loadZadania(),
       loadZgn(pre?.zgnJednostki),
-      pre ? setZebrania(pre.zebrania.map(zebranieStatusOf)) : loadZebrania(),
+      pre
+        ? (() => {
+            zebraniaSeq.next(); // what was read before the preload must not land over it
+            setZebrania(pre.zebrania.map(zebranieStatusOf));
+          })()
+        : loadZebrania(),
     ]);
   };
 
@@ -443,24 +460,29 @@ const Kalendarz: React.FC<Props> = ({
    * cards show: which meeting, and the newest version's state.
    */
   const loadZebrania = async () => {
+    const ticket = zebraniaSeq.next();
     try {
-      setZebrania(await window.electronAPI.getZebraniaStatus());
+      const rows = await window.electronAPI.getZebraniaStatus();
+      if (zebraniaSeq.isLatest(ticket)) setZebrania(rows);
     } catch {
-      setZebrania([]);
+      // What the cards show stays as it was: an empty list would read as "no Zebranie".
+      if (zebraniaSeq.isLatest(ticket)) notifyPartError();
     }
   };
 
   /** Apart too: without the units the picker is only empty, the calendar still works. */
   const loadZgn = async (jednostkiPreloaded?: ZgnJednostka[]) => {
+    const ticket = zgnSeq.next();
     try {
       const [jednostki, pelnomocnicy] = await Promise.all([
         jednostkiPreloaded ?? window.electronAPI.mailingGetZgn(),
         window.electronAPI.getZgnPelnomocnicy(),
       ]);
+      if (!zgnSeq.isLatest(ticket)) return;
       setZgnJednostki(jednostki);
       setZgnPelnomocnicy(pelnomocnicy);
     } catch {
-      setZgnPelnomocnicy([]);
+      if (zgnSeq.isLatest(ticket)) notifyPartError();
     }
   };
 
@@ -468,6 +490,8 @@ const Kalendarz: React.FC<Props> = ({
   const loadMailingi = async () => {
     try {
       setMailingi(await window.electronAPI.getSpotkaniaMailingi());
+      // A send made meanwhile is not in the history read for the details window.
+      setMailingHistory(null);
     } catch {
       // The card keeps the list it had; a full refresh reads it again.
     }
@@ -505,10 +529,13 @@ const Kalendarz: React.FC<Props> = ({
 
   /** Apart from the calendar: a board that fails to load only hides the meetings' tasks. */
   const loadZadania = async () => {
+    const ticket = zadaniaSeq.next();
     try {
-      setZadania(await window.electronAPI.getZadania());
+      const rows = await window.electronAPI.getZadania();
+      if (zadaniaSeq.isLatest(ticket)) setZadania(rows);
     } catch {
-      setZadania([]);
+      // The cards keep the tasks they had — an empty list would invite adding them again.
+      if (zadaniaSeq.isLatest(ticket)) notifyPartError();
     }
   };
 
@@ -829,6 +856,8 @@ const Kalendarz: React.FC<Props> = ({
   ) => {
     setIsSaving(true);
     setFormError(null);
+    // The meeting a later step failed on: it exists by then, so the form must stop being "new".
+    let createdId: number | null = null;
     try {
       let savedId: number;
       // The meeting as the save returned it — null once a later write (the
@@ -853,6 +882,7 @@ const Kalendarz: React.FC<Props> = ({
       } else {
         const created = await window.electronAPI.addSpotkanie(input);
         savedId = created.id;
+        createdId = created.id;
         saved = created;
         if (materialyPotrzebne) {
           await window.electronAPI.setSpotkanieMaterialy(created.id, 'potrzebne');
@@ -894,6 +924,17 @@ const Kalendarz: React.FC<Props> = ({
         }
         setFormError(t.kalConflict);
       } else {
+        // The first write may have landed before a later one failed: the form takes the meeting as
+        // it now is (a new one turns into an edit), so a retry updates it instead of adding a twin
+        // or colliding with the person's own write.
+        const id = createdId ?? form?.editing?.id ?? null;
+        if (id !== null) {
+          const fresh = await window.electronAPI.getSpotkanie(id).catch(() => null);
+          if (fresh) {
+            putSpotkanie(id, fresh);
+            setForm((prev) => (prev && (prev.editing === null ? createdId !== null : prev.editing.id === id) ? { ...prev, editing: fresh } : prev));
+          }
+        }
         setFormError(ipcErrorMessage(err, t.errorUnexpected));
       }
     } finally {
@@ -1012,9 +1053,14 @@ const Kalendarz: React.FC<Props> = ({
    */
   const openMailingDetails = async (mailing: SpotkanieMailing) => {
     try {
-      const history = mailingHistory ?? (await window.electronAPI.mailingGetHistory());
-      if (!mailingHistory) setMailingHistory(history);
-      const entry = history.find((h) => h.id === mailing.id);
+      let history = mailingHistory ?? (await window.electronAPI.mailingGetHistory());
+      let entry = history.find((h) => h.id === mailing.id);
+      if (!entry && mailingHistory) {
+        // A cached history older than this send: read it again before calling the row cleared.
+        history = await window.electronAPI.mailingGetHistory();
+        entry = history.find((h) => h.id === mailing.id);
+      }
+      setMailingHistory(history);
       if (!entry) {
         notify.error(t.kalDocsMailingMissing);
         return;

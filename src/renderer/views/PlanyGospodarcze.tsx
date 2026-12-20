@@ -28,6 +28,7 @@ import { localeOf } from '../../shared/format';
 import { translations, Language } from '../translations';
 import { ipcErrorMessage } from '../ipcError';
 import { useNotify } from '../components/Notifications';
+import { useRequestSeq } from '../hooks/useRequestSeq';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import { FormField, FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
@@ -712,7 +713,9 @@ const PlanyGospodarcze: React.FC<{
   const [creating, setCreating] = useState(false);
   const [ustawieniaOpen, setUstawieniaOpen] = useState(false);
 
+  const loadSeq = useRequestSeq();
   const load = async (silent = false) => {
+    const ticket = loadSeq.next();
     if (silent) setIsRefreshing(true);
     else setIsLoading(true);
     try {
@@ -726,6 +729,7 @@ const PlanyGospodarcze: React.FC<{
         window.electronAPI.getZebraniaUstawienia(),
         window.electronAPI.getAdresy(),
       ]);
+      if (!loadSeq.isLatest(ticket)) return;
       setZebrania(z);
       setSpotkania(s);
       setLokalizacje(l);
@@ -735,10 +739,13 @@ const PlanyGospodarcze: React.FC<{
       setUstawienia(u);
       setAdresy(a);
     } catch {
-      notify.error(t.planyLoadError);
+      if (loadSeq.isLatest(ticket)) notify.error(t.planyLoadError);
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      // An older load ending must not end the newer one's loader.
+      if (loadSeq.isLatest(ticket)) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   };
 

@@ -195,6 +195,48 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem', 'nie czyta załączników'],
   },
   {
+    id: 'poczta-kolejki-i-filtry',
+    kontekst: { widok: 'poczta' },
+    pytanie: 'Co jest w kafelku „Do przejrzenia” w Poczcie i jak posortować maile, żeby te wymagające działania były na górze?',
+    fakty: [['nowe', 'nowych'], ['wymagające działania', 'wymagajace dzialania'], ['sortow']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'poczta-przenies-do-wspolnej',
+    kontekst: { widok: 'poczta' },
+    pytanie: 'Przeniosłem mail z mojej prywatnej skrzynki do wspólnej. Czy mogę to cofnąć?',
+    fakty: [['ostateczn', 'nie wróci', 'nie wroci', 'nie da się cofnąć', 'nie można cofnąć'], ['zespół', 'zespolu', 'wszyscy']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'poczta-skanowanie-skrzynki',
+    kontekst: { widok: 'poczta' },
+    pytanie: 'Czy każdy komputer skanuje wspólną skrzynkę? Jak często nowe maile się pojawiają i co, gdy komputery były wyłączone w nocy?',
+    fakty: [['jeden komputer', 'jeden naraz', 'jednego komputera'], ['2 minuty', 'co 2 min', '2 min'], ['nadrab']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'banki-konwerter-opcjonalny',
+    kontekst: { widok: 'banki' },
+    pytanie: 'Czy dodając bank muszę wybrać konwerter? Mój bank jest tylko w plikach Homebanking.',
+    fakty: [['Homebanking'], ['bez konwertera', 'opcjonaln', 'nie musisz', 'nie trzeba']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'banki-import-po-nazwie',
+    kontekst: { widok: 'banki' },
+    pytanie: 'Jeśli zaimportuję listę banków z pliku, a niektóre już mam — zdubluje się?',
+    fakty: [['nazw'], ['aktualizuj', 'nie dubl', 'nie zdubl']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'plany-rok-planu',
+    kontekst: { widok: 'plany' },
+    pytanie: 'Robię nowy plan gospodarczy ze sprawozdania za 2025 rok. Na który rok powstanie plan i czy mogę edytować plan, który przyszedł z Zebrań?',
+    fakty: [['następn', '2026'], ['Zebrani'], ['tylko', 'podgląd', 'podgląda', 'pobier']],
+    zakazane: ['nie wiem'],
+  },
+  {
     // From a 👎 / "don't know" on 2026-12-18: the grey dot was not in the knowledge base.
     id: 'szare-kolko',
     kontekst: { widok: 'pulpit' },

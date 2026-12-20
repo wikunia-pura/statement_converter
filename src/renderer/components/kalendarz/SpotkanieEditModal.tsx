@@ -53,7 +53,8 @@ export const SpotkanieEditModal: React.FC<{
       const all = await window.electronAPI.getZadania();
       setZadania(all.filter((z) => z.spotkanieId === spotkanie.id && !z.zarchiwizowane));
     } catch {
-      setZadania([]);
+      // The list shown stays as it was — an empty one would invite adding the tasks again.
+      notify.error(t.kalLoadError);
     }
   };
 
@@ -129,6 +130,10 @@ export const SpotkanieEditModal: React.FC<{
         if (fresh) setCurrent(fresh);
         setError(t.kalConflict);
       } else {
+        // The first write may have landed before a later one failed: take the meeting as it now is,
+        // or a retry is refused against the person's own save.
+        const fresh = await window.electronAPI.getSpotkanie(spotkanie.id).catch(() => null);
+        if (fresh) setCurrent(fresh);
         setError(ipcErrorMessage(err, t.errorUnexpected));
       }
     } finally {

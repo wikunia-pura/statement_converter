@@ -62,15 +62,18 @@ const AsystentAdminCard: React.FC<{ language: Language }> = ({ language }) => {
   const [limit, setLimit] = useState('');
   const [ileWidac, setIleWidac] = useState(NA_STRONE);
 
-  const odswiez = useCallback(async () => {
+  /** Reads the state again; false when it failed (the error is shown in the card). */
+  const odswiez = useCallback(async (): Promise<boolean> => {
     setBusy(true);
     try {
       const s = await window.electronAPI.asystentAdminStan();
       setStan(s);
       setLimit(String(s.ustawienia.limitUsd));
       setBlad(null);
+      return true;
     } catch (err) {
       setBlad(ipcErrorMessage(err, t.asyBlad));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -84,8 +87,10 @@ const AsystentAdminCard: React.FC<{ language: Language }> = ({ language }) => {
     setBusy(true);
     try {
       await window.electronAPI.asystentUstaw(zmiana);
-      await odswiez();
-      notify.success(t.asyAdminZapisano);
+      // The write landed, but the card shows the old values until the state is read again — say so
+      // instead of announcing a success next to stale numbers.
+      if (await odswiez()) notify.success(t.asyAdminZapisano);
+      else notify.error(t.asyBlad);
     } catch (err) {
       notify.error(ipcErrorMessage(err, t.asyBlad));
     } finally {

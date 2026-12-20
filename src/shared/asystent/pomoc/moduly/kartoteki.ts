@@ -106,15 +106,21 @@ export const BANKI: PomocModul = {
   sekcje: [
     {
       id: 'bank',
-      tytul: 'Dodawanie banku',
+      tytul: 'Dodawanie i edycja banku',
       tresc: `
-„Dodaj Bank”: nazwa banku i **konwerter** z listy (Santander XML, PKO BP MT940, BNP XML, Alior, PKO Biznes, PKO SA, ING, BOŚ XML, Bank Pocztowy MT940). Ten bank wybierasz potem w Konwerterze. Import banków dopasowuje po nazwie i aktualizuje istniejący wpis.`,
+„Dodaj Bank” → wpisz **nazwę banku** (wymagana; dwa banki o tej samej nazwie, bez względu na wielkość liter, nie mogą istnieć — aplikacja odmówi) i wybierz **konwerter** z listy (Santander XML, PKO BP MT940, BNP XML, Alior, PKO Biznes, PKO SA, ING, BOŚ XML, Bank Pocztowy MT940). Ten bank wybierasz potem w Konwerterze. Konwerter jest opcjonalny: bez niego bank służy tylko do plików **Homebanking**. Bank edytujesz przyciskiem „Edytuj” w wierszu, a usuwasz ikoną kosza (z potwierdzeniem). Gdy konwerter przypisany do banku nie istnieje (np. po imporcie z innej wersji), w wierszu pojawia się ostrzeżenie „Ten konwerter nie istnieje” — wybierz inny w edycji banku.`,
     },
     {
       id: 'prefiksy',
       tytul: 'Prefiksy rachunku',
       tresc: `
-Pole „Prefixy rachunku” to kod banku z numeru rachunku (druga grupa cyfr, np. 1020 dla PKO BP, albo trzecia — numer oddziału). Korzysta z niego **Homebanking**, gdy rachunku nadawcy nie ma w Adresach. Bank bez prefiksów ma dopisek „tylko rachunki z Adresów”.`,
+Pole „Prefixy rachunku” to kod banku z numeru rachunku (druga grupa cyfr, np. 1020 dla PKO BP, 1320 dla Banku Pocztowego, albo trzecia — numer oddziału). Wpisujesz kilka, każdy zatwierdzasz „Dodaj”. **Homebanking** porównuje prefiks z rachunkiem nadawcy dokładnie na tej pozycji, gdy rachunku nadawcy nie ma w Adresach; rachunki zapisane w Adresach rozpoznaje po adresie, więc prefiks jest potrzebny tylko dla pozostałych. Bank bez prefiksów ma dopisek „tylko rachunki z Adresów”.`,
+    },
+    {
+      id: 'lista',
+      tytul: 'Lista, import i eksport',
+      tresc: `
+Lista ma wyszukiwarkę (po nazwie, konwerterze lub prefiksie). „Eksportuj do pliku” zapisuje wszystkie banki do pliku, „Import z pliku” wczytuje taki plik: banki dopasowuje **po nazwie** i aktualizuje istniejący wpis zamiast dublować. „Usuń wszystkie” kasuje całą listę po potwierdzeniu (tak samo jak ikona kosza w wierszu — bez cofania) — używaj ostrożnie (najpierw zrób eksport, to jest kopia do wczytania z powrotem).`,
     },
   ],
 };

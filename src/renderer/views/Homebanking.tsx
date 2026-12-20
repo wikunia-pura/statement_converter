@@ -71,7 +71,18 @@ const Homebanking: React.FC<Props> = ({ language, files, setFiles }) => {
   }, [files]);
 
   const analyzeOne = async (filePath: string) => {
-    const res = await window.electronAPI.homebankingAnalyzeFile(filePath);
+    let res: Awaited<ReturnType<typeof window.electronAPI.homebankingAnalyzeFile>>;
+    try {
+      res = await window.electronAPI.homebankingAnalyzeFile(filePath);
+    } catch (err: unknown) {
+      // A call that throws marks only this file — the rest of the drop still gets analyzed.
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.filePath === filePath ? { ...f, status: 'error' as const, error: ipcErrorMessage(err, t.errorUnexpected) } : f,
+        ),
+      );
+      return;
+    }
     setFiles((prev) =>
       prev.map((f) => {
         if (f.filePath !== filePath) return f;
@@ -209,7 +220,24 @@ const Homebanking: React.FC<Props> = ({ language, files, setFiles }) => {
 
   const openOutput = (p: string) => window.electronAPI.openFile(p);
 
+  // Set at the very top of a run: the button only disables after the confirm and the folder picker,
+  // so a second click in that window would open another picker and start another merge.
+  const mergeRunning = useRef(false);
+
   const mergeWithResults = async () => {
+    if (mergeRunning.current) return;
+    mergeRunning.current = true;
+    try {
+      await mergeOnce();
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.errorUnexpected), t.homebankingMergeError);
+    } finally {
+      mergeRunning.current = false;
+      setIsProcessing(false);
+    }
+  };
+
+  const mergeOnce = async () => {
     const ready = filesRef.current.filter(
       (f) => f.status === 'ready' && f.selectedBankIds.length > 0,
     );

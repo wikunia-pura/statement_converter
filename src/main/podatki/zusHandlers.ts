@@ -119,7 +119,8 @@ export function registerZusHandlers(deps: ZusDeps): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.PODATKI_ZUS_ADD, async (_, nip: string, dane) => database.addPodatekZus(nip, dane, await deps.who()));
-  ipcMain.handle(IPC_CHANNELS.PODATKI_ZUS_SET, async (_, id: number, dane) => database.setPodatekZus(id, dane, await deps.who()));
+  ipcMain.handle(IPC_CHANNELS.PODATKI_ZUS_SET, async (_, id: number, dane, expectedUpdatedAt?: string) =>
+    database.setPodatekZus(id, dane, await deps.who(), typeof expectedUpdatedAt === 'string' ? expectedUpdatedAt : null));
   ipcMain.handle(IPC_CHANNELS.PODATKI_ZUS_DELETE, async (_, id: number) => {
     // A payer whose documents ZUS took keeps them: the sends hold the UPO, the only proof of filing.
     const [platnicy, wysylki] = await Promise.all([database.getPodatkiZus(), database.getZusWysylki()]);

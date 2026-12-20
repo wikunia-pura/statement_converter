@@ -253,10 +253,18 @@ export const PozewScreen: React.FC<{
         ? await window.electronAPI.pozwyZapisz(rekord.id, adresNazwa, doZapisu, rekord.updatedAt)
         : await window.electronAPI.pozwyDodaj(adresNazwa, doZapisu);
       setRekord(saved);
-      setAdresNazwa(saved.adresNazwa);
       setAdresBaseline(saved.adresNazwa);
-      setDane(saved.dane);
       setBaseline(saved.dane);
+      // An edit typed while the save was running is kept (the form stays dirty): only what the save
+      // itself produces — the result, downloads, status — is taken from the stored pozew.
+      const adresZmieniony = adresRef.current !== adresNazwa;
+      if (!adresZmieniony) setAdresNazwa(saved.adresNazwa);
+      if (daneRef.current === dane) {
+        setDane(saved.dane);
+      } else {
+        const { wynik: sWynik, pobrania, status, statusy } = saved.dane;
+        setDane((d) => ({ ...d, wynik: sWynik, pobrania, status, statusy }));
+      }
       notify.success(t.pozSaved);
       onSaved(saved, !rekord);
       return true;

@@ -456,6 +456,9 @@ function planStamp(raw: unknown): string | null {
   return raw ? (normalizePlan(raw)?.zmieniono ?? null) : null;
 }
 
+/** How far past the version a form loaded a payer's stored version may sit before it counts as someone else's edit (notes add 1 ms each). */
+const ZUS_NOTE_TOLERANCE_MS = 2000;
+
 /** How many times a write that lost a race re-reads and applies itself again (see `casUpdate`). */
 const CAS_ATTEMPTS = 5;
 
@@ -6339,21 +6342,37 @@ class DatabaseService {
     return DatabaseService.zusRow(data);
   }
 
-  /** Save an edited payer; the marks and downloads stay as stored when the write lands (see casUpdate). */
-  async setPodatekZus(id: number, value: ZusPlatnikDane, who: string): Promise<PodatekZusPlatnik> {
+  /**
+   * Save an edited payer; the marks and downloads stay as stored when the write lands (see casUpdate).
+   * With `expectedUpdatedAt` (what the form loaded) a payer someone else EDITED meanwhile is refused —
+   * notes (a download, a filing mark) only move the version by a millisecond each, so those do not count.
+   */
+  async setPodatekZus(id: number, value: ZusPlatnikDane, who: string, expectedUpdatedAt?: string | null): Promise<PodatekZusPlatnik> {
     const result = await this.casUpdate<{ dane: unknown; updated_at: string }>(
       'podatki_zus',
       id,
       'dane',
       'setPodatekZus',
-      (row) => ({
-        dane: DatabaseService.zusKeepUnknown(row.dane, DatabaseService.zusZachowaj(normalizeDaneZusPlatnika(value), normalizeDaneZusPlatnika(row.dane))),
-        updated_by: who,
-      }),
+      (row) => {
+        const loaded = expectedUpdatedAt ? Date.parse(expectedUpdatedAt) : NaN;
+        const stored = Date.parse(row.updated_at);
+        if (Number.isFinite(loaded) && Number.isFinite(stored) && stored - loaded > ZUS_NOTE_TOLERANCE_MS) {
+          this.invalidateTable('podatki_zus');
+          throw new AppError('concurrentEdit');
+        }
+        return DatabaseService.zusSaveValues(row, value, who);
+      },
       { returning: '*', mapError: (error) => DatabaseService.zusError('setPodatekZus', 'zusTaken', error) },
     );
     if (!result?.written) throw new AppError('zusGone');
     return DatabaseService.zusRow(result.written);
+  }
+
+  private static zusSaveValues(row: { dane: unknown }, value: ZusPlatnikDane, who: string): Record<string, unknown> {
+    return {
+      dane: DatabaseService.zusKeepUnknown(row.dane, DatabaseService.zusZachowaj(normalizeDaneZusPlatnika(value), normalizeDaneZusPlatnika(row.dane))),
+      updated_by: who,
+    };
   }
 
   /** The payer and every monthly set of its NIP. */

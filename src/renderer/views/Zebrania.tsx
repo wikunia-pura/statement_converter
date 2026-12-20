@@ -905,7 +905,7 @@ const Zebrania: React.FC<Props> = ({
         window.electronAPI.getSprawozdaniaLista(),
         window.electronAPI.getZebraniaWspolnoty(),
         window.electronAPI.getZebraniaUstawienia(),
-        window.electronAPI.mailingGetZgn().catch(() => [] as ZgnJednostka[]),
+        window.electronAPI.mailingGetZgn().catch((): ZgnJednostka[] | null => null),
       ]);
       if (!loadSeq.isLatest(ticket)) return;
       if (coreSeq.isLatest(coreTicket)) {
@@ -917,7 +917,9 @@ const Zebrania: React.FC<Props> = ({
       setLista(sp);
       setWspolnoty(w);
       setUstawienia(u);
-      setJednostki(j);
+      // A failed units read keeps the previous list (the "—" for a ZGN name would be a wrong answer) and says so.
+      if (j) setJednostki(j);
+      else notify.error(t.zebraniaLoadError);
     } catch {
       if (loadSeq.isLatest(ticket)) notify.error(t.zebraniaLoadError);
     } finally {
@@ -937,7 +939,7 @@ const Zebrania: React.FC<Props> = ({
    * entry: it alone is read back and put in place of the copy on screen; the
    * meetings come from main's cache unless the write moved one.
    */
-  const reloadCore = async (id?: number) => {
+  const reloadCore = async (id?: number): Promise<boolean> => {
     const ticket = coreSeq.next();
     try {
       const [z, s] = await Promise.all([
@@ -951,8 +953,10 @@ const Zebrania: React.FC<Props> = ({
         setZebrania(z as Zebranie[]);
       }
       if (coreSeq.isLatest(ticket)) setSpotkania(s);
+      return true;
     } catch {
       if (coreSeq.isLatest(ticket)) notify.error(t.zebraniaLoadError);
+      return false;
     }
   };
 
@@ -1111,23 +1115,29 @@ const Zebrania: React.FC<Props> = ({
   };
 
   /** Busy, write, reload, report — the same shape for every small action. `id`: the entry it wrote to. */
-  const run = async (action: () => Promise<unknown>, done: string, id?: number) => {
+  const run = async (action: () => Promise<unknown>, done: string, id?: number): Promise<boolean> => {
     setBusy(true);
     try {
       await action();
-      await reloadCore(id);
-      notify.success(done);
     } catch (err: unknown) {
       notify.error(ipcErrorMessage(err, t.errorUnexpected));
+      setBusy(false);
+      return false;
+    }
+    try {
+      // The write is done; a failed read-back already told the person so, so no "done" on top of it.
+      if (await reloadCore(id)) notify.success(done);
     } finally {
       setBusy(false);
     }
+    return true;
   };
 
   const handleSzablon = async (szablonAdresNazwa: string) => {
-    const next = { ...ustawienia, szablonAdresNazwa };
     setBusy(true);
     try {
+      // Over the settings as they are now, not the copy loaded earlier: other fields saved since stay.
+      const next = { ...(await window.electronAPI.getZebraniaUstawienia()), szablonAdresNazwa };
       await window.electronAPI.setZebraniaUstawienia(next);
       setUstawienia(next);
       notify.success(szablonAdresNazwa ? t.zebSzablonSaved.replace('{nazwa}', szablonAdresNazwa) : t.zebSzablonCleared);
@@ -1185,9 +1195,9 @@ const Zebrania: React.FC<Props> = ({
       t.zebraniaDeleteConfirm.replace('{name}', dane.nazwa || '—') +
       (zebranie.spotkanieId != null ? t.zebraniaDeleteLinkedNote : '');
     if (!(await notify.confirm(message, { danger: true, confirmLabel: t.delete }))) return;
-    // From the list no entry is open, so there is nothing to close.
-    if (detailId === zebranie.id) navItem.close();
-    await run(() => window.electronAPI.deleteZebranie(zebranie.id), t.zebraniaDeleted, zebranie.id);
+    // The entry screen stays open if the delete fails; from the list there is nothing to close.
+    const deleted = await run(() => window.electronAPI.deleteZebranie(zebranie.id), t.zebraniaDeleted, zebranie.id);
+    if (deleted && detailId === zebranie.id) navItem.close();
   };
 
   /* ------------------------------- Rendering ------------------------------- */

@@ -458,8 +458,9 @@ export const ZgnUnitsPanel: React.FC<ZgnUnitsPanelProps> = ({
     try {
       const list = await window.electronAPI.getZgnPelnomocnicy();
       if (pelnomocnicySeq.isLatest(ticket)) setPelnomocnicy(list);
-    } catch {
-      if (pelnomocnicySeq.isLatest(ticket)) setPelnomocnicy([]);
+    } catch (err: unknown) {
+      // The list shown stays as it was — an empty one would read as "no proxies" and invite adding them again.
+      if (pelnomocnicySeq.isLatest(ticket)) notify.error(ipcErrorMessage(err, t.errorUnexpected));
     }
   };
 

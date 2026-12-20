@@ -14,6 +14,8 @@ describe('celLinku', () => {
   it('refuses anything that is not a place in the app', () => {
     expect(celLinku('https://example.com')).toBeNull();
     expect(celLinku('ff:widok/nieistnieje')).toBeNull();
+    expect(celLinku('ff:widok/constructor')).toBeNull();
+    expect(celLinku('ff:widok/constructor/x')).toBeNull();
     expect(celLinku('javascript:alert(1)')).toBeNull();
     expect(celLinku('ff:widok/adresy?x=1')).toBeNull();
   });

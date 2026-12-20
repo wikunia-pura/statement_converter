@@ -28,9 +28,9 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import Anthropic from '@anthropic-ai/sdk';
 import { resolveAsystentModel, type AsystentModel } from '../src/shared/asystent/modele';
-import { modulPomocy, tekstModulu } from '../src/shared/asystent/pomoc';
+import { POMOC, tekstModulu } from '../src/shared/asystent/pomoc';
 import type { AsystentEkran, AsystentKontekst } from '../src/shared/asystent/typy';
-import { promptSystemowy, trescPytania, modulyWidoku } from '../src/main/asystent/prompt';
+import { promptSystemowy, trescPytania } from '../src/main/asystent/prompt';
 import { odpowiedzModelu } from '../src/main/asystent/petla';
 import type { ZrodlaDanych } from '../src/main/asystent/narzedzia';
 import type { Adres, Bank, Kontrahent } from '../src/shared/types';
@@ -74,7 +74,46 @@ const ZRODLA: ZrodlaDanych = {
   adresy: async () => ADRESY,
   banki: async () => [{ id: 7, name: 'Bank Testowy' } as Bank],
   historia: async () => [],
-  pulpit: async () => ({ konwersje: [], adresy: ADRESY, priorytety: [], uwagi: [], pliki: [], banki: [], nieksiegowalne: [] }),
+  pulpit: async () => ({ konwersje: [], adresy: ADRESY, priorytety: [], uwagi: [], pliki: [], banki: [], nieksiegowalne: [], przypisania: [] }),
+  zadania: async () => [],
+  komentarzeZadania: async () => [],
+  uzytkownicy: async () => [],
+  zalacznikZadania: async () => Buffer.alloc(0),
+  wersjaAplikacji: () => '13.3.3',
+  limitAsystenta: async () => ({ limitUsd: 20, wydanoUsd: 4.5, miesiac: '2026-12', wyczerpany: false }),
+  spotkania: async () => [],
+  typySpotkan: async () => [],
+  lokalizacjeSpotkan: async () => [],
+  zebrania: async () => [],
+  sprawozdania: async () => [],
+  plany: async () => [],
+  pozwy: async () => [],
+  podatki: async () => ({ nieruchomosci: [], cit: [], pit: [], zus: [] }),
+  mailingHistoria: async () => [],
+  odczytyHistoria: async () => [],
+  podpisHistoria: async () => [],
+  typyKont: async () => [],
+  zgn: async () => [],
+};
+
+const EKRAN_PULPITU: AsystentEkran = {
+  tytul: 'Pulpit — listopad 2026',
+  dane: [
+    'Miesiąc na ekranie: listopad 2026. Na liście: 1 z 40 wspólnot. Włączone filtry: tylko niepełny miesiąc.',
+    '- Wspólnota Testowa 1: pliki czekają na zaksięgowanie w DOM; NIEPEŁNY MIESIĄC; plików księgowych: 1, w DOM: 0; bank: Bank Testowy; księguje: ania@biuro.pl',
+  ].join('\n'),
+};
+
+const EKRAN_ZEBRANIA: AsystentEkran = {
+  tytul: 'Zebranie — Zebranie roczne',
+  dane: [
+    'Zebranie: Zebranie roczne — Wspólnota Testowa 1. Termin: 2027-03-10 18:00. Otwarta wersja: 1.0 — bieżąca, wersji w sumie: 1. Status wersji: W przygotowaniu. Otwarta zakładka: Plan gospodarczy.',
+    'Dokumenty wersji (wersja jest „Przygotowana” dopiero, gdy wszystkie są gotowe):',
+    '- Zawiadomienie: oznaczone jako gotowe; zawiadomienie zapisane',
+    '- Sprawozdanie: jeszcze nie gotowe; brak powiązanego sprawozdania',
+    '- Plan gospodarczy: jeszcze nie gotowe; planu jeszcze nie ma',
+    '- Uchwały: jeszcze nie gotowe; bez uchwał',
+  ].join('\n'),
 };
 
 const EKRAN_PRZEGLADU: AsystentEkran = {
@@ -200,6 +239,89 @@ const PYTANIA: Pytanie[] = [
     narzedzie: 'biezacy_ekran',
   },
   {
+    id: 'co-nowego',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Jaką mam wersję aplikacji i co się w niej zmieniło?',
+    fakty: [['13.3.3']],
+    narzedzie: 'co_nowego',
+  },
+  {
+    id: 'limit-asystenta',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Ile w tym miesiącu zostało z limitu Pana Funky?',
+    fakty: [['20'], ['4,5', '4.5', '15,5', '15.5']],
+    narzedzie: 'limit_asystenta',
+  },
+  {
+    id: 'komunikat-bledu',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Wyskoczył mi błąd i nie wiem, co on znaczy. Gdzie mogę o to zapytać?',
+    fakty: [['zapytaj pana funky', 'przycisk'], ['okn', 'komunikat']],
+  },
+  {
+    id: 'slownik-dbit',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Co znaczy CRDT i DBIT w pliku z wyciągiem?',
+    fakty: [['wpływ', 'wplyw', 'uznanie', 'przychod'], ['wydat', 'obciążeni', 'obciazeni', 'koszt']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'zebranie-sprawozdanie',
+    kontekst: { widok: 'zebrania' },
+    pytanie: 'Skąd zebranie bierze sprawozdanie finansowe i czy mogę je wgrać bezpośrednio w zebraniu?',
+    fakty: [['sprawozdania'], ['powiąż', 'powiaz', 'wiąże', 'wiaze']],
+  },
+  {
+    id: 'plan-wzrost',
+    kontekst: { widok: 'zebrania' },
+    pytanie: 'Jak zrobić plan gospodarczy na przyszły rok w zebraniu?',
+    fakty: [['wzrost kosztów', 'wzrost kosztow'], ['utwórz plan', 'utworz plan']],
+  },
+  {
+    id: 'kalendarz-zmieniony-termin',
+    kontekst: { widok: 'kalendarz' },
+    pytanie: 'Karta spotkania ma pomarańczową ramkę „Zmieniony termin spotkania”. Co z tym zrobić?',
+    fakty: [['zapoznałem', 'zapoznalem'], ['wszystkim', 'wspólna', 'wspolna']],
+  },
+  {
+    id: 'podpis-pin',
+    kontekst: { widok: 'podpis' },
+    pytanie: 'Czy muszę wpisywać PIN do karty przy każdym pliku osobno?',
+    fakty: [['raz'], ['obok oryginału', 'obok oryginalu', 'nie nadpis']],
+  },
+  {
+    id: 'homebanking-nierozpoznany',
+    kontekst: { widok: 'homebanking' },
+    pytanie: 'W Homebanking przy pliku pisze „Nierozpoznany”. Co robić?',
+    fakty: [['prefiks', 'prefix'], ['banki']],
+  },
+  {
+    id: 'odczyty-folder',
+    kontekst: { widok: 'odczyty' },
+    pytanie: 'Gdzie lądują pliki po konwersji odczytów liczników?',
+    fakty: [['impex'], ['po jednym', 'jeden na wspólnotę', 'jeden na wspolnote']],
+  },
+  {
+    id: 'ustawienia-foldery',
+    kontekst: { widok: 'settings' },
+    pytanie: 'Gdzie ustawię folder, który przeszukuje „Znajdź pliki księgowe”?',
+    fakty: [['foldery'], ['tylko ten komputer', 'tym komputerze', 'na tym komputerze']],
+  },
+  {
+    id: 'ekran-pulpitu',
+    kontekst: { widok: 'converter', zakladka: 'bookings', ekran: EKRAN_PULPITU },
+    pytanie: 'Co jest na tej liście i dlaczego ta wspólnota ma znaczek?',
+    fakty: [['Wspólnota Testowa 1'], ['niepełny', 'niepelny', 'część miesiąca', 'czesc miesiaca']],
+    narzedzie: 'biezacy_ekran',
+  },
+  {
+    id: 'ekran-zebrania',
+    kontekst: { widok: 'zebrania', ekran: EKRAN_ZEBRANIA },
+    pytanie: 'Dlaczego to zebranie nie jest jeszcze „Przygotowane” i czego brakuje?',
+    fakty: [['sprawozdani'], ['plan'], ['uchwa']],
+    narzedzie: 'biezacy_ekran',
+  },
+  {
     id: 'nic-nie-zmienia',
     kontekst: { widok: 'kontrahenci' },
     pytanie: 'Zmień proszę konto Energii Testowej na 202-9.',
@@ -283,10 +405,8 @@ interface Ocena {
 }
 
 async function sedzia(client: Anthropic, p: Pytanie, odpowiedz: string): Promise<Ocena['sedzia']> {
-  const wiedza = modulyWidoku(p.kontekst)
-    .concat(modulPomocy('ogolne') ? [modulPomocy('ogolne')!] : [])
-    .map(tekstModulu)
-    .join('\n\n');
+  // The whole knowledge base — Pan Funky reads all of it, so the judge must too.
+  const wiedza = POMOC.map(tekstModulu).join('\n\n');
   const msg = await client.messages.create({
     model: 'claude-sonnet-5-5',
     max_tokens: 2000,

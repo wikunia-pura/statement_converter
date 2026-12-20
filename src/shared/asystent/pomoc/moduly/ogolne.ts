@@ -52,7 +52,7 @@ Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni T
       id: 'bledy',
       tytul: 'Komunikaty o błędach',
       tresc: `
-Błąd otwiera się w oknie na środku ekranu z przyciskami „OK” i „Uruchom ponownie” (restart robi kopię zapasową, zamyka i otwiera aplikację — niezapisane zmiany w formularzu przepadną). Szczegóły techniczne do zgłoszenia problemu są pod „Szczegóły techniczne”. Gdy ekran nie da się wyświetlić, „Przeładuj widok” próbuje jeszcze raz, a menu działa dalej. Chwilowy brak internetu czy serwera aktualizacji to tylko krótka informacja w stopce, nie błąd.
+Błąd otwiera się w oknie na środku ekranu z przyciskami „OK” i „Uruchom ponownie” (restart robi kopię zapasową, zamyka i otwiera aplikację — niezapisane zmiany w formularzu przepadną). Szczegóły techniczne do zgłoszenia problemu są pod „Szczegóły techniczne”. Przycisk „Zapytaj Pana Funky” w oknie błędu otwiera czat z pytaniem „co ten komunikat znaczy i co mam zrobić” już wpisanym (wysyłasz je sam). Gdy ekran nie da się wyświetlić, „Przeładuj widok” próbuje jeszcze raz, a menu działa dalej. Chwilowy brak internetu czy serwera aktualizacji to tylko krótka informacja w stopce, nie błąd.
 
 Gdy ktoś inny zapisał to samo zadanie, spotkanie, zebranie albo plan w czasie Twojej edycji, aplikacja niczego nie nadpisuje: mówi „Ktoś inny zapisał…”, a formularz zostaje z Twoimi zmianami — kliknij „Zapisz” jeszcze raz, żeby je zapisać zamiast tamtych.`,
     },

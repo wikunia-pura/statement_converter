@@ -22,37 +22,59 @@ export interface CelLinku {
   zakladka?: string;
 }
 
-/** The views a link may open, and the tabs each one has (the app's navigation ids). */
-export const WIDOKI_LINKOW: Readonly<Record<string, readonly string[]>> = {
-  pulpit: [],
-  zadania: [],
-  kalendarz: ['calendar', 'types', 'places'],
-  zebrania: [],
-  sprawozdania: [],
-  plany: [],
-  podatki: ['nieruchomosci', 'cit', 'pit', 'zus'],
-  pozwy: [],
-  converter: ['convert', 'bookings', 'history'],
-  podsumowanie: [],
-  noty: [],
-  scalanie: [],
-  homebanking: [],
-  odczyty: ['convert', 'history'],
-  mailing: ['send', 'templates', 'types', 'fields', 'history'],
-  podpis: ['sign', 'history'],
-  adresy: [],
-  kontrahenci: [],
-  banki: [],
-  conowego: [],
-  settings: [],
+/** One view a link may open: its name in the menu and the tabs it has (tab id → label). */
+export interface OpisWidokuLinku {
+  nazwa: string;
+  zakladki?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The views a link may open, with their menu names and tabs — the app's
+ * navigation ids. The single source: the prompt's list of links is generated
+ * from it (main/asystent/prompt.ts) and so is `WIDOKI_LINKOW`, so a view or a
+ * tab added here reaches both the link check and what the model is told. A tab
+ * that does not exist in App.tsx must not be listed: the link would open the
+ * view with no tab selected.
+ */
+export const OPISY_WIDOKOW: Readonly<Record<string, OpisWidokuLinku>> = {
+  pulpit: { nazwa: 'Pulpit' },
+  zadania: { nazwa: 'Zadania' },
+  kalendarz: { nazwa: 'Kalendarz', zakladki: { calendar: 'Kalendarz', types: 'Typy spotkań', places: 'Lokalizacje' } },
+  zebrania: { nazwa: 'Zebrania' },
+  sprawozdania: { nazwa: 'Sprawozdania' },
+  plany: { nazwa: 'Plany gospodarcze' },
+  podatki: { nazwa: 'Podatki', zakladki: { nieruchomosci: 'DN-1 Nieruchomości', cit: 'CIT', pit: 'PIT', zus: 'ZUS' } },
+  pozwy: { nazwa: 'Pozwy sądowe' },
+  converter: { nazwa: 'Księgowania', zakladki: { bookings: 'Księgowania (to samo co Pulpit)', history: 'Historia konwersji' } },
+  podsumowanie: { nazwa: 'Podsumowanie zaliczek' },
+  noty: { nazwa: 'Noty Świadczenia' },
+  scalanie: { nazwa: 'Scalanie wpłat' },
+  homebanking: { nazwa: 'Homebanking' },
+  odczyty: { nazwa: 'Odczyty liczników', zakladki: { convert: 'Konwersja', history: 'Historia' } },
+  mailing: {
+    nazwa: 'Mailing',
+    zakladki: { send: 'Wysyłka', templates: 'Szablony', types: 'Typy mailingu', fields: 'Pola dynamiczne', history: 'Historia' },
+  },
+  podpis: { nazwa: 'Podpis kwalifikowany', zakladki: { sign: 'Podpis', history: 'Historia' } },
+  adresy: { nazwa: 'Adresy' },
+  kontrahenci: { nazwa: 'Kontrahenci' },
+  banki: { nazwa: 'Banki' },
+  conowego: { nazwa: 'Co nowego' },
+  settings: { nazwa: 'Ustawienia' },
 };
+
+/** The views a link may open, and the tab ids each one has. */
+export const WIDOKI_LINKOW: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  Object.entries(OPISY_WIDOKOW).map(([id, o]) => [id, Object.keys(o.zakladki ?? {})]),
+);
 
 /** A link's target, or null when it does not lead to a known place in the app. */
 export function celLinku(href: string): CelLinku | null {
   const m = /^ff:widok\/([a-z]+)(?:\/([a-z]+))?\/?$/.exec(href.trim());
   if (!m) return null;
+  // Own keys only: "constructor" matches the pattern and would otherwise resolve to Object's.
+  if (!Object.prototype.hasOwnProperty.call(WIDOKI_LINKOW, m[1])) return null;
   const zakladki = WIDOKI_LINKOW[m[1]];
-  if (!zakladki) return null;
   if (m[2] && !zakladki.includes(m[2])) return { widok: m[1] };
   return m[2] ? { widok: m[1], zakladka: m[2] } : { widok: m[1] };
 }

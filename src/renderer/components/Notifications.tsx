@@ -3,6 +3,7 @@ import Icon from './Icon';
 import { shownText } from '../ipcError';
 import { ModalCloseLabelContext, ModalFooter, ModalHeader } from './Modal';
 import RestartAppButton from './RestartAppButton';
+import { ASYSTENT_ZAPYTAJ_ZDARZENIE } from '../asystent/AsystentContext';
 
 /**
  * In-app notification system replacing native window.alert().
@@ -129,6 +130,12 @@ interface NotificationProviderProps {
   /** The error modal's restart button, and its label while the app closes. */
   restartLabel?: string;
   restartingLabel?: string;
+  /**
+   * The error modal's "ask Pan Funky" button, and the question it types into the panel
+   * (`{message}` is the error's text). Omitted: no such button.
+   */
+  askAssistantLabel?: string;
+  askAssistantQuestion?: string;
 }
 
 export const NotificationProvider: React.FC<NotificationProviderProps> = ({
@@ -147,6 +154,8 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
   confirmDangerSubtitle,
   restartLabel = 'Uruchom ponownie',
   restartingLabel = 'Uruchamiam ponownie…',
+  askAssistantLabel,
+  askAssistantQuestion,
 }) => {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [errors, setErrors] = useState<ErrorDialog[]>([]);
@@ -293,7 +302,26 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
             </div>
             {/* OK stays the answer Enter gives; the restart sits apart on the left. */}
             <ModalFooter
-              note={<RestartAppButton label={restartLabel} busyLabel={restartingLabel} />}
+              note={
+                <>
+                  <RestartAppButton label={restartLabel} busyLabel={restartingLabel} />
+                  {askAssistantLabel && askAssistantQuestion && (
+                    <button
+                      type="button"
+                      className="button button-secondary"
+                      onClick={() => {
+                        // The panel is a floating window: close the dialog so it is not left behind it.
+                        const pytanie = askAssistantQuestion.replace('{message}', () => currentError.message.slice(0, 1500));
+                        dismissError();
+                        window.dispatchEvent(new CustomEvent(ASYSTENT_ZAPYTAJ_ZDARZENIE, { detail: pytanie }));
+                      }}
+                    >
+                      <Icon name="bot" size={14} />
+                      {askAssistantLabel}
+                    </button>
+                  )}
+                </>
+              }
               onCancel={dismissError}
               cancelLabel={okLabel}
               autoFocus="cancel"

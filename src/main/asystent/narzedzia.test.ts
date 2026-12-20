@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NARZEDZIA, wykonajNarzedzie, type ZrodlaDanych } from './narzedzia';
+import { NARZEDZIA, dzienIGodzinaLokalna, dzienLokalny, wykonajNarzedzie, type ZrodlaDanych } from './narzedzia';
 import type { Adres, Bank, ConversionHistory, Kontrahent, Zadanie, ZadanieKomentarz } from '../../shared/types';
 
 const kontrahent = (over: Partial<Kontrahent>): Kontrahent =>
@@ -215,5 +215,26 @@ describe('the tools', () => {
   it('oznacz_brak_wiedzy marks the answer', async () => {
     const w = await wykonajNarzedzie('oznacz_brak_wiedzy', { powod: 'brak sekcji' }, zrodla(), null);
     expect(w.nieWiem).toBe(true);
+  });
+
+  it('prints stored UTC timestamps as the local day, not the UTC one', async () => {
+    // 00:30 local time on 19 December is still 18 December in UTC for any zone ahead of it.
+    const poPolnocy = new Date(2026, 11, 19, 0, 30).toISOString();
+    expect(dzienLokalny(poPolnocy)).toBe('2026-12-19');
+    expect(dzienIGodzinaLokalna(poPolnocy)).toBe('2026-12-19 00:30');
+    expect(dzienLokalny('nie-data')).toBe('nie-data');
+    const wpis = {
+      id: 1,
+      fileName: 'wyciag.txt',
+      bankName: 'Bank Testowy',
+      converterName: 'test',
+      status: 'success',
+      inputPath: '',
+      outputPath: '',
+      convertedAt: new Date().toISOString(),
+      adresNazwa: 'Wspólnota Testowa 1',
+    } as unknown as ConversionHistory;
+    const w = await wykonajNarzedzie('historia_konwersji', { dni: 2 }, zrodla({ historia: async () => [wpis] }), null);
+    expect(w.tresc).toContain(dzienIGodzinaLokalna(wpis.convertedAt));
   });
 });

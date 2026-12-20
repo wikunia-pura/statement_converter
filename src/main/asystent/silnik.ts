@@ -111,6 +111,10 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
   // Registered before the first await, so Stop pressed while the limit is still being read counts.
   const controller = new AbortController();
   aktywne.set(requestId, controller);
+  // Only this question's own entry: a repeated requestId must not drop the newer question's Stop.
+  const zwolnij = () => {
+    if (aktywne.get(requestId) === controller) aktywne.delete(requestId);
+  };
 
   let limit: AsystentLimitStan;
   let model: AsystentModel;
@@ -119,17 +123,17 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
     limit = stan.limit;
     model = d.model ?? resolveAsystentModel(stan.ustawienia.model);
   } catch (error) {
-    aktywne.delete(requestId);
+    zwolnij();
     emit({ requestId, typ: 'blad', ...rodzajBledu(error) });
     return;
   }
   if (limit.wyczerpany) {
-    aktywne.delete(requestId);
+    zwolnij();
     emit({ requestId, typ: 'blad', kod: 'limit', komunikat: KOMUNIKAT_LIMITU(limit), limit });
     return;
   }
   if (!d.apiKey) {
-    aktywne.delete(requestId);
+    zwolnij();
     emit({ requestId, typ: 'blad', kod: 'brakKlucza', komunikat: 'AI nie jest skonfigurowane w tym biurze (brak klucza) — daj znać administratorowi.' });
     return;
   }
@@ -227,7 +231,7 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
     }
     emit({ requestId, typ: 'blad', ...rodzajBledu(error) });
   } finally {
-    aktywne.delete(requestId);
+    zwolnij();
   }
 }
 

@@ -141,6 +141,20 @@ const EN_WIDOK: Record<string, string[]> = {
     'What do I do with a statement whose bank is not recognised?',
     'How does the app tell which flat a payment is for?',
   ],
+  adresy: [
+    'How do I add a flat rule for payments with an unusual title?',
+    'What are account types for?',
+  ],
+  kontrahenci: [
+    'How do I add a contractor so its invoices are recognised automatically?',
+    'How do I teach the app an alternative contractor name?',
+  ],
+  zebrania: [
+    'How do I prepare the materials for a meeting?',
+    'Where does the financial report in a meeting come from?',
+  ],
+  kalendarz: ['What is a tentative date and what is a changed date?'],
+  settings: ['How do I make a backup?', 'Where do I change the output folder?'],
 };
 
 const EN_WSPOLNE = [
@@ -156,6 +170,13 @@ const EN_WSPOLNE = [
   'How do I add a new contractor?',
   'How do I make a backup?',
   'What is new in the latest version?',
+  'How much has Pan Funky cost this month?',
+  'Who is booking which communities?',
+  'How do I prepare a financial report for a community?',
+  'How do I prepare an economic plan?',
+  'How do I convert meter readings?',
+  'How do I merge payments for the virtual accounts (SWRK)?',
+  'What does an error message mean — can you explain it?',
 ];
 
 /** A small seeded generator, so one draw is stable across re-renders. */

@@ -6,7 +6,7 @@
  * Who asks comes from the session, never from the renderer: it is the
  * conversation's owner and the name on the cost ledger.
  */
-import { ipcMain } from 'electron';
+import { app, ipcMain } from 'electron';
 import log from 'electron-log';
 import type DatabaseService from '../database';
 import { IPC_CHANNELS } from '../../shared/types';
@@ -53,8 +53,38 @@ export function zrodlaZBazy(database: DatabaseService): ZrodlaDanych {
     komentarzeZadania: (id) => database.getZadanieKomentarze(id),
     uzytkownicy: () => database.getAppUsers(),
     zalacznikZadania: (sciezka) => downloadAttachment(sciezka),
+    wersjaAplikacji: () => app.getVersion(),
+    limitAsystenta: () => baza.stanLimitu(),
+    spotkania: () => database.getSpotkania(),
+    typySpotkan: () => database.getSpotkaniaTypy(),
+    lokalizacjeSpotkan: () => database.getSpotkaniaLokalizacje(),
+    zebrania: () => database.getZebrania(),
+    sprawozdania: () => database.getSprawozdaniaLista(),
+    plany: () => database.getPlanyWlasne(),
+    pozwy: () => database.getPozwySkrot(),
+    podatki: async () => {
+      const [nieruchomosci, cit, pit, zus] = await Promise.all([
+        miekko('tax-property', () => database.getPodatkiNieruchomosci()),
+        miekko('tax-cit', () => database.getPodatkiCit()),
+        miekko('tax-pit', () => database.getPodatkiPit()),
+        miekko('tax-zus', () => database.getPodatkiZus()),
+      ]);
+      // Only which returns exist and who touched them: the amounts and the people stay in the module.
+      const slad = (x: { updatedAt: string; updatedBy: string }) => ({ updatedAt: x.updatedAt, updatedBy: x.updatedBy });
+      return {
+        nieruchomosci: nieruchomosci.map((x) => ({ nip: x.nip, rok: x.rok, ...slad(x) })),
+        cit: cit.map((x) => ({ adresNazwa: x.adresNazwa, rok: x.rok, ...slad(x) })),
+        pit: pit.map((x) => ({ nip: x.nip, rok: x.rok, ...slad(x) })),
+        zus: zus.map((x) => ({ nip: x.nip, ...slad(x) })),
+      };
+    },
+    mailingHistoria: () => database.getMailingHistory(),
+    odczytyHistoria: () => database.getOdczytyHistory(),
+    podpisHistoria: () => database.getPodpisHistoria(),
+    typyKont: () => database.getKontoTypy(),
+    zgn: () => database.getZgnJednostki(),
     pulpit: async (): Promise<PulpitDane> => {
-      const [konwersje, adresy, priorytety, uwagi, pliki, banki, nieksiegowalne] = await Promise.all([
+      const [konwersje, adresy, priorytety, uwagi, pliki, banki, nieksiegowalne, przypisania] = await Promise.all([
         database.getKsiegowaniaKonwersje(),
         database.getAllAdresy(),
         miekko('priorities', () => database.getKsiegowaniaPriorytety()),
@@ -62,8 +92,9 @@ export function zrodlaZBazy(database: DatabaseService): ZrodlaDanych {
         miekko('files', () => database.getKsiegowaniaPliki()),
         database.getAllBanks(),
         miekko('non-bookable', () => database.getKsiegowaniaNieksiegowalne()),
+        miekko('assignments', () => database.getKsiegowaniaPrzypisania()),
       ]);
-      return { konwersje, adresy, priorytety, uwagi, pliki, banki, nieksiegowalne };
+      return { konwersje, adresy, priorytety, uwagi, pliki, banki, nieksiegowalne, przypisania };
     },
   };
 }
@@ -116,11 +147,18 @@ export function registerAsystentHandlers(d: AsystentDeps): void {
       emit({ requestId: pytanie.requestId, typ: 'blad', kod: 'inny', komunikat: 'Zaloguj się ponownie, a chętnie odpowiem 👾' });
       return true;
     }
-    void zadajPytanie(pytanie, { email, apiKey: d.apiKey(), zrodla, emit }).catch((error: unknown) => {
-      // zadajPytanie reports its own failures; this only guards against a bug in it.
-      log.error('[ASYSTENT] answer failed:', error);
-      emit({ requestId: pytanie.requestId, typ: 'blad', kod: 'inny', komunikat: 'Coś poszło nie tak przy odpowiedzi.' });
-    });
+    // The window going away (app quitting) has nobody left to read the answer: stop paying for it.
+    const naZamkniecie = () => zatrzymaj(pytanie.requestId);
+    event.sender.once('destroyed', naZamkniecie);
+    void zadajPytanie(pytanie, { email, apiKey: d.apiKey(), zrodla, emit })
+      .catch((error: unknown) => {
+        // zadajPytanie reports its own failures; this only guards against a bug in it.
+        log.error('[ASYSTENT] answer failed:', error);
+        emit({ requestId: pytanie.requestId, typ: 'blad', kod: 'inny', komunikat: 'Coś poszło nie tak przy odpowiedzi.' });
+      })
+      .finally(() => {
+        if (!event.sender.isDestroyed()) event.sender.removeListener('destroyed', naZamkniecie);
+      });
     return true;
   });
 

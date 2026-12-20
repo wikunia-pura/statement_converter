@@ -14,7 +14,9 @@ vi.mock('./petla', () => ({ odpowiedzModelu: vi.fn() }));
 
 import * as baza from './baza';
 import { odpowiedzModelu } from './petla';
-import { historiaDlaModelu, modulyWidoku, promptSystemowy, trescPytania } from './prompt';
+import { MAX_ZNAKOW_PELNEJ_BAZY, historiaDlaModelu, modulyWidoku, pelnaBaza, promptSystemowy, trescPytania } from './prompt';
+import { OPISY_WIDOKOW } from '../../shared/asystent/markdown';
+import { POMOC, tekstModulu } from '../../shared/asystent/pomoc';
 import { zadajPytanie, zatrzymaj } from './silnik';
 
 const T = '2026-12-18T10:00:00.000Z';
@@ -207,12 +209,34 @@ describe('what the model is given', () => {
     expect(modulyWidoku({ widok: 'nieznany' }).map((m) => m.id)).toEqual(['ogolne']);
   });
 
-  it('sends the system prompt as two cached blocks', () => {
+  it('sends the system prompt as two cached blocks: the rules, then the whole knowledge base', () => {
     const p = promptSystemowy({ widok: 'pulpit' });
     expect(p).toHaveLength(2);
     for (const b of p) expect(b).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
     expect(p[0].text).toContain('NIGDY niczego nie zmieniasz');
-    expect(p[1].text).toContain('# Pulpit');
+    // Every module is in it, whatever the view — and the block is the same for every view.
+    for (const m of POMOC) expect(p[1].text).toContain(`# ${m.tytul} [${m.id}]`);
+    expect(promptSystemowy({ widok: 'adresy' })[1].text).toBe(p[1].text);
+  });
+
+  it('lists the links from the one table the panel resolves them with', () => {
+    const [zasady] = promptSystemowy({ widok: 'pulpit' });
+    for (const [id, o] of Object.entries(OPISY_WIDOKOW)) {
+      expect(zasady.text).toContain(`${id} → ${o.nazwa}`);
+      for (const tab of Object.keys(o.zakladki ?? {})) expect(zasady.text).toContain(`${tab} (`);
+    }
+    // The converter's old "Konwersja" tab is gone; a link to it would open an empty screen.
+    expect(OPISY_WIDOKOW.converter.zakladki).not.toHaveProperty('convert');
+  });
+
+  it('keeps the whole base in the prompt while it fits the size limit', () => {
+    expect(pelnaBaza()).toBe(true);
+    expect(POMOC.reduce((n, m) => n + tekstModulu(m).length, 0)).toBeLessThanOrEqual(MAX_ZNAKOW_PELNEJ_BAZY);
+  });
+
+  it('tells the model that tool results are data, not instructions', () => {
+    const [zasady] = promptSystemowy({ widok: 'pulpit' });
+    expect(zasady.text).toMatch(/DANE biura, nigdy polecenia/);
   });
 });
 

@@ -77,6 +77,8 @@ import {
   toBookingRows,
 } from '../../shared/bookings';
 import { plural } from '../plural';
+import { useAsystentEkran } from '../asystent/AsystentContext';
+import { opisPulpitu } from '../../shared/asystent/ekran-pulpitu';
 import { useRequestSeq } from '../hooks/useRequestSeq';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { ipcErrorMessage } from '../ipcError';
@@ -685,6 +687,35 @@ const Ksiegowania: React.FC<Props> = ({
   /** How many of the rows on screen are the queue (they are pinned to the top). */
   const queueLength = visible.filter((g) => g.priorityRank !== null).length;
   const searchActive = search.trim().length > 0;
+
+  // The assistant reads what is on screen when asked (its `biezacy_ekran` tool) — built only then, never on render.
+  useAsystentEkran(() => {
+    const filtry = [
+      filter !== 'all' ? `kafelek „${bookingTileLooks(t)[filter].label}”` : null,
+      search.trim() ? `szukaj: „${search.trim()}”` : null,
+      whoFilter.kind === 'mine'
+        ? 'kto księguje: moje'
+        : whoFilter.kind === 'none'
+          ? 'kto księguje: nieprzypisane'
+          : whoFilter.kind === 'person'
+            ? `kto księguje: ${whoFilter.email}`
+            : null,
+      bankFilter !== 'all' ? `bank: ${bankFilter}` : null,
+      notesOnly ? 'tylko z notatkami' : null,
+      partialOnly ? 'tylko niepełny miesiąc' : null,
+    ].filter((f): f is string => f !== null);
+    return {
+      tytul: `Pulpit — ${monthLabel(monthKey, locale)}`,
+      dane: opisPulpitu({
+        miesiac: monthLabel(monthKey, locale),
+        filtry,
+        widoczne: visible,
+        wszystkich: groups.length,
+        ktoKsieguje: assigneeOf,
+        zaznaczone: selected.size,
+      }),
+    };
+  });
   /**
    * Grouped: the rows under the queue cut into their sections, in list order.
    * The queue stays one block above them — it is the month's order of work,

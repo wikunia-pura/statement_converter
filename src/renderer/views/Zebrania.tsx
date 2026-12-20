@@ -30,6 +30,8 @@ import {
 import { formatStamp, formatTime, partsToIso, toParts } from '../../shared/calendar';
 import { translations, Language } from '../translations';
 import { useNotify } from '../components/Notifications';
+import { useAsystentEkran } from '../asystent/AsystentContext';
+import { opisZebrania } from '../../shared/asystent/ekran-zebrania';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import { FormField, FormRow, FormSection, RequiredNote } from '../components/FormSection';
 import Icon from '../components/Icon';
@@ -511,6 +513,44 @@ const ZebranieScreen: React.FC<{
     { id: 'uchwaly', label: t.zebraniaTabResolutions, icon: 'file-text' },
   ];
   const activeTab = tabs.find((x) => x.id === tab) ?? tabs[0];
+
+  // The assistant reads this meeting when asked (its `biezacy_ekran` tool) — built only then, never on render.
+  useAsystentEkran(() => {
+    if (!wersja) return null;
+    const uchwal = wersja.materialy.filter((m) => m.rodzaj === 'uchwala').length;
+    const zawiadomienie = wersja.materialy.some((m) => m.rodzaj === 'zawiadomienie');
+    const zawartosc: Record<ZebranieDokumentKlucz, string> = {
+      zawiadomienie: zawiadomienie ? 'zawiadomienie zapisane' : 'zawiadomienia jeszcze nie ma',
+      sprawozdanie: wersja.sprawozdanie
+        ? `powiązane sprawozdanie: ${wersja.sprawozdanie.plikNazwa}`
+        : wersja.sprawozdanieOdlaczone
+          ? 'sprawozdanie odłączone ręcznie'
+          : 'brak powiązanego sprawozdania',
+      plan: wersja.plan ? `plan gospodarczy na rok ${wersja.plan.rok}` : 'planu jeszcze nie ma',
+      uchwaly: uchwal ? `uchwał: ${uchwal}` : 'bez uchwał',
+    };
+    return {
+      tytul: `Zebranie — ${dane.nazwa}`,
+      dane: opisZebrania({
+        nazwa: dane.nazwa,
+        wspolnota: dane.adresNazwa,
+        termin: dane.startsAt ? formatStamp(dane.startsAt, locale) : null,
+        miejsce: place,
+        zKalendarza: dane.zKalendarza,
+        wersja: wersjaLabel(wersja),
+        nazwaWersji: wersja.nazwa,
+        czyBiezaca: wersja.id === current?.id,
+        liczbaWersji: wersje.length,
+        status: zebranieStatusLabel(t, wersja.status),
+        zakladka: activeTab.label,
+        dokumenty: ZEBRANIE_DOKUMENTY.map((k) => ({
+          nazwa: dokumentLabel(t, k),
+          gotowe: wersja.gotowe[k] === true,
+          zawartosc: zawartosc[k],
+        })),
+      }),
+    };
+  });
 
   /** One document's ready mark, at the foot of its tab. */
   const statusBoxFor = (dokument: ZebranieDokumentKlucz) =>

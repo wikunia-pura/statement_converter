@@ -30,6 +30,12 @@ const AsystentContext = createContext<AsystentStan | null>(null);
 
 const KLUCZ_IKONY = 'asystent.ikonaWidoczna';
 
+/**
+ * Something outside the provider's tree (the error dialog sits above it) asks
+ * the panel to open with a question typed in: `detail` is the question.
+ */
+export const ASYSTENT_ZAPYTAJ_ZDARZENIE = 'asystent:zapytaj';
+
 function wczytajIkone(): boolean {
   try {
     return window.localStorage.getItem(KLUCZ_IKONY) !== '0';
@@ -50,24 +56,33 @@ export const AsystentProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, []);
   const [wpis, ustawWpis] = useState<{ tresc: string; nonce: number } | null>(null);
-  const zrodloEkranu = useRef<(() => AsystentEkran | null) | null>(null);
+  // Screens stack: the one opened last (a review over the Pulpit) answers; closing it hands back to the one under it.
+  const zrodlaEkranu = useRef<(() => AsystentEkran | null)[]>([]);
 
   const przelacz = useCallback(() => ustawOtwarty((o) => !o), []);
   const zapytaj = useCallback((tresc: string) => {
     ustawWpis((prev) => ({ tresc, nonce: (prev?.nonce ?? 0) + 1 }));
     ustawOtwarty(true);
   }, []);
+  useEffect(() => {
+    const naPytanie = (e: Event) => {
+      const tresc = (e as CustomEvent<unknown>).detail;
+      if (typeof tresc === 'string' && tresc.trim()) zapytaj(tresc);
+    };
+    window.addEventListener(ASYSTENT_ZAPYTAJ_ZDARZENIE, naPytanie);
+    return () => window.removeEventListener(ASYSTENT_ZAPYTAJ_ZDARZENIE, naPytanie);
+  }, [zapytaj]);
   const ekran = useCallback(() => {
     try {
-      return zrodloEkranu.current?.() ?? null;
+      return zrodlaEkranu.current[zrodlaEkranu.current.length - 1]?.() ?? null;
     } catch {
       return null; // the screen is a courtesy: a question goes without it
     }
   }, []);
   const ustawEkran = useCallback((zrodlo: () => AsystentEkran | null) => {
-    zrodloEkranu.current = zrodlo;
+    zrodlaEkranu.current.push(zrodlo);
     return () => {
-      if (zrodloEkranu.current === zrodlo) zrodloEkranu.current = null;
+      zrodlaEkranu.current = zrodlaEkranu.current.filter((z) => z !== zrodlo);
     };
   }, []);
 

@@ -48,7 +48,7 @@ export const POMOC: readonly PomocModul[] = MODULY;
  * fails once release-notes.ts carries a newer release: go through that
  * release's changes, fix the modules they touch, then set this to its version.
  */
-export const POMOC_WERSJA = '13.3.3';
+export const POMOC_WERSJA = '13.4.0';
 
 export function modulPomocy(id: string): PomocModul | null {
   return POMOC.find((m) => m.id === id) ?? null;
@@ -161,6 +161,9 @@ function fragmentOf(tresc: string): string {
  * common one, repeats in the text less and less, and a word the question
  * repeats counts once.
  */
+/** Reference modules (glossary, error catalogue) answer a question only when nothing describes it better. */
+const MODULY_POMOCNICZE = new Set(['slownik', 'bledy']);
+
 export function szukajWPomocy(fraza: string, limit = 5): WynikPomocy[] {
   const pytanie = [...new Set(slowa(fraza).map(rdzen))];
   if (pytanie.length === 0) return [];
@@ -182,6 +185,7 @@ export function szukajWPomocy(fraza: string, limit = 5): WynikPomocy[] {
     if (trafione === 0) continue;
     // A section that answers more of the question's words wins over one that repeats a single word.
     wynik *= trafione / pytanie.length;
+    if (MODULY_POMOCNICZE.has(s.modul.id)) wynik *= 0.1;
     wyniki.push({
       modulId: s.modul.id,
       modulTytul: s.modul.tytul,

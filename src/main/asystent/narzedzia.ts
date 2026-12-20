@@ -15,7 +15,16 @@ import type Anthropic from '@anthropic-ai/sdk';
 import log from 'electron-log';
 import { POMOC, modulPomocy, szukajWPomocy, tekstModulu } from '../../shared/asystent/pomoc';
 import type { AsystentEkran, AsystentSprawdzenie } from '../../shared/asystent/typy';
-import type { Adres, AppUser, Bank, ConversionHistory, Kontrahent, Zadanie, ZadanieKomentarz } from '../../shared/types';
+import type {
+  Adres,
+  AppUser,
+  Bank,
+  ConversionHistory,
+  Kontrahent,
+  KsiegowaniePrzypisanie,
+  Zadanie,
+  ZadanieKomentarz,
+} from '../../shared/types';
 import { personLabel } from '../../shared/app-users';
 import { imageMimeType, isImageAttachment } from '../../shared/zadania';
 import {
@@ -26,9 +35,11 @@ import {
   type AddressBookingGroup,
 } from '../../shared/bookings';
 import { mappingPhrases, mappingTargets } from '../../shared/apartment-mapping';
+import { dzienIGodzinaLokalna, dzienLokalny, pasuje, s } from './narzedziaWspolne';
+import { NARZEDZIA_MODULOW, wykonajNarzedzieModulu, type ZrodlaModulow } from './narzedziaModuly';
 
 /** The reads the tools need — the DatabaseService's, injected so a test can fake them. */
-export interface ZrodlaDanych {
+export interface ZrodlaDanych extends ZrodlaModulow {
   kontrahenci(): Promise<Kontrahent[]>;
   adresy(): Promise<Adres[]>;
   banki(): Promise<Bank[]>;
@@ -50,6 +61,8 @@ export interface PulpitDane {
   pliki: Parameters<typeof groupByAddress>[5];
   banki: Bank[];
   nieksiegowalne: Parameters<typeof groupByAddress>[7];
+  /** Who books which community in which month (the Pulpit's „przypisanie”). */
+  przypisania: KsiegowaniePrzypisanie[];
 }
 
 export interface WynikNarzedzia {
@@ -73,27 +86,7 @@ export interface PlikDlaModelu {
 
 const MAX_WIERSZY = 15;
 
-const DIAKRYTYKI: Record<string, string> = { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' };
-const norm = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[ąćęłńóśźż]/g, (c) => DIAKRYTYKI[c] ?? c)
-    .replace(/\s+/g, ' ')
-    .trim();
-const tylkoCyfry = (text: string) => text.replace(/\D/g, '');
-
-/** Every word of the phrase occurs in the text (diacritics and case aside); digits also match without spaces. */
-function pasuje(fraza: string, ...pola: (string | null | undefined)[]): boolean {
-  const tekst = norm(pola.filter(Boolean).join(' | '));
-  const cyfry = tylkoCyfry(fraza);
-  if (cyfry.length >= 6 && tylkoCyfry(tekst).includes(cyfry)) return true;
-  return norm(fraza)
-    .split(' ')
-    .filter((w) => w.length > 0)
-    .every((w) => tekst.includes(w));
-}
-
-const s = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+export { dzienIGodzinaLokalna, dzienLokalny };
 
 // ---------------------------------------------------------------------------
 // Definitions, as the API takes them
@@ -147,12 +140,13 @@ export const NARZEDZIA: Anthropic.Tool[] = [
   {
     name: 'pulpit',
     description:
-      'Stan księgowań z Pulpitu dla miesiąca: które wspólnoty są zaksięgowane, które czekają, które mają błędy, priorytety, oznaczenia „nieksięgowalna”. Tylko odczyt. Użyj przy pytaniach o stan pracy w danym miesiącu albo o konkretną wspólnotę na Pulpicie.',
+      'Stan księgowań z Pulpitu dla miesiąca: które wspólnoty są zaksięgowane, które czekają, które mają błędy, „niepełny miesiąc”, priorytety, oznaczenia „nieksięgowalna”, kto księguje którą wspólnotę. Tylko odczyt. Użyj przy pytaniach o stan pracy w danym miesiącu albo o konkretną wspólnotę na Pulpicie.',
     input_schema: {
       type: 'object',
       properties: {
         miesiac: { type: 'string', description: 'Miesiąc w formacie RRRR-MM; domyślnie bieżący.' },
-        wspolnota: { type: 'string', description: 'Opcjonalnie fragment nazwy wspólnoty, żeby zawęzić listę.' },
+        wspolnota: { type: 'string', description: 'Opcjonalnie fragment nazwy wspólnoty, żeby zawęzić listę. Przy 1–3 wspólnotach zwraca też treść otwartych uwag i notatkę priorytetu.' },
+        ksiegujacy: { type: 'string', description: 'Opcjonalnie fragment adresu e-mail albo imienia osoby, której przypisano wspólnoty w tym miesiącu („kto księguje”, „co ma Anna”).' },
       },
       additionalProperties: false,
     },
@@ -184,10 +178,11 @@ export const NARZEDZIA: Anthropic.Tool[] = [
       additionalProperties: false,
     },
   },
+  ...NARZEDZIA_MODULOW,
   {
     name: 'biezacy_ekran',
     description:
-      'Dane z ekranu, który użytkownik ma teraz otwarty (np. przegląd transakcji z wyciągu: wstrzymane wpłaty i powody wstrzymania). Użyj, gdy pytanie dotyczy „tej” transakcji, „tego” wyciągu albo tego, co użytkownik widzi.',
+      'Dane z ekranu, który użytkownik ma teraz otwarty: przegląd transakcji z wyciągu (wstrzymane wpłaty i powody), Pulpit (miesiąc, włączone filtry i wspólnoty na liście), otwarte zebranie (wersja, zakładka, gotowość dokumentów) albo tablica Zadań (filtry i karty). Użyj, gdy pytanie dotyczy „tej” transakcji, „tego” wyciągu, „tej listy”, „tego zebrania”, „tych zadań” albo tego, co użytkownik widzi.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -283,38 +278,64 @@ const STAN: Record<string, string> = {
   done: 'zaksięgowane',
 };
 
-function opisGrupy(g: AddressBookingGroup): string {
+function opisGrupy(g: AddressBookingGroup, przypisani: string[], szczegoly: boolean): string {
   const czesci = [
     g.nieksiegowalne ? 'oznaczona jako nieksięgowalna w tym miesiącu' : STAN[g.state] ?? g.state,
+    g.partial ? 'NIEPEŁNY MIESIĄC (pliki nie pokrywają całego miesiąca)' : null,
     g.generated ? `plików księgowych: ${g.generated}, zaksięgowanych w DOM: ${g.booked}` : null,
     g.errors ? `błędów: ${g.errors}` : null,
     g.ready ? `wyciągów gotowych do konwersji: ${g.ready}` : null,
     g.noPdf ? `bez PDF: ${g.noPdf}` : null,
     g.priorityRank ? `priorytet nr ${g.priorityRank}` : null,
+    przypisani.length ? `księguje: ${przypisani.join(', ')}` : null,
     g.openUwagi ? `otwartych uwag: ${g.openUwagi}` : null,
-    g.lastBookingEverAt ? `ostatnio księgowana: ${g.lastBookingEverAt.slice(0, 10)}` : null,
+    g.lastBookingEverAt ? `ostatnio księgowana: ${dzienLokalny(g.lastBookingEverAt)}` : null,
   ];
-  return `- ${g.unassigned ? 'Nieprzypisane (konwersje bez wspólnoty)' : g.nazwa}: ${czesci.filter(Boolean).join('; ')}`;
+  const glowna = `- ${g.unassigned ? 'Nieprzypisane (konwersje bez wspólnoty)' : g.nazwa}: ${czesci.filter(Boolean).join('; ')}`;
+  if (!szczegoly) return glowna;
+  const notki = [
+    g.priority?.notatka ? `  notatka priorytetu: ${g.priority.notatka}` : null,
+    ...g.uwagi
+      .filter((u) => !u.resolvedAt)
+      .slice(0, 5)
+      .map((u) => `  otwarta uwaga (${u.createdBy}, ${dzienLokalny(u.createdAt)}): ${u.tresc}`),
+    g.nieksiegowalne ? `  oznaczył jako nieksięgowalną: ${g.nieksiegowalne.createdBy}` : null,
+  ].filter(Boolean);
+  return notki.length ? `${glowna}\n${notki.join('\n')}` : glowna;
 }
 
 async function pulpit(input: Record<string, unknown>, z: ZrodlaDanych): Promise<WynikNarzedzia> {
   const miesiac = /^\d{4}-\d{2}$/.test(s(input.miesiac)) ? s(input.miesiac) : currentMonthKey();
   const fraza = s(input.wspolnota);
-  const sprawdzenie = { narzedzie: 'pulpit', opis: `Pulpit: ${miesiac}${fraza ? `, „${fraza}”` : ''}` };
+  const ksiegujacy = s(input.ksiegujacy);
+  const sprawdzenie = {
+    narzedzie: 'pulpit',
+    opis: `Pulpit: ${miesiac}${fraza ? `, „${fraza}”` : ''}${ksiegujacy ? `, księguje „${ksiegujacy}”` : ''}`,
+  };
   const d = await z.pulpit();
   const rows = attributeToStatementMonths(toBookingRows(d.konwersje, d.adresy), d.pliki ?? []);
   const { groups, totals } = groupByAddress(rows, d.adresy, miesiac, d.priorytety, d.uwagi, d.pliki, d.banki, d.nieksiegowalne);
-  const wybrane = fraza ? groups.filter((g) => pasuje(fraza, g.nazwa)) : groups;
+  const przypisaniaMiesiaca = (d.przypisania ?? []).filter((p) => p.monthKey === miesiac);
+  const kto = (g: AddressBookingGroup) =>
+    przypisaniaMiesiaca.filter((p) => (g.adresId != null && p.adresId === g.adresId) || p.adresNazwa === g.nazwa).map((p) => p.email);
+  let wybrane = fraza ? groups.filter((g) => pasuje(fraza, g.nazwa)) : groups;
+  if (ksiegujacy) wybrane = wybrane.filter((g) => kto(g).some((e) => pasuje(ksiegujacy, e)));
+  const niepelne = groups.filter((g) => g.partial).length;
   const naglowek = [
     `Miesiąc ${miesiac}. Wspólnot na liście: ${totals.addresses} (zaksięgowane w DOM: ${totals.dom}, ${totals.domPercent}%)`,
     `czekają na zaksięgowanie w DOM: ${totals.waiting}; bez żadnego pliku księgowego: ${totals.unbooked}`,
     `z błędem konwersji: ${totals.withErrors}; z wyciągiem gotowym do konwersji: ${totals.ready}; bez plików: ${totals.noFiles}`,
-    `bez PDF: ${totals.noPdf}; nieksięgowalne w tym miesiącu: ${totals.excluded}`,
+    `bez PDF: ${totals.noPdf}; nieksięgowalne w tym miesiącu: ${totals.excluded}; niepełny miesiąc: ${niepelne}`,
     `Plików księgowych: ${totals.generated} (zaksięgowanych: ${totals.booked}, czeka: ${totals.todo}); nieudanych konwersji: ${totals.errors}`,
+    `Przypisań „kto księguje” w tym miesiącu: ${przypisaniaMiesiaca.length}`,
   ].join('\n');
-  if (wybrane.length === 0) return { tresc: `${naglowek}\nBrak wspólnoty pasującej do „${fraza}”.`, sprawdzenie };
-  const limit = fraza ? 10 : 40;
-  const lista = wybrane.slice(0, limit).map(opisGrupy);
+  if (wybrane.length === 0) {
+    const czego = [fraza ? `wspólnoty „${fraza}”` : null, ksiegujacy ? `osoby „${ksiegujacy}”` : null].filter(Boolean).join(' i ');
+    return { tresc: `${naglowek}\nBrak wyników dla ${czego || 'tego filtra'}.`, sprawdzenie };
+  }
+  const limit = fraza || ksiegujacy ? 10 : 40;
+  const szczegoly = Boolean(fraza) && wybrane.length <= 3;
+  const lista = wybrane.slice(0, limit).map((g) => opisGrupy(g, kto(g), szczegoly));
   const reszta = wybrane.length > limit ? `\n…i ${wybrane.length - limit} więcej.` : '';
   return { tresc: `${naglowek}\n${lista.join('\n')}${reszta}`, sprawdzenie };
 }
@@ -331,7 +352,7 @@ async function historiaKonwersji(input: Record<string, unknown>, z: ZrodlaDanych
   if (lista.length === 0) return { tresc: 'Brak konwersji w tym okresie.', sprawdzenie };
   const wiersze = lista.slice(0, 20).map((h) =>
     [
-      `- ${h.convertedAt.slice(0, 16).replace('T', ' ')}`,
+      `- ${dzienIGodzinaLokalna(h.convertedAt)}`,
       h.fileName,
       h.bankName,
       h.adresNazwa ?? 'bez wspólnoty',
@@ -477,7 +498,7 @@ async function zadania(input: Record<string, unknown>, z: ZrodlaDanych): Promise
               '  komentarze:',
               ...komentarze
                 .slice(-10)
-                .map((k) => `   - ${k.createdAt.slice(0, 10)} ${kto(k.autorEmail)}: ${k.tresc.trim().slice(0, 600)}`),
+                .map((k) => `   - ${dzienLokalny(k.createdAt)} ${kto(k.autorEmail)}: ${k.tresc.trim().slice(0, 600)}`),
             ]
           : ['  komentarze: brak']),
         ...otwarte.tekst,
@@ -526,6 +547,6 @@ export async function wykonajNarzedzie(
     case 'oznacz_brak_wiedzy':
       return { tresc: 'Zapisane. Teraz napisz użytkownikowi, że tego nie wiesz.', sprawdzenie: null, nieWiem: true };
     default:
-      return { tresc: `Nie ma narzędzia „${nazwa}”.`, sprawdzenie: null };
+      return (await wykonajNarzedzieModulu(nazwa, input, z)) ?? { tresc: `Nie ma narzędzia „${nazwa}”.`, sprawdzenie: null };
   }
 }

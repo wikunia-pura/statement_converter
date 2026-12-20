@@ -84,18 +84,200 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '13.3.3',
-    date: '2026-12-18',
+    version: '13.4.0',
+    date: '2026-12-21',
     title:
-      'Pozwy sądowe czytają przelewy także z chmury, „Wyczyść historię” tylko za hasłem administratora, ostrzeżenie o wyciągu zaksięgowanym ręcznie, szerokie tabele nie przesuwają już widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+      'Pan Funky — asystent AI, który zna całą aplikację, widzi to, co masz na ekranie, i sprawdza dane za Ciebie; przy tym Pozwy sądowe czytają przelewy z chmury, „Wyczyść historię” tylko za hasłem administratora, szerokie tabele nie przesuwają widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
     tagline:
-      'Karta zadłużenia w Pozwach sądowych znajduje przelewy lokalu w plikach księgowych także wtedy, gdy powstały na innym komputerze — bierze je z chmury. Konwerter ostrzega, gdy wyciąg jest już oznaczony na Pulpicie jako zaksięgowany ręcznie. „Wyczyść historię” (konwersje, odczyty, podpisy, mailing) usuwa wpisy u wszystkich, więc pyta o hasło administratora i mówi, ile wpisów zniknie. Szeroka tabela (np. lista adresów) nie wypycha już strony poza okno — przewija się w bok we własnej ramce, a reszta widoku stoi w miejscu. Filtr braków w Adresach to teraz jeden czytelny rząd. Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą. Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze. Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem. Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+      'Pan Funky to czat w rogu ekranu (i w menu bocznym), który odpowiada na pytania o dowolną część FileFunky — krok po kroku, z linkami przenoszącymi do właściwego widoku. Zna instrukcję całej aplikacji, a do tego sam sprawdza Twoje dane: który wyciąg czeka, co leży w przeglądzie, kiedy spotkanie, jak stoi sprawozdanie, kto księguje wspólnotę. Widzi też ekran, na którym jesteś (Pulpit, zebranie, tablicę zadań, przegląd transakcji), więc wystarczy zapytać „co z tą listą?”. Gdy wyskoczy komunikat o błędzie, jednym kliknięciem pytasz, co on znaczy i co zrobić. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, szerokie tabele zostają w oknie, do wspólnoty dołączysz uchwały o wyborze zarządu, pliki z historii trafiają w tle do chmury, zdjęcia w zadaniach mają podgląd, a Pulpit pokazuje bank, notatki i miesiące „nieksięgowalne”. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank.',
     stats: [
-      { value: '9', label: 'nowych funkcji' },
-      { value: '6', label: 'usprawnień' },
+      { value: '14', label: 'nowych funkcji' },
+      { value: '9', label: 'usprawnień' },
       { value: '2', label: 'poprawki' },
     ],
     highlights: [
+      {
+        id: 'pan-funky',
+        kind: 'new',
+        icon: 'sparkles',
+        title: 'Pan Funky — asystent AI, który zna całą aplikację',
+        summary:
+          'Zadaj pytanie po ludzku („jak skonfigurować mailing?”, „czemu ta transakcja trafiła do przeglądu?”, „co znaczy DBIT?”), a Pan Funky odpowie krok po kroku, tak jak jest w FileFunky, i poda link, który od razu otwiera właściwy widok. Zna instrukcję każdego modułu: Konwerter, Pulpit, Adresy, Kontrahenci, Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy, Mailing, Kalendarz, Odczyty, Podpis i Ustawienia.',
+        details: [
+          'Rozmowy są prywatne — widzisz tylko swoje i możesz je usunąć. Pan Funky niczego nie zmienia w danych: tylko czyta i podpowiada, co kliknąć.',
+          'Gdy nie zna odpowiedzi, mówi to wprost, a pytanie trafia do administratora, który uzupełnia jego wiedzę. Odpowiedzi możesz ocenić 👍 / 👎 — to najszybszy sposób, żeby były coraz lepsze.',
+        ],
+        where: ['Ikona 👾 w prawym dolnym rogu ekranu', 'albo „Pan Funky” w menu bocznym'],
+        steps: [
+          {
+            do: 'Kliknij ikonę 👾 w rogu ekranu albo „Pan Funky” w menu bocznym.',
+            then: 'Otwiera się panel czatu z podpowiedziami pytań dopasowanymi do widoku, na którym jesteś. Kliknięcie podpowiedzi wysyła pytanie od razu.',
+          },
+          {
+            do: 'Wpisz pytanie i naciśnij Enter (Shift+Enter robi nową linię).',
+            then: 'Pan Funky odpowiada na bieżąco. Pod odpowiedzią widać „Sprawdziłem:” i listę tego, co przejrzał (np. Pulpit, spotkania, instrukcję), a linki w odpowiedzi przenoszą do widoków aplikacji.',
+          },
+          {
+            do: 'Do pytania możesz dodać zdjęcie: kliknij ikonę zdjęcia, wklej zrzut ekranu (Ctrl/Cmd+V) albo przeciągnij plik do okna (do 4 zdjęć na wiadomość).',
+            then: 'Pan Funky patrzy na obraz i odpowiada na tej podstawie — np. wyjaśnia komunikat z zrzutu ekranu.',
+          },
+          {
+            do: 'Kliknij „Twoje rozmowy”, żeby wrócić do wcześniejszej rozmowy, albo „Nowa rozmowa”, żeby zacząć od zera.',
+            then: 'Lista pokazuje Twoje rozmowy; kosz przy rozmowie usuwa ją po potwierdzeniu.',
+          },
+        ],
+        expect: [
+          'Ikonę w rogu można ukryć (przycisk w panelu) — Pan Funky zostaje wtedy w menu bocznym.',
+          'Gdy kończy się miesięczny limit AI biura, pole pytania mówi o tym wprost, a Pan Funky nadal przeszukuje instrukcję bez AI (odpowiedzi oznaczone „Z pomocy · bez AI”).',
+        ],
+        note: {
+          type: 'tip',
+          text: 'Im konkretniej zapytasz, tym lepiej: „Jak oznaczyć wyciąg jako zaksięgowany ręcznie?” działa lepiej niż „księgowanie”.',
+        },
+      },
+      {
+        id: 'pan-funky-dane',
+        kind: 'new',
+        icon: 'search',
+        title: 'Pan Funky sam sprawdza dane: Pulpit, spotkania, zebrania, sprawozdania, pozwy, podatki, limity',
+        summary:
+          'Nie musisz niczego przeklikiwać, żeby się dowiedzieć, jak stoją sprawy. Zapytaj np. „co czeka na Pulpicie w tym miesiącu?”, „kto księguje Słoneczną 5?”, „kiedy najbliższe zebranie?”, „co jest w przeglądzie transakcji?”, „jak stoi sprawozdanie za 2025?”, „jakie pozwy są otwarte?”, „co nowego w tej wersji?” — Pan Funky odczyta dane i odpowie z liczbami.',
+        details: [
+          'Pan Funky czyta: Pulpit (wyciągi, braki, miesiące niepełne, „nieksięgowalne”, osoby księgujące, uwagi), historię konwersji i przegląd transakcji, adresy i kontrahentów, zadania i komentarze, spotkania z kalendarza, zebrania i ich dokumenty, sprawozdania i plany gospodarcze, pozwy, mailing, odczyty liczników i podpisy, słowniki oraz zużycie limitu AI.',
+          'Dane podatkowe są pokazywane bez kwot — Pan Funky mówi, co jest zrobione i co czeka, ale nie przepisuje kwot z deklaracji.',
+        ],
+        where: ['Pan Funky'],
+        steps: [
+          {
+            do: 'Otwórz Pana Funky i zapytaj np. „Co czeka na Pulpicie w tym miesiącu?”.',
+            then: 'Pan Funky pokazuje „Sprawdzam: Pulpit”, a następnie odpowiada listą wspólnot z brakami, z informacją, kto je księguje i które wyciągi obejmują tylko część miesiąca.',
+          },
+          {
+            do: 'Dopytaj: „A które z nich ma ucięte pola?” albo „Zostaw tylko te Anny”.',
+            then: 'Pan Funky pamięta rozmowę i zawęża odpowiedź, bez ponownego tłumaczenia kontekstu.',
+          },
+        ],
+        expect: [
+          'Odpowiedź jest tylko do odczytu: Pan Funky niczego nie zapisuje, nie wysyła i nie księguje.',
+          'Gdy pytasz o coś, czego nie ma w danych, mówi to wprost zamiast zgadywać.',
+        ],
+      },
+      {
+        id: 'pan-funky-ekran',
+        kind: 'new',
+        icon: 'eye',
+        title: 'Pan Funky widzi ekran, na którym jesteś',
+        summary:
+          'Na Pulpicie, w otwartym zebraniu, na tablicy Zadań i w przeglądzie transakcji wystarczy zapytać „co z tą listą?”, „podsumuj to zebranie”, „które zadania są po terminie?” — Pan Funky wie, co masz przed oczami: miesiąc i filtry na Pulpicie, wspólnotę i dokumenty zebrania, kolumny i karty zadań.',
+        where: ['Pulpit', 'Zebrania', 'Zadania', 'Przegląd transakcji'],
+        steps: [
+          {
+            do: 'Wejdź na Pulpit, ustaw filtr i miesiąc, a potem otwórz Pana Funky i zapytaj: „Co jest na tej liście?”.',
+            then: 'Odpowiedź dotyczy dokładnie tych wspólnot, które widzisz po filtrach — z liczbą „N z M wspólnot”.',
+          },
+          {
+            do: 'Otwórz zebranie (Zebrania → wybrane zebranie) i zapytaj: „Czy to zebranie ma komplet dokumentów?”.',
+            then: 'Pan Funky wymienia dokumenty zebrania, które są gotowe, i te, których brakuje, oraz wersję, na której jesteś.',
+          },
+          {
+            do: 'W widoku „Zadania” zapytaj: „Które zadania są po terminie?”.',
+            then: 'Pan Funky przejdzie po kartach na tablicy i wskaże te po terminie, z osobą i priorytetem.',
+          },
+        ],
+        expect: [
+          'Pan Funky widzi tylko to, co jest otwarte w tej chwili — po przejściu do innego widoku „zapomina” poprzedni ekran.',
+        ],
+      },
+      {
+        id: 'pan-funky-bledy',
+        kind: 'new',
+        icon: 'alert-triangle',
+        title: 'Komunikat o błędzie? Jedno kliknięcie i Pan Funky tłumaczy, co robić',
+        summary:
+          'W oknie błędu pojawił się przycisk „Zapytaj Pana Funky”. Wysyła on treść komunikatu do czatu z pytaniem „co to znaczy i co mam zrobić?”. Pan Funky zna katalog komunikatów aplikacji i odpowiada zrozumiale, z krokami naprawy.',
+        where: ['Okno błędu', '„Zapytaj Pana Funky”'],
+        steps: [
+          {
+            do: 'Gdy aplikacja pokaże okno z błędem, kliknij „Zapytaj Pana Funky”.',
+            then: 'Otwiera się czat z pytaniem o ten komunikat; odpowiedź pojawia się po chwili i mówi, co się stało i jak to naprawić.',
+          },
+        ],
+        expect: [
+          'Podobny przycisk „Zapytaj Pana Funky” jest przy transakcjach w przeglądzie — pyta, dlaczego transakcja tam trafiła i co z nią zrobić.',
+          'Szczegółów technicznych błędu nie musisz przepisywać — pytanie zawiera komunikat.',
+        ],
+      },
+      {
+        id: 'pan-funky-limit',
+        kind: 'new',
+        icon: 'shield',
+        title: 'Limit kosztów i model Pana Funky w Administracji',
+        summary:
+          'Pan Funky ma miesięczny limit kosztów wspólny dla całego biura (domyślnie 20 USD), więc nie ma niespodzianek na fakturze. Administrator widzi zużycie, zmienia limit i model oraz przegląda odpowiedzi do poprawy.',
+        where: ['Ustawienia', 'Administracja', 'Pan Funky'],
+        steps: [
+          {
+            do: 'Wejdź w Ustawienia → Administracja i podaj hasło administratora.',
+            then: 'Widać kartę „Pan Funky”: zużycie w bieżącym miesiącu („wydano X z Y”), zużycie według kont oraz listę „Do poprawy”.',
+          },
+          {
+            do: 'W polu „Limit Pana Funky (USD na miesiąc)” wpisz nową kwotę albo w „Model Pana Funky” wybierz Haiku (tani i szybki) lub Sonnet (lepszy przy trudnych pytaniach, ok. 20× droższy) i kliknij „Zapisz”.',
+            then: 'Ustawienie obowiązuje od razu dla wszystkich kont. Po wyczerpaniu limitu Pan Funky grzecznie odmawia do 1. dnia następnego miesiąca.',
+          },
+          {
+            do: 'W sekcji „Do poprawy” przejrzyj odpowiedzi ocenione 👎 i pytania, na które Pan Funky nie znał odpowiedzi.',
+            then: 'To lista braków w jego wiedzy — na tej podstawie uzupełnia się instrukcję.',
+          },
+        ],
+        expect: [
+          'Każdy użytkownik może zapytać Pana Funky „ile zostało limitu?” i dostanie wykorzystany procent.',
+        ],
+      },
+      {
+        id: 'pozwy-tabela-miesiecy',
+        kind: 'improved',
+        icon: 'scale',
+        title: 'Pozwy sądowe: tabela miesięcy wypełnia okno, wpłaty z przelewami w wierszu miesiąca',
+        summary:
+          'Tabela „miesiąc po miesiącu” zajmuje całą szerokość okna, a pasek narzędzi i nagłówek tabeli zostają na górze przy przewijaniu. Każda wpłata ma swój wiersz: cel wpłaty, data i tytuł przelewu stoją obok siebie, a zielona plakietka „w Księgowaniach” mówi, że ten przelew znaleziono w zaksięgowanym wyciągu. Przelewy tylko informacyjne są pod miesiącem.',
+        where: ['Pozwy sądowe', 'Wpłaty miesiąc po miesiącu'],
+        steps: [
+          {
+            do: 'Otwórz pozew i przejdź do tabeli wpłat; zmień szerokość okna.',
+            then: 'Tabela dopasowuje się do okna, a długie opisy kończą się wielokropkiem zamiast wypychać układ.',
+          },
+        ],
+      },
+      {
+        id: 'pulpit-miesiac-niepelny',
+        kind: 'improved',
+        icon: 'calendar',
+        title: 'Pulpit: wyciąg obejmujący tylko część miesiąca jest oznaczony',
+        summary:
+          'Gdy wyciąg pokrywa tylko część miesiąca, przy banku wspólnoty widać plakietkę „Niepełny miesiąc” (z okresami, które wyciągi obejmują), a filtr „Niepełny miesiąc” zbiera takie wspólnoty w jednym miejscu. Filtry mają własny rząd z przyciskiem czyszczenia, a plakietki księgowania stoją pod plikami wyciągu.',
+        where: ['Pulpit'],
+        steps: [
+          {
+            do: 'Otwórz Pulpit i znajdź wspólnotę z plakietką „Niepełny miesiąc” obok banku (albo kliknij filtr „Niepełny miesiąc”).',
+            then: 'Brakująca część miesiąca wymaga dołączenia kolejnego wyciągu; Pan Funky też o tym wie i wspomni o tym w odpowiedzi.',
+          },
+        ],
+      },
+      {
+        id: 'zadania-karty',
+        kind: 'improved',
+        icon: 'clipboard',
+        title: 'Zadania: karty tej samej wysokości, załączniki, zdjęcia i komentarze jako ikony',
+        summary:
+          'Karty na tablicy mają jednakową wysokość, a załączniki, zdjęcia i komentarze są pokazane jako małe ikony z liczbą. Nowy komentarz zapala kropkę na karcie, a okno komentarzy jest uporządkowane.',
+        where: ['Zadania'],
+        steps: [
+          {
+            do: 'Otwórz „Zadania” i spójrz na dolną część karty.',
+            then: 'Ikony pokazują, ile zadanie ma załączników, zdjęć i komentarzy; kropka na ikonie komentarzy oznacza nowy komentarz, którego jeszcze nie czytałeś.',
+          },
+        ],
+      },
       {
         id: 'pozwy-przelewy-z-chmury',
         kind: 'fixed',

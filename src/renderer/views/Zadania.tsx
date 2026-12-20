@@ -32,6 +32,8 @@ import { comparePeople, personColor, personLabel } from '../../shared/app-users'
 import { toDayKey } from '../../shared/calendar';
 import { translations, Language } from '../translations';
 import { useNotify } from '../components/Notifications';
+import { useAsystentEkran } from '../asystent/AsystentContext';
+import { opisZadan } from '../../shared/asystent/ekran-zadan';
 import Loader from '../components/Loader';
 import Icon from '../components/Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
@@ -1242,6 +1244,46 @@ const Zadania: React.FC<Props> = ({
       ),
     [zadania, filter, dueFilter, prioFilter, showArchived, userEmail]
   );
+
+  // The assistant reads the board when asked (its `biezacy_ekran` tool) — built only then, never on render.
+  useAsystentEkran(() => {
+    const prioLabel: Record<ZadaniePriorytet, string> = { high: t.zadPrioHigh, normal: t.zadPrioNormal, low: t.zadPrioLow };
+    const dueWords: Record<ZadaniaDueFilter, string | null> = {
+      all: null,
+      overdue: 'po terminie',
+      today: 'na dziś',
+      upcoming: 'nadchodzące',
+      none: 'bez terminu',
+    };
+    const filtry = [
+      filter.kind === 'mine' ? 'czyje: moje' : filter.kind === 'none' ? 'czyje: nieprzypisane' : filter.kind === 'person' ? `czyje: ${filter.email}` : null,
+      dueWords[dueFilter] ? `termin: ${dueWords[dueFilter]}` : null,
+      prioFilter !== 'all' ? `priorytet: ${prioLabel[prioFilter]}` : null,
+    ].filter((f): f is string => f !== null);
+    const otwarta = formState?.editing?.tytul ?? preview?.tytul ?? null;
+    return {
+      tytul: showArchived ? 'Zadania — archiwum' : 'Zadania — tablica',
+      dane: opisZadan({
+        filtry,
+        archiwum: showArchived,
+        wszystkich: zadania.filter((z) => z.zarchiwizowane === showArchived).length,
+        otwarta,
+        kolumny: columns.map((col) => ({
+          nazwa: col.label,
+          karty: visible
+            .filter((z) => z.status === col.status)
+            .sort(compareZadaniaOrder)
+            .map((z) => ({
+              tytul: z.tytul,
+              priorytet: prioLabel[z.priorytet],
+              kto: z.przypisanyEmail ?? '',
+              termin: z.termin,
+              zalegle: matchesDue(z, 'overdue', today),
+            })),
+        })),
+      }),
+    };
+  });
 
   // The two sizes of the archive switch, and the total the "shown of" line is
   // measured against: the cards of the view being looked at.

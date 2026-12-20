@@ -19,7 +19,7 @@
  * The user names every such gap (booked interest, left out; or another charge,
  * with its due date) before a card can be printed; nothing is guessed.
  *
- * THE ALLOCATION (art. 451 § 3 KC). Payments and utilities overpayments go to the
+ * THE ALLOCATION (art. 451 § 2 KC). Payments and utilities overpayments go to the
  * debts due longest ago — unless the transfer's title names a month ("czynsz za
  * luty"), then to that month's rent. What a payment cannot place stays as credit
  * for the next charges. Interest booked by the system is never part of the
@@ -34,6 +34,8 @@
  * Money is kept in grosze (integers) all the way through; the file's złoty go in
  * through `gr` and come out through the formatters.
  */
+
+import { toDayKey } from './calendar';
 
 /* ================================ Money & days ================================ */
 
@@ -396,7 +398,7 @@ function stringMap(v: unknown): Record<string, string> {
 }
 
 /** Whatever a stored row or a backup holds, as a complete `PozewDane` — a missing field gets its default. */
-export function normalizePozewDane(raw: unknown, dzisiaj = new Date().toISOString().slice(0, 10)): PozewDane {
+export function normalizePozewDane(raw: unknown, dzisiaj = toDayKey(new Date())): PozewDane {
   const o = obj(raw);
   const base = pustyPozew(dzisiaj);
   const dl = obj(o.dluznik);

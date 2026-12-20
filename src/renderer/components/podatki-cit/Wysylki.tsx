@@ -33,7 +33,16 @@ export const WyslijOpcja: React.FC<{
 }> = ({ t, checked, onChange, hint }) => {
   const [srodowisko, setSrodowisko] = useState<EDeklaracjeSrodowisko | null>(null);
   useEffect(() => {
-    void window.electronAPI.getSettings().then((s) => setSrodowisko(normalizeSrodowisko(s.eDeklaracjeSrodowisko)));
+    let cancelled = false;
+    window.electronAPI
+      .getSettings()
+      .then((s) => {
+        if (!cancelled) setSrodowisko(normalizeSrodowisko(s.eDeklaracjeSrodowisko));
+      })
+      .catch(() => undefined); // the default service stays on screen
+    return () => {
+      cancelled = true;
+    };
   }, []);
   const prod = srodowisko === 'prod';
   return (

@@ -19,7 +19,16 @@ const ZusUstawienia: React.FC<{ language: Language }> = ({ language }) => {
   const [sprawdzam, setSprawdzam] = useState(false);
 
   useEffect(() => {
-    void window.electronAPI.getSettings().then((s) => setSrodowisko(normalizeZusSrodowisko(s.zusSrodowisko)));
+    let cancelled = false;
+    window.electronAPI
+      .getSettings()
+      .then((s) => {
+        if (!cancelled) setSrodowisko(normalizeZusSrodowisko(s.zusSrodowisko));
+      })
+      .catch(() => undefined); // the default service stays on screen
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const zmien = async (prod: boolean) => {

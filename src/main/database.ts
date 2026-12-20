@@ -1181,11 +1181,13 @@ class DatabaseService {
    */
   async adresDokumentyObiekty(adresId?: number): Promise<string[]> {
     try {
-      let q = getSupabase().from('adresy_dokumenty').select('obiekt');
-      if (adresId !== undefined) q = q.eq('adres_id', adresId);
-      const { data, error } = await q;
-      if (error) throw new Error(error.message);
-      return ((data ?? []) as { obiekt: string }[]).map((r) => r.obiekt);
+      // Paged: past PostgREST's 1000 rows a delete-all would leave the rest of the scans in the bucket for good.
+      const rows = await fetchAllPaged<{ obiekt: string }>('adresDokumentyObiekty', (from, to) => {
+        let q = getSupabase().from('adresy_dokumenty').select('obiekt');
+        if (adresId !== undefined) q = q.eq('adres_id', adresId);
+        return q.order('id', { ascending: true }).range(from, to);
+      });
+      return rows.map((r) => r.obiekt);
     } catch (error: unknown) {
       log.warn(`[ADRESY] documents of the address not read: ${error instanceof Error ? error.message : String(error)}`);
       return [];
@@ -3377,10 +3379,17 @@ class DatabaseService {
     // materials, and left behind it would turn into a stray "niezależne" entry
     // for a meeting that no longer exists (the delete confirmation says so).
     // Its versions go with it (ON DELETE CASCADE).
-    const { error: zebError } = await getSupabase().from('zebrania').delete().eq('spotkanie_id', id);
-    if (zebError) throw new Error(`deleteSpotkanie (zebranie): ${zebError.message}`);
+    // The meeting goes first: should the second step fail, what is left is a
+    // standalone entry somebody can still see and delete — not a meeting whose
+    // materials are already gone.
+    const { data: zeb, error: zebReadError } = await getSupabase().from('zebrania').select('id').eq('spotkanie_id', id);
+    if (zebReadError) throw new Error(`deleteSpotkanie (zebranie): ${zebReadError.message}`);
     const { error } = await getSupabase().from('spotkania').delete().eq('id', id);
     if (error) throw new Error(`deleteSpotkanie: ${error.message}`);
+    const zebIds = (zeb ?? []).map(z => z.id as number);
+    if (zebIds.length === 0) return;
+    const { error: zebError } = await getSupabase().from('zebrania').delete().in('id', zebIds);
+    if (zebError) throw new Error(`deleteSpotkanie (zebranie): ${zebError.message}`);
   }
 
   /* ----------------------------- Zebrania ----------------------------- */
@@ -5168,8 +5177,11 @@ class DatabaseService {
 
   /** The payer and every monthly set of its NIP. */
   async deletePodatekZus(id: number): Promise<void> {
-    const { data, error } = await getSupabase().from('podatki_zus').delete().eq('id', id).select('nip');
-    if (error) throw new Error(`deletePodatekZus: ${error.message}`);
+    // The payer row goes last: it is what the list shows and what holds the NIP,
+    // so a step that fails leaves a payer whose delete can simply be repeated —
+    // not monthly sets nobody can reach any more.
+    const { data, error: readError } = await getSupabase().from('podatki_zus').select('nip').eq('id', id);
+    if (readError) throw new Error(`deletePodatekZus: ${readError.message}`);
     const nip = (data ?? [])[0]?.nip;
     if (nip) {
       const { error: e2 } = await getSupabase().from('podatki_zus_rozliczenia').delete().eq('nip', nip);
@@ -5177,6 +5189,8 @@ class DatabaseService {
       const { error: e3 } = await getSupabase().from('podatki_zus_wysylki').delete().eq('nip', nip);
       if (e3) throw new Error(`deletePodatekZus (wysyłki): ${e3.message}`);
     }
+    const { error } = await getSupabase().from('podatki_zus').delete().eq('id', id);
+    if (error) throw new Error(`deletePodatekZus: ${error.message}`);
   }
 
   async addZusRozliczenie(nip: string, okres: string, identyfikator: number, value: ZusRozliczenieDane, who: string): Promise<PodatekZusRozliczenie> {
@@ -6035,10 +6049,6 @@ class DatabaseService {
       }
     }
     const usun = stare.filter((s) => !nowe.has(s.obowiazujeOd)).map((s) => s.id);
-    if (usun.length > 0) {
-      const { error } = await getSupabase().from('pozwy_stawki').delete().in('id', usun);
-      if (error) throw new Error(`zapiszStawkiNbp: ${error.message}`);
-    }
     const poprzednie = new Map(stare.map((s) => [s.obowiazujeOd, s] as const));
     const { error } = await getSupabase()
       .from('pozwy_stawki')
@@ -6058,6 +6068,12 @@ class DatabaseService {
         { onConflict: 'obowiazuje_od' },
       );
     if (error) throw new Error(`zapiszStawkiNbp: ${error.message}`);
+    // Stale periods go only after NBP's are safely written: a failure between the two steps
+    // leaves the table with a period too many, never with none.
+    if (usun.length > 0) {
+      const { error: deleteError } = await getSupabase().from('pozwy_stawki').delete().in('id', usun);
+      if (deleteError) throw new Error(`zapiszStawkiNbp: ${deleteError.message}`);
+    }
     return { stawki: [...stawki].sort((a, b) => a.obowiazujeOd.localeCompare(b.obowiazujeOd)), sprawdzono: at };
   }
 
@@ -6749,9 +6765,12 @@ class DatabaseService {
   async archiwumObiektyWUzyciu(obiekty: string[]): Promise<Set<string>> {
     const out = new Set<string>();
     for (const slice of DatabaseService.chunk([...new Set(obiekty)], 200)) {
-      const { data, error } = await getSupabase().from('archiwum_pliki').select('obiekt').in('obiekt', slice);
-      if (error) throw new Error(`archiwumObiektyWUzyciu: ${error.message}`);
-      for (const r of (data ?? []) as { obiekt: string }[]) out.add(r.obiekt);
+      // Paged: one object can be described by several rows, so 200 objects may come to more than 1000 rows,
+      // and an object cut off the answer would be deleted from the bucket while a row still points at it.
+      const rows = await fetchAllPaged<{ obiekt: string }>('archiwumObiektyWUzyciu', (from, to) =>
+        getSupabase().from('archiwum_pliki').select('obiekt').in('obiekt', slice).order('id', { ascending: true }).range(from, to),
+      );
+      for (const r of rows) out.add(r.obiekt);
     }
     return out;
   }
@@ -7928,23 +7947,9 @@ class DatabaseService {
         })),
       );
     }
-    if (d.asystentZuzycie) {
-      const ids = idsOf(d.asystentZuzycie);
-      put(
-        'asystent_zuzycie',
-        d.asystentZuzycie.map((z, i) => ({
-          id: ids[i],
-          autor_email: z.autorEmail ?? '',
-          model: z.model ?? '',
-          input_tokens: Number(z.inputTokens) || 0,
-          output_tokens: Number(z.outputTokens) || 0,
-          cache_read_tokens: Number(z.cacheReadTokens) || 0,
-          cache_write_tokens: Number(z.cacheWriteTokens) || 0,
-          koszt_usd: Number(z.kosztUsd) || 0,
-          created_at: z.createdAt || now,
-        })),
-      );
-    }
+    // `asystent_zuzycie` is exported (a record of the spend) but never restored: it is the ledger the
+    // monthly limit is counted from, and a backup from earlier in the month would hand back the money
+    // spent since — or, restored into a fresh month, put last month's spend on it.
     if (d.asystentUstawienia !== undefined) {
       put(
         'asystent_ustawienia',

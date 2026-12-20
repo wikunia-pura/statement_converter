@@ -62,6 +62,7 @@ import { renderHtmlToPdf } from './pdf';
 import { safeFileName } from '../pathGuards';
 import { archiwum } from '../archiwum';
 import { AppError } from '../../shared/app-errors';
+import { toDayKey } from '../../shared/calendar';
 
 export interface MailingSendRequest {
   typ: MailingTyp;
@@ -238,7 +239,7 @@ export async function sendMailing(
   const adresById = new Map<number, Adres>(adresy.map((a) => [a.id, a]));
 
   const dateText = formatPolishDate(new Date());
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = toDayKey(new Date());
   const filesDir = path.join(mailingFilesRoot(outputFolder), stamp);
   fs.mkdirSync(filesDir, { recursive: true });
 

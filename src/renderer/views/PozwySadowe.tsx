@@ -8,6 +8,7 @@ import { localeOf } from '../../shared/format';
 import { translations, Language } from '../translations';
 import { useNotify } from '../components/Notifications';
 import { useNavItem } from '../navigation';
+import { useRequestSeq } from '../hooks/useRequestSeq';
 import { ipcErrorMessage, isIpcError } from '../ipcError';
 import { reloadFromServer } from '../dataCache';
 import Icon from '../components/Icon';
@@ -48,18 +49,26 @@ const PozwySadowe: React.FC<{ language: Language }> = ({ language }) => {
   const [busyRow, setBusyRow] = useState<number | null>(null);
   const [podglad, setPodglad] = useState<{ id: number; model: KartaModel; gotowy: boolean } | null>(null);
 
+  /** Overlapping reloads (a save, an automatic refresh): only the newest answer lands. */
+  const loadSeq = useRequestSeq();
   const load = async (silent = false) => {
+    const ticket = loadSeq.next();
     if (silent) setIsRefreshing(true);
     else setIsLoading(true);
     try {
       const [l, a] = await Promise.all([window.electronAPI.pozwyLista(), window.electronAPI.getAdresy()]);
+      if (!loadSeq.isLatest(ticket)) return;
       setLista(l);
       setAdresy(a);
     } catch (err: unknown) {
+      if (!loadSeq.isLatest(ticket)) return;
       notify.error(ipcErrorMessage(err, t.pozLoadError));
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      // An older load ending must not end the newer one's loader.
+      if (loadSeq.isLatest(ticket)) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   };
 

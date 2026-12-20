@@ -33,7 +33,7 @@ import { kartaPozwu, nazwaPozycji as nazwaPozycjiKarty, TRYB_ETYKIETA } from '..
 import { useAsystentEkran } from '../../asystent/AsystentContext';
 import { opisPozwu } from '../../../shared/asystent/ekran-pozwu';
 import { ulicaZNumerem } from '../../../shared/podatki';
-import { formatStamp } from '../../../shared/calendar';
+import { formatStamp, toDayKey } from '../../../shared/calendar';
 import { useNotify } from '../Notifications';
 import { useLeaveGuard } from '../../navigation';
 import { ipcErrorMessage } from '../../ipcError';
@@ -56,7 +56,8 @@ import TableScroll from '../TableScroll';
  * written on their own (the save keeps the stored ones).
  */
 const NIE_EDYCJA = ['wynik', 'pobrania', 'status', 'statusy'] as const;
-const dzisiaj = () => new Date().toISOString().slice(0, 10);
+// The local day: toISOString() gives yesterday between midnight and 1:00 (2:00 in summer).
+const dzisiaj = () => toDayKey(new Date());
 const cyfry = (v: string) => v.replace(/\D/g, '');
 
 function adresSiedziby(s: PodatekAdres | undefined): string {

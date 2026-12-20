@@ -13,6 +13,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { AppError } from '../../shared/app-errors';
 import { resolveAsystentModel, type AsystentModel, type ZuzycieTokenow } from '../../shared/asystent/modele';
 import {
+  MAX_KOSZT_PYTANIA_USD,
   MAX_PYTANIE,
   MAX_ZDJEC,
   znacznikZdjec,
@@ -144,6 +145,9 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
     cache_creation_input_tokens: 0,
   };
   let kosztUsd = 0;
+  // One question's ceiling: the per-question cap, or what is left of the month if that is less.
+  const sufitUsd = Math.min(MAX_KOSZT_PYTANIA_USD, Math.max(0, limit.limitUsd - limit.wydanoUsd));
+  let ponadSufit = false;
   let napisane = '';
   const sprawdzenia: AsystentSprawdzenie[] = [];
   let rozmowaId: number | null = null;
@@ -188,6 +192,10 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
         usage.cache_read_input_tokens += u.cache_read_input_tokens ?? 0;
         usage.cache_creation_input_tokens += u.cache_creation_input_tokens ?? 0;
         kosztUsd += koszt;
+        if (kosztUsd >= sufitUsd && !controller.signal.aborted) {
+          ponadSufit = true;
+          controller.abort();
+        }
       },
     });
 
@@ -219,7 +227,11 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
         const wiadomosc = await baza.dodajWiadomosc(
           rozmowaId,
           'assistant',
-          czesc ? `${czesc}\n\n_(Zatrzymano.)_` : '_(Zatrzymano, zanim padła odpowiedź.)_',
+          ponadSufit
+            ? `${czesc ? `${czesc}\n\n` : ''}_(Przerwałem — to pytanie kosztowało już tyle, ile może jedno pytanie. Zapytaj węziej, np. o jedną wspólnotę albo jeden miesiąc.)_`
+            : czesc
+              ? `${czesc}\n\n_(Zatrzymano.)_`
+              : '_(Zatrzymano, zanim padła odpowiedź.)_',
           { sprawdzenia, model: model.id, kosztUsd },
         );
         emit({ requestId, typ: 'koniec', wiadomosc, limit: await stanPo(limit, kosztUsd, now()) });

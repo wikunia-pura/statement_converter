@@ -1661,15 +1661,24 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
 
   // Load kontrahenci + sort preference on mount
   useEffect(() => {
+    let cancelled = false;
     const loadData = async () => {
-      const [result, settings] = await Promise.all([
-        window.electronAPI.getKontrahenci(),
-        window.electronAPI.getSettings(),
-      ]);
-      setKontrahenci(result);
-      setContractorSortOrder(settings.contractorSortOrder ?? 'name-asc');
+      try {
+        const [result, settings] = await Promise.all([
+          window.electronAPI.getKontrahenci(),
+          window.electronAPI.getSettings(),
+        ]);
+        if (cancelled) return;
+        setKontrahenci(result);
+        setContractorSortOrder(settings.contractorSortOrder ?? 'name-asc');
+      } catch (error) {
+        // Without the contractor lists every pick-list on this screen would be empty.
+        if (!cancelled) notify.error(ipcErrorMessage(error, t.errorUnexpected));
+      }
     };
-    loadData();
+    void loadData();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Load the current apartment-mapping rules of the address this acceptance

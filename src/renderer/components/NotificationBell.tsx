@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { InboxNotification, NotificationTarget } from '../../shared/types';
 import { translations, Language } from '../translations';
 import Icon from './Icon';
+import { useRequestSeq } from '../hooks/useRequestSeq';
 
 interface Props {
   language: Language;
@@ -34,13 +35,19 @@ const NotificationBell: React.FC<Props> = ({ language, onOpenTarget }) => {
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
 
+  const seq = useRequestSeq();
+
+  // Overlapping reloads (a push after every inbox change) may answer out of order: only the newest lands, and a
+  // failed read keeps the list on screen instead of emptying the bell.
   const reload = useCallback(async () => {
+    const ticket = seq.next();
     try {
-      setItems(await window.electronAPI.getInbox());
+      const list = await window.electronAPI.getInbox();
+      if (seq.isLatest(ticket)) setItems(list);
     } catch {
-      setItems([]);
+      /* keep the last list */
     }
-  }, []);
+  }, [seq]);
 
   useEffect(() => {
     void reload();

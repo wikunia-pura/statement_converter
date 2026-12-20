@@ -52,6 +52,7 @@ import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import { PodpisKartaModal } from '../components/PodpisKarta';
 import ScreenTitle from '../components/ScreenTitle';
 import { useLeaveGuard, useNavItem } from '../navigation';
+import { useRequestSeq } from '../hooks/useRequestSeq';
 import Icon from '../components/Icon';
 import Loader, { BusyOverlay } from '../components/Loader';
 import Select from '../components/Select';
@@ -1506,7 +1507,10 @@ const PodatkiNieruchomosci: React.FC<{ language: Language }> = ({ language }) =>
   /** The row ticked last — the start of a Shift+click range. */
   const lastTickedRef = useRef<number | null>(null);
 
+  /** Overlapping reloads (a save, an automatic refresh): only the newest answer lands. */
+  const loadSeq = useRequestSeq();
   const load = async (silent = false) => {
+    const ticket = loadSeq.next();
     if (silent) setIsRefreshing(true);
     else setIsLoading(true);
     try {
@@ -1515,14 +1519,19 @@ const PodatkiNieruchomosci: React.FC<{ language: Language }> = ({ language }) =>
         window.electronAPI.getPodatkiStawki(),
         window.electronAPI.getAdresy(),
       ]);
+      if (!loadSeq.isLatest(ticket)) return;
       setLista(rows);
       setStawki(rates);
       setAdresy(addresses);
     } catch (err: unknown) {
+      if (!loadSeq.isLatest(ticket)) return;
       notify.error(ipcErrorMessage(err, t.errorUnexpected), t.podLoadError);
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      // An older load ending must not end the newer one's loader.
+      if (loadSeq.isLatest(ticket)) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   };
 

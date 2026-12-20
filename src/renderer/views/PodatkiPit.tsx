@@ -75,6 +75,7 @@ import {
 import { EDeklaracjeWysylka, czekaNaUpo, ostatniaWysylka } from '../../shared/e-deklaracje';
 import ScreenTitle from '../components/ScreenTitle';
 import { useLeaveGuard, useNavItem } from '../navigation';
+import { useRequestSeq } from '../hooks/useRequestSeq';
 import { structuralEqual } from '../structuralEqual';
 import Icon from '../components/Icon';
 import PodatkiPozostale, { PodatkiPozostaleGrupa } from '../components/PodatkiPozostale';
@@ -1760,7 +1761,10 @@ const PodatkiPit: React.FC<{ language: Language }> = ({ language }) => {
     [language],
   );
 
+  /** Overlapping reloads (a save, an automatic refresh): only the newest answer lands. */
+  const loadSeq = useRequestSeq();
   const load = async (silent = false) => {
+    const ticket = loadSeq.next();
     if (silent) setIsRefreshing(true);
     else setIsLoading(true);
     try {
@@ -1770,14 +1774,19 @@ const PodatkiPit: React.FC<{ language: Language }> = ({ language }) => {
         // Without the ZUS tables (SQL not run yet) PIT simply shows no ZUS hints.
         window.electronAPI.getPodatkiZus().catch(() => null),
       ]);
+      if (!loadSeq.isLatest(ticket)) return;
       setLista(rows);
       setAdresy(adr);
       setZus(zusDane);
     } catch (err: unknown) {
+      if (!loadSeq.isLatest(ticket)) return;
       notify.error(ipcErrorMessage(err, t.errorUnexpected), t.pitLoadError);
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      // An older load ending must not end the newer one's loader.
+      if (loadSeq.isLatest(ticket)) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   };
 

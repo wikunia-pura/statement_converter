@@ -77,6 +77,7 @@ import { FormField, FormRow, FormSection } from '../components/FormSection';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import ScreenTitle from '../components/ScreenTitle';
 import { useLeaveGuard, useNavItem } from '../navigation';
+import { useRequestSeq } from '../hooks/useRequestSeq';
 import { structuralEqual } from '../structuralEqual';
 import Icon from '../components/Icon';
 import PodatkiPozostale, { PodatkiPozostaleGrupa } from '../components/PodatkiPozostale';
@@ -2767,7 +2768,10 @@ const PodatkiZus: React.FC<{ language: Language }> = ({ language }) => {
         ? Number(navItem.item)
         : null;
 
+  /** Overlapping reloads (a save, an automatic refresh): only the newest answer lands. */
+  const loadSeq = useRequestSeq();
   const load = async (silent = false) => {
+    const ticket = loadSeq.next();
     if (silent) setIsRefreshing(true);
     else setIsLoading(true);
     try {
@@ -2775,15 +2779,20 @@ const PodatkiZus: React.FC<{ language: Language }> = ({ language }) => {
         window.electronAPI.getPodatkiZus(),
         window.electronAPI.getAdresy().catch(() => []),
       ]);
+      if (!loadSeq.isLatest(ticket)) return;
       setPlatnicy(lista.platnicy);
       setRozliczenia(lista.rozliczenia);
       setWysylki(lista.wysylki);
       setAdresy(adr);
     } catch (err: unknown) {
+      if (!loadSeq.isLatest(ticket)) return;
       notify.error(ipcErrorMessage(err, t.errorUnexpected), t.zusLoadError);
     } finally {
-      setIsLoading(false);
-      setIsRefreshing(false);
+      // An older load ending must not end the newer one's loader.
+      if (loadSeq.isLatest(ticket)) {
+        setIsLoading(false);
+        setIsRefreshing(false);
+      }
     }
   };
 

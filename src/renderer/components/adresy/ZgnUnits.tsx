@@ -11,6 +11,7 @@ import { foldSummary } from './adresyShared';
 import { ipcErrorMessage } from '../../ipcError';
 import { foldText } from '../../../shared/text';
 import TableScroll from '../TableScroll';
+import { useRequestSeq } from '../../hooks/useRequestSeq';
 
 /** An e-mail that wraps after its "@" first, rather than at an arbitrary letter, in a narrow column. */
 const breakableEmail = (email: string): React.ReactNode => {
@@ -451,11 +452,14 @@ export const ZgnUnitsPanel: React.FC<ZgnUnitsPanelProps> = ({
     editing: ZgnPelnomocnik | null;
   } | null>(null);
 
+  const pelnomocnicySeq = useRequestSeq();
   const loadPelnomocnicy = async () => {
+    const ticket = pelnomocnicySeq.next();
     try {
-      setPelnomocnicy(await window.electronAPI.getZgnPelnomocnicy());
+      const list = await window.electronAPI.getZgnPelnomocnicy();
+      if (pelnomocnicySeq.isLatest(ticket)) setPelnomocnicy(list);
     } catch {
-      setPelnomocnicy([]);
+      if (pelnomocnicySeq.isLatest(ticket)) setPelnomocnicy([]);
     }
   };
 

@@ -131,53 +131,64 @@ const Settings: React.FC<SettingsProps> = ({
     }
   };
 
-  const handleSelectOutputFolder = async () => {
+  /** A settings write that fails is a dialog, not a rejection nobody sees (main.tsx only logs those). */
+  const guarded =
+    <A extends unknown[]>(fn: (...args: A) => Promise<void>) =>
+    async (...args: A): Promise<void> => {
+      try {
+        await fn(...args);
+      } catch (error: unknown) {
+        notify.error(ipcErrorMessage(error, t.errorUnexpected));
+      }
+    };
+
+  const handleSelectOutputFolder = guarded(async () => {
     const folder = await window.electronAPI.selectOutputFolder();
     if (folder) {
       await window.electronAPI.setOutputFolder(folder);
       setOutputFolder(folder);
     }
-  };
+  });
 
-  const handleSelectImpexFolder = async () => {
+  const handleSelectImpexFolder = guarded(async () => {
     const folder = await window.electronAPI.selectOutputFolder();
     if (folder) {
       await window.electronAPI.setImpexFolder(folder);
       setImpexFolder(folder);
     }
-  };
+  });
 
-  const handleSelectPodatkiFolder = async () => {
+  const handleSelectPodatkiFolder = guarded(async () => {
     const folder = await window.electronAPI.selectOutputFolder();
     if (folder) {
       await window.electronAPI.setPodatkiFolder(folder);
       setPodatkiFolder(folder);
     }
-  };
+  });
 
-  const handleSelectStatementsFolder = async () => {
+  const handleSelectStatementsFolder = guarded(async () => {
     const folder = await window.electronAPI.selectOutputFolder();
     if (folder) {
       await window.electronAPI.setStatementsFolder(folder);
       setStatementsFolder(folder);
     }
-  };
+  });
 
-  const handleSelectSwrkFolder = async () => {
+  const handleSelectSwrkFolder = guarded(async () => {
     const folder = await window.electronAPI.selectOutputFolder();
     if (folder) {
       await window.electronAPI.setSwrkFolder(folder);
       setSwrkFolder(folder);
     }
-  };
+  });
 
-  const handleDarkModeToggle = async () => {
+  const handleDarkModeToggle = guarded(async () => {
     const newValue = !darkMode;
     await window.electronAPI.setDarkMode(newValue);
     onDarkModeChange(newValue);
-  };
+  });
 
-  const handleSkipUserApprovalToggle = async () => {
+  const handleSkipUserApprovalToggle = guarded(async () => {
     const newValue = !skipUserApproval;
     
     // If enabling, show warning dialogs
@@ -203,17 +214,17 @@ const Settings: React.FC<SettingsProps> = ({
     
     await window.electronAPI.setSkipUserApproval(newValue);
     setSkipUserApproval(newValue);
-  };
+  });
 
-  const handleAlwaysUseAIToggle = async () => {
+  const handleAlwaysUseAIToggle = guarded(async () => {
     const newValue = !alwaysUseAI;
     await window.electronAPI.setAlwaysUseAI(newValue);
     setAlwaysUseAI(newValue);
-  };
+  });
 
-  const handleAiModelChange = async (model: string) => {
+  const handleAiModelChange = guarded(async (model: string) => {
     if (await window.electronAPI.setAiModel(model)) setAiModel(model);
-  };
+  });
 
   // Typed over every id, so a notification added to the list without its wording
   // here is a compile error rather than a blank row.
@@ -297,23 +308,23 @@ const Settings: React.FC<SettingsProps> = ({
     }
   };
 
-  const handleCalendarHoverCardToggle = async () => {
+  const handleCalendarHoverCardToggle = guarded(async () => {
     const newValue = !calendarHoverCard;
     await window.electronAPI.setCalendarHoverCard(newValue);
     setCalendarHoverCard(newValue);
-  };
+  });
 
-  const handleLanguageChange = async (value: string) => {
+  const handleLanguageChange = guarded(async (value: string) => {
     const newLanguage = value as Language;
     await window.electronAPI.setLanguage(newLanguage);
     onLanguageChange(newLanguage);
-  };
+  });
 
-  const handleContractorSortOrderChange = async (value: string) => {
+  const handleContractorSortOrderChange = guarded(async (value: string) => {
     const newOrder = value as ContractorSortOrder;
     await window.electronAPI.setContractorSortOrder(newOrder);
     setContractorSortOrder(newOrder);
-  };
+  });
 
   const handleExportSettings = async () => {
     try {

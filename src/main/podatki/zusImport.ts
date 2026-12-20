@@ -65,6 +65,13 @@ const liczba = (n: XNode | undefined, ...s: string[]): number => {
   const v = Number(t(n, ...s).replace(',', '.'));
   return Number.isFinite(v) ? v : 0;
 };
+/** A numeric field that may be empty or damaged: null for both, never NaN. */
+const liczbaLubNull = (n: XNode | undefined, ...s: string[]): number | null => {
+  const v = t(n, ...s);
+  if (v === '') return null;
+  const x = Number(v.replace(',', '.'));
+  return Number.isFinite(x) ? x : null;
+};
 const dataPola = (n: XNode | undefined, ...s: string[]): string | null => {
   const v = t(n, ...s).slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
@@ -312,10 +319,9 @@ export function czytajKedu(xml: string): Odczyt {
         const i = dziecko(d, 'I');
         const { identyfikator, okres } = ID_OKRES(dziecko(i, 'p2'));
         const z = zestaw(platnikZ(dziecko(d, 'II')), okres, identyfikator);
-        const stopa = t(d, 'III', 'p3');
         z.dra = {
           termin: t(i, 'p1'),
-          stopa: stopa === '' ? null : Number(stopa),
+          stopa: liczbaLubNull(d, 'III', 'p3'),
           liczba: liczba(d, 'III', 'p1'),
           iv37: liczba(d, 'IV', 'p37'),
           vi7: liczba(d, 'VI', 'p7'),
@@ -343,16 +349,14 @@ export function czytajKedu(xml: string): Odczyt {
               c: pola(dziecko(iii, 'C'), 5),
             });
           } else {
-            const dni = t(b, 'p5');
-            const kw = t(b, 'p6');
             z.rsa.push({
               ...kto,
               kod: kodZ(dziecko(b, 'p1')),
               kodSwiadczenia: t(b, 'p2'),
               od: dataPola(b, 'p3'),
               do: dataPola(b, 'p4'),
-              dni: dni === '' ? null : Number(dni),
-              kwota: kw === '' ? null : Number(kw),
+              dni: liczbaLubNull(b, 'p5'),
+              kwota: liczbaLubNull(b, 'p6'),
             });
           }
         }
@@ -551,6 +555,9 @@ export async function importujKedu(
   /** The sets built so far, for a correction's people who are not in its RCA. */
   const zbudowane = new Map<string, ZusRozliczenieDane>();
   for (const r of istniejaceRozliczenia) zbudowane.set(`${r.nip}|${r.okres}|${r.identyfikator}`, r.dane);
+  /** The latest month known per payer: an older month's DRA must not put its accident rate / due day over the current one. */
+  const najnowszyOkres = new Map<string, string>();
+  for (const r of istniejaceRozliczenia) if (r.okres > (najnowszyOkres.get(r.nip) ?? '')) najnowszyOkres.set(r.nip, r.okres);
 
   for (const z of zestawy) {
     const r = platnik(z.platnik);
@@ -563,11 +570,13 @@ export async function importujKedu(
       wynik.istniejaceRozliczenia += 1;
       continue;
     }
-    if (z.dra?.stopa != null && r.dane.stopaWypadkowa !== z.dra.stopa) {
+    const najnowszy = z.okres >= (najnowszyOkres.get(r.nip) ?? '');
+    if (najnowszy) najnowszyOkres.set(r.nip, z.okres);
+    if (z.dra?.stopa != null && r.dane.stopaWypadkowa !== z.dra.stopa && (najnowszy || r.dane.stopaWypadkowa === null)) {
       r.dane.stopaWypadkowa = z.dra.stopa;
       r.zmieniony = true;
     }
-    if (z.dra?.termin && /^\d$/.test(z.dra.termin) && r.dane.terminDra !== z.dra.termin) {
+    if (najnowszy && z.dra?.termin && /^\d$/.test(z.dra.termin) && r.dane.terminDra !== z.dra.termin) {
       r.dane.terminDra = z.dra.termin;
       r.zmieniony = true;
     }

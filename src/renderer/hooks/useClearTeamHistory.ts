@@ -2,6 +2,7 @@ import type React from 'react';
 import { translations, Language } from '../translations';
 import { useNotify } from '../components/Notifications';
 import { useAdminGate } from '../components/AdminPasswordModal';
+import { ipcErrorMessage } from '../ipcError';
 
 /**
  * "Wyczyść historię" of the four logs — conversions, meter readings, signing,
@@ -34,7 +35,13 @@ export function useClearTeamHistory(
           title: t.clearTeamHistoryTitle,
           confirmLabel: t.clearTeamHistoryConfirm,
         });
-        if (ok) await clear();
+        if (!ok) return;
+        try {
+          await clear();
+        } catch (err: unknown) {
+          // Without this a refused or failed wipe would vanish as an unhandled rejection.
+          notify.error(ipcErrorMessage(err, t.errorUnexpected));
+        }
       })();
     });
 

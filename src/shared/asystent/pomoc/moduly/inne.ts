@@ -124,7 +124,7 @@ Rozmowy zapisują się na Twoim koncie — widzisz je tylko Ty i tylko Ty możes
       id: 'limit',
       tytul: 'Limit miesięczny',
       tresc: `
-Pan Funky ma wspólny dla całego biura miesięczny limit kosztów (domyślnie 20 USD), ustawiany w Ustawienia → Administracja → karta „Pan Funky” → „Limit Pana Funky”. Tam też „Model Pana Funky” (Haiku 5.5 — domyślny, tani; Sonnet 5.5 — lepszy przy trudnych pytaniach, ok. 20× droższy), wspólny dla wszystkich komputerów i niezależny od „Model AI” używanego przy konwersji. Limit liczy się od pierwszego dnia miesiąca. Gdy się skończy, Pan Funky mówi o tym i do końca miesiąca działa tylko wyszukiwanie w pomocy. Usunięcie rozmów nie przywraca limitu. Administrator widzi zużycie w bieżącym miesiącu, także z podziałem na osoby.`,
+Pan Funky ma wspólny dla całego biura miesięczny limit kosztów (domyślnie 20 USD), ustawiany w Ustawienia → Administracja → karta „Pan Funky” → „Limit Pana Funky”. Tam też „Model Pana Funky” (Haiku 5.5 — domyślny, tani; Sonnet 5.5 — lepszy przy trudnych pytaniach, ok. 20× droższy), wspólny dla wszystkich komputerów i niezależny od „Model AI” używanego przy konwersji. Limit liczy się od pierwszego dnia miesiąca. Gdy się skończy, Pan Funky mówi o tym i do końca miesiąca działa tylko wyszukiwanie w pomocy. Jedno pytanie może kosztować najwyżej 1 USD (albo tyle, ile zostało z limitu) — dłuższe sprawdzanie Pan Funky przerywa z prośbą o węższe pytanie. Usunięcie rozmów ani przywrócenie kopii zapasowej nie przywraca limitu. Administrator widzi zużycie w bieżącym miesiącu, także z podziałem na osoby.`,
     },
   ],
 };

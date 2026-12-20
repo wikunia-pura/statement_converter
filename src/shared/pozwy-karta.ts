@@ -16,6 +16,7 @@ import {
   miesiacLabel,
   miesiacParts,
 } from './pozwy';
+import { toDayKey } from './calendar';
 
 export type KartaKomorka = string;
 
@@ -234,16 +235,16 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
   const zrodloStawek = !stawkiZrodlo
     ? 'Stawki: tabela NBP zapisana w programie.'
     : stawkiZrodlo.rodzaj === 'nbp'
-      ? `Stawki potwierdzone w serwisie NBP (static.nbp.pl) ${dataLabel(stawkiZrodlo.at.slice(0, 10))}.`
+      ? `Stawki potwierdzone w serwisie NBP (static.nbp.pl) ${dataLabel(toDayKey(stawkiZrodlo.at))}.`
       : `Serwis NBP nie odpowiadał — użyto tabeli NBP zapisanej w programie${
-          stawkiZrodlo.sprawdzono ? ` (ostatnio potwierdzonej ${dataLabel(stawkiZrodlo.sprawdzono.slice(0, 10))})` : ''
+          stawkiZrodlo.sprawdzono ? ` (ostatnio potwierdzonej ${dataLabel(toDayKey(stawkiZrodlo.sprawdzono))})` : ''
         }${stawkiZrodlo.zatwierdzil ? `, decyzja: ${stawkiZrodlo.zatwierdzil}` : ''}.`;
 
   const uwagi = [
     'Odsetki ustawowe za opóźnienie (art. 481 § 2 KC: stopa referencyjna NBP + 5,5 p.p.) liczone od dnia następującego po terminie płatności do dnia ' +
       `${naDzien} włącznie, od kwoty pozostającej do zapłaty; rok = 365 dni, zaokrąglenie do grosza w każdym okresie stawki.`,
     `Termin płatności czynszu: ${wynik.dzienPlatnosci}. dzień miesiąca.`,
-    'Wpłaty i nadpłaty z rozliczenia mediów zaliczono na najdawniej wymagalne zaległości (art. 451 § 3 KC), a wpłaty, w których tytule wskazano miesiąc — na czynsz tego miesiąca.',
+    'Wpłaty i nadpłaty z rozliczenia mediów zaliczono na najdawniej wymagalne zaległości (art. 451 § 2 KC), a wpłaty, w których tytule wskazano miesiąc — na czynsz tego miesiąca.',
   ];
   if (wynik.odsetkiZaksiegowane !== 0) {
     uwagi.push(
@@ -301,7 +302,7 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
     stawki,
     zrodloStawek,
     uwagi,
-    stopka: `${pusty(dl.imieNazwisko) === '—' ? 'Karta zadłużenia' : dl.imieNazwisko.trim()} · wygenerowano ${dataLabel(teraz.slice(0, 10))}`,
+    stopka: `${pusty(dl.imieNazwisko) === '—' ? 'Karta zadłużenia' : dl.imieNazwisko.trim()} · wygenerowano ${dataLabel(toDayKey(teraz))}`,
   };
 }
 

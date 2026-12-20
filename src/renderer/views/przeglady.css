@@ -1,0 +1,64 @@
+/* ================================ Przeglądy ================================ */
+
+/* One tab per kind: many kinds scroll sideways rather than wrap under each other. */
+.prz-tabs { overflow-x: auto; scrollbar-width: thin; }
+.prz-tabs .module-tab { flex-shrink: 0; white-space: nowrap; }
+
+/* The kind's facts under its name in the head. */
+.prz-head__meta { margin-top: var(--s-2); font-size: var(--fs-sm); }
+
+/* The list: a row per community, the left rule in its status's colour (Pozwy's rows). */
+.prz-row--po_terminie { border-left-color: var(--danger); }
+.prz-row--wkrotce { border-left-color: var(--warning); }
+.prz-row--ok { border-left-color: var(--success); }
+.prz-row--brak { border-left-color: var(--border-strong); }
+.prz-row--nie_dotyczy { border-left-color: var(--border-default); opacity: 0.7; }
+.prz-row--nie_dotyczy:hover { opacity: 1; }
+.prz-row__menu { display: inline-flex; }
+
+/* The deadline's tile: the day, the month and year; an overdue one in red. */
+.prz-date { width: 88px; }
+.prz-row--po_terminie .prz-date { border-color: var(--danger-border); background: var(--danger-bg); }
+.prz-row--po_terminie .prz-date .zeb-date__day { color: var(--danger); }
+.prz-row--wkrotce .prz-date { border-color: var(--warning-border); background: var(--warning-bg); }
+.prz-row--wkrotce .prz-date .zeb-date__day { color: var(--warning); }
+.prz-date.is-empty { box-shadow: none; background: var(--bg-surface-sunken); }
+
+/* A status's colour as a dot, beside its name in the filter. */
+.prz-dot { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--border-strong); }
+.prz-dot--po_terminie { background: var(--danger); }
+.prz-dot--wkrotce { background: var(--warning); }
+.prz-dot--ok { background: var(--success); }
+.prz-dot--nie_dotyczy { background: var(--border-default); }
+
+/* The dictionary: a kind's name opens its tab. */
+.prz-typ-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.prz-typ-link:hover { color: var(--accent); text-decoration: underline; }
+
+/* A community's inspections, newest first: a card each, its files under it. */
+.prz-hist-list { display: flex; flex-direction: column; gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
+.prz-hist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--border-default);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+}
+.prz-hist.is-latest { border-left-color: var(--accent); }
+.prz-hist__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); }
+.prz-hist__id { display: flex; flex-direction: column; gap: var(--s-1); min-width: 0; }
+.prz-hist__title { display: inline-flex; align-items: center; gap: var(--s-2); font-weight: 600; color: var(--text-primary); }
+.prz-hist__head .zeb-row__meta { font-size: var(--fs-sm); }
+.prz-hist__desc { margin: 0; white-space: pre-wrap; color: var(--text-secondary); }
+.prz-hist__files .record-row__title { overflow-wrap: anywhere; }

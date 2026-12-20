@@ -129,6 +129,13 @@ declare
     -- Documents of the communities (adresy-dokumenty.sql): after `adresy`,
     -- which they point at; the bytes stay in the bucket.
     ['adresy_dokumenty', 'zastap'],
+    -- Przeglądy (przeglady.sql): the kinds before the inspections and the
+    -- per-community settings, the inspections before their attachments; the
+    -- bytes stay in the bucket.
+    ['przeglady_typy', 'zastap'],
+    ['przeglady', 'zastap'],
+    ['przeglady_zalaczniki', 'zastap'],
+    ['przeglady_wspolnoty', 'zastap'],
     -- The AI assistant (asystent.sql): conversations before their messages;
     -- the usage and the one settings row point at nothing.
     ['asystent_rozmowy', 'zastap'],

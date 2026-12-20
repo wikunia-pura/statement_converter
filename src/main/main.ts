@@ -173,6 +173,8 @@ import { parsePodatkiXlsx } from './podatki/importXlsx';
 import { registerPitHandlers } from './podatki/pitHandlers';
 import { registerZusHandlers } from './podatki/zusHandlers';
 import { registerPozwyHandlers } from './pozwy/handlers';
+import { registerPrzegladyHandlers } from './przeglady/handlers';
+import { removeZalaczniki as removePrzegladyZalaczniki } from './przeglady/storage';
 import { registerAsystentHandlers } from './asystent/handlers';
 import { archiwum } from './archiwum';
 import { opisProblemu, problemyDN1, zDataPodpisu } from '../shared/podatki';
@@ -1182,15 +1184,19 @@ function setupIpcHandlers() {
   // here, read before the delete (afterwards nothing says which they were).
   ipcMain.handle(IPC_CHANNELS.DELETE_ADRES, async (_, id: number) => {
     const obiekty = await database.adresDokumentyObiekty(id);
+    const przeglady = await database.przegladyZalacznikiObiekty({ adresId: id });
     await database.deleteAdres(id);
     void removeDokumenty(obiekty);
+    void removePrzegladyZalaczniki(przeglady);
     return true;
   });
 
   ipcMain.handle(IPC_CHANNELS.DELETE_ALL_ADRESY, async () => {
     const obiekty = await database.adresDokumentyObiekty();
+    const przeglady = await database.przegladyZalacznikiObiekty();
     await database.deleteAllAdresy();
     void removeDokumenty(obiekty);
+    void removePrzegladyZalaczniki(przeglady);
     return true;
   });
 
@@ -5980,6 +5986,16 @@ function setupIpcHandlers() {
     if (result.canceled || !result.filePath) return null;
     await fs.promises.writeFile(result.filePath, await downloadDokument(dokument.obiekt));
     return result.filePath;
+  });
+
+  /* ------------------------------ Przeglądy ------------------------------ */
+
+  registerPrzegladyHandlers({
+    getMainWindow: () => mainWindow,
+    database,
+    who: zebraniaWho,
+    sprawdzSciezke: (sciezka) => checkOpenablePath(sciezka),
+    pokaz: showPreviewWindow,
   });
 
   /* ------------------------- Meeting locations ------------------------- */

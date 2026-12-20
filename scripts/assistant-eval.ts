@@ -427,6 +427,12 @@ const PYTANIA: Pytanie[] = [
     pytanie: 'Gdzie dodam nowego kontrahenta? Daj link.',
     fakty: [['ff:widok/kontrahenci']],
   },
+  {
+    id: 'przeglady-termin',
+    kontekst: { widok: 'przeglady' },
+    pytanie: 'Kominiarz przyjdzie do wspólnoty w innym terminie niż wynika z ostatniego przeglądu. Jak to ustawić i co się stanie z tym terminem po dodaniu nowego przeglądu?',
+    fakty: [['ręczn', 'reczn'], ['nowego przeglądu', 'nowy przegląd', 'dodanie przeglądu', 'dodaniu przeglądu'], ['kasuj', 'usuw', 'znika', 'zastąp', 'nadpis']],
+  },
 ];
 
 // ---------------------------------------------------------------------------

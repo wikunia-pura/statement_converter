@@ -88,6 +88,8 @@ nie wolno złamać:
   plan liczony ze sprawozdania. Kwoty INTER-EJ nigdy nie trafiają do tekstów ani AI (`shared/inter-ej.ts`).
 - **Podatki** — DN-1 (podatek od nieruchomości, PDF na wzorze), CIT-8 z CIT-8/O i PIT (PIT-11/PIT-4R):
   XML, PDF, wysyłka przez bramkę e-Deklaracji (`podatki/eDeklaracjeBramka.ts`) z UPO.
+- **Przeglądy** — słownik typów przeglądów (zakładka na typ), termin per wspólnota z przeglądu albo ręczny,
+  statusy liczone w `shared/przeglady.ts`; załączniki w prywatnym buckecie `przeglady-zalaczniki`.
 - **Podpis kwalifikowany** — karta Szafir przez PKCS#11 (`podpis/karta.ts`, moduł natywny `pkcs11js`),
   podpisy XAdES/PAdES/CAdES; klucz prywatny nie opuszcza karty.
 - **Odczyty liczników, Noty świadczeń, Zaliczki** — import plików dostawców i PDF (zaliczki przez AI z

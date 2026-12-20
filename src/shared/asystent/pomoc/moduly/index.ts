@@ -18,6 +18,7 @@ import { PODATKI } from './podatki';
 import { ASYSTENT, CONOWEGO, PODPIS, POCZTA, POZWY, USTAWIENIA } from './inne';
 import { SLOWNIK } from './slownik';
 import { BLEDY } from './bledy';
+import { PRZEGLADY } from './przeglady';
 
 export const MODULY: PomocModul[] = [
   OGOLNE,
@@ -42,6 +43,7 @@ export const MODULY: PomocModul[] = [
   PLANY,
   PODATKI,
   POZWY,
+  PRZEGLADY,
   PODPIS,
   USTAWIENIA,
   CONOWEGO,

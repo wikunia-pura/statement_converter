@@ -351,6 +351,63 @@ describe('planRestore', () => {
     expect(tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS))).not.toContain('adresy_dokumenty');
   });
 
+  it('restores the inspections: kinds folded by name, rows linked by community, orphans dropped', () => {
+    const typ = (id: number, nazwa: string) => ({ id, nazwa, okresMiesiace: 12, dniOstrzezenia: 30, opis: '', kolejnosc: id, createdBy: '', createdAt: T });
+    const przeglad = (id: number, extra: Record<string, unknown> = {}) => ({
+      id,
+      typId: 1,
+      adresId: 11,
+      adresNazwa: 'Lipowa 1',
+      dataPrzegladu: '2026-03-01',
+      terminNastepnego: '2027-03-01',
+      wykonawca: 'Firma Test',
+      opis: '',
+      dodanyBy: '',
+      dodanyAt: T,
+      zmienionyBy: '',
+      zmienionyAt: T,
+      ...extra,
+    });
+    const plan = DatabaseService.planRestore(
+      backup({
+        adresy: [adres(11, 'Lipowa 1'), adres(12, 'Brzozowa 2')],
+        // The same name twice: written once, the second's rows follow the first.
+        przegladyTypy: [typ(1, 'Kominiarski'), typ(2, 'kominiarski '), typ(3, 'Gazowy')],
+        przeglady: [
+          przeglad(1),
+          przeglad(2, { typId: 2, adresId: 99, adresNazwa: 'brzozowa 2' }),
+          // Neither its community nor its kind is in the backup.
+          przeglad(3, { adresId: 98, adresNazwa: 'Nie ma takiej' }),
+          przeglad(4, { typId: 77 }),
+          // No real day.
+          przeglad(5, { dataPrzegladu: '2026-02-30' }),
+        ],
+        przegladyZalaczniki: [
+          { id: 1, przegladId: 1, nazwa: 'protokol.pdf', obiekt: '00000001-0000-4000-8000-000000000000.pdf', rozmiar: 10, dodanyBy: '', dodanyAt: T },
+          { id: 2, przegladId: 3, nazwa: 'x.pdf', obiekt: '00000002-0000-4000-8000-000000000000.pdf', rozmiar: 10, dodanyBy: '', dodanyAt: T },
+          { id: 3, przegladId: 1, nazwa: 'y.pdf', obiekt: '../escape.pdf', rozmiar: 10, dodanyBy: '', dodanyAt: T },
+        ],
+        przegladyWspolnoty: [
+          { id: 1, typId: 3, adresId: 12, adresNazwa: 'Brzozowa 2', nieDotyczy: true, terminReczny: 'jutro', zmienionyBy: '', zmienionyAt: T },
+        ],
+      }),
+      NO_LOOKUPS,
+    );
+    expect(rows(plan, 'przeglady_typy')!.map((r) => [r.id, r.nazwa])).toEqual([
+      [1, 'Kominiarski'],
+      [3, 'Gazowy'],
+    ]);
+    expect(rows(plan, 'przeglady')!.map((r) => [r.id, r.typ_id, r.adres_id, r.adres_nazwa])).toEqual([
+      [1, 1, 11, 'Lipowa 1'],
+      [2, 1, 12, 'Brzozowa 2'],
+    ]);
+    expect(rows(plan, 'przeglady_zalaczniki')!.map((r) => r.id)).toEqual([1]);
+    expect(rows(plan, 'przeglady_wspolnoty')).toEqual([
+      expect.objectContaining({ typ_id: 3, adres_id: 12, nie_dotyczy: true, termin_reczny: null }),
+    ]);
+    expect(tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS))).not.toContain('przeglady');
+  });
+
   it('restores the assistant: conversations with their messages, usage, and the limit', () => {
     const msg = (id: number, rola: string, extra: Record<string, unknown> = {}) => ({
       id,

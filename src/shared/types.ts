@@ -7,6 +7,7 @@ import type { ZusSrodowisko, ZusWysylka } from './zus-ewd';
 import type { EDeklaracjeSrodowisko, EDeklaracjeWysylka } from './e-deklaracje';
 import type { Pozew, PozwyStawkaZapis } from './pozwy';
 import type { AdresDokument } from './adres-dokumenty';
+import type { Przeglad, PrzegladTyp, PrzegladWspolnota, PrzegladZalacznik } from './przeglady';
 import type { AsystentRozmowaZWiadomosciami, AsystentUstawienia, AsystentZuzycieWpis } from './asystent/typy';
 import type { PocztaWiadomosc } from './poczta';
 
@@ -3100,7 +3101,9 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * bytes in the bucket `adresy-dokumenty` (`adresyDokumenty` carries each
  * document's description and object key, so after a restore the list points at
  * the same scans; the scans themselves are kept only there, so the bucket is the
- * one copy — the same trade as the Zadania attachments), the
+ * one copy — the same trade as the Zadania attachments), the bytes in the
+ * bucket `przeglady-zalaczniki` for the same reason (`przegladyZalaczniki`
+ * carries each attachment's description and object key), the
  * `poczta_skan` row (the shared mailbox scan's lease and watermark: live state of
  * the running system, a restore must not rewind it) and the texts of the mails in
  * `poczta_wiadomosci` (`pocztaWiadomosci` carries everything but the text: a
@@ -3244,6 +3247,17 @@ export interface BackupData {
      */
     adresyDokumenty?: AdresDokument[];
     /**
+     * Przeglądy: the office's kinds of inspection, the inspections done, their
+     * attachments (descriptions — the bytes stay in the bucket
+     * `przeglady-zalaczniki`) and each community's settings per kind. The
+     * community is linked by id, or by name when the id is not among the
+     * backup's. Absent in backups written before the module existed.
+     */
+    przegladyTypy?: PrzegladTyp[];
+    przeglady?: Przeglad[];
+    przegladyZalaczniki?: PrzegladZalacznik[];
+    przegladyWspolnoty?: PrzegladWspolnota[];
+    /**
      * The AI assistant's conversations, each with its messages in `wiadomosci`.
      * Absent in backups written before the assistant existed.
      */
@@ -3332,6 +3346,10 @@ export interface BackupCounts {
   pozwyStawki: number;
   archiwumPliki: number;
   adresyDokumenty: number;
+  przegladyTypy: number;
+  przeglady: number;
+  przegladyZalaczniki: number;
+  przegladyWspolnoty: number;
   asystentRozmowy: number;
   asystentWiadomosci: number;
   asystentZuzycie: number;
@@ -3386,6 +3404,10 @@ export function countBackup(data: BackupData): BackupCounts {
     pozwyStawki: data.data.pozwyStawki?.length ?? 0,
     archiwumPliki: data.data.archiwumPliki?.length ?? 0,
     adresyDokumenty: data.data.adresyDokumenty?.length ?? 0,
+    przegladyTypy: data.data.przegladyTypy?.length ?? 0,
+    przeglady: data.data.przeglady?.length ?? 0,
+    przegladyZalaczniki: data.data.przegladyZalaczniki?.length ?? 0,
+    przegladyWspolnoty: data.data.przegladyWspolnoty?.length ?? 0,
     asystentRozmowy: data.data.asystentRozmowy?.length ?? 0,
     asystentWiadomosci: (data.data.asystentRozmowy ?? []).reduce((n, r) => n + (r.wiadomosci?.length ?? 0), 0),
     asystentZuzycie: data.data.asystentZuzycie?.length ?? 0,
@@ -3720,6 +3742,20 @@ export const IPC_CHANNELS = {
   POZWY_DOCX: 'pozwy:docx',
   POZWY_PDF: 'pozwy:pdf',
   POZWY_STATUS: 'pozwy:status',
+  PRZEGLADY_STAN: 'przeglady:stan',
+  PRZEGLADY_TYP_DODAJ: 'przeglady:typ-dodaj',
+  PRZEGLADY_TYP_ZAPISZ: 'przeglady:typ-zapisz',
+  PRZEGLADY_TYP_USUN: 'przeglady:typ-usun',
+  PRZEGLADY_TYP_KOLEJNOSC: 'przeglady:typ-kolejnosc',
+  PRZEGLADY_DODAJ: 'przeglady:dodaj',
+  PRZEGLADY_ZAPISZ: 'przeglady:zapisz',
+  PRZEGLADY_USUN: 'przeglady:usun',
+  PRZEGLADY_WSPOLNOTA: 'przeglady:wspolnota',
+  PRZEGLADY_ZALACZNIK_WYBIERZ: 'przeglady:zalacznik-wybierz',
+  PRZEGLADY_ZALACZNIK_DODAJ: 'przeglady:zalacznik-dodaj',
+  PRZEGLADY_ZALACZNIK_USUN: 'przeglady:zalacznik-usun',
+  PRZEGLADY_ZALACZNIK_PODGLAD: 'przeglady:zalacznik-podglad',
+  PRZEGLADY_ZALACZNIK_POBIERZ: 'przeglady:zalacznik-pobierz',
   PODPIS_HISTORIA_GET: 'podpis:historia-get',
   PODPIS_HISTORIA_CLEAR: 'podpis:historia-clear',
   KALENDARZ_PDF_EXPORT: 'kalendarz:pdf-export',

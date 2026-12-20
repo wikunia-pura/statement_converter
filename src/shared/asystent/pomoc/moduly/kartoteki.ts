@@ -13,6 +13,15 @@ export const ADRESY: PomocModul = {
 Adresy mają trzy zakładki: **Adresy wspólnot** (lista wspólnot), **Typy kont wspólnoty** i **Jednostki ZGN** (adresaci maili o zmianach stawek i ich pełnomocnicy). Lista ma wyszukiwarkę (nazwa, nazwa alternatywna, SWRK) i filtry „Braki informacji” (np. „Z brakami”, „Jednostka ZGN”) — rząd przycisków z liczbami. Import/eksport adresów do pliku TXT przenosi przypisania lokali i typy kont.`,
     },
     {
+      id: 'dodawanie-usuwanie',
+      tytul: 'Dodawanie, usuwanie i import wspólnot',
+      tresc: `
+- **Dodanie wspólnoty**: na liście Adresów „Dodaj adres” otwiera formularz z sekcjami (dane podstawowe, rachunki, reguły lokali, zarząd i in.).
+- **Usunięcie jednej wspólnoty**: ikona kosza przy wierszu, po potwierdzeniu „Czy na pewno chcesz usunąć ten adres?”. **„Usuń wszystkie”** kasuje całą listę i też prosi o potwierdzenie — używaj z rozwagą, to dane wspólne dla całego biura (przed takim krokiem zrób kopię w Ustawieniach).
+- **Import z pliku** i **eksport do pliku**: format tekstowy (TXT), który przenosi też przypisania lokali i typy kont — służy do przenoszenia listy między instalacjami lub do masowych zmian. Nie jest to import z Excela. Błędy pojedynczych adresów są wypisane po imporcie.
+- „Zasil danymi z DN-1” to jednorazowe uzupełnienie pustych danych identyfikacyjnych (NIP, REGON, siedziba) z deklaracji DN-1.`,
+    },
+    {
       id: 'typy-kont',
       tytul: 'Typy kont wspólnoty',
       tresc: `

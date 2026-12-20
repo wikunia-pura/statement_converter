@@ -15,6 +15,7 @@ import {
   PozwyXlsPlik,
   dataLabel,
   domyslnyTerminMediow,
+  formatGr,
   duplikatPozwu,
   kluczRoku,
   miesiacKey,
@@ -28,7 +29,9 @@ import {
   uporzadkujDecyzje,
   wejscieZPozwu,
 } from '../../../shared/pozwy';
-import { kartaPozwu, nazwaPozycji as nazwaPozycjiKarty } from '../../../shared/pozwy-karta';
+import { kartaPozwu, nazwaPozycji as nazwaPozycjiKarty, TRYB_ETYKIETA } from '../../../shared/pozwy-karta';
+import { useAsystentEkran } from '../../asystent/AsystentContext';
+import { opisPozwu } from '../../../shared/asystent/ekran-pozwu';
 import { ulicaZNumerem } from '../../../shared/podatki';
 import { formatStamp } from '../../../shared/calendar';
 import { useNotify } from '../Notifications';
@@ -518,6 +521,41 @@ export const PozewScreen: React.FC<{
         : null,
     [podglad, wynik, adresNazwa, dane, stawki],
   );
+
+  // The assistant reads the open entry when asked (its `biezacy_ekran` tool) — built only then, never on render.
+  useAsystentEkran(() => {
+    if (loading) return null;
+    return {
+      tytul: `Pozew sądowy — ${dane.dluznik.imieNazwisko.trim() || 'nowy wpis'}`,
+      dane: opisPozwu({
+        nowy: !rekord,
+        wspolnota: adresNazwa,
+        lokal: dane.dluznik.lokal,
+        dluznik: dane.dluznik.imieNazwisko.trim(),
+        status: STATUS_WIDOK[dane.status].label(t),
+        tryb: dane.tryb ? TRYB_ETYKIETA[dane.tryb] : '',
+        wezwanieData: poprawnaData(dane.wezwanieData) ? dataLabel(dane.wezwanieData) : '',
+        plikow: dane.pliki.length,
+        dzienPlatnosci: dane.dzienPlatnosci,
+        odsetkiNaDzien: poprawnaData(dane.odsetkiNaDzien) ? dataLabel(dane.odsetkiNaDzien) : '',
+        niezapisane: dirty,
+        nieaktualne: wynikNieaktualny,
+        wynik: wynik
+          ? {
+              naleznoscGlowna: formatGr(wynik.naleznoscGlowna),
+              odsetki: formatGr(wynik.odsetki),
+              razem: formatGr(wynik.razem),
+              odKiedy: wynik.odKiedy ? miesiacLabel(wynik.odKiedy) : null,
+              doKiedy: wynik.doKiedy ? miesiacLabel(wynik.doKiedy) : null,
+              nadplata: wynik.nadplata > 0 ? formatGr(wynik.nadplata) : null,
+              gotowy: wynik.gotowy,
+              blokujace: blokujace.map((p) => problemText(t, p, nazwaPozycji)),
+              ostrzezenia: ostrzezenia.map((p) => problemText(t, p, nazwaPozycji)),
+            }
+          : null,
+      }),
+    };
+  });
 
   if (loading) {
     return (

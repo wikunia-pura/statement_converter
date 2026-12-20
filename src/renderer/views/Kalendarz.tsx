@@ -38,6 +38,7 @@ import {
   buildMonthGrid,
   currentMonthKey,
   formatDayLabel,
+  formatTimeRange,
   formatStamp,
   groupByDay,
   countAlerts,
@@ -62,6 +63,8 @@ import {
   typOf,
   upcomingSpotkania,
 } from '../../shared/calendar';
+import { useAsystentEkran } from '../asystent/AsystentContext';
+import { opisKalendarza } from '../../shared/asystent/ekran-kalendarza';
 import { reloadFromServer } from '../dataCache';
 import {
   type KalendarzPreloaded,
@@ -640,6 +643,44 @@ const Kalendarz: React.FC<Props> = ({
     [byDay, selectedDay, locale],
   );
   const upcoming = useMemo(() => upcomingSpotkania(spotkania, 5), [spotkania]);
+
+  // The assistant reads the month when asked (its `biezacy_ekran` tool) — built only then, never on render.
+  useAsystentEkran(() => {
+    const deMonth = spotkaniaInMonth(filtered, monthKey);
+    const mat = (m: Spotkanie) => materialyStatusLabel(t, m.materialyStatus);
+    const filtry = [
+      typFilter !== null ? `typ: ${typy.find((x) => x.id === typFilter)?.nazwa ?? typFilter}` : null,
+      materialyFilter ? `materiały: ${materialyFilterLabel(t, materialyFilter)}` : null,
+      stateFilter === 'overdue' ? 'materiały po terminie' : stateFilter === 'changed' ? 'zmieniony termin' : stateFilter === 'tentative' ? 'termin wstępny' : null,
+      search.trim() ? `szukaj: „${search.trim()}”` : null,
+    ].filter((f): f is string => f !== null);
+    return {
+      tytul: `Kalendarz — ${monthLabel(monthKey, locale)}`,
+      dane: opisKalendarza({
+        miesiac: monthLabel(monthKey, locale),
+        widok: viewMode === 'list' ? 'lista' : 'kalendarz miesięczny',
+        filtry,
+        wMiesiacuBezFiltrow: spotkaniaInMonth(spotkania, monthKey).length,
+        alerty: { poTerminieMaterialy: overdueCounts.month, zmienionyTermin: alerts.changed, terminWstepny: alerts.tentative },
+        spotkania: sortSpotkania(deMonth, locale).map((m) => ({
+          dzien: toDayKey(m.startsAt),
+          godziny: formatTimeRange(m, locale),
+          nazwa: m.nazwa,
+          typ: typOf(m, typy)?.nazwa ?? 'bez typu',
+          wspolnota: m.adresNazwa,
+          miejsce: m.lokalizacjaNazwa,
+          uwagi: [
+            m.terminStatus === 'wstepny' ? 'termin wstępny' : '',
+            m.terminZmienionyAt && !m.terminZmianaOdczytanaAt ? 'termin przesunięty (nieodczytane)' : '',
+            isMaterialyOverdue(m, typy) ? 'materiały PO TERMINIE' : '',
+          ].filter(Boolean),
+          materialy: mat(m),
+          uczestnikow: m.uczestnicy.length,
+        })),
+        wybranyDzien: viewMode === 'list' ? null : { etykieta: formatDayLabel(selectedDay, locale), ile: dayMeetings.length },
+      }),
+    };
+  });
 
   const monthOptions = useMemo(() => {
     const keys = new Set(monthsWithSpotkania(spotkania));

@@ -104,6 +104,26 @@ const EKRAN_PULPITU: AsystentEkran = {
   ].join('\n'),
 };
 
+const EKRAN_POZWU: AsystentEkran = {
+  tytul: 'Pozew sądowy — Jan Testowy',
+  dane: [
+    'Otwarty ekran pozwu sądowego: zapisany wpis. Wspólnota: Wspólnota Testowa 1, lokal 12, dłużnik: Jan Testowy.',
+    'Status sprawy: W przygotowaniu, tryb jeszcze nie wybrany, brak daty wezwania do zapłaty.',
+    'Wyliczenie: należność główna 5 000,00 zł, odsetki 120,00 zł, razem 5 120,00 zł; zaległość od styczeń 2026 do listopad 2026.',
+    'Dokument: DO UZUPEŁNIENIA — wersja robocza, pobranie zablokowane.',
+    'Co blokuje pobranie:',
+    '  - Za marzec 2026 saldo w pliku nie zgadza się z wpłatami — wybierz, czym jest ta różnica.',
+  ].join('\n'),
+};
+
+const EKRAN_KALENDARZA: AsystentEkran = {
+  tytul: 'Kalendarz — grudzień 2026',
+  dane: [
+    'Kalendarz: grudzień 2026, widok: kalendarz miesięczny. Żadnych filtrów. Spotkań w tym miesiącu: 1 na ekranie z 1. W miesiącu: po terminie materiały 1, zmieniony termin (nieodczytany) 0, termin wstępny 0.',
+    '- 2026-12-22 10:00 | Zebranie roczne | Zebranie | Wspólnota Testowa 1 | miejsce: Sala A | materiały PO TERMINIE | Materiały potrzebne | uczestników: 3',
+  ].join('\n'),
+};
+
 const EKRAN_ZEBRANIA: AsystentEkran = {
   tytul: 'Zebranie — Zebranie roczne',
   dane: [
@@ -129,6 +149,30 @@ const EKRAN_PRZEGLADU: AsystentEkran = {
 // ---------------------------------------------------------------------------
 
 const PYTANIA: Pytanie[] = [
+  {
+    id: 'adresy-import-excel',
+    kontekst: { widok: 'adresy' },
+    pytanie: 'Czy mogę zaimportować listę wspólnot z Excela?',
+    fakty: [['txt', 'tekstow', 'plik'], ['nie']],
+  },
+  {
+    id: 'podpis-pin-zablokowany',
+    kontekst: { widok: 'podpis' },
+    pytanie: 'Karta Szafir napisała, że PIN jest zablokowany. Co robić?',
+    fakty: [['puk'], ['nie zrobi', 'program do zarządzania', 'zarządzania kartą']],
+  },
+  {
+    id: 'sprawozdanie-usun',
+    kontekst: { widok: 'sprawozdania' },
+    pytanie: 'Jak usunąć sprawozdanie? Przycisk jest nieaktywny.',
+    fakty: [['powiązan'], ['odłącz', 'odlacz']],
+  },
+  {
+    id: 'haslo-zapomniane',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Zapomniałem hasła do aplikacji, jak je zmienić?',
+    fakty: [['administrator'], ['nie ma', 'nie da', 'nie zmieni', 'nie można']],
+  },
   {
     // From a 👎 / "don't know" on 2026-12-18: the grey dot was not in the knowledge base.
     id: 'szare-kolko',
@@ -312,6 +356,20 @@ const PYTANIA: Pytanie[] = [
     kontekst: { widok: 'converter', zakladka: 'bookings', ekran: EKRAN_PULPITU },
     pytanie: 'Co jest na tej liście i dlaczego ta wspólnota ma znaczek?',
     fakty: [['Wspólnota Testowa 1'], ['niepełny', 'niepelny', 'część miesiąca', 'czesc miesiaca']],
+    narzedzie: 'biezacy_ekran',
+  },
+  {
+    id: 'ekran-pozwu',
+    kontekst: { widok: 'pozwy', ekran: EKRAN_POZWU },
+    pytanie: 'Dlaczego nie mogę pobrać dokumentu do sądu z tego pozwu?',
+    fakty: [['marzec', 'różnic'], ['wersja robocza', 'do uzupełnienia', 'blokuj']],
+    narzedzie: 'biezacy_ekran',
+  },
+  {
+    id: 'ekran-kalendarza',
+    kontekst: { widok: 'kalendarz', ekran: EKRAN_KALENDARZA },
+    pytanie: 'Które spotkanie w tym miesiącu ma problem z materiałami?',
+    fakty: [['Zebranie roczne'], ['po terminie']],
     narzedzie: 'biezacy_ekran',
   },
   {

@@ -34,6 +34,8 @@ import { ZgnUnitsPanel, ZgnUnitsModal } from '../components/adresy/ZgnUnits';
 import { IdentyfikacjaSection } from '../components/adresy/IdentyfikacjaSection';
 import { PowierzchnieSection } from '../components/adresy/PowierzchnieSection';
 import { AdresRow } from '../components/adresy/AdresRow';
+import { useAsystentEkran } from '../asystent/AsystentContext';
+import { opisListy } from '../../shared/asystent/ekran-listy';
 import { ipcErrorMessage } from '../ipcError';
 import TableScroll from '../components/TableScroll';
 
@@ -506,6 +508,25 @@ const Adresy: React.FC<AdresyProps> = ({
       return brakFilter === 'any' ? braki.length > 0 : braki.includes(brakFilter);
     });
   }, [searchedAdresy, brakFilter, brakiById]);
+
+  // The assistant reads the list when asked (its `biezacy_ekran` tool) — built only then, never on render.
+  useAsystentEkran(() => {
+    if (tab !== 'lista') return null;
+    const brakTekst = brakFilter === 'all' ? null : brakFilter === 'any' ? 'braki informacji: z brakami' : `braki informacji: ${brakLabels[brakFilter]}`;
+    return {
+      tytul: 'Adresy',
+      dane: opisListy({
+        nazwa: 'Adresy wspólnot',
+        filtry: [searchTerm.trim() ? `szukaj: „${searchTerm.trim()}”` : null, brakTekst].filter((f): f is string => f !== null),
+        wszystkich: adresy.length,
+        narzedzie: 'wspolnoty',
+        wiersze: filteredAdresy.map((a) => {
+          const braki = missingOf(a);
+          return `${a.nazwa}${a.bezZgn ? ' | bez ZGN' : ''} | ${braki.length ? `brakuje: ${braki.join(', ')}` : 'komplet danych'}`;
+        }),
+      }),
+    };
+  });
 
   // Clicking the chosen option again goes back to every address.
   const brakOption = (key: BrakFilter, label: string, count?: number) => (

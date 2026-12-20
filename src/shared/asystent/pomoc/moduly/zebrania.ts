@@ -97,6 +97,15 @@ export const SPRAWOZDANIA: PomocModul = {
       tresc: `
 Lista pokazuje najnowszy okres (inny wybierzesz obok wyszukiwarki) i filtr „Powiązane z zebraniem” / „Niezależne”. Ekran sprawozdania: dane, akapit wstępny (tu tylko do odczytu — własny tekst ustawia się w zebraniu), „Pozycje sprawozdania” w sekcjach („Tylko ujemne”, wyszukiwanie), pobieranie PDF i Excel, lista zebrań, które je pokazują. Listami „Wspólnota” i „Okres” u góry przełączasz się bez wracania. Sprawozdania powiązanego z zebraniem nie usuniesz — najpierw odłącz je w zebraniu. Sprawozdania są też źródłem CIT-8.`,
     },
+    {
+      id: 'usuwanie-i-bledy',
+      tytul: 'Usuwanie sprawozdania i typowe problemy',
+      tresc: `
+- **Usunięcie**: otwórz sprawozdanie i kliknij „Usuń” (z potwierdzeniem „Usunąć sprawozdanie wspólnoty … za okres …?”). Przy sprawozdaniu powiązanym z zebraniem przycisk „Usuń” jest nieaktywny, a po najechaniu pokazuje „Powiązane z zebraniem — odłącz je najpierw w Zebraniach”. Pomyłkowo wgrany plik nie wymaga usuwania, jeśli chodzi o ten sam okres — nowszy wydruk po prostu zastąpi poprzedni.
+- **Skąd jest sprawozdanie**: filtr „Źródło” rozróżnia „Z Zebrań” (wgrane w zebraniu) i „Dodane tutaj” (wgrane w tym module); na ekranie sprawozdania widać też, z jakiego pliku, kiedy i przez kogo zostało wgrane oraz numer wspólnoty w vDom.
+- **„Plik … nie zawiera żadnego sprawozdania z numerem wspólnoty i okresem”**: to nie jest wydruk „RozliczenieWsp” (albo to skan bez warstwy tekstu). Zapisz go z vDom ponownie jako PDF z tekstem.
+- **Lista pusta**: wgraj plik „Wgraj plik z vDom” — do tego czasu zebrania nie mają z czym się powiązać.`,
+    },
   ],
 };
 

@@ -7,6 +7,8 @@ import {
   ZebranieWersja,
 } from '../../shared/types';
 import { okresLabel } from '../../shared/sprawozdanie';
+import { useAsystentEkran } from '../asystent/AsystentContext';
+import { opisListy } from '../../shared/asystent/ekran-listy';
 import { foldText, nazwaNieruchomosci } from '../../shared/plan-gospodarczy';
 import { formatStamp } from '../../shared/calendar';
 import { localeOf } from '../../shared/format';
@@ -468,6 +470,28 @@ const Sprawozdania: React.FC<{
   }, [wOkresie, powiazanie, powiazania, search]);
 
   const detail = detailId != null ? lista.find((s) => s.id === detailId) ?? null : null;
+
+  // The assistant reads the list when asked (its `biezacy_ekran` tool) — built only then, never on render.
+  useAsystentEkran(() => {
+    if (detail) {
+      return { tytul: `Sprawozdanie — ${detail.nazwa}`, dane: `Otwarte sprawozdanie: ${detail.nazwa} (nr wsp. ${detail.nrWsp ?? 'brak'}), okres ${okresLabel(detail.okresOd, detail.okresDo)}, plik ${detail.plikNazwa}, ${isPowiazane(detail) ? 'powiązane z zebraniem' : 'niezależne (bez zebrania)'}. Treść sprawozdania czyta narzędzie sprawozdania_i_plany.` };
+    }
+    const okresTekst = okresy.find((o) => o.key === okresActive)?.label;
+    return {
+      tytul: 'Sprawozdania',
+      dane: opisListy({
+        nazwa: 'Sprawozdania',
+        filtry: [
+          okresTekst ? `okres: ${okresTekst}` : null,
+          powiazanie !== 'all' ? `powiązanie: ${powiazanie === 'powiazane' ? 'z zebraniem' : 'niezależne'}` : null,
+          search.trim() ? `szukaj: „${search.trim()}”` : null,
+        ].filter((f): f is string => f !== null),
+        wszystkich: lista.length,
+        narzedzie: 'sprawozdania_i_plany',
+        wiersze: visible.map((s) => `${s.nazwa} | nr wsp. ${s.nrWsp ?? 'brak'} | okres ${okresLabel(s.okresOd, s.okresDo)} | ${isPowiazane(s) ? 'powiązane z zebraniem' : 'niezależne'}`),
+      }),
+    };
+  });
 
   // The history entry names the statement, for the Back/Forward tooltips — also
   // when it was opened by id from Zebrania.

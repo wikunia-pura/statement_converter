@@ -182,7 +182,7 @@ export const NARZEDZIA: Anthropic.Tool[] = [
   {
     name: 'biezacy_ekran',
     description:
-      'Dane z ekranu, który użytkownik ma teraz otwarty: przegląd transakcji z wyciągu (wstrzymane wpłaty i powody), Pulpit (miesiąc, włączone filtry i wspólnoty na liście), otwarte zebranie (wersja, zakładka, gotowość dokumentów) albo tablica Zadań (filtry i karty). Użyj, gdy pytanie dotyczy „tej” transakcji, „tego” wyciągu, „tej listy”, „tego zebrania”, „tych zadań” albo tego, co użytkownik widzi.',
+      'Dane z ekranu, który użytkownik ma teraz otwarty: przegląd transakcji z wyciągu (wstrzymane wpłaty i powody), Pulpit (miesiąc, włączone filtry i wspólnoty na liście), otwarte zebranie (wersja, zakładka, gotowość dokumentów), tablica Zadań (filtry i karty), Kalendarz (miesiąc, filtry i spotkania), otwarty pozew sądowy (status, wyliczenie i co blokuje dokument), lista Adresów (braki informacji) albo lista/otwarte Sprawozdanie. Użyj, gdy pytanie dotyczy „tej” transakcji, „tego” wyciągu, „tej listy”, „tego zebrania”, „tych zadań”, „tego miesiąca”, „tego pozwu” albo tego, co użytkownik widzi.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {

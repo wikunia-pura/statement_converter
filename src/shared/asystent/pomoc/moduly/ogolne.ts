@@ -30,7 +30,9 @@ Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżn
       id: 'logowanie',
       tytul: 'Logowanie i wygasła sesja',
       tresc: `
-Logujesz się e-mailem i hasłem konta założonego przez administratora w Supabase (aplikacja sama kont nie tworzy). Gdy sesja wygaśnie, aplikacja wraca na ekran logowania z żółtą ramką „Sesja wygasła…” — wystarczy zalogować się ponownie; przerwana konwersja niczego nie zapisała, wrzuć plik jeszcze raz. Jeśli komunikat wraca zaraz po zalogowaniu, sprawdź datę i godzinę na komputerze. Po wybudzeniu komputera sesja odświeża się sama, gdy wróci sieć.`,
+Logujesz się e-mailem i hasłem konta założonego przez administratora w Supabase (aplikacja sama kont nie tworzy). Gdy sesja wygaśnie, aplikacja wraca na ekran logowania z żółtą ramką „Sesja wygasła…” — wystarczy zalogować się ponownie; przerwana konwersja niczego nie zapisała, wrzuć plik jeszcze raz. Jeśli komunikat wraca zaraz po zalogowaniu, sprawdź datę i godzinę na komputerze. Po wybudzeniu komputera sesja odświeża się sama, gdy wróci sieć.
+
+**Wylogowanie:** przycisk „Wyloguj” jest na samym dole menu bocznego (po najechaniu widać, kto jest zalogowany). **Zapomniane lub zmieniane hasło:** aplikacja nie ma własnej zmiany ani przypominania hasła — konta prowadzi administrator biura w Supabase, więc to jego trzeba poprosić o nowe hasło.`,
     },
     {
       id: 'w-tle',

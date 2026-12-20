@@ -168,8 +168,8 @@ export const RELEASES: Release[] = [
         icon: 'eye',
         title: 'Pan Funky widzi ekran, na którym jesteś',
         summary:
-          'Na Pulpicie, w otwartym zebraniu, na tablicy Zadań i w przeglądzie transakcji wystarczy zapytać „co z tą listą?”, „podsumuj to zebranie”, „które zadania są po terminie?” — Pan Funky wie, co masz przed oczami: miesiąc i filtry na Pulpicie, wspólnotę i dokumenty zebrania, kolumny i karty zadań.',
-        where: ['Pulpit', 'Zebrania', 'Zadania', 'Przegląd transakcji'],
+          'Na Pulpicie, w otwartym zebraniu, na tablicy Zadań, w Kalendarzu, w otwartym pozwie, na liście Adresów i w Sprawozdaniach wystarczy zapytać „co z tą listą?”, „podsumuj to zebranie”, „które zadania są po terminie?”, „dlaczego nie mogę pobrać tego pozwu?” — Pan Funky wie, co masz przed oczami: miesiąc i filtry, wspólnotę i dokumenty zebrania, karty zadań, spotkania miesiąca, braki w pozwie.',
+        where: ['Pulpit', 'Zebrania', 'Zadania', 'Kalendarz', 'Pozwy', 'Adresy', 'Sprawozdania', 'Przegląd transakcji'],
         steps: [
           {
             do: 'Wejdź na Pulpit, ustaw filtr i miesiąc, a potem otwórz Pana Funky i zapytaj: „Co jest na tej liście?”.',

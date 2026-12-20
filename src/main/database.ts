@@ -115,6 +115,18 @@ import {
   type AdresDokumentyStan,
 } from '../shared/adres-dokumenty';
 import { normalizePozewDane } from '../shared/pozwy';
+import {
+  PRZEGLAD_ZALACZNIK_OBIEKT,
+  dzienPrzegladu,
+  normalizePrzeglad,
+  normalizePrzegladTyp,
+  normalizePrzegladWspolnota,
+  type Przeglad,
+  type PrzegladTyp,
+  type PrzegladWspolnota,
+  type PrzegladZalacznik,
+  type PrzegladyStan,
+} from '../shared/przeglady';
 import type { Pozew, PozewDane, PozewSkrot, PozewStatus, PozwyStawka, PozwyStawkaZapis, PozwyStawkiStan } from '../shared/pozwy';
 import {
   PitDane,
@@ -236,6 +248,18 @@ const ZGN_COLS = 'id, nazwa, email, createdAt:created_at';
 const ADRES_DOKUMENT_COLS =
   'id, adresId:adres_id, adresNazwa:adres_nazwa, rodzaj, nazwa, numer, dataDokumentu:data_dokumentu, ' +
   'obiekt, rozmiar, dodanyBy:dodany_by, dodanyAt:dodany_at';
+const PRZEGLAD_TYP_COLS =
+  'id, nazwa, okresMiesiace:okres_miesiace, dniOstrzezenia:dni_ostrzezenia, opis, kolejnosc, ' +
+  'createdBy:created_by, createdAt:created_at';
+const PRZEGLAD_COLS =
+  'id, typId:typ_id, adresId:adres_id, adresNazwa:adres_nazwa, dataPrzegladu:data_przegladu, ' +
+  'terminNastepnego:termin_nastepnego, wykonawca, opis, dodanyBy:dodany_by, dodanyAt:dodany_at, ' +
+  'zmienionyBy:zmieniony_by, zmienionyAt:zmieniony_at';
+const PRZEGLAD_ZALACZNIK_COLS =
+  'id, przegladId:przeglad_id, nazwa, obiekt, rozmiar, dodanyBy:dodany_by, dodanyAt:dodany_at';
+const PRZEGLAD_WSPOLNOTA_COLS =
+  'id, typId:typ_id, adresId:adres_id, adresNazwa:adres_nazwa, nieDotyczy:nie_dotyczy, ' +
+  'terminReczny:termin_reczny, zmienionyBy:zmieniony_by, zmienionyAt:zmieniony_at';
 const ZGN_PELNOMOCNIK_COLS =
   'id, jednostkaId:jednostka_id, imieNazwisko:imie_nazwisko, email, createdAt:created_at';
 const MAILING_POLE_COLS =
@@ -1190,6 +1214,331 @@ class DatabaseService {
       log.warn(`[ADRESY] documents of the address not read: ${error instanceof Error ? error.message : String(error)}`);
       return [];
     }
+  }
+
+  // ------------------------------ Przeglądy ------------------------------
+  // The inspections of the communities (supabase/przeglady.sql); the bytes of
+  // their attachments are main/przeglady/storage.ts's. Never cached: a database
+  // without the tables only loses this module.
+
+  private static przegladTypRow(row: unknown): PrzegladTyp {
+    const r = (row ?? {}) as Partial<Record<keyof PrzegladTyp, unknown>>;
+    return {
+      id: Number(r.id),
+      nazwa: String(r.nazwa ?? ''),
+      okresMiesiace: r.okresMiesiace == null ? null : Number(r.okresMiesiace),
+      dniOstrzezenia: Number(r.dniOstrzezenia ?? 30),
+      opis: String(r.opis ?? ''),
+      kolejnosc: Number(r.kolejnosc) || 0,
+      createdBy: String(r.createdBy ?? ''),
+      createdAt: String(r.createdAt ?? ''),
+    };
+  }
+
+  private static przegladRow(row: unknown): Przeglad {
+    const r = (row ?? {}) as Partial<Record<keyof Przeglad, unknown>>;
+    return {
+      id: Number(r.id),
+      typId: Number(r.typId),
+      adresId: Number(r.adresId),
+      adresNazwa: String(r.adresNazwa ?? ''),
+      dataPrzegladu: String(r.dataPrzegladu ?? ''),
+      terminNastepnego: r.terminNastepnego == null ? null : String(r.terminNastepnego),
+      wykonawca: String(r.wykonawca ?? ''),
+      opis: String(r.opis ?? ''),
+      dodanyBy: String(r.dodanyBy ?? ''),
+      dodanyAt: String(r.dodanyAt ?? ''),
+      zmienionyBy: String(r.zmienionyBy ?? ''),
+      zmienionyAt: String(r.zmienionyAt ?? ''),
+    };
+  }
+
+  private static przegladZalacznikRow(row: unknown): PrzegladZalacznik {
+    const r = (row ?? {}) as Partial<Record<keyof PrzegladZalacznik, unknown>>;
+    return {
+      id: Number(r.id),
+      przegladId: Number(r.przegladId),
+      nazwa: String(r.nazwa ?? ''),
+      obiekt: String(r.obiekt ?? ''),
+      rozmiar: Number(r.rozmiar) || 0,
+      dodanyBy: String(r.dodanyBy ?? ''),
+      dodanyAt: String(r.dodanyAt ?? ''),
+    };
+  }
+
+  private static przegladWspolnotaRow(row: unknown): PrzegladWspolnota {
+    const r = (row ?? {}) as Partial<Record<keyof PrzegladWspolnota, unknown>>;
+    return {
+      id: Number(r.id),
+      typId: Number(r.typId),
+      adresId: Number(r.adresId),
+      adresNazwa: String(r.adresNazwa ?? ''),
+      nieDotyczy: r.nieDotyczy === true,
+      terminReczny: r.terminReczny == null ? null : String(r.terminReczny),
+      zmienionyBy: String(r.zmienionyBy ?? ''),
+      zmienionyAt: String(r.zmienionyAt ?? ''),
+    };
+  }
+
+  /** Every row of one of the module's tables. Throws when the table is missing — the backup names that section as skipped. */
+  private async przegladyTabela<T>(tabela: string, cols: string, map: (row: unknown) => T): Promise<T[]> {
+    const rows = await fetchAllPaged<unknown>(`przeglady:${tabela}`, (from, to) =>
+      getSupabase().from(tabela).select(cols).order('id', { ascending: true }).range(from, to),
+    );
+    return rows.map(map);
+  }
+
+  async getPrzegladyTypy(): Promise<PrzegladTyp[]> {
+    return this.przegladyTabela('przeglady_typy', PRZEGLAD_TYP_COLS, DatabaseService.przegladTypRow);
+  }
+
+  async getPrzeglady(): Promise<Przeglad[]> {
+    return this.przegladyTabela('przeglady', PRZEGLAD_COLS, DatabaseService.przegladRow);
+  }
+
+  async getPrzegladyZalaczniki(): Promise<PrzegladZalacznik[]> {
+    return this.przegladyTabela('przeglady_zalaczniki', PRZEGLAD_ZALACZNIK_COLS, DatabaseService.przegladZalacznikRow);
+  }
+
+  async getPrzegladyWspolnoty(): Promise<PrzegladWspolnota[]> {
+    return this.przegladyTabela('przeglady_wspolnoty', PRZEGLAD_WSPOLNOTA_COLS, DatabaseService.przegladWspolnotaRow);
+  }
+
+  /** For the view: everything the module shows, or "not there" while the SQL has not been run. */
+  async getPrzegladyStan(): Promise<PrzegladyStan> {
+    try {
+      const [typy, przeglady, zalaczniki, wspolnoty] = await Promise.all([
+        this.getPrzegladyTypy(),
+        this.getPrzeglady(),
+        this.getPrzegladyZalaczniki(),
+        this.getPrzegladyWspolnoty(),
+      ]);
+      return { dostepne: true, typy, przeglady, zalaczniki, wspolnoty };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isMissingRelationOrColumn(message)) throw error;
+      return { dostepne: false, typy: [], przeglady: [], zalaczniki: [], wspolnoty: [] };
+    }
+  }
+
+  /** A new kind, at the end of the dictionary. */
+  async addPrzegladTyp(dane: unknown, kto: string): Promise<PrzegladTyp> {
+    const d = normalizePrzegladTyp(dane);
+    if (!d.nazwa) throw new AppError('przegladTypNazwa');
+    const { data: last } = await getSupabase()
+      .from('przeglady_typy')
+      .select('kolejnosc')
+      .order('kolejnosc', { ascending: false })
+      .limit(1);
+    const kolejnosc = (((last ?? []) as { kolejnosc: number }[])[0]?.kolejnosc ?? -1) + 1;
+    const { data, error } = await getSupabase()
+      .from('przeglady_typy')
+      .insert({
+        nazwa: d.nazwa,
+        okres_miesiace: d.okresMiesiace,
+        dni_ostrzezenia: d.dniOstrzezenia,
+        opis: d.opis,
+        kolejnosc,
+        created_by: kto,
+      })
+      .select(PRZEGLAD_TYP_COLS)
+      .single();
+    if ((error as { code?: string } | null)?.code === '23505') throw new AppError('przegladTypTaken');
+    return DatabaseService.przegladTypRow(unwrap(data, error, 'addPrzegladTyp'));
+  }
+
+  async updatePrzegladTyp(id: number, dane: unknown): Promise<PrzegladTyp> {
+    const d = normalizePrzegladTyp(dane);
+    if (!d.nazwa) throw new AppError('przegladTypNazwa');
+    const { data, error } = await getSupabase()
+      .from('przeglady_typy')
+      .update({ nazwa: d.nazwa, okres_miesiace: d.okresMiesiace, dni_ostrzezenia: d.dniOstrzezenia, opis: d.opis })
+      .eq('id', id)
+      .select(PRZEGLAD_TYP_COLS)
+      .maybeSingle();
+    if ((error as { code?: string } | null)?.code === '23505') throw new AppError('przegladTypTaken');
+    if (error) throw new Error(`updatePrzegladTyp: ${error.message}`);
+    if (!data) throw new AppError('przegladNieMa');
+    return DatabaseService.przegladTypRow(data);
+  }
+
+  /** The dictionary's order: the kinds' ids as they should follow each other. */
+  async reorderPrzegladyTypy(ids: number[]): Promise<void> {
+    const list = ids.filter((id) => Number.isInteger(id) && id > 0);
+    await Promise.all(
+      list.map(async (id, kolejnosc) => {
+        const { error } = await getSupabase().from('przeglady_typy').update({ kolejnosc }).eq('id', id);
+        if (error) throw new Error(`reorderPrzegladyTypy: ${error.message}`);
+      }),
+    );
+  }
+
+  /**
+   * The attachment objects under some inspections — of one kind, one
+   * community or one inspection — read before their rows go (by the foreign
+   * key), so the files can follow. Never throws: a missing table or a failed
+   * read only leaves a few files behind in the bucket.
+   */
+  async przegladyZalacznikiObiekty(gdzie: { typId?: number; adresId?: number; przegladId?: number } = {}): Promise<string[]> {
+    try {
+      let ids: number[] | null = null;
+      if (gdzie.przegladId !== undefined) ids = [gdzie.przegladId];
+      else if (gdzie.typId !== undefined || gdzie.adresId !== undefined) {
+        let q = getSupabase().from('przeglady').select('id');
+        if (gdzie.typId !== undefined) q = q.eq('typ_id', gdzie.typId);
+        if (gdzie.adresId !== undefined) q = q.eq('adres_id', gdzie.adresId);
+        const { data, error } = await q;
+        if (error) throw new Error(error.message);
+        ids = ((data ?? []) as { id: number }[]).map((r) => r.id);
+        if (ids.length === 0) return [];
+      }
+      const out: string[] = [];
+      const chunks = ids ? Array.from({ length: Math.ceil(ids.length / 200) }, (_, i) => ids!.slice(i * 200, i * 200 + 200)) : [null];
+      for (const chunk of chunks) {
+        let q = getSupabase().from('przeglady_zalaczniki').select('obiekt');
+        if (chunk) q = q.in('przeglad_id', chunk);
+        const { data, error } = await q;
+        if (error) throw new Error(error.message);
+        out.push(...((data ?? []) as { obiekt: string }[]).map((r) => r.obiekt));
+      }
+      return out;
+    } catch (error: unknown) {
+      log.warn(`[PRZEGLADY] attachments not read: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    }
+  }
+
+  /** Delete a kind with its inspections and settings; the attachment objects, for the caller to remove. */
+  async deletePrzegladTyp(id: number): Promise<string[]> {
+    const obiekty = await this.przegladyZalacznikiObiekty({ typId: id });
+    const { error } = await getSupabase().from('przeglady_typy').delete().eq('id', id);
+    if (error) throw new Error(`deletePrzegladTyp: ${error.message}`);
+    return obiekty;
+  }
+
+  async getPrzeglad(id: number): Promise<Przeglad | null> {
+    const { data, error } = await getSupabase().from('przeglady').select(PRZEGLAD_COLS).eq('id', id).maybeSingle();
+    if (error) throw new Error(`getPrzeglad: ${error.message}`);
+    return data ? DatabaseService.przegladRow(data) : null;
+  }
+
+  /**
+   * Record an inspection. A deadline set by hand for this community and kind
+   * is spent once the inspection it waited for is in: it is cleared, so the
+   * new inspection's next date takes over.
+   */
+  async addPrzeglad(typId: number, adresId: number, dane: unknown, kto: string): Promise<Przeglad> {
+    const d = normalizePrzeglad(dane);
+    if (!d) throw new AppError('przegladData');
+    const adres = await this.getAdresById(adresId);
+    if (!adres) throw new AppError('adresDokumentBrakAdresu');
+    const { data, error } = await getSupabase()
+      .from('przeglady')
+      .insert({
+        typ_id: typId,
+        adres_id: adresId,
+        adres_nazwa: adres.nazwa,
+        data_przegladu: d.dataPrzegladu,
+        termin_nastepnego: d.terminNastepnego,
+        wykonawca: d.wykonawca,
+        opis: d.opis,
+        dodany_by: kto,
+        zmieniony_by: kto,
+      })
+      .select(PRZEGLAD_COLS)
+      .single();
+    if ((error as { code?: string } | null)?.code === '23503') throw new AppError('przegladNieMa');
+    const przeglad = DatabaseService.przegladRow(unwrap(data, error, 'addPrzeglad'));
+    const { error: clearError } = await getSupabase()
+      .from('przeglady_wspolnoty')
+      .update({ termin_reczny: null, zmieniony_by: kto, zmieniony_at: new Date().toISOString() })
+      .eq('typ_id', typId)
+      .eq('adres_id', adresId)
+      .not('termin_reczny', 'is', null);
+    if (clearError) log.warn(`[PRZEGLADY] manual deadline not cleared: ${clearError.message}`);
+    return przeglad;
+  }
+
+  async updatePrzeglad(id: number, dane: unknown, kto: string): Promise<Przeglad> {
+    const d = normalizePrzeglad(dane);
+    if (!d) throw new AppError('przegladData');
+    const { data, error } = await getSupabase()
+      .from('przeglady')
+      .update({
+        data_przegladu: d.dataPrzegladu,
+        termin_nastepnego: d.terminNastepnego,
+        wykonawca: d.wykonawca,
+        opis: d.opis,
+        zmieniony_by: kto,
+        zmieniony_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .select(PRZEGLAD_COLS)
+      .maybeSingle();
+    if (error) throw new Error(`updatePrzeglad: ${error.message}`);
+    if (!data) throw new AppError('przegladNieMa');
+    return DatabaseService.przegladRow(data);
+  }
+
+  /** Delete an inspection with its attachment rows; their objects, for the caller to remove. */
+  async deletePrzeglad(id: number): Promise<string[]> {
+    const obiekty = await this.przegladyZalacznikiObiekty({ przegladId: id });
+    const { error } = await getSupabase().from('przeglady').delete().eq('id', id);
+    if (error) throw new Error(`deletePrzeglad: ${error.message}`);
+    return obiekty;
+  }
+
+  /** A community's settings for one kind ("does not apply", a deadline by hand), written whole. */
+  async setPrzegladWspolnota(typId: number, adresId: number, dane: unknown, kto: string): Promise<PrzegladWspolnota> {
+    const d = normalizePrzegladWspolnota(dane);
+    const adres = await this.getAdresById(adresId);
+    if (!adres) throw new AppError('adresDokumentBrakAdresu');
+    const { data, error } = await getSupabase()
+      .from('przeglady_wspolnoty')
+      .upsert(
+        {
+          typ_id: typId,
+          adres_id: adresId,
+          adres_nazwa: adres.nazwa,
+          nie_dotyczy: d.nieDotyczy,
+          termin_reczny: d.terminReczny,
+          zmieniony_by: kto,
+          zmieniony_at: new Date().toISOString(),
+        },
+        { onConflict: 'typ_id,adres_id' },
+      )
+      .select(PRZEGLAD_WSPOLNOTA_COLS)
+      .single();
+    if ((error as { code?: string } | null)?.code === '23503') throw new AppError('przegladNieMa');
+    return DatabaseService.przegladWspolnotaRow(unwrap(data, error, 'setPrzegladWspolnota'));
+  }
+
+  /** Record an attachment whose file is already in the bucket. */
+  async addPrzegladZalacznik(z: Omit<PrzegladZalacznik, 'id' | 'dodanyAt'>): Promise<PrzegladZalacznik> {
+    const { data, error } = await getSupabase()
+      .from('przeglady_zalaczniki')
+      .insert({ przeglad_id: z.przegladId, nazwa: z.nazwa, obiekt: z.obiekt, rozmiar: z.rozmiar, dodany_by: z.dodanyBy })
+      .select(PRZEGLAD_ZALACZNIK_COLS)
+      .single();
+    if ((error as { code?: string } | null)?.code === '23503') throw new AppError('przegladNieMa');
+    return DatabaseService.przegladZalacznikRow(unwrap(data, error, 'addPrzegladZalacznik'));
+  }
+
+  async getPrzegladZalacznik(id: number): Promise<PrzegladZalacznik | null> {
+    const { data, error } = await getSupabase()
+      .from('przeglady_zalaczniki')
+      .select(PRZEGLAD_ZALACZNIK_COLS)
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new Error(`getPrzegladZalacznik: ${error.message}`);
+    return data ? DatabaseService.przegladZalacznikRow(data) : null;
+  }
+
+  /** Delete an attachment's row; its object, for the caller to remove (null when there was no such row). */
+  async deletePrzegladZalacznik(id: number): Promise<string | null> {
+    const { data, error } = await getSupabase().from('przeglady_zalaczniki').delete().eq('id', id).select('obiekt');
+    if (error) throw new Error(`deletePrzegladZalacznik: ${error.message}`);
+    return (data as { obiekt: string }[] | null)?.[0]?.obiekt ?? null;
   }
 
   /**
@@ -6965,6 +7314,10 @@ class DatabaseService {
       pozwyStawki,
       archiwumPliki,
       adresyDokumenty,
+      przegladyTypy,
+      przeglady,
+      przegladyZalaczniki,
+      przegladyWspolnoty,
       asystentRozmowy,
       asystentZuzycie,
       asystentUstawienia,
@@ -7013,6 +7366,10 @@ class DatabaseService {
       optionalSection('pozwyStawki', () => this.getPozwyStawki()),
       optionalSection('archiwumPliki', () => this.getArchiwumPliki()),
       optionalSection('adresyDokumenty', () => this.getAdresyDokumenty()),
+      optionalSection('przegladyTypy', () => this.getPrzegladyTypy()),
+      optionalSection('przeglady', () => this.getPrzeglady()),
+      optionalSection('przegladyZalaczniki', () => this.getPrzegladyZalaczniki()),
+      optionalSection('przegladyWspolnoty', () => this.getPrzegladyWspolnoty()),
       optionalSection('asystentRozmowy', () => asystentBaza.wszystkieRozmowy()),
       optionalSection('asystentZuzycie', () => asystentBaza.caleZuzycie()),
       optionalSection('asystentUstawienia', () => asystentBaza.wierszUstawien()),
@@ -7067,6 +7424,10 @@ class DatabaseService {
         pozwyStawki,
         archiwumPliki,
         adresyDokumenty,
+        przegladyTypy,
+        przeglady,
+        przegladyZalaczniki,
+        przegladyWspolnoty,
         asystentRozmowy,
         asystentZuzycie,
         asystentUstawienia,
@@ -7893,6 +8254,108 @@ class DatabaseService {
         ];
       });
       put('adresy_dokumenty', lastPer(rows, (r) => r.obiekt));
+    }
+
+    // Przeglądy. A kind keeps its id (the inspections and settings point at
+    // it), one name the backup holds twice is written once; a row whose kind
+    // or community the backup lacks is left out. The attachment bytes stay in
+    // the bucket.
+    if (d.przegladyTypy) {
+      const ids = idsOf(d.przegladyTypy);
+      const typy = d.przegladyTypy
+        .map((t, i) => ({ t, id: ids[i] }))
+        .filter(({ t }) => !!String(t.nazwa ?? '').trim());
+      const kept = lastPer(typy.reverse(), ({ t }) => nameKey(t.nazwa)).reverse();
+      const typIdOf = new Map<number, number>();
+      const idByName = new Map(kept.map(({ t, id }) => [nameKey(t.nazwa), id] as const));
+      typy.forEach(({ t, id }) => typIdOf.set(id, idByName.get(nameKey(t.nazwa))!));
+      put(
+        'przeglady_typy',
+        kept.map(({ t, id }) => {
+          const dane = normalizePrzegladTyp(t);
+          return {
+            id,
+            nazwa: dane.nazwa,
+            okres_miesiace: dane.okresMiesiace,
+            dni_ostrzezenia: dane.dniOstrzezenia,
+            opis: dane.opis,
+            kolejnosc: Number(t.kolejnosc) || 0,
+            created_by: t.createdBy ?? '',
+            created_at: t.createdAt || now,
+          };
+        }),
+      );
+      const typOf = (id: unknown) => (isId(id) ? typIdOf.get(id) ?? null : null);
+      const nazwaById = new Map(adresy.kept.map(({ row, id }) => [id, row.nazwa] as const));
+      const adresOf = (adresId: unknown, nazwa: string | null | undefined) =>
+        (isId(adresId) ? adresy.idOf.get(adresId) : undefined) ?? adresIdOf(nazwa);
+
+      const przegladIds = idsOf(d.przeglady ?? []);
+      const przegladIdOf = new Map<number, number>();
+      const przeglady = (d.przeglady ?? []).flatMap((p, i) => {
+        const typId = typOf(p.typId);
+        const adresId = adresOf(p.adresId, p.adresNazwa);
+        const dane = normalizePrzeglad(p);
+        if (typId == null || adresId == null || !dane) return [];
+        przegladIdOf.set(przegladIds[i], przegladIds[i]);
+        return [
+          {
+            id: przegladIds[i],
+            typ_id: typId,
+            adres_id: adresId,
+            adres_nazwa: nazwaById.get(adresId) ?? p.adresNazwa ?? '',
+            data_przegladu: dane.dataPrzegladu,
+            termin_nastepnego: dane.terminNastepnego,
+            wykonawca: dane.wykonawca,
+            opis: dane.opis,
+            dodany_by: p.dodanyBy ?? '',
+            dodany_at: p.dodanyAt || now,
+            zmieniony_by: p.zmienionyBy ?? '',
+            zmieniony_at: p.zmienionyAt || p.dodanyAt || now,
+          },
+        ];
+      });
+      put('przeglady', lastPer(przeglady, (r) => String(r.id)));
+
+      const zalacznikIds = idsOf(d.przegladyZalaczniki ?? []);
+      const zalaczniki = (d.przegladyZalaczniki ?? []).flatMap((z, i) => {
+        const przegladId = isId(z.przegladId) ? przegladIdOf.get(z.przegladId) : undefined;
+        if (przegladId == null || !String(z.nazwa ?? '').trim() || !PRZEGLAD_ZALACZNIK_OBIEKT.test(String(z.obiekt ?? ''))) {
+          return [];
+        }
+        return [
+          {
+            id: zalacznikIds[i],
+            przeglad_id: przegladId,
+            nazwa: z.nazwa,
+            obiekt: z.obiekt,
+            rozmiar: Number(z.rozmiar) || 0,
+            dodany_by: z.dodanyBy ?? '',
+            dodany_at: z.dodanyAt || now,
+          },
+        ];
+      });
+      put('przeglady_zalaczniki', lastPer(zalaczniki, (r) => r.obiekt));
+
+      const wspolnotaIds = idsOf(d.przegladyWspolnoty ?? []);
+      const wspolnoty = (d.przegladyWspolnoty ?? []).flatMap((w, i) => {
+        const typId = typOf(w.typId);
+        const adresId = adresOf(w.adresId, w.adresNazwa);
+        if (typId == null || adresId == null) return [];
+        return [
+          {
+            id: wspolnotaIds[i],
+            typ_id: typId,
+            adres_id: adresId,
+            adres_nazwa: nazwaById.get(adresId) ?? w.adresNazwa ?? '',
+            nie_dotyczy: w.nieDotyczy === true,
+            termin_reczny: dzienPrzegladu(w.terminReczny),
+            zmieniony_by: w.zmienionyBy ?? '',
+            zmieniony_at: w.zmienionyAt || now,
+          },
+        ];
+      });
+      put('przeglady_wspolnoty', lastPer(wspolnoty, (r) => `${r.typ_id}|${r.adres_id}`));
     }
 
     // The AI assistant. A message whose conversation is not in the backup has

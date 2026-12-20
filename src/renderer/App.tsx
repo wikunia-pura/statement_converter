@@ -95,6 +95,7 @@ const PodatkiPit = lazyView(() => import('./views/PodatkiPit'));
 const PodatkiZus = lazyView(() => import('./views/PodatkiZus'));
 const PodpisPdf = lazyView(() => import('./views/PodpisPdf'));
 const PozwySadowe = lazyView(() => import('./views/PozwySadowe'));
+const Przeglady = lazyView(() => import('./views/Przeglady'));
 const PodpisHistoria = lazyView(() => import('./views/PodpisHistoria'));
 
 /**
@@ -176,6 +177,7 @@ const DEFAULT_SIDEBAR_ORDER = [
   'plany',
   'podatki',
   'pozwy',
+  'przeglady',
   'divider',
   'converter',
   'podsumowanie',
@@ -278,6 +280,7 @@ type View =
   | 'podatki'
   | 'podpis'
   | 'pozwy'
+  | 'przeglady'
   | 'zadania'
   | 'conowego';
 
@@ -365,6 +368,8 @@ const App: React.FC = () => {
   const [mailingTab, setMailingTab] = useState<'send' | 'templates' | 'types' | 'fields' | 'history'>('send');
   const [kalendarzTab, setKalendarzTab] = useState<'calendar' | 'types' | 'places'>('calendar');
   const [podatkiTab, setPodatkiTab] = useState<'nieruchomosci' | 'cit' | 'pit' | 'zus'>('nieruchomosci');
+  // Przeglądy: `typ:<id>` per kind of inspection, or `typy` (the dictionary); empty = the first kind.
+  const [przegladyTab, setPrzegladyTab] = useState('');
   const [podpisTab, setPodpisTab] = useState<'sign' | 'history'>('sign');
   // Kalendarz: the month lives here so a detour to "Typy spotkań" — or to any
   // other module — comes back to the month the user was looking at.
@@ -560,6 +565,7 @@ const App: React.FC = () => {
     if (view === 'mailing') return mailingTab;
     if (view === 'kalendarz') return kalendarzTab;
     if (view === 'podatki') return podatkiTab;
+    if (view === 'przeglady') return przegladyTab || undefined;
     if (view === 'podpis') return podpisTab;
     return undefined;
   };
@@ -572,6 +578,7 @@ const App: React.FC = () => {
     else if (view === 'mailing') setMailingTab(tab as typeof mailingTab);
     else if (view === 'kalendarz') setKalendarzTab(tab as typeof kalendarzTab);
     else if (view === 'podatki') setPodatkiTab(tab as typeof podatkiTab);
+    else if (view === 'przeglady') setPrzegladyTab(tab);
     else if (view === 'podpis') setPodpisTab(tab as typeof podpisTab);
   };
 
@@ -851,6 +858,7 @@ const App: React.FC = () => {
       podatki: t.podatki,
       podpis: t.podpisTitle,
       pozwy: t.pozTitle,
+      przeglady: t.przTitle,
       zadania: t.zadania,
       conowego: t.whatsNew,
     };
@@ -867,6 +875,7 @@ const App: React.FC = () => {
       nieruchomosci: t.podTabNieruchomosci,
       cit: t.citTab,
       sign: t.podpisPdfTabSign,
+      typy: t.przTabTypes,
     };
     const base = view[loc.view];
     // Mailing and Kalendarz both have a 'types' tab; the map above names the
@@ -938,6 +947,12 @@ const App: React.FC = () => {
       onClick: () => setCurrentView('podpis'),
     },
     pozwy: { id: 'pozwy', icon: 'scale', label: t.pozTitle, onClick: () => setCurrentView('pozwy') },
+    przeglady: {
+      id: 'przeglady',
+      icon: 'clipboard',
+      label: t.przTitle,
+      onClick: () => setCurrentView('przeglady'),
+    },
     zadania: {
       id: 'zadania',
       icon: 'clipboard',
@@ -1439,6 +1454,9 @@ const App: React.FC = () => {
           </>
         )}
         {currentView === 'pozwy' && <PozwySadowe language={language} />}
+        {currentView === 'przeglady' && (
+          <Przeglady language={language} tab={przegladyTab} onTab={(id) => navigate('przeglady', id)} />
+        )}
         {currentView === 'podpis' && (
           <>
             <ModuleTabs

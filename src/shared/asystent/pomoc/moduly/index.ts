@@ -16,6 +16,7 @@ import { KALENDARZ, ZADANIA } from './kalendarz';
 import { PLANY, SPRAWOZDANIA, ZEBRANIA } from './zebrania';
 import { PODATKI } from './podatki';
 import { ASYSTENT, CONOWEGO, PODPIS, POZWY, USTAWIENIA } from './inne';
+import { PRZEGLADY } from './przeglady';
 
 export const MODULY: PomocModul[] = [
   OGOLNE,
@@ -39,6 +40,7 @@ export const MODULY: PomocModul[] = [
   PLANY,
   PODATKI,
   POZWY,
+  PRZEGLADY,
   PODPIS,
   USTAWIENIA,
   CONOWEGO,

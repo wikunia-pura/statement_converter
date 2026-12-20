@@ -467,6 +467,10 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{pozwyStawki}', String(counts.pozwyStawki))
       .replace('{archiwumPliki}', String(counts.archiwumPliki))
       .replace('{adresyDokumenty}', String(counts.adresyDokumenty))
+      .replace('{przegladyTypy}', String(counts.przegladyTypy))
+      .replace('{przeglady}', String(counts.przeglady))
+      .replace('{przegladyZalaczniki}', String(counts.przegladyZalaczniki))
+      .replace('{przegladyWspolnoty}', String(counts.przegladyWspolnoty))
       .replace('{asystentRozmowy}', String(counts.asystentRozmowy))
       .replace('{asystentWiadomosci}', String(counts.asystentWiadomosci))
       .replace('{asystentZuzycie}', String(counts.asystentZuzycie));

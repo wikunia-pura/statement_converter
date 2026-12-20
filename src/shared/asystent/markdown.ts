@@ -32,6 +32,7 @@ export const WIDOKI_LINKOW: Readonly<Record<string, readonly string[]>> = {
   plany: [],
   podatki: ['nieruchomosci', 'cit', 'pit', 'zus'],
   pozwy: [],
+  przeglady: ['typy'],
   converter: ['convert', 'bookings', 'history'],
   podsumowanie: [],
   noty: [],

@@ -31,6 +31,17 @@ import type {
 } from '../shared/asystent/typy';
 import type { Pozew, PozewDane, PozewKsiegowania, PozewSkrot, PozewStatus, PozwyStawkiStan, PozwyXlsWynik } from '../shared/pozwy';
 import type { AdresDokument, AdresDokumentOdmowa, AdresDokumentOpis, AdresDokumentyStan } from '../shared/adres-dokumenty';
+import type {
+  Przeglad,
+  PrzegladDane,
+  PrzegladTyp,
+  PrzegladTypDane,
+  PrzegladWspolnota,
+  PrzegladWspolnotaDane,
+  PrzegladZalacznik,
+  PrzegladZalacznikOdmowa,
+  PrzegladyStan,
+} from '../shared/przeglady';
 
 // Zaliczki shared types (referenced by the main-process helpers)
 export type ZaliczkiCategory =
@@ -797,6 +808,36 @@ interface ElectronAPI {
   pozwyPdf: (id: number) => Promise<string | null>;
   /** Set the case's status on its own (saved at once, with who and when); the entry as stored after. */
   pozwyStatus: (id: number, status: PozewStatus) => Promise<Pozew>;
+  // Przeglądy
+  /** Everything the module shows; `dostepne: false` while supabase/przeglady.sql has not been run. */
+  przegladyStan: () => Promise<PrzegladyStan>;
+  /** Refused with `przegladTypTaken` when another kind has the name. */
+  przegladyTypDodaj: (dane: PrzegladTypDane) => Promise<PrzegladTyp>;
+  przegladyTypZapisz: (id: number, dane: PrzegladTypDane) => Promise<PrzegladTyp>;
+  /** Deletes the kind with its inspections, settings and attachment files. */
+  przegladyTypUsun: (id: number) => Promise<boolean>;
+  /** The kinds' ids in their new order. */
+  przegladyTypKolejnosc: (ids: number[]) => Promise<boolean>;
+  /** Records an inspection; clears the community's deadline set by hand for that kind. */
+  przegladyDodaj: (typId: number, adresId: number, dane: PrzegladDane) => Promise<Przeglad>;
+  przegladyZapisz: (id: number, dane: PrzegladDane) => Promise<Przeglad>;
+  przegladyUsun: (id: number) => Promise<boolean>;
+  /** A community's settings for one kind, written whole. */
+  przegladyWspolnota: (typId: number, adresId: number, dane: PrzegladWspolnotaDane) => Promise<PrzegladWspolnota>;
+  /** Files picked in a dialog: a token for each one taken, the refused ones with why; null when cancelled. */
+  przegladyZalacznikWybierz: () => Promise<{
+    pliki: { token: string; nazwa: string; rozmiar: number }[];
+    odrzucone: { nazwa: string; error: PrzegladZalacznikOdmowa }[];
+  } | null>;
+  przegladyZalacznikDodaj: (
+    token: string,
+    przegladId: number,
+  ) => Promise<{ ok: true; zalacznik: PrzegladZalacznik } | { ok: false; error: PrzegladZalacznikOdmowa | 'failed' }>;
+  przegladyZalacznikUsun: (id: number) => Promise<boolean>;
+  /** Opens the attachment in the app's viewer; false when it could not be shown. */
+  przegladyZalacznikPodglad: (id: number) => Promise<boolean>;
+  /** The saved path, null when the save dialog was cancelled. */
+  przegladyZalacznikPobierz: (id: number) => Promise<string | null>;
   podpisGetHistoria: () => Promise<PodpisHistoriaEntry[]>;
   podpisClearHistoria: () => Promise<boolean>;
 

@@ -10,15 +10,15 @@ export const OGOLNE: PomocModul = {
       id: 'czym-jest',
       tytul: 'Czym jest FileFunky',
       tresc: `
-FileFunky to aplikacja biura zarządzającego wspólnotami mieszkaniowymi. Zamienia wyciągi bankowe (8 banków) na pliki księgowe do systemu DOM, pilnuje na Pulpicie, co w danym miesiącu jest już zaksięgowane, a do tego prowadzi kalendarz spotkań, zebrania (zawiadomienia, sprawozdania, plany gospodarcze, uchwały), mailing do jednostek ZGN, podatki (DN-1, CIT-8, PIT, ZUS), pozwy sądowe i inne konwersje (zaliczki, noty, odczyty liczników, scalanie wpłat, homebanking).
+FileFunky to aplikacja biura zarządzającego wspólnotami mieszkaniowymi. Zamienia wyciągi bankowe (8 banków) na pliki księgowe do systemu DOM, pilnuje na Pulpicie, co w danym miesiącu jest już zaksięgowane, a do tego prowadzi kalendarz spotkań, zebrania (zawiadomienia, sprawozdania, plany gospodarcze, uchwały), mailing do jednostek ZGN, podatki (DN-1, CIT-8, PIT, ZUS), pozwy sądowe, przeglądy techniczne wspólnot (np. kominiarskie) i inne konwersje (zaliczki, noty, odczyty liczników, scalanie wpłat, homebanking).
 
-Wszyscy w biurze pracują na **jednej wspólnej bazie w chmurze** (Supabase): adresy, kontrahenci, banki, historia konwersji, stan Pulpitu, kalendarz, zadania, zebrania i podatki są widoczne dla każdego zalogowanego. Zmiany innych osób pojawiają się najpóźniej po minucie albo po kliknięciu odświeżania. Ustawienia folderów, skrzynki pocztowej i karty do podpisu są natomiast **lokalne** — każdy komputer ustawia je sam.`,
+Wszyscy w biurze pracują na **jednej wspólnej bazie w chmurze** (Supabase): adresy, kontrahenci, banki, historia konwersji, stan Pulpitu, kalendarz, zadania, zebrania, podatki i przeglądy są widoczne dla każdego zalogowanego. Zmiany innych osób pojawiają się najpóźniej po minucie albo po kliknięciu odświeżania. Ustawienia folderów, skrzynki pocztowej i karty do podpisu są natomiast **lokalne** — każdy komputer ustawia je sam.`,
     },
     {
       id: 'menu',
       tytul: 'Menu boczne i nawigacja',
       tresc: `
-Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżniony kolorowym tłem); Pulpit, Zadania, Kalendarz; Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy sądowe; Księgowania, Podsumowanie zaliczek, Noty Świadczenia, Scalanie wpłat, Homebanking, Odczyty liczników, Mailing, Podpis kwalifikowany; Adresy, Kontrahenci, Banki; Co nowego, Ustawienia.
+Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżniony kolorowym tłem); Pulpit, Zadania, Kalendarz; Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy sądowe, Przeglądy; Księgowania, Podsumowanie zaliczek, Noty Świadczenia, Scalanie wpłat, Homebanking, Odczyty liczników, Mailing, Podpis kwalifikowany; Adresy, Kontrahenci, Banki; Co nowego, Ustawienia.
 
 - **Kolejność menu** zmienisz w Ustawienia → Wygląd i działanie → „Zmień kolejność menu”: przeciągasz pozycje, „Dodaj separator” dodaje linię, ikona oka ukrywa pozycję (Ustawień nie da się ukryć), „Przywróć domyślną” wraca do układu fabrycznego.
 - **Wstecz / do przodu**: dwie strzałki nad menu, Alt+← / Alt+→ albo boczne przyciski myszy. Historia pamięta też zakładkę i otwarty rekord (np. zebranie), do 50 miejsc, do zamknięcia aplikacji.

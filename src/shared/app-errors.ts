@@ -81,6 +81,30 @@ export const APP_ERRORS = {
     pl: 'Nie udało się pobrać dokumentu z chmury. Sprawdź połączenie i spróbuj ponownie.',
     en: 'Could not download the document from the cloud. Check the connection and try again.',
   },
+  przegladTypNazwa: {
+    pl: 'Typ przeglądu musi mieć nazwę.',
+    en: 'An inspection type needs a name.',
+  },
+  przegladTypTaken: {
+    pl: 'Typ przeglądu o tej nazwie już istnieje.',
+    en: 'An inspection type with this name already exists.',
+  },
+  przegladData: {
+    pl: 'Podaj prawidłową datę przeglądu.',
+    en: 'Enter a valid inspection date.',
+  },
+  przegladNieMa: {
+    pl: 'Tego przeglądu albo jego typu już nie ma — ktoś go usunął. Odśwież widok.',
+    en: 'This inspection or its type no longer exists — someone deleted it. Refresh the view.',
+  },
+  przegladZalacznikNieMa: {
+    pl: 'Tego załącznika już nie ma — ktoś go usunął. Odśwież widok.',
+    en: 'This attachment no longer exists — someone deleted it. Refresh the view.',
+  },
+  przegladZalacznikPobieranie: {
+    pl: 'Nie udało się pobrać załącznika z chmury. Sprawdź połączenie i spróbuj ponownie.',
+    en: 'Could not download the attachment from the cloud. Check the connection and try again.',
+  },
   adresGone: {
     pl: 'Adres nie istnieje — mógł zostać usunięty.',
     en: 'The address no longer exists — it may have been deleted.',

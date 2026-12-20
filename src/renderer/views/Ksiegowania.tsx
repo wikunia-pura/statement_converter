@@ -183,6 +183,13 @@ interface Props {
    * what the folder scan pinned.
    */
   allowDropStatement?: boolean;
+  /**
+   * A community name to land on: puts it in the search box (e.g. "Otwórz na
+   * Pulpicie" from a mail). `nonce` tells a repeated request for the same name
+   * from the one already applied; the host clears it through `onSearchSeedUsed`.
+   */
+  searchSeed?: { query: string; nonce: number } | null;
+  onSearchSeedUsed?: () => void;
 }
 
 /** Last path segment, both separators — what the user recognises as "the file". */
@@ -363,6 +370,8 @@ const Ksiegowania: React.FC<Props> = ({
   onToggleBookings,
   tileOrder = null,
   allowDropStatement = false,
+  searchSeed = null,
+  onSearchSeedUsed,
 }) => {
   const t = translations[language];
   // Folding needs a host that can remember it; without one the area never folds.
@@ -476,6 +485,14 @@ const Ksiegowania: React.FC<Props> = ({
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput]);
+  // A community asked for from outside (a mail's "open in the Pulpit"): searched at once, not after the debounce.
+  useEffect(() => {
+    if (!searchSeed) return;
+    setSearchInput(searchSeed.query);
+    setSearch(searchSeed.query);
+    onSearchSeedUsed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchSeed?.nonce]);
   const [sort, setSort] = useState<BookingSort>('todo-first');
   // Bumped to re-settle the list order on demand — see `orderKey` below.
   const [settleId, setSettleId] = useState(0);

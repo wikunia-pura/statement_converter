@@ -59,6 +59,8 @@ const ArchiwumCard: React.FC<Props> = ({ language }) => {
 
   return (
     <FormSection
+      collapsible
+      defaultCollapsed
       icon="archive"
       title={t.archTitle}
       description={t.archDesc}

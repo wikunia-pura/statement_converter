@@ -26,16 +26,18 @@ interface Props {
 interface Draft {
   firstName: string;
   lastName: string;
+  zakres: string;
 }
 
 function draftOf(user: AppUser): Draft {
-  return { firstName: user.firstName ?? '', lastName: user.lastName ?? '' };
+  return { firstName: user.firstName ?? '', lastName: user.lastName ?? '', zakres: user.zakres ?? '' };
 }
 
 function isDirty(user: AppUser, draft: Draft): boolean {
   return (
     draft.firstName.trim() !== (user.firstName ?? '').trim() ||
-    draft.lastName.trim() !== (user.lastName ?? '').trim()
+    draft.lastName.trim() !== (user.lastName ?? '').trim() ||
+    draft.zakres.trim() !== (user.zakres ?? '').trim()
   );
 }
 
@@ -157,7 +159,15 @@ const UsersCard: React.FC<Props> = ({ language, currentEmail, onNamesChanged }) 
     if (!draft || !isDirty(user, draft)) return;
     setSavingId(user.id);
     try {
-      await window.electronAPI.setAppUserName(user.id, draft.firstName, draft.lastName);
+      if (
+        draft.firstName.trim() !== (user.firstName ?? '').trim() ||
+        draft.lastName.trim() !== (user.lastName ?? '').trim()
+      ) {
+        await window.electronAPI.setAppUserName(user.id, draft.firstName, draft.lastName);
+      }
+      if (draft.zakres.trim() !== (user.zakres ?? '').trim()) {
+        await window.electronAPI.setAppUserZakres(user.id, draft.zakres);
+      }
       // Re-read rather than patch in place: the name is shared, and another
       // person may have renamed someone else while this list was open.
       await load();
@@ -175,6 +185,19 @@ const UsersCard: React.FC<Props> = ({ language, currentEmail, onNamesChanged }) 
    * to type and nothing to get half right, so a Save button would only be a step
    * between choosing a colour and having it.
    */
+  /** Like the colour, the flag saves the moment it is switched. */
+  const savePoczta = async (user: AppUser, bierze: boolean) => {
+    setSavingId(user.id);
+    try {
+      await window.electronAPI.setAppUserPocztaWylaczona(user.id, !bierze);
+      await load();
+    } catch (error) {
+      notify.error(ipcErrorMessage(error, t.usersSaveFailed));
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   const saveColor = async (user: AppUser, color: string | null) => {
     setSavingId(user.id);
     try {
@@ -188,7 +211,7 @@ const UsersCard: React.FC<Props> = ({ language, currentEmail, onNamesChanged }) 
   };
 
   return (
-    <FormSection icon="users" title={t.usersTitle} description={t.usersHint}>
+    <FormSection collapsible defaultCollapsed icon="users" title={t.usersTitle} description={t.usersHint}>
 
       {isLoading ? (
         <Loader inline label={t.loading} />
@@ -206,6 +229,8 @@ const UsersCard: React.FC<Props> = ({ language, currentEmail, onNamesChanged }) 
                   <th>{t.usersColumnPerson}</th>
                   <th className="users-table__name">{t.usersColumnFirstName}</th>
                   <th className="users-table__name">{t.usersColumnLastName}</th>
+                  <th className="users-table__name">{t.usersZakres}</th>
+                  <th className="users-table__fit">{t.usersColumnPoczta}</th>
                   <th className="users-table__fit">{t.usersColumnColor}</th>
                   <th className="users-table__fit" aria-label={t.save} />
                 </tr>
@@ -262,6 +287,31 @@ const UsersCard: React.FC<Props> = ({ language, currentEmail, onNamesChanged }) 
                         />
                       </td>
                       <td>
+                        <input
+                          type="text"
+                          value={draft.zakres}
+                          placeholder={t.usersZakresPlaceholder}
+                          aria-label={`${t.usersZakres} — ${user.email}`}
+                          disabled={savingId === user.id}
+                          onChange={(e) => setDraft(user.id, { zakres: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void save(user);
+                          }}
+                        />
+                      </td>
+                      <td>
+                        <label className="toggle-switch" data-tip={t.usersPocztaTip}>
+                          <input
+                            type="checkbox"
+                            checked={user.pocztaWylaczona !== true}
+                            disabled={savingId === user.id}
+                            aria-label={`${t.usersColumnPoczta} — ${user.email}`}
+                            onChange={(e) => void savePoczta(user, e.target.checked)}
+                          />
+                          <span className="toggle-slider"></span>
+                        </label>
+                      </td>
+                      <td>
                         <ColorSwatch
                           user={user}
                           disabled={savingId === user.id}
@@ -288,6 +338,7 @@ const UsersCard: React.FC<Props> = ({ language, currentEmail, onNamesChanged }) 
               </tbody>
             </table>
           </div>
+          <div className="form-field__hint">{t.usersZakresHint}</div>
           <div className="form-field__hint">
             {t.usersNamedCount
               .replace('{named}', String(namedCount))

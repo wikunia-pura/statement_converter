@@ -8,6 +8,7 @@ import { pathToFileURL } from 'url';
 import { spawn } from 'child_process';
 import { isConversionCancelled } from '../shared/conversion-cancel';
 import DatabaseService from './database';
+import { registerPocztaIpc, uruchomSkaner, utworzSkaner } from './pocztaIpc';
 import ConverterRegistry, { setDatabaseInstance } from './converterRegistry';
 import {
   IPC_CHANNELS,
@@ -6277,9 +6278,13 @@ app.whenReady().then(() => {
     getEmail: async () => (await authService.getSession())?.email ?? null,
     getZadania: () => database.getZadania(),
     getZadaniaPrzypisane: (email) => database.getZadaniaPrzypisane(email),
+    getPocztaPrzypisane: (email) => database.getPocztaPrzypisane(email),
     getZadaniaByIds: (ids) => database.getZadaniaByIds(ids),
     getKomentarzeAfter: (afterId) => database.getZadaniaKomentarzeAfter(afterId),
     getLatestKomentarzId: () => database.getLatestZadanieKomentarzId(),
+    getPocztaKomentarzeAfter: (afterId) => database.getPocztaKomentarzeAfter(afterId),
+    getLatestPocztaKomentarzId: () => database.getLatestPocztaKomentarzId(),
+    getPocztaByIds: (ids) => database.getPocztaByIds(ids),
     getPriorytety: (fromMonthKey) => database.getKsiegowaniaPriorytety(fromMonthKey),
     getUwagiAfter: (afterId) => database.getKsiegowaniaUwagiAfter(afterId),
     getUwagiTagging: (email) => database.getKsiegowaniaUwagiTagging(email),
@@ -6296,12 +6301,28 @@ app.whenReady().then(() => {
       database.invalidateAllCaches();
       showMainWindow();
       if (target.view === 'ksiegowania') mainWindow?.webContents.send('ksiegowania:open');
+      else if (target.view === 'poczta') mainWindow?.webContents.send('poczta:open');
       else if (target.view === 'kalendarz') {
         mainWindow?.webContents.send('kalendarz:open', target.spotkanieId);
       } else mainWindow?.webContents.send('zadania:open', target.zadanieId);
     },
   });
   notifier.start();
+
+  // Poczta: the team's mailbox, scanned by whichever computer holds the lease.
+  const pocztaDeps = {
+    database,
+    getEmail: async () => (await authService.getSession())?.email ?? null,
+    getWindow: () => mainWindow,
+    getApiKey: () => converterRegistry.getAnthropicApiKey() || null,
+    naZmiane: () => {
+      database.invalidateAllCaches();
+      mainWindow?.webContents.send(IPC_CHANNELS.POCZTA_CHANGED);
+    },
+  };
+  const pocztaSkaner = utworzSkaner(pocztaDeps);
+  registerPocztaIpc(pocztaDeps, pocztaSkaner);
+  uruchomSkaner(pocztaSkaner);
 
   // Anthropic key lives in Supabase (app_config), not in the public binaries.
   // Try shortly after start (covers a restored session); sign-in retries too.

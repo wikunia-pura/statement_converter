@@ -2,7 +2,9 @@
  * The Claude models the person can pick in Settings. One choice drives every
  * Claude call in the app — contractor matching during conversion, reading the
  * scanned PDFs in "Podsumowanie zaliczek" (re-asks included), the CIT
- * classification and the Zebrania helpers. No call goes to another model.
+ * classification and the Zebrania helpers. Two exceptions run on their own
+ * model: the assistant (its own setting) and the mail triage in Poczta, pinned
+ * to Haiku (`POCZTA_AI_MODEL`, main/poczta/pocztaAi.ts).
  *
  * The two models differ in more than price, and the call sites must not have to
  * know which one is selected — so every per-model difference lives here.

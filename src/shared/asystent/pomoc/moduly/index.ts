@@ -15,7 +15,7 @@ import { MAILING } from './mailing';
 import { KALENDARZ, ZADANIA } from './kalendarz';
 import { PLANY, SPRAWOZDANIA, ZEBRANIA } from './zebrania';
 import { PODATKI } from './podatki';
-import { ASYSTENT, CONOWEGO, PODPIS, POZWY, USTAWIENIA } from './inne';
+import { ASYSTENT, CONOWEGO, PODPIS, POCZTA, POZWY, USTAWIENIA } from './inne';
 import { SLOWNIK } from './slownik';
 import { BLEDY } from './bledy';
 
@@ -36,6 +36,7 @@ export const MODULY: PomocModul[] = [
   MAILING,
   KALENDARZ,
   ZADANIA,
+  POCZTA,
   ZEBRANIA,
   SPRAWOZDANIA,
   PLANY,

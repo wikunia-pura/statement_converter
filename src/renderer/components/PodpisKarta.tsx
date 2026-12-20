@@ -447,6 +447,8 @@ export const PodpisKartaUstawienia: React.FC<{ language: Language }> = ({ langua
 
   return (
     <FormSection
+      collapsible
+      defaultCollapsed
       icon="signature"
       title={t.podpisTitle}
       description={t.podpisSectionDesc}

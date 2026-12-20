@@ -47,6 +47,8 @@ import {
   ZadanieZalacznik,
   ZadanieKomentarz,
   ZadanieKomentarzInput,
+  PocztaKomentarz,
+  PocztaKomentarzInput,
   ZadanieNotatka,
   ZADANIE_NOTATKA_MAX_LENGTH,
   ZadanieKomentarzPodsumowanie,
@@ -163,6 +165,19 @@ import {
 } from '../shared/zebrania';
 import { randomUUID } from 'crypto';
 import { AppError, type AppErrorCode } from '../shared/app-errors';
+import {
+  POCZTA_MAX_PROB_AI,
+  POCZTA_WSPOLNA,
+  granicaRetencji,
+  type PocztaAiKarta,
+  type PocztaLicznik,
+  type PocztaNowaWiadomosc,
+  type PocztaSkrzynkaStan,
+  type PocztaSkanStan,
+  type PocztaStatus,
+  type PocztaWiadomosc,
+  type PocztaWiadomoscSzczegoly,
+} from '../shared/poczta';
 import { getSupabase, onTableWrite } from './supabaseClient';
 import * as asystentBaza from './asystent/baza';
 import { normalizujLimit as normalizujLimitAsystenta, resolveAsystentModel } from '../shared/asystent/modele';
@@ -261,7 +276,9 @@ const HISTORY_COLS =
   'id, fileName:file_name, bankName:bank_name, converterName:converter_name, status, errorMessage:error_message, inputPath:input_path, outputPath:output_path, convertedAt:converted_at, adresId:adres_id, adresNazwa:adres_nazwa, bookedInDom:booked_in_dom, bookedInDomAt:booked_in_dom_at, bookedInDomBy:booked_in_dom_by';
 const APP_USER_COLS_BASE =
   'id, email, displayName:display_name, firstName:first_name, lastName:last_name, createdAt:created_at';
-const APP_USER_COLS = `${APP_USER_COLS_BASE}, color`;
+const APP_USER_COLS_KOLOR = `${APP_USER_COLS_BASE}, color`;
+const APP_USER_COLS_ZAKRES = `${APP_USER_COLS_KOLOR}, zakres`;
+const APP_USER_COLS = `${APP_USER_COLS_ZAKRES}, pocztaWylaczona:poczta_wylaczona`;
 const SPOTKANIE_TYP_COLS =
   'id, nazwa, kolor, opis, dniNaDokumenty:dni_na_dokumenty, createdAt:created_at';
 const SPOTKANIE_LOKALIZACJA_COLS = 'id, nazwa, adres, opis, createdAt:created_at';
@@ -309,6 +326,25 @@ const ZADANIE_NOTIFIER_COLS =
 const ZADANIE_KOMENTARZ_COLS =
   'id, zadanieId:zadanie_id, autorEmail:autor_email, tresc, mentions, createdAt:created_at';
 const ZADANIE_NOTATKA_COLS = 'id, tresc, autorEmail:autor_email, createdAt:created_at';
+const POCZTA_KOMENTARZ_COLS =
+  'id, wiadomoscId:wiadomosc_id, autorEmail:autor_email, tresc, mentions, createdAt:created_at';
+const POCZTA_COLS =
+  'id, messageId:message_id, uid, uidvalidity, watekId:watek_id, odEmail:od_email, odNazwa:od_nazwa, doAdresy:do_adresy, temat, ' +
+  'dataWiadomosci:data_wiadomosci, zalaczniki, rodzaj, status, przypisanyEmail:przypisany_email, przypisanaPrzez:przypisana_przez, ' +
+  'przypisanaAt:przypisana_at, zadanieId:zadanie_id, adresId:adres_id, adresNazwa:adres_nazwa, zamknietaPrzez:zamknieta_przez, ' +
+  'zamknietaAt:zamknieta_at, skrzynkaKlucz:skrzynka_klucz, skrzynkaNazwa:skrzynka_nazwa, wlascicielEmail:wlasciciel_email, ' +
+  'przeniesionaPrzez:przeniesiona_przez, przeniesionaAt:przeniesiona_at, aiStatus:ai_status, aiProby:ai_proby, aiBlad:ai_blad, aiModel:ai_model, aiAt:ai_at, ai, ' +
+  'maTresc:ma_tresc, createdAt:created_at, updatedAt:updated_at';
+const POCZTA_SKRZYNKA_COLS =
+  'klucz, wlascicielEmail:wlasciciel_email, adres, nazwa, uidvalidity, ostatniUid:ostatni_uid, postepZrobione:postep_zrobione, ' +
+  'postepRazem:postep_razem, ostatniSkanAt:ostatni_skan_at, ostatniSkanKomputer:ostatni_skan_komputer, ' +
+  'ostatniBlad:ostatni_blad, ostatniBladAt:ostatni_blad_at, dzierzawaKlucz:dzierzawa_klucz, ' +
+  'dzierzawaKomputer:dzierzawa_komputer, dzierzawaDo:dzierzawa_do';
+const POCZTA_SKAN_COLS =
+  'skrzynka, dzierzawaKlucz:dzierzawa_klucz, dzierzawaOsoba:dzierzawa_osoba, dzierzawaKomputer:dzierzawa_komputer, ' +
+  'dzierzawaDo:dzierzawa_do, uidvalidity, ostatniUid:ostatni_uid, postepZrobione:postep_zrobione, postepRazem:postep_razem, ' +
+  'ostatniSkanAt:ostatni_skan_at, ostatniSkanOsoba:ostatni_skan_osoba, ostatniSkanKomputer:ostatni_skan_komputer, ' +
+  'ostatniBlad:ostatni_blad, ostatniBladAt:ostatni_blad_at, porzadkiAt:porzadki_at';
 const PODPIS_HISTORIA_COLS =
   'id, signedAt:signed_at, signedBy:signed_by, podmiot, wystawca, numerSeryjny:numer_seryjny, pliki, podpisanych, przerwano';
 const ARCHIWUM_PLIK_COLS =
@@ -374,6 +410,11 @@ function isMissingRelationOrColumn(message: string): boolean {
   return /relation "?[\w.]+"? does not exist|column "?[\w.]+"? does not exist|Could not find the table|Could not find the '?\w+'? column/i.test(
     message,
   );
+}
+
+/** A value for `ilike` that matches itself only: `_`, `%` and `\\` in an address are not wildcards. */
+function likeLiteral(value: string): string {
+  return value.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 /** Two timestamps naming the same instant — Supabase writes `+00:00` where the app writes `Z`. */
@@ -2297,6 +2338,14 @@ class DatabaseService {
     // The colour column arrives with a SQL script run in Supabase. Until it has
     // been run, asking for it would fail — and with it EVERY list of people in the
     // app (the picker, the cards, the greeting) — so read without it instead.
+    // The same for the scope column (supabase/poczta.sql) and the "takes no mail"
+    // flag (supabase/poczta-ai-ulepszenia.sql).
+    if (error && /poczta_wylaczona/i.test(error.message)) {
+      ({ data, error } = await read(APP_USER_COLS_ZAKRES));
+    }
+    if (error && /zakres/i.test(error.message)) {
+      ({ data, error } = await read(APP_USER_COLS_KOLOR));
+    }
     if (error && /color/i.test(error.message)) {
       ({ data, error } = await read(APP_USER_COLS_BASE));
     }
@@ -2337,6 +2386,646 @@ class DatabaseService {
     const hex = typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color) ? color.toLowerCase() : null;
     const { error } = await getSupabase().from('app_users').update({ color: hex }).eq('id', id);
     if (error) throw new Error(`setAppUserColor: ${error.message}`);
+  }
+
+  /** Sets what a person is responsible for (a sentence; empty = nothing said). */
+  async setAppUserZakres(id: string, zakres: string): Promise<void> {
+    const { error } = await getSupabase()
+      .from('app_users')
+      .update({ zakres: String(zakres ?? '').trim().slice(0, 400) })
+      .eq('id', id);
+    if (error) throw new Error(`setAppUserZakres: ${error.message}`);
+    this.invalidateTable('app_users');
+  }
+
+  /** Marks a person who takes no mail: the AI of "Poczta" never proposes them. */
+  async setAppUserPocztaWylaczona(id: string, wylaczona: boolean): Promise<void> {
+    const { error } = await getSupabase().from('app_users').update({ poczta_wylaczona: wylaczona }).eq('id', id);
+    if (error) throw new Error(`setAppUserPocztaWylaczona: ${error.message}`);
+    this.invalidateTable('app_users');
+  }
+
+  // ------------------------------ Poczta ------------------------------
+
+  private static pocztaFromRow(r: any): PocztaWiadomosc {
+    return {
+      ...r,
+      zalaczniki: Array.isArray(r.zalaczniki) ? r.zalaczniki : [],
+      ai: r.ai && typeof r.ai === 'object' ? (r.ai as PocztaAiKarta) : null,
+      maTresc: r.maTresc === true,
+    } as PocztaWiadomosc;
+  }
+
+  /**
+   * The list of the "Poczta" view: every mail still open, and what was closed in
+   * the retention window. The text of a mail is not in it (`getPocztaWiadomosc`).
+   */
+  async getPoczta(): Promise<PocztaWiadomosc[]> {
+    const od = granicaRetencji(new Date());
+    const rows = await fetchAllPaged<any>('getPoczta', (from, to) =>
+      getSupabase()
+        .from('poczta_wiadomosci')
+        .select(POCZTA_COLS)
+        .or(`status.in.(nowa,przypisana),data_wiadomosci.gte.${od}`)
+        .order('data_wiadomosci', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to),
+    );
+    return rows.map(DatabaseService.pocztaFromRow);
+  }
+
+  /**
+   * Every mail of the shared view, for the backup (the list above leaves out what
+   * was closed long ago). A person's private mails never go into a backup file.
+   */
+  async getPocztaWszystkie(): Promise<PocztaWiadomosc[]> {
+    const rows = await fetchAllPaged<any>('getPocztaWszystkie', (from, to) =>
+      getSupabase()
+        .from('poczta_wiadomosci')
+        .select(POCZTA_COLS)
+        .is('wlasciciel_email', null)
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    return rows.map(DatabaseService.pocztaFromRow);
+  }
+
+  /** Mails assigned to a mailbox and still open — what the notifier watches. */
+  async getPocztaPrzypisane(email: string): Promise<PocztaWiadomosc[]> {
+    const { data, error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .select(POCZTA_COLS)
+      .eq('status', 'przypisana')
+      .is('wlasciciel_email', null)
+      .ilike('przypisany_email', likeLiteral(email))
+      .order('przypisana_at', { ascending: false })
+      .limit(200);
+    if (error) throw new Error(`getPocztaPrzypisane: ${error.message}`);
+    return (data ?? []).map(DatabaseService.pocztaFromRow);
+  }
+
+  /**
+   * Three numbers for the sidebar badge: shared mails nobody has looked at, mails
+   * given to this person, and this person's own mailboxes' mails not looked at.
+   */
+  async getPocztaLicznik(email: string): Promise<PocztaLicznik> {
+    const count = async (build: (q: any) => any): Promise<number> => {
+      const { count: n, error } = await build(
+        getSupabase().from('poczta_wiadomosci').select('id', { count: 'exact', head: true }),
+      );
+      if (error) throw new Error(`getPocztaLicznik: ${error.message}`);
+      return n ?? 0;
+    };
+    // "Spam" (new mails the AI found to need no action) is not waiting for anybody: it is not counted.
+    const [nowe, spamWspolne, moje, osobiste, spamOsobiste] = await Promise.all([
+      count((q) => q.eq('status', 'nowa').is('wlasciciel_email', null)),
+      count((q) => q.eq('status', 'nowa').is('wlasciciel_email', null).eq('ai->>wymagaDzialania', 'false')),
+      count((q) => q.eq('status', 'przypisana').is('wlasciciel_email', null).ilike('przypisany_email', likeLiteral(email))),
+      count((q) => q.eq('status', 'nowa').ilike('wlasciciel_email', likeLiteral(email))),
+      count((q) => q.eq('status', 'nowa').ilike('wlasciciel_email', likeLiteral(email)).eq('ai->>wymagaDzialania', 'false')),
+    ]);
+    return { nowe: Math.max(0, nowe - spamWspolne), moje, osobiste: Math.max(0, osobiste - spamOsobiste) };
+  }
+
+  /** The mails with these ids (no text) — what a notification about a comment needs. */
+  async getPocztaByIds(ids: number[]): Promise<PocztaWiadomosc[]> {
+    const out: PocztaWiadomosc[] = [];
+    for (const slice of DatabaseService.chunk([...new Set(ids)], 100)) {
+      const { data, error } = await getSupabase().from('poczta_wiadomosci').select(POCZTA_COLS).in('id', slice);
+      if (error) throw new Error(`getPocztaByIds: ${error.message}`);
+      out.push(...(data ?? []).map(DatabaseService.pocztaFromRow));
+    }
+    return out;
+  }
+
+  /**
+   * Whether `poczta_wiadomosci.zalaczniki_tekst` exists (supabase/poczta-ai-ulepszenia.sql).
+   * Until the script is run, asking for it would fail the scan and every opened
+   * mail, so the first such error turns it off for the session.
+   */
+  private pocztaZalacznikiTekstJest = true;
+
+  private static brakZalacznikiTekst(error: { message?: string } | null | undefined): boolean {
+    return !!error && /zalaczniki_tekst/i.test(error.message ?? '');
+  }
+
+  /** A mail row with its text (and, when the column exists, its PDF attachments' text). */
+  private static pocztaSzczegolyFromRow(row: any): PocztaWiadomoscSzczegoly {
+    return {
+      ...DatabaseService.pocztaFromRow(row),
+      trescTekst: row.trescTekst ?? null,
+      zalacznikiTekst: row.zalacznikiTekst ?? null,
+    };
+  }
+
+  /** Runs a read of mails with their text, without the PDF text column when it does not exist yet. */
+  private async pocztaZTrescia<T extends { error: { message?: string } | null }>(
+    run: (cols: string) => PromiseLike<T>,
+  ): Promise<T> {
+    if (this.pocztaZalacznikiTekstJest) {
+      const res = await run(`${POCZTA_COLS}, trescTekst:tresc_tekst, zalacznikiTekst:zalaczniki_tekst`);
+      if (!DatabaseService.brakZalacznikiTekst(res.error)) return res;
+      this.pocztaZalacznikiTekstJest = false;
+    }
+    return run(`${POCZTA_COLS}, trescTekst:tresc_tekst`);
+  }
+
+  async getPocztaWiadomosc(id: number): Promise<PocztaWiadomoscSzczegoly | null> {
+    const { data, error } = await this.pocztaZTrescia((cols) =>
+      getSupabase().from('poczta_wiadomosci').select(cols).eq('id', id).maybeSingle(),
+    );
+    if (error) throw new Error(`getPocztaWiadomosc: ${error.message}`);
+    if (!data) return null;
+    return DatabaseService.pocztaSzczegolyFromRow(data);
+  }
+
+  /**
+   * The mails of one thread, oldest first, with their text (`przed`: only those
+   * older than this mail). `skrzynkaKlucz`: only that mailbox's mails — a thread
+   * of the shared mailbox never pulls in somebody's private copy of it.
+   */
+  async getPocztaWatek(watekId: string, przedId?: number, skrzynkaKlucz?: string): Promise<PocztaWiadomoscSzczegoly[]> {
+    const { data, error } = await this.pocztaZTrescia((cols) => {
+      let q = getSupabase()
+        .from('poczta_wiadomosci')
+        .select(cols)
+        .eq('watek_id', watekId)
+        .order('data_wiadomosci', { ascending: true })
+        .limit(50);
+      if (przedId != null) q = q.lt('id', przedId);
+      if (skrzynkaKlucz) q = q.eq('skrzynka_klucz', skrzynkaKlucz);
+      return q;
+    });
+    if (error) throw new Error(`getPocztaWatek: ${error.message}`);
+    return (data ?? []).map(DatabaseService.pocztaSzczegolyFromRow);
+  }
+
+  /**
+   * Stores a mail the scan just read. The unique (mailbox, `message_id`) is the safety net:
+   * a mail that is already there (a second computer, a re-read after a changed
+   * UIDVALIDITY) is not stored again — returns null then, so nobody pays the AI
+   * for it twice. Automatic mails are stored closed and never analysed.
+   */
+  async addPocztaWiadomosc(m: PocztaNowaWiadomosc): Promise<PocztaWiadomosc | null> {
+    const automatyczna = m.rodzaj === 'automatyczna';
+    const now = new Date().toISOString();
+    const zalacznikiTekst = m.zalacznikiTekst ? { zalaczniki_tekst: m.zalacznikiTekst } : {};
+    const zapisz = (zTekstemZalacznikow: boolean) => getSupabase()
+      .from('poczta_wiadomosci')
+      .upsert(
+        {
+          message_id: m.messageId,
+          skrzynka_klucz: m.skrzynkaKlucz ?? POCZTA_WSPOLNA,
+          skrzynka_nazwa: m.skrzynkaNazwa ?? null,
+          wlasciciel_email: m.wlascicielEmail ? m.wlascicielEmail.trim().toLowerCase() : null,
+          uid: m.uid,
+          uidvalidity: m.uidvalidity,
+          watek_id: m.watekId,
+          od_email: m.odEmail,
+          od_nazwa: m.odNazwa,
+          do_adresy: m.doAdresy,
+          temat: m.temat,
+          data_wiadomosci: m.dataWiadomosci,
+          tresc_tekst: m.trescTekst,
+          ...(zTekstemZalacznikow ? zalacznikiTekst : {}),
+          zalaczniki: m.zalaczniki,
+          rodzaj: m.rodzaj,
+          status: automatyczna ? 'automatyczna' : 'nowa',
+          ai_status: automatyczna ? 'pominieta' : 'oczekuje',
+          ...(automatyczna ? { zamknieta_at: now, zamknieta_przez: 'system' } : {}),
+        },
+        { onConflict: 'skrzynka_klucz,message_id', ignoreDuplicates: true },
+      )
+      .select(POCZTA_COLS);
+    let { data, error } = await zapisz(this.pocztaZalacznikiTekstJest);
+    // The PDF text column not there yet (poczta-ai-ulepszenia.sql): the mail is stored without it.
+    if (DatabaseService.brakZalacznikiTekst(error)) {
+      this.pocztaZalacznikiTekstJest = false;
+      ({ data, error } = await zapisz(false));
+    }
+    if (error) throw new Error(`addPocztaWiadomosc: ${error.message}`);
+    const row = (data ?? [])[0];
+    return row ? DatabaseService.pocztaFromRow(row) : null;
+  }
+
+  /**
+   * Mails saved but not analysed yet (the AI was unreachable, the night came) —
+   * oldest first, of one mailbox: each scan analyses what it read, a person's own
+   * mails on that person's computer only.
+   */
+  async getPocztaDoAnalizy(limit: number, skrzynkaKlucz: string = POCZTA_WSPOLNA): Promise<PocztaWiadomoscSzczegoly[]> {
+    const { data, error } = await this.pocztaZTrescia((cols) =>
+      getSupabase()
+        .from('poczta_wiadomosci')
+        .select(cols)
+        .eq('ai_status', 'oczekuje')
+        .eq('rodzaj', 'zwykla')
+        // A mail restored from a backup has no text: there is nothing to analyse.
+        .eq('ma_tresc', true)
+        .eq('skrzynka_klucz', skrzynkaKlucz)
+        .lt('ai_proby', POCZTA_MAX_PROB_AI)
+        .order('data_wiadomosci', { ascending: true })
+        .limit(limit),
+    );
+    if (error) throw new Error(`getPocztaDoAnalizy: ${error.message}`);
+    return (data ?? []).map(DatabaseService.pocztaSzczegolyFromRow);
+  }
+
+  /**
+   * The AI's card of the shared mailbox's copy of a mail (same Message-ID), when
+   * it has one: the same mail in a person's own mailbox (they were in CC) takes
+   * it instead of paying for a second analysis.
+   */
+  async getPocztaKartaWspolna(messageId: string): Promise<{ ai: PocztaAiKarta; aiModel: string | null } | null> {
+    const { data, error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .select('ai, aiModel:ai_model')
+      .eq('skrzynka_klucz', POCZTA_WSPOLNA)
+      .eq('message_id', messageId)
+      .eq('ai_status', 'gotowe')
+      .maybeSingle();
+    if (error) throw new Error(`getPocztaKartaWspolna: ${error.message}`);
+    const row = data as { ai: unknown; aiModel: string | null } | null;
+    return row?.ai && typeof row.ai === 'object' ? { ai: row.ai as PocztaAiKarta, aiModel: row.aiModel ?? null } : null;
+  }
+
+  /**
+   * The AI's card for a mail; the community it names is filled in unless a person
+   * chose one. That second write lands only where the community is still empty,
+   * so a choice made while the model was answering is never overwritten.
+   */
+  async setPocztaAnaliza(id: number, karta: PocztaAiKarta, model: string, adresNazwa: string | null): Promise<void> {
+    const { data, error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .update({
+        ai: karta,
+        ai_status: 'gotowe',
+        ai_model: model,
+        ai_blad: null,
+        ai_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .select('id');
+    if (error) throw new Error(`setPocztaAnaliza: ${error.message}`);
+    if ((data ?? []).length === 0 || karta.adresId == null) return;
+    const { error: adresError } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .update({ adres_id: karta.adresId, adres_nazwa: adresNazwa })
+      .eq('id', id)
+      .is('adres_id', null);
+    if (adresError) throw new Error(`setPocztaAnaliza (wspólnota): ${adresError.message}`);
+  }
+
+  /** An analysis that failed: counted, and given up on after `POCZTA_MAX_PROB_AI` tries. */
+  async setPocztaAnalizaBlad(id: number, message: string): Promise<void> {
+    const { data, error: readError } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .select('ai_proby')
+      .eq('id', id)
+      .maybeSingle();
+    if (readError) throw new Error(`setPocztaAnalizaBlad (odczyt): ${readError.message}`);
+    if (!data) return;
+    const proby = ((data as { ai_proby: number }).ai_proby ?? 0) + 1;
+    const { error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .update({
+        ai_proby: proby,
+        ai_status: proby >= POCZTA_MAX_PROB_AI ? 'blad' : 'oczekuje',
+        ai_blad: message.slice(0, 500),
+      })
+      .eq('id', id);
+    if (error) throw new Error(`setPocztaAnalizaBlad: ${error.message}`);
+  }
+
+  /** Puts a mail back in the queue of the AI (after a failure the person wants retried). */
+  async resetPocztaAnalizy(id: number): Promise<void> {
+    const { error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .update({ ai_status: 'oczekuje', ai_proby: 0, ai_blad: null })
+      .eq('id', id)
+      .eq('rodzaj', 'zwykla');
+    if (error) throw new Error(`resetPocztaAnalizy: ${error.message}`);
+  }
+
+  /**
+   * Changes a mail's state. The screen's version (`expectedUpdatedAt`) must still
+   * be the stored one, and the write itself lands only on that version — a mail
+   * somebody else took or closed meanwhile is refused with `pocztaConflict`.
+   * `from`: the statuses the change is allowed from (anything else = conflict).
+   */
+  private async pocztaZmien(
+    id: number,
+    values: Record<string, unknown>,
+    expectedUpdatedAt: string | null,
+    from?: readonly PocztaStatus[],
+    opcje: { tylkoWspolna?: boolean; tylkoOsobista?: boolean } = {},
+  ): Promise<PocztaWiadomosc> {
+    const { data: before, error: readError } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .select('status, updated_at, wlasciciel_email')
+      .eq('id', id)
+      .maybeSingle();
+    if (readError) throw new Error(`pocztaZmien (odczyt): ${readError.message}`);
+    if (!before) throw new AppError('pocztaGone');
+    const stored = before as { status: PocztaStatus; updated_at: string; wlasciciel_email: string | null };
+    const osobista = (stored.wlasciciel_email ?? '').trim() !== '';
+    if (
+      (expectedUpdatedAt && !sameInstant(expectedUpdatedAt, stored.updated_at)) ||
+      (from && !from.includes(stored.status)) ||
+      (opcje.tylkoWspolna && osobista) ||
+      (opcje.tylkoOsobista && !osobista)
+    ) {
+      throw new AppError('pocztaConflict');
+    }
+    const { data: written, error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .update({ ...values, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('updated_at', stored.updated_at)
+      .select(POCZTA_COLS);
+    if (error) throw new Error(`pocztaZmien: ${error.message}`);
+    if (!written || written.length === 0) throw new AppError('pocztaConflict');
+    return DatabaseService.pocztaFromRow(written[0]);
+  }
+
+  /** Gives a mail to a person (or takes it back with null). */
+  async przypiszPoczte(id: number, email: string | null, expectedUpdatedAt: string, by: string): Promise<PocztaWiadomosc> {
+    const mailbox = (email ?? '').trim().toLowerCase();
+    return this.pocztaZmien(
+      id,
+      mailbox
+        ? { status: 'przypisana', przypisany_email: mailbox, przypisana_przez: by, przypisana_at: new Date().toISOString() }
+        : { status: 'nowa', przypisany_email: null, przypisana_przez: null, przypisana_at: null },
+      expectedUpdatedAt,
+      ['nowa', 'przypisana'],
+      // A private mail cannot be handed to somebody who cannot see it: it is moved to the shared view first.
+      { tylkoWspolna: true },
+    );
+  }
+
+  /**
+   * Moves a private mail to the shared view: from now on everybody sees it (and its
+   * AI card and text) and anybody can take it. Only its owner can — the row is
+   * invisible to everybody else. The mail keeps the mailbox it sits in.
+   */
+  async przeniesPoczteDoWspolnej(id: number, expectedUpdatedAt: string, by: string): Promise<PocztaWiadomosc> {
+    return this.pocztaZmien(
+      id,
+      { wlasciciel_email: null, przeniesiona_przez: by, przeniesiona_at: new Date().toISOString() },
+      expectedUpdatedAt,
+      ['nowa', 'zalatwiona', 'bez_akcji', 'automatyczna'],
+      { tylkoOsobista: true },
+    );
+  }
+
+  /** Closes a mail as handled or as needing no action. */
+  async zamknijPoczte(
+    id: number,
+    status: 'zalatwiona' | 'bez_akcji',
+    expectedUpdatedAt: string,
+    by: string,
+  ): Promise<PocztaWiadomosc> {
+    if (status !== 'zalatwiona' && status !== 'bez_akcji') throw new Error('zamknijPoczte: bad status');
+    return this.pocztaZmien(
+      id,
+      { status, zamknieta_przez: by, zamknieta_at: new Date().toISOString() },
+      expectedUpdatedAt,
+      ['nowa', 'przypisana'],
+    );
+  }
+
+  /** Brings a closed mail back to the queue (a task it became stays, linked only by this mail). */
+  async otworzPoczte(id: number, expectedUpdatedAt: string): Promise<PocztaWiadomosc> {
+    return this.pocztaZmien(
+      id,
+      { status: 'nowa', zamknieta_przez: null, zamknieta_at: null, zadanie_id: null, przypisany_email: null, przypisana_przez: null, przypisana_at: null },
+      expectedUpdatedAt,
+      ['zalatwiona', 'bez_akcji', 'zadanie'],
+    );
+  }
+
+  /**
+   * Ties a mail to a task (new or existing) and closes it. `zadaniePrzypisany` is
+   * the task's assignee: the mail takes that person over, so a mail with an
+   * assigned task stays in the "Assigned" / "Mine" filters (the status leaves
+   * 'przypisana', the owner does not). Without one, the mail keeps its own owner.
+   */
+  async powiazPoczteZZadaniem(
+    id: number,
+    zadanieId: number,
+    expectedUpdatedAt: string | null,
+    by: string,
+    zadaniePrzypisany: string | null = null,
+  ): Promise<PocztaWiadomosc> {
+    const owner = (zadaniePrzypisany ?? '').trim().toLowerCase();
+    return this.pocztaZmien(
+      id,
+      {
+        status: 'zadanie',
+        zadanie_id: zadanieId,
+        zamknieta_przez: by,
+        zamknieta_at: new Date().toISOString(),
+        ...(owner ? { przypisany_email: owner, przypisana_przez: by, przypisana_at: new Date().toISOString() } : {}),
+      },
+      expectedUpdatedAt,
+      ['nowa', 'przypisana'],
+    );
+  }
+
+  /** The person's own choice of the community a mail is about (null clears it). */
+  async setPocztaAdres(id: number, adresId: number | null, adresNazwa: string | null): Promise<void> {
+    const { error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .update({ adres_id: adresId, adres_nazwa: adresId == null ? null : adresNazwa, updated_at: new Date().toISOString() })
+      .eq('id', id);
+    if (error) throw new Error(`setPocztaAdres: ${error.message}`);
+  }
+
+  /** Closes many open mails at once as "no action". Returns how many were still open. */
+  async zamknijPoczteHurtem(ids: number[], by: string): Promise<number> {
+    let closed = 0;
+    for (const slice of DatabaseService.chunk(ids.filter((i) => Number.isInteger(i)), 200)) {
+      const { data, error } = await getSupabase()
+        .from('poczta_wiadomosci')
+        .update({ status: 'bez_akcji', zamknieta_przez: by, zamknieta_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+        .in('id', slice)
+        .in('status', ['nowa', 'przypisana'])
+        .select('id');
+      if (error) throw new Error(`zamknijPoczteHurtem: ${error.message}`);
+      closed += (data ?? []).length;
+    }
+    return closed;
+  }
+
+  /**
+   * Deletes the given mails for good — only those still spam (new, and the AI
+   * found they need nothing), so a mail somebody took meanwhile is kept. The
+   * scan reads on from the UID watermark, so a deleted mail does not come back.
+   */
+  async usunSpamPoczty(ids: number[]): Promise<number> {
+    let deleted = 0;
+    for (const slice of DatabaseService.chunk(ids.filter((i) => Number.isInteger(i)), 200)) {
+      const { data, error } = await getSupabase()
+        .from('poczta_wiadomosci')
+        .delete()
+        .in('id', slice)
+        .eq('status', 'nowa')
+        .eq('ai->>wymagaDzialania', 'false')
+        .select('id');
+      if (error) throw new Error(`usunSpamPoczty: ${error.message}`);
+      deleted += (data ?? []).length;
+    }
+    return deleted;
+  }
+
+  // The scan: one row, one lease (supabase/poczta.sql).
+
+  async getPocztaSkan(): Promise<PocztaSkanStan> {
+    const { data, error } = await getSupabase().from('poczta_skan').select(POCZTA_SKAN_COLS).eq('id', 1).maybeSingle();
+    if (error) throw new Error(`getPocztaSkan: ${error.message}`);
+    return (data ?? {
+      skrzynka: null, dzierzawaKlucz: null, dzierzawaOsoba: null, dzierzawaKomputer: null, dzierzawaDo: null,
+      uidvalidity: null, ostatniUid: null, postepZrobione: 0, postepRazem: 0, ostatniSkanAt: null,
+      ostatniSkanOsoba: null, ostatniSkanKomputer: null, ostatniBlad: null, ostatniBladAt: null, porzadkiAt: null,
+    }) as unknown as PocztaSkanStan;
+  }
+
+  /** Takes or renews the lease, by the server's clock. True = it is this app's now. */
+  async przejmijSkanPoczty(klucz: string, osoba: string, komputer: string, sekundy: number): Promise<boolean> {
+    const { data, error } = await getSupabase().rpc('poczta_przejmij_skan', {
+      p_klucz: klucz,
+      p_osoba: osoba,
+      p_komputer: komputer,
+      p_sekundy: sekundy,
+    });
+    if (error) throw new Error(`przejmijSkanPoczty: ${error.message}`);
+    return data === true;
+  }
+
+  async zwolnijSkanPoczty(klucz: string): Promise<void> {
+    const { error } = await getSupabase().rpc('poczta_zwolnij_skan', { p_klucz: klucz });
+    if (error) throw new Error(`zwolnijSkanPoczty: ${error.message}`);
+  }
+
+  /** Moves the scan's watermark / progress / status. Only the keys given are written. */
+  async zapiszSkanPoczty(patch: Partial<Record<keyof PocztaSkanStan, unknown>>): Promise<void> {
+    const columns: Partial<Record<keyof PocztaSkanStan, string>> = {
+      skrzynka: 'skrzynka', uidvalidity: 'uidvalidity', ostatniUid: 'ostatni_uid', postepZrobione: 'postep_zrobione',
+      postepRazem: 'postep_razem', ostatniSkanAt: 'ostatni_skan_at', ostatniSkanOsoba: 'ostatni_skan_osoba',
+      ostatniSkanKomputer: 'ostatni_skan_komputer', ostatniBlad: 'ostatni_blad', ostatniBladAt: 'ostatni_blad_at',
+      porzadkiAt: 'porzadki_at',
+    };
+    const values: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch)) {
+      const column = columns[key as keyof PocztaSkanStan];
+      if (column) values[column] = value;
+    }
+    if (Object.keys(values).length === 0) return;
+    const { error } = await getSupabase().from('poczta_skan').update(values).eq('id', 1);
+    if (error) throw new Error(`zapiszSkanPoczty: ${error.message}`);
+  }
+
+  // A person's own mailboxes: the watermark of each, visible to its owner only.
+
+  async getPocztaSkrzynkiOsobiste(email: string): Promise<PocztaSkrzynkaStan[]> {
+    const { data, error } = await getSupabase()
+      .from('poczta_skrzynki')
+      .select(POCZTA_SKRZYNKA_COLS)
+      .ilike('wlasciciel_email', likeLiteral(email));
+    if (error) throw new Error(`getPocztaSkrzynkiOsobiste: ${error.message}`);
+    return (data ?? []) as unknown as PocztaSkrzynkaStan[];
+  }
+
+  async getPocztaSkrzynkaOsobista(klucz: string): Promise<PocztaSkrzynkaStan | null> {
+    const { data, error } = await getSupabase()
+      .from('poczta_skrzynki')
+      .select(POCZTA_SKRZYNKA_COLS)
+      .eq('klucz', klucz)
+      .maybeSingle();
+    if (error) throw new Error(`getPocztaSkrzynkaOsobista: ${error.message}`);
+    return (data as unknown as PocztaSkrzynkaStan | null) ?? null;
+  }
+
+  /** Creates the mailbox's row, or only refreshes its label when it is there already. */
+  async zapewnijPocztaSkrzynkeOsobista(klucz: string, wlasciciel: string, adres: string, nazwa: string): Promise<void> {
+    const { error } = await getSupabase()
+      .from('poczta_skrzynki')
+      .upsert(
+        { klucz, wlasciciel_email: wlasciciel.trim().toLowerCase(), adres: adres.trim().toLowerCase(), nazwa: nazwa.trim() },
+        { onConflict: 'klucz' },
+      );
+    if (error) throw new Error(`zapewnijPocztaSkrzynkeOsobista: ${error.message}`);
+  }
+
+  /** Takes or renews the lease on reading one personal mailbox, by the server's clock. True = it is this app's now. */
+  async przejmijSkrzynkeOsobista(skrzynka: string, klucz: string, komputer: string, sekundy: number): Promise<boolean> {
+    const { data, error } = await getSupabase().rpc('poczta_przejmij_skrzynke', {
+      p_skrzynka: skrzynka,
+      p_klucz: klucz,
+      p_komputer: komputer,
+      p_sekundy: sekundy,
+    });
+    if (error) throw new Error(`przejmijSkrzynkeOsobista: ${error.message}`);
+    return data === true;
+  }
+
+  async zwolnijSkrzynkeOsobista(skrzynka: string, klucz: string): Promise<void> {
+    const { error } = await getSupabase().rpc('poczta_zwolnij_skrzynke', { p_skrzynka: skrzynka, p_klucz: klucz });
+    if (error) throw new Error(`zwolnijSkrzynkeOsobista: ${error.message}`);
+  }
+
+  /** Moves a personal mailbox's watermark / progress / status. Only the keys given are written. */
+  async zapiszPocztaSkrzynkeOsobista(klucz: string, patch: Partial<Record<keyof PocztaSkanStan, unknown>>): Promise<void> {
+    const columns: Partial<Record<keyof PocztaSkanStan, string>> = {
+      uidvalidity: 'uidvalidity', ostatniUid: 'ostatni_uid', postepZrobione: 'postep_zrobione', postepRazem: 'postep_razem',
+      ostatniSkanAt: 'ostatni_skan_at', ostatniSkanKomputer: 'ostatni_skan_komputer', ostatniBlad: 'ostatni_blad',
+      ostatniBladAt: 'ostatni_blad_at',
+    };
+    const values: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(patch)) {
+      const column = columns[key as keyof PocztaSkanStan];
+      if (column) values[column] = value;
+    }
+    if (Object.keys(values).length === 0) return;
+    const { error } = await getSupabase().from('poczta_skrzynki').update(values).eq('klucz', klucz);
+    if (error) throw new Error(`zapiszPocztaSkrzynkeOsobista: ${error.message}`);
+  }
+
+  /**
+   * A mailbox is detached: its row goes, and so do its mails that are still
+   * private. What was moved to the shared view stays (it is the team's now).
+   * Returns how many private mails were deleted.
+   */
+  async usunPocztaSkrzynkeOsobista(klucz: string, wlasciciel: string): Promise<number> {
+    const { data, error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .delete()
+      .eq('skrzynka_klucz', klucz)
+      .ilike('wlasciciel_email', likeLiteral(wlasciciel))
+      .select('id');
+    if (error) throw new Error(`usunPocztaSkrzynkeOsobista (wiadomosci): ${error.message}`);
+    const { error: rowError } = await getSupabase().from('poczta_skrzynki').delete().eq('klucz', klucz);
+    if (rowError) throw new Error(`usunPocztaSkrzynkeOsobista: ${rowError.message}`);
+    return (data ?? []).length;
+  }
+
+  /** Drops the text of mails closed more than the retention ago. Returns how many. */
+  async usunTrescStarejPoczty(): Promise<number> {
+    // The PDF attachments' text goes with the mail's own (it is read only next to it).
+    const usun = (zTekstemZalacznikow: boolean) =>
+      getSupabase()
+        .from('poczta_wiadomosci')
+        .update(zTekstemZalacznikow ? { tresc_tekst: null, zalaczniki_tekst: null } : { tresc_tekst: null })
+        .lt('zamknieta_at', granicaRetencji(new Date()))
+        .not('tresc_tekst', 'is', null)
+        .select('id');
+    let { data, error } = await usun(this.pocztaZalacznikiTekstJest);
+    if (DatabaseService.brakZalacznikiTekst(error)) {
+      this.pocztaZalacznikiTekstJest = false;
+      ({ data, error } = await usun(false));
+    }
+    if (error) throw new Error(`usunTrescStarejPoczty: ${error.message}`);
+    return (data ?? []).length;
   }
 
   async getSpotkaniaTypy(): Promise<SpotkanieTyp[]> {
@@ -2602,6 +3291,29 @@ class DatabaseService {
   }
 
   /**
+   * Open mails of the shared mailbox per person (lower-cased email): the ones assigned to them plus the
+   * new ones the AI proposed to them — what "spread the work evenly" counts.
+   */
+  async getPocztaObciazenie(): Promise<Record<string, number>> {
+    const rows = await fetchAllPaged<any>('getPocztaObciazenie', (from, to) =>
+      getSupabase()
+        .from('poczta_wiadomosci')
+        .select('status, przypisanyEmail:przypisany_email, proponowany:ai->>proponowanyEmail, wymaga:ai->>wymagaDzialania')
+        .is('wlasciciel_email', null)
+        .in('status', ['nowa', 'przypisana'])
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    const out: Record<string, number> = {};
+    for (const r of rows) {
+      const raw = r.status === 'przypisana' ? r.przypisanyEmail : r.wymaga === 'true' ? r.proponowany : '';
+      const who = String(raw ?? '').trim().toLowerCase();
+      if (who) out[who] = (out[who] ?? 0) + 1;
+    }
+    return out;
+  }
+
+  /**
    * The cards assigned to one mailbox, without their description and files —
    * what the notifier compares every minute, instead of the whole board.
    */
@@ -2858,7 +3570,37 @@ class DatabaseService {
     if (readError) throw new Error(`deleteZadanie (odczyt): ${readError.message}`);
     const { error } = await getSupabase().from('zadania').delete().eq('id', id);
     if (error) throw new Error(`deleteZadanie: ${error.message}`);
+    // The foreign key only nulls `poczta_wiadomosci.zadanie_id`; the mails that
+    // became this task must come back to the queue too.
+    await this.otworzOsieroconePoczte().catch(() => undefined);
     await removeAttachments(DatabaseService.zalacznikPaths(before?.zalaczniki));
+  }
+
+  /**
+   * A mail whose task no longer exists (deleted here, by an older build or in the
+   * cloud: the foreign key leaves `zadanie_id` null but the status says "zadanie")
+   * goes back to the queue, as if it had been reopened. A mail is never linked
+   * with status and id apart (`powiazPoczteZZadaniem` sets both), so this only
+   * ever matches a deleted task. Returns how many mails it brought back.
+   */
+  async otworzOsieroconePoczte(): Promise<number> {
+    const { data, error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .update({
+        status: 'nowa',
+        zamknieta_przez: null,
+        zamknieta_at: null,
+        zadanie_id: null,
+        przypisany_email: null,
+        przypisana_przez: null,
+        przypisana_at: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('status', 'zadanie')
+      .is('zadanie_id', null)
+      .select('id');
+    if (error) throw new Error(`otworzOsieroconePoczte: ${error.message}`);
+    return (data ?? []).length;
   }
 
   /**
@@ -3025,6 +3767,96 @@ class DatabaseService {
     if (!data || data.length === 0) {
       throw new AppError('commentNotDeletable');
     }
+  }
+
+  /* ------------------------ Poczta: komentarze ------------------------ */
+
+  private static pocztaKomentarzFromRow(r: any): PocztaKomentarz {
+    return {
+      ...r,
+      autorEmail: r.autorEmail ?? '',
+      mentions: Array.isArray(r.mentions) ? (r.mentions as string[]) : [],
+    } as PocztaKomentarz;
+  }
+
+  /** One mail's conversation, oldest first. */
+  async getPocztaKomentarze(wiadomoscId: number): Promise<PocztaKomentarz[]> {
+    const rows = await fetchAllPaged<any>('getPocztaKomentarze', (from, to) =>
+      getSupabase()
+        .from('poczta_komentarze')
+        .select(POCZTA_KOMENTARZ_COLS)
+        .eq('wiadomosc_id', wiadomoscId)
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    return rows.map(DatabaseService.pocztaKomentarzFromRow);
+  }
+
+  /** Every comment under the shared mails — for the backup. */
+  async getPocztaKomentarzeWszystkie(): Promise<PocztaKomentarz[]> {
+    const rows = await fetchAllPaged<any>('getPocztaKomentarzeWszystkie', (from, to) =>
+      getSupabase()
+        .from('poczta_komentarze')
+        .select(`${POCZTA_KOMENTARZ_COLS}, poczta_wiadomosci!inner(wlasciciel_email)`)
+        .is('poczta_wiadomosci.wlasciciel_email', null)
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    return rows.map(({ poczta_wiadomosci: _mail, ...k }) => DatabaseService.pocztaKomentarzFromRow(k));
+  }
+
+  /** Comments newer than `afterId`, oldest first — the notifier's cursor (ids only grow). */
+  async getPocztaKomentarzeAfter(afterId: number): Promise<PocztaKomentarz[]> {
+    const rows = await fetchAllPaged<any>('getPocztaKomentarzeAfter', (from, to) =>
+      getSupabase()
+        .from('poczta_komentarze')
+        .select(POCZTA_KOMENTARZ_COLS)
+        .gt('id', afterId)
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    return rows.map(DatabaseService.pocztaKomentarzFromRow);
+  }
+
+  /** Id of the newest comment, or 0 when there is none — where a first poll starts from. */
+  async getLatestPocztaKomentarzId(): Promise<number> {
+    const { data, error } = await getSupabase()
+      .from('poczta_komentarze')
+      .select('id')
+      .order('id', { ascending: false })
+      .limit(1);
+    if (error) throw new Error(`getLatestPocztaKomentarzId: ${error.message}`);
+    return (data?.[0] as { id: number } | undefined)?.id ?? 0;
+  }
+
+  async addPocztaKomentarz(input: PocztaKomentarzInput, autorEmail: string): Promise<PocztaKomentarz> {
+    const tresc = (input.tresc ?? '').trim();
+    if (!tresc) throw new AppError('commentEmpty');
+    if (tresc.length > ZADANIE_KOMENTARZ_MAX_LENGTH) throw new AppError('commentTooLong');
+    if (!autorEmail) throw new AppError('notSignedIn');
+    const { data, error } = await getSupabase()
+      .from('poczta_komentarze')
+      .insert({
+        wiadomosc_id: input.wiadomoscId,
+        autor_email: autorEmail,
+        tresc,
+        mentions: DatabaseService.komentarzMentions(input.mentions),
+      })
+      .select(POCZTA_KOMENTARZ_COLS)
+      .single();
+    return DatabaseService.pocztaKomentarzFromRow(unwrap(data, error, 'addPocztaKomentarz'));
+  }
+
+  /** Only the author's own comment — the filter is the rule, and a filter that matched nothing is said out loud. */
+  async deletePocztaKomentarz(id: number, autorEmail: string): Promise<void> {
+    const { data, error } = await getSupabase()
+      .from('poczta_komentarze')
+      .delete()
+      .eq('id', id)
+      .eq('autor_email', autorEmail)
+      .select('id');
+    if (error) throw new Error(`deletePocztaKomentarz: ${error.message}`);
+    if (!data || data.length === 0) throw new AppError('commentNotDeletable');
   }
 
   /* --------------------- Zadania: przypięte notatki --------------------- */
@@ -6987,6 +7819,8 @@ class DatabaseService {
       asystentRozmowy,
       asystentZuzycie,
       asystentUstawienia,
+      pocztaWiadomosci,
+      pocztaKomentarze,
     ] = await Promise.all([
       this.getAllBanks(),
       this.getAllKontrahenci(),
@@ -7035,6 +7869,8 @@ class DatabaseService {
       optionalSection('asystentRozmowy', () => asystentBaza.wszystkieRozmowy()),
       optionalSection('asystentZuzycie', () => asystentBaza.caleZuzycie()),
       optionalSection('asystentUstawienia', () => asystentBaza.wierszUstawien()),
+      optionalSection('pocztaWiadomosci', () => this.getPocztaWszystkie()),
+      optionalSection('pocztaKomentarze', () => this.getPocztaKomentarzeWszystkie()),
     ]);
     return {
       format: 'filefunky-backup',
@@ -7089,6 +7925,8 @@ class DatabaseService {
         asystentRozmowy,
         asystentZuzycie,
         asystentUstawienia,
+        pocztaWiadomosci,
+        pocztaKomentarze,
         // The `app_users` ROWS are deliberately absent: they mirror the Supabase
         // auth accounts, rebuilt by a trigger, not data this app authors — and
         // the participants stored on each meeting carry their own snapshot. The
@@ -7096,12 +7934,17 @@ class DatabaseService {
         // them, so they travel keyed by mailbox. Accounts nobody has named carry
         // nothing worth restoring, hence the filter.
         appUserNames: appUsers
-          .filter(u => (u.firstName ?? '') !== '' || (u.lastName ?? '') !== '' || !!u.color)
+          .filter(
+            u => (u.firstName ?? '') !== '' || (u.lastName ?? '') !== '' || !!u.color || !!u.zakres || u.pocztaWylaczona === true,
+          )
           .map((u): AppUserName => ({
             email: u.email,
             firstName: u.firstName,
             lastName: u.lastName,
             color: u.color ?? null,
+            zakres: u.zakres ?? '',
+            // Only once the column exists: a backup taken before says nothing about it.
+            ...(typeof u.pocztaWylaczona === 'boolean' ? { pocztaWylaczona: u.pocztaWylaczona } : {}),
           })),
         settings: this.settingsForExport(),
       },
@@ -7966,6 +8809,80 @@ class DatabaseService {
           : [],
       );
     }
+    // Mails of the shared mailbox: what was done with each and the AI's card —
+    // not the text. A task link the backup cannot back is dropped (the mail stays,
+    // unlinked); a community by id, else by the name kept on the row.
+    if (d.pocztaWiadomosci) {
+      const ids = idsOf(d.pocztaWiadomosci);
+      const zadaniaIds = new Set(idsOf(d.zadania ?? []));
+      const STATUSY = ['nowa', 'przypisana', 'zadanie', 'zalatwiona', 'bez_akcji', 'automatyczna'];
+      const AI_STATUSY = ['oczekuje', 'gotowe', 'blad', 'pominieta'];
+      const nazwaById = new Map(adresy.kept.map(({ row, id }) => [id, row.nazwa] as const));
+      const rows = d.pocztaWiadomosci.flatMap((p, i) => {
+        if (!String(p.messageId ?? '').trim() || !STATUSY.includes(p.status) || Number.isNaN(Date.parse(p.dataWiadomosci))) return [];
+        const adresId = (isId(p.adresId) ? adresy.idOf.get(p.adresId) : undefined) ?? adresIdOf(p.adresNazwa);
+        const zadanieId = isId(p.zadanieId) && zadaniaIds.has(p.zadanieId) ? p.zadanieId : null;
+        return [
+          {
+            id: ids[i],
+            message_id: p.messageId,
+            uid: Number(p.uid) || 0,
+            uidvalidity: Number(p.uidvalidity) || 0,
+            // The mailbox the UID belongs to: a mail moved to the shared view from a
+            // person's mailbox keeps that key, and its original is fetched from there.
+            skrzynka_klucz: String(p.skrzynkaKlucz ?? '').trim() || POCZTA_WSPOLNA,
+            skrzynka_nazwa: p.skrzynkaNazwa ?? null,
+            przeniesiona_przez: p.przeniesionaPrzez ?? null,
+            przeniesiona_at: p.przeniesionaAt ?? null,
+            watek_id: p.watekId || p.messageId,
+            od_email: p.odEmail ?? '',
+            od_nazwa: p.odNazwa ?? '',
+            do_adresy: p.doAdresy ?? '',
+            temat: p.temat ?? '',
+            data_wiadomosci: p.dataWiadomosci,
+            zalaczniki: Array.isArray(p.zalaczniki) ? p.zalaczniki : [],
+            rodzaj: p.rodzaj === 'automatyczna' ? 'automatyczna' : 'zwykla',
+            // A task the backup cannot back leaves the mail closed as handled, not "linked".
+            status: p.status === 'zadanie' && zadanieId == null ? 'zalatwiona' : p.status,
+            przypisany_email: p.przypisanyEmail ?? null,
+            przypisana_przez: p.przypisanaPrzez ?? null,
+            przypisana_at: p.przypisanaAt ?? null,
+            zadanie_id: zadanieId,
+            adres_id: adresId,
+            adres_nazwa: adresId != null ? nazwaById.get(adresId) ?? p.adresNazwa ?? null : null,
+            zamknieta_przez: p.zamknietaPrzez ?? null,
+            zamknieta_at: p.zamknietaAt ?? null,
+            ai_status: AI_STATUSY.includes(p.aiStatus) ? p.aiStatus : 'oczekuje',
+            ai_proby: Number(p.aiProby) || 0,
+            ai_blad: p.aiBlad ?? null,
+            ai_model: p.aiModel ?? null,
+            ai_at: p.aiAt ?? null,
+            ai: p.ai ?? null,
+            created_at: p.createdAt || now,
+            updated_at: p.updatedAt || now,
+          },
+        ];
+      });
+      const zapisane = lastPer(rows, (r) => `${r.skrzynka_klucz}|${r.message_id}`);
+      put('poczta_wiadomosci', zapisane);
+      // A comment whose mail did not come back (dropped above, or a private one) has nowhere to live.
+      const mailIds = new Set(zapisane.map((r) => r.id));
+      const komentarze = (d.pocztaKomentarze ?? []).filter(
+        (k) => String(k.tresc ?? '').trim() && mailIds.has(k.wiadomoscId),
+      );
+      const komentarzIds = idsOf(komentarze);
+      put(
+        'poczta_komentarze',
+        komentarze.map((k, i) => ({
+          id: komentarzIds[i],
+          wiadomosc_id: k.wiadomoscId,
+          autor_email: k.autorEmail ?? '',
+          tresc: k.tresc,
+          mentions: DatabaseService.komentarzMentions(k.mentions),
+          created_at: k.createdAt || now,
+        })),
+      );
+    }
 
     // Księgowania. Each key is absent in backups written before it existed.
     if (d.ksiegowaniaPriorytety) {
@@ -8219,6 +9136,9 @@ class DatabaseService {
                     : null,
               }
             : {}),
+          // Only when the backup says anything about it (older backups do not).
+          ...(person.zakres !== undefined ? { zakres: (person.zakres ?? '').trim() } : {}),
+          ...(typeof person.pocztaWylaczona === 'boolean' ? { poczta_wylaczona: person.pocztaWylaczona } : {}),
         })),
       );
     }

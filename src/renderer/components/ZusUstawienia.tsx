@@ -54,7 +54,7 @@ const ZusUstawienia: React.FC<{ language: Language }> = ({ language }) => {
   };
 
   return (
-    <FormSection icon="shield" title={t.zusEwdTitle} description={t.zusEwdDesc}>
+    <FormSection collapsible defaultCollapsed icon="shield" title={t.zusEwdTitle} description={t.zusEwdDesc}>
       <label className="switch-row">
         <span className="switch-row__text">
           <span className="switch-row__label">{t.zusEwdProd}</span>

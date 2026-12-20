@@ -39,6 +39,7 @@ export interface OpisWidokuLinku {
 export const OPISY_WIDOKOW: Readonly<Record<string, OpisWidokuLinku>> = {
   pulpit: { nazwa: 'Pulpit' },
   zadania: { nazwa: 'Zadania' },
+  poczta: { nazwa: 'Poczta' },
   kalendarz: { nazwa: 'Kalendarz', zakladki: { calendar: 'Kalendarz', types: 'Typy spotkań', places: 'Lokalizacje' } },
   zebrania: { nazwa: 'Zebrania' },
   sprawozdania: { nazwa: 'Sprawozdania' },

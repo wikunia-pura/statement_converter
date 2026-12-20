@@ -100,6 +100,8 @@ const AsystentAdminCard: React.FC<{ language: Language }> = ({ language }) => {
 
   return (
     <FormSection
+      collapsible
+      defaultCollapsed
       icon="bot"
       title={t.asyAdminTytul}
       description={t.asyAdminOpis}

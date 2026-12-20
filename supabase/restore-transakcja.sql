@@ -135,6 +135,14 @@ declare
     ['asystent_wiadomosci', 'zastap'],
     ['asystent_zuzycie', 'zastap'],
     ['asystent_ustawienia', 'zastap'],
+    -- The shared mailbox's mails (poczta.sql): after `zadania` and `adresy`,
+    -- which they point at. Only the shared view's mails: a person's private mails
+    -- are neither exported nor deleted by a restore. `poczta_skan` and
+    -- `poczta_skrzynki` (the scans' leases and watermarks) are state of the
+    -- running system, not data — a restore never touches them.
+    ['poczta_wiadomosci', 'zastap'],
+    -- Comments under those mails (poczta-komentarze.sql): after the mails they hang on.
+    ['poczta_komentarze', 'zastap'],
     ['app_users', 'nazwy']
   ];
   znane text[] := array(select porzadek[i][1] from generate_subscripts(porzadek, 1) as i);
@@ -168,7 +176,12 @@ begin
     tryb := porzadek[i][2];
     continue when not tabela = any(p_tabele) or tabela = any(p_bez_usuwania);
     wiersze := public.restore_wiersze(p_restore_id, tabela);
-    if tryb = 'zastap' then
+    if tabela = 'poczta_wiadomosci' then
+      -- Only the shared view's mails are in a backup. This function runs with the
+      -- owner's rights (row-level security does not apply), so the people's
+      -- private mails must be left out here explicitly.
+      delete from public.poczta_wiadomosci where wlasciciel_email is null;
+    elsif tryb = 'zastap' then
       execute format('delete from public.%I where true', tabela);
     elsif tryb = 'scal' then
       ids := array(select (e->>'id')::bigint from jsonb_array_elements(wiersze) e);
@@ -197,7 +210,9 @@ begin
         update public.app_users u
         set first_name = r->>'first_name',
             last_name = r->>'last_name',
-            color = case when r ? 'color' then r->>'color' else u.color end
+            color = case when r ? 'color' then r->>'color' else u.color end,
+            zakres = case when r ? 'zakres' then coalesce(r->>'zakres', '') else u.zakres end,
+            poczta_wylaczona = case when r ? 'poczta_wylaczona' then coalesce((r->>'poczta_wylaczona')::boolean, false) else u.poczta_wylaczona end
         where lower(btrim(u.email)) = lower(btrim(r->>'email'));
       end loop;
       continue;

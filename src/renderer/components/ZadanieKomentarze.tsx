@@ -9,9 +9,37 @@ import Icon from './Icon';
 import { Spinner } from './Loader';
 import { useRequestSeq } from '../hooks/useRequestSeq';
 
+/** What the conversation needs from a comment — a task's and a mail's alike. */
+type Komentarz = Pick<ZadanieKomentarz, 'id' | 'autorEmail' | 'tresc' | 'mentions' | 'createdAt'>;
+
+/** Where a conversation lives. The default is a task's; a mail brings its own. */
+export interface KomentarzeZrodlo {
+  load: (threadId: number) => Promise<Komentarz[]>;
+  add: (threadId: number, tresc: string, mentions: string[]) => Promise<Komentarz>;
+  remove: (id: number) => Promise<unknown>;
+}
+
+const zrodloZadania: KomentarzeZrodlo = {
+  load: (id) => window.electronAPI.getZadanieKomentarze(id),
+  add: (zadanieId, tresc, mentions) =>
+    window.electronAPI.addZadanieKomentarz({ zadanieId, tresc, mentions }),
+  remove: (id) => window.electronAPI.deleteZadanieKomentarz(id),
+};
+
+/** The conversation under a mail of the shared mailbox ("Poczta"). */
+export const zrodloPoczty: KomentarzeZrodlo = {
+  load: (id) => window.electronAPI.pocztaGetKomentarze(id),
+  add: (wiadomoscId, tresc, mentions) =>
+    window.electronAPI.pocztaAddKomentarz({ wiadomoscId, tresc, mentions }),
+  remove: (id) => window.electronAPI.pocztaDeleteKomentarz(id),
+};
+
 interface Props {
   language: Language;
+  /** The task's id — or, with a different `source`, the id of whatever the conversation hangs on. */
   zadanieId: number;
+  /** Where the comments are read from and written to (a task's by default). */
+  source?: KomentarzeZrodlo;
   users: AppUser[];
   /** The signed-in mailbox — whose comments carry a delete button, and who is never offered as a tag. */
   userEmail: string;
@@ -39,10 +67,11 @@ const ZadanieKomentarze: React.FC<Props> = ({
   autoFocus = false,
   bare = false,
   onChange,
+  source = zrodloZadania,
 }) => {
   const t = translations[language];
   const notify = useNotify();
-  const [komentarze, setKomentarze] = useState<ZadanieKomentarz[]>([]);
+  const [komentarze, setKomentarze] = useState<Komentarz[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -67,7 +96,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
     const load = async (first: boolean) => {
       try {
         const ticket = seq.next();
-        const rows = await window.electronAPI.getZadanieKomentarze(zadanieId);
+        const rows = await source.load(zadanieId);
         // A comment added or deleted here meanwhile (seq.next()) makes this read older than the screen.
         if (cancelled || !seq.isLatest(ticket)) return;
         // Only a longer conversation scrolls the list down — a refresh that found
@@ -93,13 +122,13 @@ const ZadanieKomentarze: React.FC<Props> = ({
       cancelled = true;
       stopPolling();
     };
-  }, [zadanieId, seq]);
+  }, [zadanieId, seq, source]);
 
   // Tell the board, so the card under the modal shows the same last comment.
   // Held back until the first read: an empty list that has not loaded yet is not
   // "no comments".
   useEffect(() => {
-    if (loaded) onChangeRef.current?.(zadanieId, komentarze);
+    if (loaded) onChangeRef.current?.(zadanieId, komentarze as ZadanieKomentarz[]);
   }, [komentarze, loaded, zadanieId]);
 
   useEffect(() => {
@@ -117,7 +146,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
     if (!tresc || tresc.length > ZADANIE_KOMENTARZ_MAX_LENGTH) return;
     setIsSending(true);
     try {
-      const created = await window.electronAPI.addZadanieKomentarz({ zadanieId, tresc, mentions });
+      const created = await source.add(zadanieId, tresc, mentions);
       seq.next();
       stickToEnd.current = true;
       setKomentarze((prev) => [...prev, created]);
@@ -132,7 +161,7 @@ const ZadanieKomentarze: React.FC<Props> = ({
   const remove = async (id: number) => {
     setConfirmId(null);
     try {
-      await window.electronAPI.deleteZadanieKomentarz(id);
+      await source.remove(id);
       seq.next();
       setKomentarze((prev) => prev.filter((k) => k.id !== id));
     } catch {

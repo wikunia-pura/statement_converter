@@ -26,6 +26,11 @@ export const NOTIFICATION_DEFS = [
   { id: 'zadanieOverdue', group: 'zadania', locked: true, defaultOn: true },
   { id: 'zadanieMention', group: 'zadania', locked: true, defaultOn: true },
   { id: 'zadanieComment', group: 'zadania', locked: true, defaultOn: true },
+  // Poczta — somebody else gave me a mail to deal with.
+  { id: 'pocztaAssigned', group: 'zadania', locked: true, defaultOn: true },
+  // Poczta — somebody tagged me in a comment under a mail, or commented on a mail assigned to me.
+  { id: 'pocztaMention', group: 'zadania', locked: true, defaultOn: true },
+  { id: 'pocztaComment', group: 'zadania', locked: true, defaultOn: true },
   // Księgowania — about what the team does on the month's list.
   { id: 'ksiegowaniaPriorytet', group: 'ksiegowania', locked: false, defaultOn: false },
   { id: 'ksiegowaniaPriorytetNotatka', group: 'ksiegowania', locked: false, defaultOn: false },

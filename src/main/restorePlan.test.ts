@@ -486,4 +486,100 @@ describe('planRestore', () => {
       expect(checked.has(t), `${t} was not compared with its SQL`).toBe(true);
     }
   });
+
+  it('restores mailbox messages without their text, dropping links the backup cannot back', () => {
+    const mail = (id: number, extra: Record<string, unknown> = {}) => ({
+      id,
+      messageId: `<m${id}@example.test>`,
+      uid: id,
+      uidvalidity: 7,
+      watekId: `<m${id}@example.test>`,
+      odEmail: 'a@example.test',
+      odNazwa: 'A',
+      doAdresy: 'b@example.test',
+      temat: `Temat ${id}`,
+      dataWiadomosci: T,
+      zalaczniki: [],
+      rodzaj: 'zwykla',
+      status: 'nowa',
+      przypisanyEmail: null,
+      przypisanaPrzez: null,
+      przypisanaAt: null,
+      zadanieId: null,
+      adresId: 11,
+      adresNazwa: 'Lipowa 1',
+      zamknietaPrzez: null,
+      zamknietaAt: null,
+      aiStatus: 'gotowe',
+      aiProby: 1,
+      aiBlad: null,
+      aiModel: 'm',
+      aiAt: T,
+      ai: null,
+      maTresc: true,
+      createdAt: T,
+      updatedAt: T,
+      ...extra,
+    });
+    const zadanie = { id: 3, tytul: 'x', status: 'todo', createdAt: T, updatedAt: T };
+    const plan = DatabaseService.planRestore(
+      backup({
+        adresy: [adres(11, 'Lipowa 1')],
+        zadania: [zadanie],
+        pocztaWiadomosci: [
+          mail(1, { status: 'zadanie', zadanieId: 3 }),
+          // A task the backup does not carry: the mail stays, closed as handled.
+          mail(2, { status: 'zadanie', zadanieId: 99 }),
+          // A community the backup lacks, found by name or dropped.
+          mail(3, { adresId: 98, adresNazwa: 'Nie ma takiej' }),
+          // Not a status the app has: not restorable.
+          mail(4, { status: 'dziwny' }),
+          // The same Message-ID twice: written once.
+          mail(5, { messageId: '<m1@example.test>' }),
+          // The same Message-ID read from another mailbox is another mail: it keeps its mailbox.
+          mail(6, { messageId: '<m1@example.test>', skrzynkaKlucz: 'os:a@example.test:x@example.test' }),
+        ],
+      }),
+      NO_LOOKUPS,
+    );
+    const out = rows(plan, 'poczta_wiadomosci')!;
+    expect(out.map((r) => [r.id, r.status, r.zadanie_id, r.adres_id])).toEqual([
+      [5, 'nowa', null, 11],
+      [2, 'zalatwiona', null, 11],
+      [3, 'nowa', null, null],
+      [6, 'nowa', null, 11],
+    ]);
+    expect(out.map((r) => r.skrzynka_klucz)).toEqual(['wspolna', 'wspolna', 'wspolna', 'os:a@example.test:x@example.test']);
+    // The text is never part of a row, and neither is the generated column.
+    expect(Object.keys(out[0])).not.toContain('tresc_tekst');
+    expect(Object.keys(out[0])).not.toContain('ma_tresc');
+    expect(tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS))).not.toContain('poczta_wiadomosci');
+  });
+
+  it('restores the comments under the mails that come back, and drops the rest', () => {
+    const T = '2026-12-01T10:00:00.000Z';
+    const mail = (id: number, messageId: string) =>
+      ({
+        id, messageId, uid: id, uidvalidity: 1, watekId: messageId, odEmail: 'a@example.test', odNazwa: 'A',
+        doAdresy: '', temat: 't', dataWiadomosci: T, zalaczniki: [], rodzaj: 'zwykla', status: 'nowa',
+        przypisanyEmail: null, przypisanaPrzez: null, przypisanaAt: null, zadanieId: null, adresId: null,
+        adresNazwa: null, zamknietaPrzez: null, zamknietaAt: null, aiStatus: 'oczekuje', aiProby: 0, aiBlad: null,
+        aiModel: null, aiAt: null, ai: null, maTresc: false, createdAt: T, updatedAt: T,
+        skrzynkaKlucz: 'wspolna', skrzynkaNazwa: null, wlascicielEmail: null, przeniesionaPrzez: null, przeniesionaAt: null,
+      }) as unknown as Parameters<typeof backup>[0]['pocztaWiadomosci'] extends (infer M)[] | undefined ? M : never;
+    const komentarz = (id: number, wiadomoscId: number, tresc = 'ok') => ({
+      id, wiadomoscId, autorEmail: 'a@example.test', tresc, mentions: ['B@example.test', 'nie-adres'], createdAt: T,
+    });
+    const plan = DatabaseService.planRestore(
+      backup({
+        pocztaWiadomosci: [mail(1, '<a@x>'), mail(2, '<b@x>')],
+        pocztaKomentarze: [komentarz(10, 1), komentarz(11, 99), komentarz(12, 2, '   ')],
+      }),
+      NO_LOOKUPS,
+    );
+    const out = rows(plan, 'poczta_komentarze')!;
+    // The one under a mail the backup lacks and the empty one are left out; tags are normalised.
+    expect(out.map((r) => [r.id, r.wiadomosc_id])).toEqual([[10, 1]]);
+    expect(out[0].mentions).toEqual(['b@example.test']);
+  });
 });

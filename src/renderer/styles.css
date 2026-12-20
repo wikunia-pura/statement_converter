@@ -2084,6 +2084,11 @@ body.dark-mode .ks-kal-hero__facts {
   white-space: nowrap;
 }
 
+/* The table's text inputs stretch; the switch's hidden checkbox must not. */
+.users-table .toggle-switch input {
+  min-width: 0;
+}
+
 .users-person {
   display: flex;
   align-items: center;
@@ -7937,6 +7942,7 @@ body.dark-mode .month-art {
    rules; side by side the difference read as sloppy. One box for all of them. */
 .ksieg-row__name > .status-badge,
 .ksieg-row__name > .ksieg-prio-badge,
+.ksieg-row__name > .poczta-prio,
 .ksieg-row__name > .ksieg-uwaga-badge,
 .ksieg-row__name > .ksieg-partial-badge,
 .ksieg-row__name > .ksieg-files-badge,
@@ -15766,7 +15772,7 @@ body.dark-mode .ksieg-act--book { color: #0b1a12; }
   border-radius: 6px;
 }
 
-/* ==========================================================================
+/* ===================================================================
    Asystent AI — the floating mascot, the side panel, Administracja's card.
    Funky on purpose: the logo's neon pink and violet, a bouncing mascot.
    ========================================================================== */
@@ -16390,4 +16396,589 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   .asy-panel,
   .asy-panel.is-open,
   .asy-fab { transition: none; }
+}
+/* ------------------------------ Poczta ------------------------------ */
+
+.poczta-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.poczta-tag--act { border-color: var(--danger-border); color: var(--danger); }
+.poczta-tag--nowa { border-color: var(--accent-border); color: var(--accent); }
+.poczta-tag--zadanie,
+.poczta-tag--zalatwiona { border-color: var(--success-border, var(--border-default)); color: var(--success); }
+
+.poczta-detail__subject { margin: 0 0 var(--s-2); }
+.poczta-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--s-3);
+  margin: 0;
+}
+.poczta-meta dt { color: var(--text-secondary); }
+.poczta-meta dd { margin: 0; overflow-wrap: anywhere; }
+/* The priority pill on a mail row and in the AI card — the task card's own colours, with room to breathe. */
+.poczta-prio { padding: 1px 8px; }
+
+.poczta-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.poczta-link:hover { color: var(--accent-hover, var(--accent)); }
+.poczta-state { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-2); align-items: center; color: var(--text-secondary); }
+.poczta-state:empty { display: none; }
+.poczta-state { margin-top: 0; font-size: var(--fs-sm); }
+/* The next steps as an even grid: the two main ones on top, the two ways to close underneath. */
+.poczta-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+.poczta-actions > .button { justify-content: center; width: 100%; }
+/* Community and assignee side by side, each under its own small label. */
+.poczta-detail__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--s-3); }
+.poczta-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.poczta-field--wide { grid-column: 1 / -1; }
+
+.poczta-ai {
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-md);
+  background: var(--accent-subtle);
+  padding: var(--s-3);
+}
+.poczta-ai h4 { margin: 0 0 var(--s-2); display: flex; align-items: center; gap: 6px; }
+.poczta-ai__verdict { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
+.poczta-ai__conf { color: var(--text-secondary); font-size: 12px; }
+.poczta-ai__summary { margin: 0 0 var(--s-2); font-size: 14px; }
+.poczta-ai__note { margin: 0; color: var(--text-secondary); }
+.poczta-ai__label { color: var(--text-secondary); }
+.poczta-ai__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.poczta-ai__why { margin: var(--s-2) 0 0; font-size: 13px; color: var(--text-secondary); }
+.poczta-ai-wrap { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }
+/* The verdict — needs action, category, priority, confidence and why — in a box of its own above the description. */
+.poczta-ai-verdict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+}
+.poczta-ai-verdict .poczta-ai__why { margin: 0; }
+
+/* The open mail's card: community → problem → who → what to do → the full mail. */
+.poczta-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: var(--s-1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-tertiary, var(--text-secondary));
+}
+.poczta-ai { background: var(--bg-surface); border-color: var(--border-default); }
+.poczta-ai__summary { font-size: 14px; line-height: 1.5; font-weight: 500; color: var(--text-primary); }
+.poczta-reco {
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  padding: var(--s-3);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.poczta-reco.is-act { border-color: var(--danger-border); background: color-mix(in srgb, var(--danger) 5%, var(--bg-surface)); }
+.poczta-reco .poczta-section-label { margin-bottom: 0; }
+.poczta-reco__steps { margin: 0; padding-left: 22px; display: grid; gap: 4px; font-size: 14px; font-weight: 500; color: var(--text-primary); }
+.poczta-reco__none { margin: 0; color: var(--text-secondary); font-size: 13px; }
+
+/* The bookkeeping card of a mail: what the Pulpit holds for its community and month. */
+.ksieg-files-badge.poczta-ks-chip--wyciag {
+  border-color: var(--success-border, var(--border-default));
+  background: var(--success-bg, var(--bg-surface));
+  color: var(--success);
+}
+.ksieg-files-badge.poczta-ks-chip--brak {
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+.ksieg-files-badge.poczta-ks-chip--nieksiegowalna {
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+.poczta-ks-chip__text { overflow: hidden; text-overflow: ellipsis; }
+.poczta-ks {
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  padding: var(--s-3);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.poczta-ks__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.poczta-ks__head .poczta-section-label { margin-bottom: 0; }
+.poczta-ks__month { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); flex: 1; min-width: 0; }
+.poczta-ks__month-name { font-size: 14px; color: var(--text-primary); }
+.poczta-ks__source { font-size: var(--fs-xs); color: var(--text-secondary); }
+.poczta-ks__source.is-guess { color: var(--warning); }
+.poczta-ks__tools { display: flex; align-items: center; gap: var(--s-2); margin-left: auto; }
+.poczta-ks__nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-sm, 6px);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.poczta-ks__nav:hover:not(:disabled) { color: var(--text-primary); border-color: var(--border-strong, var(--border-default)); }
+.poczta-ks__nav:disabled { opacity: 0.5; cursor: default; }
+.poczta-ks__body { display: flex; flex-direction: column; gap: var(--s-2); }
+.poczta-ks__facts { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); font-size: var(--fs-sm); color: var(--text-secondary); }
+.poczta-ks__fact strong { color: var(--text-primary); font-weight: 600; }
+.poczta-ks__note { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.poczta-ks__group { display: flex; flex-direction: column; gap: 4px; }
+.poczta-ks__label { font-size: var(--fs-xs); font-weight: 650; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.poczta-ks__empty { margin: 0; font-size: 13px; color: var(--text-secondary); }
+.poczta-ks__files, .poczta-ks__notes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.poczta-ks__notes { padding-left: 16px; list-style: disc; font-size: 13px; color: var(--text-primary); }
+.poczta-ks__file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); min-width: 0; }
+.poczta-ks__file-name { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.poczta-ks__file-meta { font-size: var(--fs-xs); color: var(--text-secondary); }
+.poczta-ks__marks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.poczta-ks .poczta-tag--ok { border-color: var(--success-border, var(--border-default)); color: var(--success); }
+.poczta-ks__foot { display: flex; justify-content: flex-end; }
+.poczta-ks-pin { display: flex; }
+/* The full original, folded under a section head (chevron) rather than behind a button. */
+.poczta-fullmail { border-top: 1px solid var(--border-default); padding-top: var(--s-2); }
+.poczta-fullmail__bar { display: flex; align-items: center; gap: var(--s-2); }
+.poczta-fullmail__bar .poczta-fullmail__head { flex: 1; min-width: 0; width: auto; }
+.poczta-fullmail__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 34px;
+  padding: 0 var(--s-1);
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.poczta-fullmail__head:hover { background: var(--bg-surface-sunken); }
+.poczta-fullmail__head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.poczta-fullmail__head b { font-weight: 650; }
+.poczta-fullmail__chevron { flex-shrink: 0; color: var(--text-tertiary); }
+.poczta-fullmail__head:hover .poczta-fullmail__chevron { color: var(--text-primary); }
+.poczta-fullmail__hint { margin-left: auto; color: var(--text-tertiary); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poczta-fullmail__att { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; color: var(--text-secondary); font-size: 12px; }
+.poczta-fullmail__body { margin-top: var(--s-2); padding: 0 var(--s-1); display: flex; flex-direction: column; gap: var(--s-3); }
+
+.poczta-attachments h4 { margin: 0 0 var(--s-2); }
+.poczta-attachments ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.poczta-attachments li { display: flex; align-items: center; gap: var(--s-2); }
+.poczta-attachments__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poczta-attachments__size { color: var(--text-secondary); font-size: 12px; }
+
+.poczta-body__bar { display: flex; justify-content: flex-end; margin-bottom: var(--s-2); }
+.poczta-body__note { margin: 0 0 var(--s-2); color: var(--text-secondary); font-size: 12px; }
+.poczta-body__note--error { color: var(--danger); }
+.poczta-body--gone { color: var(--text-secondary); font-style: italic; }
+.poczta-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  padding: var(--s-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-app, var(--bg-surface));
+}
+.poczta-frame {
+  width: 100%;
+  height: 60vh;
+  min-height: 320px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: #fff;
+}
+.poczta-thread summary { cursor: pointer; color: var(--text-secondary); }
+.poczta-thread__item { margin-top: var(--s-2); }
+.poczta-thread__head { margin-bottom: 4px; }
+.poczta-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+/* Mailbox switcher: the shared mailbox and each personal one, told apart by colour and a shield. */
+.poczta-shell {
+  /* The mail's accent: the docked panel sits beside .poczta, so it is set here for both. */
+  --poczta-private: #7c3aed;
+  /* The width of a row's action rail — the docked panel covers exactly this much of the list. */
+  --poczta-cta-w: 580px;
+}
+@media (max-width: 1600px) {
+  .poczta-shell { --poczta-cta-w: 440px; }
+}
+.poczta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+/* .content-body is a fixed-height scroller: without this the flex column
+   squashes the hero and the rows instead of letting the page scroll. */
+.poczta > * {
+  flex-shrink: 0;
+}
+/* Seven tiles: wrap onto a second row instead of breaking words mid-label. */
+.poczta .ksieg-tiles {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.poczta .ksieg-tile {
+  overflow-wrap: normal;
+}
+/* The switcher lives in the banner (grid cell of `.ksieg-hero__progress`): a pill row on the
+   violet wash, the active mailbox filled solid. Both mailboxes share the violet palette. */
+.poczta-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.poczta-scope__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid color-mix(in srgb, var(--poczta-private) 35%, var(--border-default));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--poczta-private) 6%, var(--bg-surface));
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  transition: background var(--t-fast), color var(--t-fast), border-color var(--t-fast);
+}
+.poczta-scope__tab:hover {
+  background: color-mix(in srgb, var(--poczta-private) 14%, var(--bg-surface));
+}
+.poczta-scope__tab.is-active {
+  border-color: var(--poczta-private);
+  background: var(--poczta-private);
+  color: #fff;
+}
+.poczta-scope__tab--private { border-style: dashed; }
+.poczta-scope__tab--private.is-active { border-style: solid; }
+/* The scan button of the banner: the same pill language as the mailbox switcher, so it reads as part
+   of the banner instead of a stray form button (the first run is the one it is for). */
+/* Up to the banner's top line, level with the eyebrow, so it balances the heavy left column. */
+.poczta .ksieg-hero__nav { align-self: start; }
+.poczta-scan {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 18px;
+  border: 1px solid color-mix(in srgb, var(--poczta-private) 55%, var(--border-default));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--poczta-private) 14%, var(--bg-surface));
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.poczta-scan:hover:not(:disabled) {
+  background: var(--poczta-private);
+  border-color: var(--poczta-private);
+  color: #fff;
+}
+.poczta-scan:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.poczta-scope__count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.poczta-scope-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--s-3);
+  padding: 7px 12px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--accent-border);
+  background: var(--accent-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.poczta-scope-note--private {
+  border-color: var(--poczta-private);
+  background: color-mix(in srgb, var(--poczta-private) 10%, var(--bg-surface));
+}
+.poczta-scope-note > svg { flex: none; }
+.poczta-scope-note--private > svg { color: var(--poczta-private); }
+.poczta-tag--private {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: var(--poczta-private);
+  color: var(--poczta-private);
+}
+.poczta-tag--team { border-color: var(--success-border, var(--border-default)); color: var(--success); }
+.poczta-tag--moved { border-color: var(--accent-border); color: var(--accent); }
+.poczta-move-btn { border-color: var(--poczta-private); color: var(--poczta-private); }
+.poczta-move-btn.is-suggested {
+  background: var(--poczta-private);
+  color: #fff;
+}
+.poczta-ai__team {
+  margin-top: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-default);
+  border-left: 3px solid var(--poczta-private);
+  border-radius: var(--r-md);
+}
+.poczta-ai__team--yes { border-left-color: var(--success); }
+.poczta-ai__team-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.poczta-move-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.poczta-boxes { list-style: none; margin: 0 0 var(--s-3); padding: 0; display: grid; gap: var(--s-2); }
+.poczta-boxes__item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-default);
+  border-left: 3px solid var(--poczta-private);
+  border-radius: var(--r-md);
+}
+.poczta-boxes__main { min-width: 0; flex: 1 1 260px; }
+.poczta-boxes__name { font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.poczta-boxes__meta { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.poczta-boxes__error { color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
+.poczta-boxes__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+/* The list: the Pulpit's own row (`.ksieg-row`), so the mailbox reads like the rest of the app.
+   Community first and biggest, the AI's problem under it, the next step in the accent, and the
+   person who has the mail in a column of its own on the right — visible without opening a thing. */
+.poczta-rows > .ksieg-row { margin-left: 0; }
+.poczta-row__unknown { color: var(--text-tertiary); font-weight: 500; font-style: italic; }
+.poczta-row__problem {
+  font-size: var(--fs-md);
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+/* The clamp lives on the inner span: with padding on the clamped box a third line would peek through it. */
+.poczta-row__problem-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.poczta-row__next {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent);
+}
+.poczta-row__next > svg { flex-shrink: 0; margin-top: 2px; }
+.poczta-row__next > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Every row is the same height: the text clamps to fixed lines, the badges never wrap, and the
+   actions sit on the row itself (assignment first, then the next steps) so nothing needs opening. */
+.poczta-rows > .ksieg-row { height: 172px; }
+.poczta-rows .ksieg-row__headwrap { min-width: 0; display: flex; }
+.poczta-rows .ksieg-row__head { flex: 1; min-width: 0; }
+.poczta-rows .ksieg-row__id { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.poczta-rows .ksieg-row__name { flex-wrap: nowrap; overflow: hidden; }
+.poczta-rows .ksieg-row__name > * { flex-shrink: 0; }
+.poczta-rows .ksieg-row__name > .ksieg-row__name-text { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poczta-rows .ksieg-row__name > .ksieg-bank-badge { flex-shrink: 1; min-width: 0; }
+.poczta-rows .ksieg-row__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poczta-row__next { min-height: 20px; }
+.poczta-row__cta {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--s-3);
+  width: var(--poczta-cta-w);
+  margin: var(--s-3) 0;
+  padding: 0 var(--s-5) 0 var(--s-5);
+}
+.poczta-rows .ksieg-row__head { padding-right: var(--s-5); }
+/* The AI's description sits in a soft frame (the text colour at low alpha, so it reads on both themes). */
+.poczta-row__problem {
+  font-weight: 500;
+  margin: 6px 0;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 16%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+}
+.poczta-rows .ksieg-row__sub { color: var(--text-tertiary); }
+.poczta-row__actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+/* The assignee and the AI's suggestion share one framed line that is as wide as the buttons below it. */
+.poczta-row__assign {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 36px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+}
+.poczta-row__assign .ksieg-who { flex: 1 1 auto; width: auto; }
+.poczta-row__assign .ksieg-who .ui-select.ksieg-who__select { flex: 1 1 auto; }
+.poczta-row__assign .zad-who-select .ui-select__trigger { width: 100%; }
+/* The whole frame is the picker: the trigger's hit area is stretched over it (the AI chip stays on top). */
+.poczta-row__assign { position: relative; cursor: pointer; }
+.poczta-row__assign .ui-select,
+.poczta-row__assign .ksieg-who { position: static; }
+.poczta-row__assign .zad-who-select .ui-select__trigger::after { content: ''; position: absolute; inset: 0; border-radius: 999px; }
+.poczta-row__assign .poczta-act--ai { position: relative; z-index: 1; }
+.poczta-row__assign:hover { border-color: var(--border-strong); background: var(--bg-surface-hover); }
+.poczta-row__assign .poczta-act--ai { flex: 0 1 auto; min-width: 0; height: 28px; }
+.poczta-row__assign .poczta-act--ai .poczta-act__t { overflow: hidden; text-overflow: ellipsis; }
+.poczta-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.poczta-act:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); border-color: var(--border-strong); }
+.poczta-act:disabled { opacity: 0.55; cursor: default; }
+.poczta-act--primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.poczta-act--primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: #fff; filter: brightness(1.08); }
+.poczta-act--ai,
+.poczta-act--team {
+  border-color: color-mix(in srgb, var(--poczta-private) 45%, transparent);
+  background: color-mix(in srgb, var(--poczta-private) 10%, transparent);
+  color: var(--poczta-private);
+}
+.poczta-act--ai:hover:not(:disabled),
+.poczta-act--team:hover:not(:disabled) { background: var(--poczta-private); border-color: var(--poczta-private); color: #fff; }
+/* Narrower windows: the secondary actions shrink to their icon (the tooltip names them). */
+@media (max-width: 1600px) {
+  .poczta-act:not(.poczta-act--primary):not(.poczta-act--ai) { padding: 0 9px; }
+  .poczta-act:not(.poczta-act--primary):not(.poczta-act--ai) .poczta-act__t { display: none; }
+}
+
+/* Where the details open: docked beside the list, or in a window — each person picks. */
+.poczta-shell { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
+.poczta-shell > .poczta { flex: 1; min-width: 0; }
+.poczta-panel {
+  /* Docked, it lies over the list's action rail (the same buttons are in the details) and the page padding beside it. */
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  width: calc(var(--poczta-cta-w) + var(--s-8));
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border-default);
+  box-shadow: var(--shadow-md);
+  animation: poczta-panel-in 160ms ease-out;
+}
+@keyframes poczta-panel-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.poczta-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  border-bottom: 1px solid var(--border-default);
+}
+.poczta-panel__titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.poczta-panel__titles > strong { font-size: var(--fs-md); overflow-wrap: anywhere; }
+.poczta-panel__titles > span { font-size: var(--fs-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+.poczta-panel__body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-5); }
+.modal.modal--poczta-detail { width: min(960px, 94vw); max-width: 94vw; }
+.modal--poczta-detail .modal-body { overflow-y: auto; }
+.ksieg-row.is-open { border-color: var(--accent); }
+.poczta-who__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.poczta .ksieg-toolbar__who { min-width: 190px; }
+
+/* The open row: who wrote what and where it belongs, then the problem beside what to do about it. */
+.poczta-detail { display: flex; flex-direction: column; gap: var(--s-4); }
+.poczta-panel__body.poczta-detail { gap: var(--s-5); }
+.poczta-detail__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-5);
+}
+.poczta-detail__mail { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 320px; }
+.poczta-detail__subject-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-md);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+.poczta-detail__from { font-size: var(--fs-sm); color: var(--text-secondary); }
+.poczta-detail__community { display: flex; flex-direction: column; gap: 2px; min-width: 230px; }
+.poczta-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--s-3);
+  align-items: stretch;
 }

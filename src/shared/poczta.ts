@@ -35,6 +35,18 @@ export const POCZTA_PARTIA = 20;
 /** The text stored per mail, and the part of it the AI gets. */
 export const POCZTA_TRESC_MAX = 60_000;
 export const POCZTA_TRESC_DLA_AI_MAX = 8_000;
+/**
+ * The text of a mail's PDF attachments kept for the AI when the mail itself says
+ * next to nothing ("W załączniku faktura."): at most this many characters, read
+ * from at most `POCZTA_PDF_MAX_PLIKOW` PDFs of at most `POCZTA_PDF_MAX_BYTES` each,
+ * their first `POCZTA_PDF_MAX_STRON` pages. A scan without a text layer gives
+ * nothing — there is no OCR.
+ */
+export const POCZTA_TEKST_ZALACZNIKOW_MAX = 6_000;
+export const POCZTA_PDF_MAX_PLIKOW = 3;
+/** 1 MB: the list's read of a mail is capped at 1.5 MB of source, and base64 adds a third. */
+export const POCZTA_PDF_MAX_BYTES = 1024 * 1024;
+export const POCZTA_PDF_MAX_STRON = 5;
 /** An attachment fetched for download or for a task may not exceed this (the task bucket's own limit). */
 export const POCZTA_ZALACZNIK_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -43,6 +55,34 @@ export const POCZTA_WSPOLNA = 'wspolna';
 
 /** At most this many proposed next steps are kept on a card. */
 export const POCZTA_KROKI_MAX = 4;
+
+/**
+ * The categories a card may carry — a fixed list, so the queue can be read and
+ * filtered by them (a free 1-3 words gave 32 labels for 75 mails). The financial
+ * ones match `czyKategoriaFinansowa` (shared/poczta-ksiegowanie).
+ */
+export const POCZTA_KATEGORIE = [
+  'zapytanie',
+  'awaria',
+  'reklamacja',
+  'faktura',
+  'wpłata',
+  'rozliczenie',
+  'windykacja',
+  'zmiana danych',
+  'zaświadczenie',
+  'przegląd',
+  'remont',
+  'media',
+  'zebranie',
+  'umowa',
+  'oferta',
+  'pismo urzędowe',
+  'informacja',
+  'powiadomienie systemowe',
+  'inne',
+] as const;
+export type PocztaKategoria = (typeof POCZTA_KATEGORIE)[number];
 
 /* -------------------------------- Types -------------------------------- */
 
@@ -70,6 +110,11 @@ export interface PocztaAiKarta {
   opisZadania: string;
   /** The proposed next steps, in the order to take them (short, imperative). Older cards have none. */
   kroki: string[];
+  /**
+   * `YYYY-MM` — the month a financial question is about, only when the mail names
+   * or clearly implies it ("nota obciążeniowa z listopada 2026"). Older cards have none.
+   */
+  miesiac?: string | null;
   /**
    * Only asked for mail read from a PERSONAL mailbox: whether the mail is a general
    * matter of the office (fine for the shared view) — false for anything private,
@@ -125,6 +170,12 @@ export interface PocztaWiadomosc {
 /** A mail opened: the list's row plus its text. */
 export interface PocztaWiadomoscSzczegoly extends PocztaWiadomosc {
   trescTekst: string | null;
+  /**
+   * The text layer of the mail's PDF attachments, read at the scan only when the
+   * mail itself says next to nothing (`czyKrotkaTresc`); null otherwise. For the
+   * AI only, dropped with the text after the retention.
+   */
+  zalacznikiTekst?: string | null;
 }
 
 /** What the main process hands over for a new mail, before it is stored. */
@@ -139,6 +190,8 @@ export interface PocztaNowaWiadomosc {
   temat: string;
   dataWiadomosci: string;
   trescTekst: string;
+  /** See `PocztaWiadomoscSzczegoly.zalacznikiTekst`. */
+  zalacznikiTekst?: string | null;
   zalaczniki: PocztaZalacznik[];
   rodzaj: 'zwykla' | 'automatyczna';
   /** The mailbox it was read from (`POCZTA_WSPOLNA`, or a person's own) and who sees it. Set by the scan. */
@@ -294,7 +347,7 @@ export type PocztaOryginalWynik =
   | { ok: true; html: string | null; tekst: string }
   | { ok: false; kod: 'auth' | 'siec' | 'uidvalidity' | 'brak' | 'inny'; blad: string };
 
-export type PocztaFiltr = 'wszystkie' | 'do-przejrzenia' | 'moje' | 'przypisane' | 'zadania' | 'zamkniete' | 'automatyczne';
+export type PocztaFiltr = 'wszystkie' | 'do-przejrzenia' | 'spam' | 'moje' | 'przypisane' | 'zadania' | 'zamkniete' | 'automatyczne';
 
 /* ----------------------------- Pure rules ----------------------------- */
 
@@ -319,6 +372,8 @@ export function rozpoznajAutomatyczna(input: {
   odEmail: string;
   naglowki: Record<string, string>;
   wlasneAdresy: readonly string[];
+  /** The subject: some autoresponders set no header at all, only "Autoresponder: …" in front of it. */
+  temat?: string;
 }): string | null {
   const od = input.odEmail.trim().toLowerCase();
   const h = input.naglowki;
@@ -331,6 +386,11 @@ export function rozpoznajAutomatyczna(input: {
   if (/multipart\/report/i.test(h['content-type'] ?? '')) return 'zwrot';
   if (h['list-unsubscribe'] || h['list-id']) return 'masowa';
   if (/^(bulk|list|junk)$/i.test((h['precedence'] ?? '').trim())) return 'masowa';
+  const temat = (input.temat ?? '').trim();
+  if (/^(autoresponder|auto-?reply|automatic reply|automatyczna odpowied[zź]|odpowied[zź] automatyczna|out of office)(?=$|[\s:])/i.test(temat)) {
+    return 'auto-submitted';
+  }
+  if (/^(undeliverable|niedostarczon\w*|delivery status notification)(?=$|[\s:])/i.test(temat)) return 'zwrot';
   return null;
 }
 
@@ -352,23 +412,174 @@ export function idWiadomosci(header: string | null | undefined, uidvalidity: num
   return h || `<uid-${uidvalidity}-${uid}@poczta.local>`;
 }
 
+const ENCJE: Record<string, string> = {
+  nbsp: ' ',
+  lt: '<',
+  gt: '>',
+  amp: '&',
+  quot: '"',
+  apos: "'",
+  ndash: '–',
+  mdash: '—',
+  hellip: '…',
+  bdquo: '„',
+  rdquo: '”',
+  ldquo: '“',
+  rsquo: '’',
+  lsquo: '‘',
+  laquo: '«',
+  raquo: '»',
+  euro: '€',
+  oacute: 'ó',
+  Oacute: 'Ó',
+  shy: '',
+  zwnj: '',
+};
+
 /**
- * The new text of a mail, without the quoted history under it — what the AI is
- * shown (the earlier mails of the thread come separately). Cuts at the first
- * "On … wrote:" / "W dniu … napisał(a):" / "Od:" / original-message line and
- * drops `>` lines.
+ * The noise of a converted mail body removed, before anything reads it: HTML
+ * entities a sender left in its text part (`&lt;`, `&nbsp;`), the `#n#` line
+ * marks of some billing systems, `[cid:…]` picture slots, `<mailto:…>` and
+ * `<https://…>` duplicates of a link, long tracking links, hard spaces and
+ * runs of blanks. The words stay as they are.
+ */
+export function uprosTresc(tekst: string): string {
+  let t = tekst.replace(/\r\n?/g, '\n');
+  // A billing system that writes its own line marks (Orange: "Zasady#n#Zawsze…").
+  if ((t.match(/#n#/g) ?? []).length >= 2) t = t.replace(/#n#/g, '\n').replace(/#t#/g, '\t');
+  t = t
+    .replace(/&#(\d{1,6});/g, (m, d: string) => {
+      const n = Number(d);
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+    })
+    .replace(/&#x([0-9a-f]{1,6});/gi, (m, h: string) => {
+      const n = parseInt(h, 16);
+      return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+    })
+    .replace(/&([a-z]{2,8});/gi, (m, name: string) => ENCJE[name] ?? ENCJE[name.toLowerCase()] ?? m);
+  t = t
+    .replace(/\[cid:[^\]\n]*\]/gi, '')
+    .replace(/\s?<mailto:[^>\n]*>/gi, '')
+    .replace(/\s?<https?:\/\/[^>\s]*>/gi, '')
+    // A long link says nothing past its host.
+    .replace(/\bhttps?:\/\/([^/\s<>]+)\/[^\s<>]{40,}/gi, 'https://$1/…')
+    .replace(/[   ]/g, ' ')
+    .replace(/[​-‍﻿]/g, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/[ \t]+$/gm, '');
+  return t.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * Where the quoted history of a reply starts, as a regex over ONE line joined
+ * with the next (a mail program may wrap "napisał(a):" onto its own line) — the
+ * forms the office's correspondents' programs write: Gmail, Outlook, Apple Mail,
+ * Thunderbird, WP/Onet/Interia webmail, in Polish and English. Anchored at the
+ * start of the line or after a blank run, because an HTML mail converted to text
+ * often puts the whole history on the line of the reply.
+ */
+const CYTAT_START: RegExp[] = [
+  /(^|\s)On [^\n]{3,200}?\bwrote:/i,
+  /(^|\s)W dniu [^\n]{3,200}?(napisał\(a\)|napisała|napisał|pisze)\s*:/i,
+  /(^|\s)Dnia \d{1,2}[ .][^\n]{3,200}?napisał(\(a\)|a)?\s*:/i,
+  /(^|\s)(pon|wt|śr|czw|pt|sob|niedz|ndz)\.?,? \d{1,2} [^\n]{3,200}?(napisał(\(a\)|a)?|użytkownik [^\n]{1,200}?napisał(\(a\)|a)?)\s*:/i,
+  /(^|\s)Wiadomość napisana przez [^\n]{3,250}? w dniu [^\n]{3,80}?:/i,
+  /(^|\s)-{2,}\s*(Original Message|Oryginalna wiadomość|Wiadomość oryginalna|Forwarded message|Wiadomość przekazana dalej|Przekazana wiadomość)\s*-{2,}/i,
+  // Outlook's header block: "Od: … Wysłane: …" / "From: … Sent: …", on one line or two.
+  /(^|\s)\*?(Od|From):\*?\s[^\n]{1,250}?\s\*?(Wysłane|Wysłano|Sent|Data|Date):\*?\s/i,
+  // No capturing group here: group 1 of every other pattern is the blank before the header.
+  /^\s*\*?(?:Od|From):\*?\s.+$/i,
+  /^\s*_{10,}\s*$/,
+];
+
+/** Where a closing legal notice or a "sent from my phone" line starts — nothing after it is the message. */
+const STOPKA_START =
+  /(^|\s)(Treść tej wiadomości (zawiera|jest)|Ta wiadomość (może zawierać|zawiera) informacje poufne|The content of this message contains information|This (e-?mail|message)( and any attachments)? (is|are|may be|may contain) (confidential|privileged)|Klauzula informacyjna|Administratorem (Pani|Pana|Państwa) danych osobowych jest|Wysłane z (mojego )?(iPhone|iPada|telefonu|aplikacji)|Wysłano z (mojego )?(iPhone|iPada|telefonu|aplikacji)|Sent from my (iPhone|iPad|phone|Android|Galaxy))/i;
+
+/** Fewer letters than this above the quote: a short reply or a forward, which the quote has to explain. */
+export const POCZTA_KROTKI_TEKST = 60;
+
+/** The letters of a text, for telling a real message from a greeting or a blank. */
+export function liczbaLiter(tekst: string): number {
+  return tekst.replace(/[^\p{L}]/gu, '').length;
+}
+
+export interface RozdzielonaTresc {
+  /** What the sender wrote now. */
+  nowy: string;
+  /** The quoted history under it, `>` marks removed; '' when there is none. */
+  cytat: string;
+}
+
+function bezZnakowCytatu(linie: string[]): string {
+  return linie
+    .map((l) => l.replace(/^\s*(>\s?)+/, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function bezStopki(tekst: string): string {
+  const m = STOPKA_START.exec(tekst);
+  // A notice at the very top is not a closing one (a forward of a notice): leave it.
+  if (!m || m.index < 40) return tekst;
+  return tekst.slice(0, m.index).trim();
+}
+
+/**
+ * A mail split into what its sender wrote now and the history it quotes. The
+ * cut is the first reply header (`CYTAT_START`) or the `>` block that runs to
+ * the end; a `>` line answered below it (an inline reply) is only dropped. A
+ * legal notice or a "sent from my phone" line closing the new text goes too.
+ */
+export function rozdzielCytat(tekst: string): RozdzielonaTresc {
+  const t = uprosTresc(tekst);
+  const linie = t.split('\n');
+  const nowe: string[] = [];
+  for (let i = 0; i < linie.length; i++) {
+    const line = linie[i];
+    const zNastepna = i + 1 < linie.length ? `${line} ${linie[i + 1]}` : line;
+    let ciecie = -1;
+    for (const re of CYTAT_START) {
+      const m = re.exec(zNastepna);
+      if (m && m.index <= line.length) {
+        const start = m.index + (m[1] ? m[1].length : 0);
+        if (ciecie < 0 || start < ciecie) ciecie = start;
+      }
+    }
+    if (ciecie < 0 && /^\s*>/.test(line)) {
+      // Text of the sender's own further down: an inline reply — the quoted line is only dropped.
+      if (linie.slice(i + 1).some((l) => l.trim() !== '' && !/^\s*>/.test(l))) continue;
+      ciecie = 0;
+    }
+    if (ciecie < 0) {
+      nowe.push(line);
+      continue;
+    }
+    if (ciecie > 0) nowe.push(line.slice(0, ciecie));
+    const nowy = bezStopki(nowe.join('\n').replace(/\n{3,}/g, '\n\n').trim());
+    return { nowy, cytat: bezZnakowCytatu([line.slice(ciecie), ...linie.slice(i + 1)]) };
+  }
+  return { nowy: bezStopki(nowe.join('\n').replace(/\n{3,}/g, '\n\n').trim()), cytat: '' };
+}
+
+/**
+ * The new text of a mail, without the quoted history under it — how an earlier
+ * mail of the thread is shown to the AI. A forward (nothing written above the
+ * quote) keeps what it forwards: that IS the message.
  */
 export function oczyscCytat(tekst: string): string {
-  const lines = tekst.replace(/\r\n?/g, '\n').split('\n');
-  const stop =
-    /^\s*(On .{3,200} wrote:|W dniu .{3,200}(napisał|napisała|pisze).*|-{2,}\s*(Original Message|Oryginalna wiadomość|Wiadomość oryginalna)\s*-{2,}|(Od|From):\s.+|_{10,})\s*$/i;
-  const out: string[] = [];
-  for (const line of lines) {
-    if (stop.test(line)) break;
-    if (/^\s*>/.test(line)) continue;
-    out.push(line);
-  }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const { nowy, cytat } = rozdzielCytat(tekst);
+  return liczbaLiter(nowy) > 0 ? nowy : cytat;
+}
+
+/**
+ * Whether a mail says next to nothing of its own — no text, or a line such as
+ * "W załączniku faktura." above a signature — so its PDF attachments are what
+ * it is about. A forward counts by what it forwards.
+ */
+export function czyKrotkaTresc(tekst: string): boolean {
+  return liczbaLiter(oczyscCytat(tekst)) < POCZTA_KROTKI_TEKST;
 }
 
 /** Cuts a text to `max` characters, marking the cut. */
@@ -448,25 +659,38 @@ export function czyDoAnalizy(w: Pick<PocztaWiadomosc, 'rodzaj' | 'aiStatus' | 'a
   return w.rodzaj === 'zwykla' && w.aiStatus === 'oczekuje' && w.aiProby < POCZTA_MAX_PROB_AI && w.maTresc;
 }
 
+/**
+ * A new mail the AI read and judged to need nothing from anybody (it only
+ * informs, thanks or confirms). It waits in "Spam" instead of "Do przejrzenia";
+ * a mail the AI has not analysed yet stays in the review queue.
+ */
+export function czySpam(w: Pick<PocztaWiadomosc, 'status' | 'ai'>): boolean {
+  return w.status === 'nowa' && w.ai != null && w.ai.wymagaDzialania === false;
+}
+
 /** The pre-filtered queue a status or a filter shows. */
 export function pasujeDoFiltra(
-  w: Pick<PocztaWiadomosc, 'status' | 'rodzaj' | 'przypisanyEmail'>,
+  w: Pick<PocztaWiadomosc, 'status' | 'rodzaj' | 'przypisanyEmail' | 'zadanieId' | 'ai'>,
   filtr: PocztaFiltr,
   mojEmail: string,
 ): boolean {
   const moj = mojEmail.trim().toLowerCase();
   const przypisany = (w.przypisanyEmail ?? '').trim().toLowerCase();
   switch (filtr) {
+    // Everything but spam: what the AI found needs nothing stays in its own queue.
     case 'wszystkie':
-      return true;
+      return !czySpam(w);
     case 'do-przejrzenia':
-      return w.status === 'nowa';
+      return w.status === 'nowa' && !czySpam(w);
+    case 'spam':
+      return czySpam(w);
+    // A mail that became a task keeps its owner (the task's assignee), so it stays here.
     case 'moje':
-      return w.status === 'przypisana' && przypisany === moj;
+      return (w.status === 'przypisana' || w.status === 'zadanie') && przypisany === moj;
     case 'przypisane':
-      return w.status === 'przypisana';
+      return w.status === 'przypisana' || (w.status === 'zadanie' && przypisany !== '');
     case 'zadania':
-      return w.status === 'zadanie';
+      return w.status === 'zadanie' || w.zadanieId != null;
     case 'zamkniete':
       return w.status === 'zalatwiona' || w.status === 'bez_akcji';
     case 'automatyczne':
@@ -482,6 +706,11 @@ function prawdziwyDzien(value: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
+/** True when `YYYY-MM` is a real month key. */
+export function prawdziwyMiesiac(value: string): boolean {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
 function tekst(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
@@ -494,7 +723,7 @@ function tekst(value: unknown, max: number): string {
  */
 export function walidujKarteAi(
   raw: unknown,
-  znane: { adresyIds: ReadonlySet<number>; osobyEmaile: ReadonlySet<string> },
+  znane: { adresyIds: ReadonlySet<number>; osobyEmaile: ReadonlySet<string>; domyslnyEmail?: string | null },
 ): PocztaAiKarta | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
@@ -502,23 +731,29 @@ export function walidujKarteAi(
 
   const adresId = typeof r.adresId === 'number' && Number.isInteger(r.adresId) && znane.adresyIds.has(r.adresId) ? r.adresId : null;
   const email = tekst(r.proponowanyEmail, 200).toLowerCase();
-  const proponowanyEmail = email && znane.osobyEmaile.has(email) ? email : null;
+  // The AI is asked to always name somebody; when it still does not (or names a stranger), the
+  // caller's default — the least loaded person — takes the mail, so every card carries a proposal.
+  const proponowanyEmail = email && znane.osobyEmaile.has(email) ? email : (znane.domyslnyEmail ?? null);
   const priorytet = (POCZTA_PRIORYTETY as readonly string[]).includes(r.priorytet as string)
     ? (r.priorytet as PocztaPriorytet)
     : 'normal';
   const termin = typeof r.termin === 'string' && prawdziwyDzien(r.termin.trim()) ? r.termin.trim() : null;
+  const miesiac = typeof r.miesiac === 'string' && prawdziwyMiesiac(r.miesiac.trim()) ? r.miesiac.trim() : null;
   const pewnosc = r.pewnosc === 'wysoka' || r.pewnosc === 'niska' ? r.pewnosc : 'srednia';
+  const kat = tekst(r.kategoria, 60).toLowerCase();
+  const kategoria = (POCZTA_KATEGORIE as readonly string[]).includes(kat) ? kat : kat ? 'inne' : '';
 
   return {
     wymagaDzialania: r.wymagaDzialania,
     pewnosc,
-    kategoria: tekst(r.kategoria, 60),
+    kategoria,
     streszczenie: tekst(r.streszczenie, 800),
     adresId,
     proponowanyEmail,
     uzasadnienie: tekst(r.uzasadnienie, 600),
     priorytet,
     termin,
+    miesiac,
     tytulZadania: tekst(r.tytulZadania, 160),
     opisZadania: tekst(r.opisZadania, 4000),
     kroki: Array.isArray(r.kroki)

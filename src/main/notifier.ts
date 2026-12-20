@@ -6,6 +6,7 @@ import {
   KsiegowaniePriorytet,
   KsiegowanieUwaga,
   NotificationTarget,
+  PocztaKomentarz,
   Spotkanie,
   SpotkanieMaterialyKrok,
   SpotkanieTyp,
@@ -98,6 +99,8 @@ interface PersonState {
    * notifications is not greeted with the whole history of the board.
    */
   lastCommentId?: number;
+  /** The same cursor for the comments under mails (Poczta). */
+  lastPocztaCommentId?: number;
   /**
    * Priority id → fingerprint of its note, as last seen. Absent until the first
    * Księgowania poll, which only takes the baseline.
@@ -165,6 +168,12 @@ interface Deps {
   getKomentarzeAfter: (afterId: number) => Promise<ZadanieKomentarz[]>;
   /** Id of the newest comment (0 for none) — the baseline of a first poll. */
   getLatestKomentarzId: () => Promise<number>;
+  /** Comments under mails with an id above `afterId`, oldest first. */
+  getPocztaKomentarzeAfter: (afterId: number) => Promise<PocztaKomentarz[]>;
+  /** Id of the newest comment under a mail (0 for none) — the baseline of a first poll. */
+  getLatestPocztaKomentarzId: () => Promise<number>;
+  /** The mails with these ids — the ones fresh comments are under. */
+  getPocztaByIds: (ids: number[]) => Promise<PocztaWiadomosc[]>;
   /** Priorities of `fromMonthKey` and later. */
   getPriorytety: (fromMonthKey: string) => Promise<KsiegowaniePriorytet[]>;
   /** Community notes with an id above `afterId`. */
@@ -203,6 +212,7 @@ const TEXT = {
     overdueBody: (title: string, due: string) => `${title} (termin: ${due})`,
     mentionTitle: 'Oznaczono Cię w komentarzu',
     commentTitle: 'Nowy komentarz w Twoim zadaniu',
+    pocztaCommentTitle: 'Nowy komentarz do Twojej wiadomości',
     commentBody: (who: string, title: string, text: string) => `${who} w „${title}”: ${text}`,
     priorytetTitle: 'Wspólnota oznaczona jako priorytet',
     priorytetBody: (who: string, name: string, month: string) =>
@@ -247,6 +257,7 @@ const TEXT = {
     overdueBody: (title: string, due: string) => `${title} (due: ${due})`,
     mentionTitle: 'You were tagged in a comment',
     commentTitle: 'New comment on your task',
+    pocztaCommentTitle: 'New comment on your message',
     commentBody: (who: string, title: string, text: string) => `${who} on "${title}": ${text}`,
     priorytetTitle: 'Community flagged as a priority',
     priorytetBody: (who: string, name: string, month: string) =>
@@ -425,6 +436,11 @@ export class Notifier {
         log.warn('[NOTIFIER] comment check failed:', error instanceof Error ? error.message : error);
       }
       try {
+        events.push(...(await this.diffPocztaKomentarze(email)));
+      } catch (error) {
+        log.warn('[NOTIFIER] Poczta comment check failed:', error instanceof Error ? error.message : error);
+      }
+      try {
         events.push(...(await this.diffPoczta(email)));
       } catch (error) {
         log.warn('[NOTIFIER] Poczta check failed:', error instanceof Error ? error.message : error);
@@ -601,6 +617,57 @@ export class Notifier {
     // would fetch them again.
     people[email] = { ...state, lastCommentId: fresh[fresh.length - 1].id };
     this.store.set('people', people);
+    return events;
+  }
+
+  /**
+   * New comments under mails since the last poll that concern this person: they
+   * are tagged in it, or the mail is assigned to them. Same cursor logic as the
+   * task comments: the first poll only takes the baseline, and the cursor moves
+   * past the comments that did not concern anyone here.
+   */
+  private async diffPocztaKomentarze(email: string): Promise<Event[]> {
+    const people = this.store.get('people');
+    const state = people[email];
+    if (!state) return [];
+
+    if (state.lastPocztaCommentId === undefined) {
+      people[email] = { ...state, lastPocztaCommentId: await this.deps.getLatestPocztaKomentarzId() };
+      this.store.set('people', people);
+      return [];
+    }
+
+    const fresh = await this.deps.getPocztaKomentarzeAfter(state.lastPocztaCommentId);
+    if (fresh.length === 0) return [];
+
+    const text = TEXT[this.deps.getLanguage()];
+    const others = fresh.filter((c) => mailbox(c.autorEmail) !== email);
+    const mails = others.length > 0 ? await this.deps.getPocztaByIds(others.map((c) => c.wiadomoscId)) : [];
+    const byId = new Map(mails.map((m) => [m.id, m] as const));
+    const events: Event[] = [];
+    for (const c of others) {
+      const mail = byId.get(c.wiadomoscId);
+      if (!mail) continue; // the mail is gone since
+
+      const tagged = c.mentions.some((m) => mailbox(m) === email);
+      const onMine = mailbox(mail.przypisanyEmail) === email;
+      if (!tagged && !onMine) continue;
+
+      events.push({
+        id: tagged ? 'pocztaMention' : 'pocztaComment',
+        title: tagged ? text.mentionTitle : text.pocztaCommentTitle,
+        body: text.commentBody(
+          await this.resolveName(c.autorEmail),
+          mail.temat.trim() || text.pocztaNoSubject,
+          snippet(c.tresc),
+        ),
+        target: { view: 'poczta' },
+      });
+    }
+
+    const latest = this.store.get('people');
+    latest[email] = { ...latest[email], lastPocztaCommentId: fresh[fresh.length - 1].id };
+    this.store.set('people', latest);
     return events;
   }
 

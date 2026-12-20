@@ -26,6 +26,7 @@ export interface CelLinku {
 export const WIDOKI_LINKOW: Readonly<Record<string, readonly string[]>> = {
   pulpit: [],
   zadania: [],
+  poczta: [],
   kalendarz: ['calendar', 'types', 'places'],
   zebrania: [],
   sprawozdania: [],

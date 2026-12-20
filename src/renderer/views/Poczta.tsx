@@ -6,7 +6,6 @@ import {
   PocztaOtwarta,
   PocztaOryginalWynik,
   PocztaSkrzynkaOsobista,
-  PocztaSkrzynkaOsobistaInput,
   PocztaStatus,
   PocztaWiadomosc,
   PocztaWiadomoscSzczegoly,
@@ -14,6 +13,7 @@ import {
   POCZTA_WSPOLNA,
   czyOsobista,
   pasujeDoFiltra,
+  czySpam,
   wZakresie,
 } from '../../shared/poczta';
 import { formatBytes } from '../../shared/zadania';
@@ -22,25 +22,33 @@ import { Language, translations } from '../translations';
 import { useNotify } from '../components/Notifications';
 import Loader from '../components/Loader';
 import Icon from '../components/Icon';
+import ZadanieKomentarze, { zrodloPoczty } from '../components/ZadanieKomentarze';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import { FormField, FormRow, FormSection, RequiredNote } from '../components/FormSection';
 import SearchableSelect from '../components/SearchableSelect';
 import Select from '../components/Select';
 import MailIllustration from '../components/MailIllustration';
+import { ZadaniePreviewModal } from './Zadania';
 import { ipcErrorMessage, isIpcError } from '../ipcError';
 import { sanitizeMailHtml } from '../sanitize';
+import { czyKsiegowanieAuto, miesiacMaila } from '../../shared/poczta-ksiegowanie';
+import { KsiegowanieBox, KsiegowanieChip, usePulpitKsiegowania } from '../components/PocztaKsiegowanie';
 
 interface Props {
   language: Language;
   /** The signed-in mailbox — what "Moje" matches against. */
   userEmail: string;
+  /** Opens the Zadania view on a task's details (the mail's own task). */
+  onOpenZadanie?: (zadanieId: number) => void;
+  /** Opens the Pulpit on a month, with the community searched — the bookkeeping card's "Otwórz na Pulpicie". */
+  onOpenKsiegowanie?: (monthKey: string, adresNazwa: string) => void;
 }
 
 type T = (typeof translations)['pl'];
 
-const FILTRY: PocztaFiltr[] = ['wszystkie', 'do-przejrzenia', 'moje', 'przypisane', 'zadania', 'zamkniete', 'automatyczne'];
+const FILTRY: PocztaFiltr[] = ['wszystkie', 'do-przejrzenia', 'spam', 'moje', 'przypisane', 'zadania', 'zamkniete', 'automatyczne'];
 /** A personal mailbox has no assignment (only the owner sees it), so those two queues are not there. */
-const FILTRY_OSOBISTE: PocztaFiltr[] = ['wszystkie', 'do-przejrzenia', 'zadania', 'zamkniete', 'automatyczne'];
+const FILTRY_OSOBISTE: PocztaFiltr[] = ['wszystkie', 'do-przejrzenia', 'spam', 'zadania', 'zamkniete', 'automatyczne'];
 
 /** One tab of the mailbox switcher. */
 interface Zakladka {
@@ -52,6 +60,24 @@ interface Zakladka {
 
 /** The picker's "assign to me" entry. */
 const ASSIGN_TO_ME = '__me__';
+
+/** Where a mail's details open: a side panel docked beside the list, or a window over it. Each person's own choice. */
+type DetailMode = 'panel' | 'modal';
+const detailModeKey = (email: string) => `poczta.detailMode:${email.trim().toLowerCase()}`;
+function readDetailMode(email: string): DetailMode {
+  try {
+    return window.localStorage.getItem(detailModeKey(email)) === 'modal' ? 'modal' : 'panel';
+  } catch {
+    return 'panel';
+  }
+}
+function saveDetailMode(email: string, mode: DetailMode): void {
+  try {
+    window.localStorage.setItem(detailModeKey(email), mode);
+  } catch {
+    // the choice then lasts until the view is closed
+  }
+}
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
@@ -66,6 +92,8 @@ function filtrLabel(t: T, f: PocztaFiltr): string {
       return t.pocztaFilterAll;
     case 'do-przejrzenia':
       return t.pocztaFilterReview;
+    case 'spam':
+      return t.pocztaFilterSpam;
     case 'moje':
       return t.pocztaFilterMine;
     case 'przypisane':
@@ -105,6 +133,8 @@ function tileLook(t: T, f: PocztaFiltr): { icon: React.ComponentProps<typeof Ico
       return { icon: 'mail', tone: 'neutral', hint: t.pocztaTileHintAll };
     case 'do-przejrzenia':
       return { icon: 'alert-circle', tone: 'warning', hint: t.pocztaTileHintReview };
+    case 'spam':
+      return { icon: 'ban', tone: 'neutral', hint: t.pocztaTileHintSpam };
     case 'moje':
       return { icon: 'user-plus', tone: 'accent', hint: t.pocztaTileHintMine };
     case 'przypisane':
@@ -146,6 +176,20 @@ function prioLabel(t: T, p: ZadaniePriorytet): string {
   return p === 'high' ? t.zadPrioHigh : p === 'low' ? t.zadPrioLow : t.zadPrioNormal;
 }
 
+/** A mail's priority is the AI card's; a mail with no card (yet) is "normal". */
+function prioMaila(w: { ai?: { priorytet?: string } | null }): ZadaniePriorytet {
+  const p = w.ai?.priorytet;
+  return p === 'high' || p === 'low' ? p : 'normal';
+}
+
+/** The mark before a priority's name: the arrow for high/low, the quiet dot for normal — as on a task card. */
+const PriorityMark: React.FC<{ priorytet: ZadaniePriorytet }> = ({ priorytet }) =>
+  priorytet === 'normal' ? (
+    <span className="zad-prio-dot zad-prio-dot--normal" aria-hidden="true" />
+  ) : (
+    <Icon name={priorytet === 'high' ? 'arrow-up' : 'arrow-down'} size={11} />
+  );
+
 /** The steps of a card; cards made before steps existed fall back to the task title. */
 function krokiKarty(ai: { kroki?: string[]; tytulZadania?: string }): string[] {
   if (ai.kroki && ai.kroki.length > 0) return ai.kroki;
@@ -156,7 +200,7 @@ function senderLabel(w: Pick<PocztaWiadomosc, 'odNazwa' | 'odEmail'>): string {
   return w.odNazwa || w.odEmail;
 }
 
-const Poczta: React.FC<Props> = ({ language, userEmail }) => {
+const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsiegowanie }) => {
   const t = translations[language];
   const notify = useNotify();
   const locale = language === 'pl' ? 'pl-PL' : 'en-GB';
@@ -170,6 +214,8 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
   const [users, setUsers] = useState<AppUser[]>([]);
   const [adresy, setAdresy] = useState<Adres[]>([]);
   const [filtr, setFiltr] = useState<PocztaFiltr>('do-przejrzenia');
+  /** Priority of the AI card, the same three levels (and colours) as on a task. */
+  const [prioFiltr, setPrioFiltr] = useState<'all' | ZadaniePriorytet>('all');
   const [szukaj, setSzukaj] = useState('');
   const [sort, setSort] = useState<PocztaSort>('recent');
   const [whoFilter, setWhoFilter] = useState<WhoFilter>('all');
@@ -181,9 +227,29 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
   const [attachModal, setAttachModal] = useState(false);
   const [zakres, setZakres] = useState<string>(POCZTA_WSPOLNA);
   const [moveModal, setMoveModal] = useState(false);
-  const [boxesModal, setBoxesModal] = useState(false);
+  /** The mail's details are on screen (as a panel or a window, see `tryb`); `wybrane` alone only loads a mail for a row action. */
+  const [szczegolyOtwarte, setSzczegolyOtwarte] = useState(false);
+  const [tryb, setTryb] = useState<DetailMode>(() => readDetailMode(userEmail));
+  useEffect(() => setTryb(readDetailMode(userEmail)), [userEmail]);
+  const changeTryb = (mode: DetailMode) => {
+    setTryb(mode);
+    saveDetailMode(userEmail, mode);
+  };
   /** The full original of the open mail (headers, attachments, text, thread) — folded away by default. */
   const [pelnyMail, setPelnyMail] = useState(false);
+  /** The whole mail in a window of its own (from the side panel). */
+  const [pelnyModal, setPelnyModal] = useState(false);
+  // The linked task opens as a card over the mail, so reading it does not leave Poczta.
+  const [zadaniePodglad, setZadaniePodglad] = useState<Zadanie | null>(null);
+  const showZadanie = async (id: number) => {
+    try {
+      const card = await window.electronAPI.getZadanie(id);
+      if (card) setZadaniePodglad(card);
+      else notify.error(t.pocztaTaskGone);
+    } catch (err) {
+      notify.error(ipcErrorMessage(err, ''));
+    }
+  };
   const selectedRef = useRef<number | null>(null);
   selectedRef.current = wybrane;
 
@@ -221,6 +287,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
   useEffect(() => {
     void loadOpen(wybrane);
     setPelnyMail(false);
+    setPelnyModal(false);
   }, [wybrane, loadOpen]);
 
   /** The tabs: the team's mailbox, then each of the person's own (saved here, or only known from its mails). */
@@ -244,6 +311,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
       setZakres(POCZTA_WSPOLNA);
       setFiltr('do-przejrzenia');
       setWybrane(null);
+      setSzczegolyOtwarte(false);
     }
   }, [lista, zakladki, zakres]);
 
@@ -254,6 +322,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
     setSzukaj('');
     setWhoFilter('all');
     setWybrane(null);
+    setSzczegolyOtwarte(false);
   };
 
   const wiadomosci = useMemo(
@@ -265,7 +334,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
   const oczekujace = useMemo(() => {
     const out = new Map<string, number>();
     for (const w of lista?.wiadomosci ?? []) {
-      if (w.status !== 'nowa') continue;
+      if (w.status !== 'nowa' || czySpam(w)) continue;
       const klucz = czyOsobista(w) ? w.skrzynkaKlucz : POCZTA_WSPOLNA;
       out.set(klucz, (out.get(klucz) ?? 0) + 1);
     }
@@ -278,7 +347,8 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
     return out;
   }, [wiadomosci, userEmail]);
 
-  const widoczne = useMemo(() => {
+  /** Everything the filters let through except the priority — what the priority chips count. */
+  const poFiltrach = useMemo(() => {
     const q = szukaj.trim().toLowerCase();
     const me = userEmail.trim().toLowerCase();
     const owner = (w: PocztaWiadomosc) => (w.przypisanyEmail ?? '').trim().toLowerCase();
@@ -290,7 +360,6 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
           : whoFilter === 'none'
             ? owner(w) === ''
             : owner(w) === whoFilter.slice(2).toLowerCase();
-    const needsAction = (w: PocztaWiadomosc) => (w.status === 'nowa' && w.ai?.wymagaDzialania ? 0 : 1);
     return wiadomosci
       .filter((w) => pasujeDoFiltra(w, filtr, userEmail))
       .filter(byWho)
@@ -301,7 +370,19 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
             .join(' ')
             .toLowerCase()
             .includes(q),
-      )
+      );
+  }, [wiadomosci, filtr, szukaj, userEmail, whoFilter]);
+
+  const liczniPrio = useMemo(() => {
+    const out: Record<ZadaniePriorytet, number> = { high: 0, normal: 0, low: 0 };
+    for (const w of poFiltrach) out[prioMaila(w)] += 1;
+    return out;
+  }, [poFiltrach]);
+
+  const widoczne = useMemo(() => {
+    const needsAction = (w: PocztaWiadomosc) => (w.status === 'nowa' && w.ai?.wymagaDzialania ? 0 : 1);
+    return poFiltrach
+      .filter((w) => prioFiltr === 'all' || prioMaila(w) === prioFiltr)
       .sort((a, b) => {
         if (sort === 'community') {
           const byName = (a.adresNazwa ?? '\uffff').localeCompare(b.adresNazwa ?? '\uffff', locale);
@@ -313,7 +394,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
         }
         return b.dataWiadomosci.localeCompare(a.dataWiadomosci);
       });
-  }, [wiadomosci, filtr, szukaj, userEmail, whoFilter, sort, locale]);
+  }, [poFiltrach, prioFiltr, sort, locale]);
 
   const userByEmail = useMemo(() => {
     const map = new Map<string, AppUser>();
@@ -337,7 +418,54 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
     [adresy, locale],
   );
 
-  const mail = otwarta?.wiadomosc ?? null;
+  // Only the mail that is selected NOW: a slow load of the previous one must not show under the new row.
+  const mail = otwarta?.wiadomosc && otwarta.wiadomosc.id === wybrane ? otwarta.wiadomosc : null;
+
+  /* ----------------------- Bookkeeping card (the Pulpit) ---------------------- */
+  // Mails the viewer pinned the card to by hand ("Dopnij księgowanie"), and the
+  // months they moved a card to. Both are this viewer's, for this session: the
+  // card only reads, so nothing is saved and no table is needed.
+  const [ksDopiete, setKsDopiete] = useState<ReadonlySet<number>>(() => new Set());
+  const [ksMiesiace, setKsMiesiace] = useState<Readonly<Record<number, string>>>({});
+  const ksPotrzebne =
+    ksDopiete.size > 0 || (lista?.wiadomosci ?? []).some((w) => czyKsiegowanieAuto(w));
+  const ksiegowanie = usePulpitKsiegowania(ksPotrzebne);
+  // Opening a mail's details re-reads the Pulpit: the statement may have been converted since the list loaded.
+  const ksReload = ksiegowanie.reload;
+  useEffect(() => {
+    if (szczegolyOtwarte && wybrane != null && ksiegowanie.loaded) void ksReload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [szczegolyOtwarte, wybrane]);
+  /** The month a mail's card is about, and where that month came from. */
+  const ksMiesiac = (w: Pick<PocztaWiadomosc, 'id' | 'ai' | 'dataWiadomosci'>) => {
+    const reczny = ksMiesiace[w.id];
+    if (reczny) return { monthKey: reczny, zrodlo: 'reczny' as const };
+    const z = miesiacMaila(w.ai, w.dataWiadomosci);
+    return { monthKey: z.monthKey, zrodlo: z.domyslny ? ('domyslny' as const) : ('mail' as const) };
+  };
+  const ksPokaz = (w: Pick<PocztaWiadomosc, 'id' | 'rodzaj' | 'aiStatus' | 'adresId' | 'ai'>) =>
+    w.adresId != null && (ksDopiete.has(w.id) || czyKsiegowanieAuto(w));
+
+  const openDetail = (id: number) => {
+    setWybrane(id);
+    setSzczegolyOtwarte(true);
+  };
+  const closeDetail = () => setSzczegolyOtwarte(false);
+
+  // Nothing on screen needs the mail any more: forget it (the load is only for the details and the row's modals).
+  useEffect(() => {
+    if (!szczegolyOtwarte && !taskModal && !attachModal && !moveModal && wybrane !== null) setWybrane(null);
+  }, [szczegolyOtwarte, taskModal, attachModal, moveModal, wybrane]);
+
+  // Escape folds the side panel away (the window has its own handler).
+  useEffect(() => {
+    if (!szczegolyOtwarte || tryb !== 'panel') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.modal-overlay')) setSzczegolyOtwarte(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [szczegolyOtwarte, tryb]);
 
   /** An action on the open mail; a clash with somebody else's change reloads the view and says so. */
   const run = async (action: () => Promise<unknown>, success?: string) => {
@@ -383,6 +511,32 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
       notify.error(ipcErrorMessage(err, ''));
     } finally {
       setSkanuje(false);
+    }
+  };
+
+  /** Deletes every spam mail of the mailbox on screen, after a confirm that says how many and for whom. */
+  const deleteSpam = async () => {
+    const ids = wiadomosci.filter((w) => czySpam(w)).map((w) => w.id);
+    if (ids.length === 0) return;
+    const ok = await notify.confirm(fill(t.pocztaSpamDeleteConfirm, { count: ids.length }), {
+      danger: true,
+      confirmLabel: t.pocztaSpamDeleteAll,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      const deleted = await window.electronAPI.pocztaDeleteSpam(ids);
+      if (wybrane != null && ids.includes(wybrane)) {
+        selectedRef.current = null;
+        setWybrane(null);
+        setSzczegolyOtwarte(false);
+      }
+      notify.success(fill(t.pocztaSpamDeleted, { count: deleted }));
+      await reload();
+    } catch (err) {
+      notify.error(ipcErrorMessage(err, ''));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -509,55 +663,139 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
     );
   };
 
+  /** The whole mail — headers, attachments, text, thread — shown in the panel's fold-out and in its own window. */
+  const pelnaTresc = mail ? (
+    <>
+      <h3 className="poczta-detail__subject">{mail.temat || t.pocztaNoSubject}</h3>
+      <dl className="poczta-meta">
+        <dt>{t.pocztaFrom}</dt>
+        <dd>{mail.odNazwa ? `${mail.odNazwa} <${mail.odEmail}>` : mail.odEmail}</dd>
+        <dt>{t.pocztaTo}</dt>
+        <dd>{mail.doAdresy}</dd>
+        <dt>{t.pocztaDate}</dt>
+        <dd>{when(mail.dataWiadomosci)}</dd>
+      </dl>
+
+      {mail.zalaczniki.length > 0 && (
+        <div className="poczta-attachments">
+          <h4>{t.pocztaAttachments}</h4>
+          {!zrodloDostepne && (
+            <p className="poczta-body__note">{fill(t.pocztaSourceLocalOnly, { name: mail.skrzynkaNazwa ?? '' })}</p>
+          )}
+          <ul>
+            {mail.zalaczniki.map((z) => (
+              <li key={z.nazwa}>
+                <Icon name="paperclip" size={13} />
+                <span className="poczta-attachments__name">{z.nazwa}</span>
+                <span className="poczta-attachments__size">{formatBytes(z.rozmiar)}</span>
+                <button
+                  className="button button-small button-subtle"
+                  disabled={!zrodloDostepne}
+                  data-tip={zrodloDostepne ? undefined : t.pocztaSourceLocalOnlyShort}
+                  onClick={async () => {
+                    try {
+                      const path = await window.electronAPI.pocztaDownloadAttachment(mail.id, z.nazwa);
+                      if (path) notify.success(fill(t.pocztaDownloaded, { path }));
+                    } catch (err) {
+                      notify.error(ipcErrorMessage(err, ''));
+                    }
+                  }}
+                >
+                  <Icon name="download" size={13} /> {t.pocztaDownload}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Keyed by the mail: an original still loading for the previous one must not land under this one. */}
+      <MailBody key={mail.id} t={t} mail={mail} zrodloDostepne={zrodloDostepne} />
+
+      {otwarta && otwarta.watek.length > 0 && (
+        <details className="poczta-thread">
+          <summary>
+            {t.pocztaThread} ({otwarta.watek.length})
+          </summary>
+          {otwarta.watek.map((w) => (
+            <ThreadItem key={w.id} w={w} when={when} />
+          ))}
+        </details>
+      )}
+    </>
+  ) : null;
+
   const szczegoly = mail ? (
     <>
-      <div className="poczta-detail__top">
-        <div className="poczta-detail__mail">
-          <span className="poczta-detail__subject-line">
-            <Icon name="mail" size={14} /> {mail.temat || t.pocztaNoSubject}
-          </span>
-          <span className="poczta-detail__from">
-            {senderLabel(mail)} · {when(mail.dataWiadomosci)}
-          </span>
-          <div className="poczta-state">
-            {zamknieta && mail.zamknietaPrzez && (
-              <span>{fill(t.pocztaClosedBy, { who: whoLabel(mail.zamknietaPrzez), when: when(mail.zamknietaAt) })}</span>
-            )}
-            {mail.status === 'zadanie' && <span>{t.pocztaTaskLinked}</span>}
-            {prywatnaMail && (
-              <span className="poczta-tag poczta-tag--private">
-                <Icon name="shield" size={11} /> {t.pocztaScopePrivateTag}
-              </span>
-            )}
-            {!prywatnaMail && mail.skrzynkaKlucz !== POCZTA_WSPOLNA && (
-              <span>
-                {fill(t.pocztaMovedFrom, {
-                  name: mail.skrzynkaNazwa ?? '',
-                  who: whoLabel(mail.przeniesionaPrzez),
-                  when: when(mail.przeniesionaAt),
-                })}
-              </span>
-            )}
-            {!prywatnaMail && mail.przypisanyEmail && mail.przypisanaPrzez && !same(mail.przypisanaPrzez, mail.przypisanyEmail) && (
-              <span>{fill(t.pocztaAssignedBy, { who: whoLabel(mail.przypisanaPrzez) })}</span>
-            )}
-          </div>
+      {(canEdit || !prywatnaMail) && (
+        <div className="poczta-detail__fields">
+          {canEdit && (
+            <div className="poczta-field">
+              <span className="poczta-section-label">{t.pocztaCommunity}</span>
+              <SearchableSelect
+                size="sm"
+                overlay
+                value={mail.adresId != null ? String(mail.adresId) : ''}
+                options={[{ value: '', label: t.pocztaCommunityNone }, ...adresOptions]}
+                onChange={(v) => void run(() => window.electronAPI.pocztaSetAdres(mail.id, v ? Number(v) : null))}
+                placeholder={mail.adresId != null ? t.pocztaCommunityChange : t.pocztaCommunityPick}
+                searchPlaceholder={t.pocztaCommunitySearch}
+                emptyText={t.pocztaCommunityEmpty}
+                ariaLabel={t.pocztaCommunity}
+              />
+            </div>
+          )}
+          {!prywatnaMail && (
+            <div className={`poczta-field${proponowana ? ' poczta-field--wide' : ''}`}>
+              <span className="poczta-section-label">{t.pocztaAssignee}</span>
+              <div className="poczta-row__assign">
+                {/* The AI's suggestion sits right beside the assignee, as on the list's rows. */}
+                {proponowana && (
+                  <button
+                    type="button"
+                    className="poczta-act poczta-act--ai"
+                    disabled={busy}
+                    data-tip={fill(t.pocztaAiProposes, { who: whoLabel(proponowana) })}
+                    onClick={() => void run(() => window.electronAPI.pocztaAssign(mail.id, proponowana, mail.updatedAt))}
+                  >
+                    <Icon name="sparkles" size={14} />
+                    <span className="poczta-act__t">{fill(t.pocztaAiProposes, { who: whoLabel(proponowana) })}</span>
+                  </button>
+                )}
+                {whoCell(mail)}
+              </div>
+            </div>
+          )}
         </div>
-        {canEdit && (
-          <div className="poczta-detail__community">
-            <span className="poczta-section-label">{t.pocztaCommunity}</span>
-            <SearchableSelect
-              size="sm"
-              overlay
-              value={mail.adresId != null ? String(mail.adresId) : ''}
-              options={[{ value: '', label: t.pocztaCommunityNone }, ...adresOptions]}
-              onChange={(v) => void run(() => window.electronAPI.pocztaSetAdres(mail.id, v ? Number(v) : null))}
-              placeholder={mail.adresId != null ? t.pocztaCommunityChange : t.pocztaCommunityPick}
-              searchPlaceholder={t.pocztaCommunitySearch}
-              emptyText={t.pocztaCommunityEmpty}
-              ariaLabel={t.pocztaCommunity}
-            />
-          </div>
+      )}
+      <div className="poczta-state">
+        {zamknieta && mail.zamknietaPrzez && (
+          <span>{fill(t.pocztaClosedBy, { who: whoLabel(mail.zamknietaPrzez), when: when(mail.zamknietaAt) })}</span>
+        )}
+        {mail.zadanieId != null && (
+          <span className="poczta-state__task">
+            {t.pocztaTaskLinked}{' '}
+            <button type="button" className="poczta-link" onClick={() => void showZadanie(mail.zadanieId!)}>
+              {t.pocztaOpenTask}
+            </button>
+          </span>
+        )}
+        {prywatnaMail && (
+          <span className="poczta-tag poczta-tag--private">
+            <Icon name="shield" size={11} /> {t.pocztaScopePrivateTag}
+          </span>
+        )}
+        {!prywatnaMail && mail.skrzynkaKlucz !== POCZTA_WSPOLNA && (
+          <span>
+            {fill(t.pocztaMovedFrom, {
+              name: mail.skrzynkaNazwa ?? '',
+              who: whoLabel(mail.przeniesionaPrzez),
+              when: when(mail.przeniesionaAt),
+            })}
+          </span>
+        )}
+        {!prywatnaMail && mail.przypisanyEmail && mail.przypisanaPrzez && !same(mail.przypisanaPrzez, mail.przypisanyEmail) && (
+          <span>{fill(t.pocztaAssignedBy, { who: whoLabel(mail.przypisanaPrzez) })}</span>
         )}
       </div>
 
@@ -579,15 +817,6 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
         <span className="poczta-section-label">
           <Icon name="sparkles" size={13} /> {t.pocztaRecommended}
         </span>
-        {proponowana && (
-          <button
-            className="button button-small poczta-assignee__propose"
-            disabled={busy}
-            onClick={() => void run(() => window.electronAPI.pocztaAssign(mail.id, proponowana, mail.updatedAt))}
-          >
-            <Icon name="sparkles" size={13} /> {fill(t.pocztaAiProposes, { who: whoLabel(proponowana) })}
-          </button>
-        )}
         {kroki.length > 0 && (
           <ol className="poczta-reco__steps">
             {kroki.map((k) => (
@@ -648,76 +877,91 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
       </section>
       </div>
 
+      {mail.adresId != null && ksPokaz(mail) ? (
+        <KsiegowanieBox
+          t={t}
+          locale={locale}
+          monthKey={ksMiesiac(mail).monthKey}
+          zrodlo={ksMiesiac(mail).zrodlo}
+          karta={ksiegowanie.karta ? ksiegowanie.karta(ksMiesiac(mail).monthKey, mail.adresId) : null}
+          loading={ksiegowanie.loading || !ksiegowanie.loaded}
+          folder={ksiegowanie.folder}
+          adresNazwa={mail.adresNazwa ?? ''}
+          whoLabel={whoLabel}
+          onMonth={(monthKey) => setKsMiesiace((m) => ({ ...m, [mail.id]: monthKey }))}
+          onResetMonth={() =>
+            setKsMiesiace((m) => {
+              const { [mail.id]: _dropped, ...rest } = m;
+              return rest;
+            })
+          }
+          onReload={() => void ksiegowanie.reload()}
+          onOpenPulpit={onOpenKsiegowanie}
+          onHide={
+            ksDopiete.has(mail.id) && !czyKsiegowanieAuto(mail)
+              ? () =>
+                  setKsDopiete((prev) => {
+                    const next = new Set(prev);
+                    next.delete(mail.id);
+                    return next;
+                  })
+              : undefined
+          }
+        />
+      ) : (
+        <div className="poczta-ks-pin">
+          <button
+            type="button"
+            className="button button-subtle"
+            disabled={mail.adresId == null}
+            data-tip={mail.adresId == null ? t.pocztaKsPinNoCommunity : t.pocztaKsPinHint}
+            onClick={() => setKsDopiete((prev) => new Set(prev).add(mail.id))}
+          >
+            <Icon name="book" size={14} /> {t.pocztaKsPin}
+          </button>
+        </div>
+      )}
+
+      {/* The team's conversation about the mail. Private mails have none: nobody else could open what is said. */}
+      {!prywatnaMail && (
+        <ZadanieKomentarze
+          language={language}
+          key={mail.id}
+          zadanieId={mail.id}
+          source={zrodloPoczty}
+          users={users}
+          userEmail={userEmail}
+        />
+      )}
+
       <div className="poczta-fullmail">
+        <div className="poczta-fullmail__bar">
         <button
-          className="button poczta-fullmail__toggle"
+          type="button"
+          className="poczta-fullmail__head"
           aria-expanded={pelnyMail}
           onClick={() => setPelnyMail((v) => !v)}
         >
-          <Icon name="mail" size={14} /> {pelnyMail ? t.pocztaCloseFullMail : t.pocztaOpenFullMail}
+          <Icon name={pelnyMail ? 'chevron-down' : 'chevron-right'} size={16} className="poczta-fullmail__chevron" />
+          <Icon name="mail" size={14} />
+          <b>{t.pocztaFullMail}</b>
           {mail.zalaczniki.length > 0 && (
             <span className="poczta-fullmail__att">
               <Icon name="paperclip" size={12} /> {mail.zalaczniki.length}
             </span>
           )}
+          <span className="poczta-fullmail__hint">{t.pocztaFullMailHint}</span>
         </button>
+        {/* In the side panel there is little room to read in: the same mail in a window of its own. */}
+        {tryb === 'panel' && (
+          <button type="button" className="button button-small button-subtle" onClick={() => setPelnyModal(true)}>
+            <Icon name="maximize" size={13} /> {t.pocztaFullMailWindow}
+          </button>
+        )}
+        </div>
         {pelnyMail && (
           <div className="poczta-fullmail__body">
-            <h3 className="poczta-detail__subject">{mail.temat || t.pocztaNoSubject}</h3>
-            <dl className="poczta-meta">
-              <dt>{t.pocztaFrom}</dt>
-              <dd>{mail.odNazwa ? `${mail.odNazwa} <${mail.odEmail}>` : mail.odEmail}</dd>
-              <dt>{t.pocztaTo}</dt>
-              <dd>{mail.doAdresy}</dd>
-              <dt>{t.pocztaDate}</dt>
-              <dd>{when(mail.dataWiadomosci)}</dd>
-            </dl>
-
-            {mail.zalaczniki.length > 0 && (
-              <div className="poczta-attachments">
-                <h4>{t.pocztaAttachments}</h4>
-                {!zrodloDostepne && (
-                  <p className="poczta-body__note">{fill(t.pocztaSourceLocalOnly, { name: mail.skrzynkaNazwa ?? '' })}</p>
-                )}
-                <ul>
-                  {mail.zalaczniki.map((z) => (
-                    <li key={z.nazwa}>
-                      <Icon name="paperclip" size={13} />
-                      <span className="poczta-attachments__name">{z.nazwa}</span>
-                      <span className="poczta-attachments__size">{formatBytes(z.rozmiar)}</span>
-                      <button
-                        className="button button-small button-subtle"
-                        disabled={!zrodloDostepne}
-                        data-tip={zrodloDostepne ? undefined : t.pocztaSourceLocalOnlyShort}
-                        onClick={async () => {
-                          try {
-                            const path = await window.electronAPI.pocztaDownloadAttachment(mail.id, z.nazwa);
-                            if (path) notify.success(fill(t.pocztaDownloaded, { path }));
-                          } catch (err) {
-                            notify.error(ipcErrorMessage(err, ''));
-                          }
-                        }}
-                      >
-                        <Icon name="download" size={13} /> {t.pocztaDownload}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <MailBody t={t} mail={mail} zrodloDostepne={zrodloDostepne} />
-
-            {otwarta && otwarta.watek.length > 0 && (
-              <details className="poczta-thread">
-                <summary>
-                  {t.pocztaThread} ({otwarta.watek.length})
-                </summary>
-                {otwarta.watek.map((w) => (
-                  <ThreadItem key={w.id} w={w} when={when} />
-                ))}
-              </details>
-            )}
+            {pelnaTresc}
           </div>
         )}
       </div>
@@ -733,8 +977,84 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
   ];
   const kolejka = wiadomosci.filter((w) => pasujeDoFiltra(w, filtr, userEmail)).length;
 
+  /** A row's own work, straight from the list: what the AI proposes and every next step, no need to open the mail. */
+  const rowActions = (w: PocztaWiadomosc, karta: PocztaWiadomosc['ai']) => {
+    const editable = w.status === 'nowa' || w.status === 'przypisana';
+    const closed = w.status === 'zalatwiona' || w.status === 'bez_akcji';
+    const wymagaAkcji = !!karta?.wymagaDzialania;
+    const prywatna = czyOsobista(w);
+    const proposed =
+      karta?.proponowanyEmail && editable && !prywatna && !same(w.przypisanyEmail, karta.proponowanyEmail)
+        ? karta.proponowanyEmail
+        : null;
+    const startModal = (open: (v: boolean) => void) => {
+      setWybrane(w.id);
+      open(true);
+    };
+    const act = (
+      key: string,
+      icon: React.ComponentProps<typeof Icon>['name'],
+      label: string,
+      onClick: () => void,
+      variant: '' | 'primary' | 'ai' | 'team' = '',
+    ) => (
+      <button
+        key={key}
+        type="button"
+        className={`poczta-act${variant ? ` poczta-act--${variant}` : ''}`}
+        disabled={busy}
+        onClick={onClick}
+        data-tip={label}
+        aria-label={label}
+      >
+        <Icon name={icon} size={14} />
+        <span className="poczta-act__t">{label}</span>
+      </button>
+    );
+    return (
+      <>
+        {(!prywatna || proposed) && (
+          <div className="poczta-row__assign">
+            {proposed &&
+              act(
+                'ai',
+                'sparkles',
+                fill(t.pocztaAiProposes, { who: whoLabel(proposed) }),
+                () => void assignRow(w, proposed),
+                'ai',
+              )}
+            {!prywatna && whoCell(w)}
+          </div>
+        )}
+        <div className="poczta-row__actions">
+          {editable && (
+            <>
+              {act('task', 'clipboard', t.pocztaCreateTask, () => startModal(setTaskModal), wymagaAkcji || !karta ? 'primary' : '')}
+              {act('attach', 'paperclip', t.pocztaAttachTask, () => startModal(setAttachModal))}
+              {act('none', 'ban', t.pocztaNoAction, () => void run(() => window.electronAPI.pocztaClose(w.id, 'bez_akcji', w.updatedAt)))}
+              {act('done', 'check', t.pocztaDone, () => void run(() => window.electronAPI.pocztaClose(w.id, 'zalatwiona', w.updatedAt)))}
+            </>
+          )}
+          {w.zadanieId != null &&
+            act('open-task', 'clipboard', t.pocztaOpenTask, () => void showZadanie(w.zadanieId!))}
+          {closed && act('reopen', 'undo', t.pocztaReopen, () => void run(() => window.electronAPI.pocztaReopen(w.id, w.updatedAt)))}
+          {prywatna && editable && act('move', 'users', t.pocztaMoveToShared, () => startModal(setMoveModal), karta?.dlaZespolu === true ? 'team' : '')}
+          <button
+            type="button"
+            className="ksieg-tool poczta-row__chev"
+            onClick={() => openDetail(w.id)}
+            aria-label={t.pocztaRowOpen}
+            data-tip={t.pocztaRowOpen}
+          >
+            <Icon name="chevron-right" size={16} />
+          </button>
+        </div>
+      </>
+    );
+  };
+
   const renderRow = (w: PocztaWiadomosc) => {
-    const open = wybrane === w.id;
+    const open = szczegolyOtwarte && wybrane === w.id;
     const { state, icon } = rowState(w);
     const act = w.status === 'nowa' && !!w.ai?.wymagaDzialania;
     const karta = w.aiStatus === 'gotowe' ? w.ai : null;
@@ -753,8 +1073,8 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
             type="button"
             className="ksieg-row__head"
             aria-expanded={open}
-            onClick={() => setWybrane(open ? null : w.id)}
-            data-tip={open ? t.pocztaRowClose : t.pocztaRowOpen}
+            onClick={() => openDetail(w.id)}
+            data-tip={t.pocztaRowOpen}
           >
             <span className="ksieg-row__glyph">
               <Icon name={icon} size={17} />
@@ -764,6 +1084,12 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
                 <span className={`ksieg-row__name-text${w.adresNazwa ? '' : ' poczta-row__unknown'}`}>
                   {w.adresNazwa ?? t.pocztaCommunityUnknown}
                 </span>
+                {karta && prioMaila(w) !== 'normal' && (
+                  <span className={`zad-prio zad-prio--${prioMaila(w)} poczta-prio`}>
+                    <PriorityMark priorytet={prioMaila(w)} />
+                    {prioLabel(t, prioMaila(w))}
+                  </span>
+                )}
                 <span className={`status-badge ksieg-state ksieg-state--${state}`}>{statusLabel(t, w.status)}</span>
                 {act && (
                   <span className="ksieg-uwaga-badge">
@@ -771,17 +1097,19 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
                     {t.pocztaAiRequires}
                   </span>
                 )}
-                {karta?.priorytet === 'high' && (
-                  <span className="ksieg-prio-badge">
-                    <Icon name="flag" size={11} />
-                    {prioLabel(t, 'high')}
-                  </span>
-                )}
                 {w.zalaczniki.length > 0 && (
                   <span className="ksieg-files-badge">
                     <Icon name="paperclip" size={11} />
                     {w.zalaczniki.length}
                   </span>
+                )}
+                {w.adresId != null && ksPokaz(w) && ksiegowanie.karta && (
+                  <KsiegowanieChip
+                    t={t}
+                    locale={locale}
+                    monthKey={ksMiesiac(w).monthKey}
+                    karta={ksiegowanie.karta(ksMiesiac(w).monthKey, w.adresId)}
+                  />
                 )}
                 {!prywatny && w.skrzynkaKlucz !== POCZTA_WSPOLNA && (
                   <span className="ksieg-bank-badge">
@@ -796,39 +1124,35 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
                   </span>
                 )}
               </span>
-              <span className="poczta-row__problem">{gist}</span>
-              {step && (
-                <span className="poczta-row__next">
-                  <Icon name="arrow-right" size={13} />
-                  <span>{step}</span>
-                </span>
-              )}
+              <span className="poczta-row__problem"><span className="poczta-row__problem-text">{gist}</span></span>
+              <span className="poczta-row__next">
+                {step && (
+                  <>
+                    <Icon name="arrow-right" size={13} />
+                    <span>{step}</span>
+                  </>
+                )}
+              </span>
               <span className="ksieg-row__sub">
                 {senderLabel(w)} · {w.temat || t.pocztaNoSubject} · {when(w.dataWiadomosci)}
               </span>
             </span>
           </button>
         </div>
-        <div className="ksieg-row__cta">
-          {!prywatny && whoCell(w)}
-          <button
-            type="button"
-            className={`ksieg-tool poczta-row__chev${open ? ' is-open' : ''}`}
-            onClick={() => setWybrane(open ? null : w.id)}
-            aria-label={open ? t.pocztaRowClose : t.pocztaRowOpen}
-            data-tip={open ? t.pocztaRowClose : t.pocztaRowOpen}
-          >
-            <Icon name="chevron-down" size={16} />
-          </button>
-        </div>
-        {open && szczegoly && <div className="ksieg-row__body poczta-detail">{szczegoly}</div>}
+        <div className="ksieg-row__cta poczta-row__cta">{rowActions(w, karta)}</div>
       </div>
     );
   };
 
+  /** The details of the selected mail — the same content in the docked panel and in the window. */
+  const detailBody = mail ? szczegoly : <Loader />;
+  const detailTitle = mail?.temat || t.pocztaNoSubject;
+  const detailSubtitle = mail ? `${senderLabel(mail)} · ${when(mail.dataWiadomosci)}` : undefined;
+
   return (
+    <div className={`poczta-shell${szczegolyOtwarte && tryb === 'panel' ? ' poczta-shell--panel' : ''}`}>
     <div className={`content-body poczta${prywatny ? ' poczta--private' : ''}`}>
-      <header className="ksieg-hero" style={prywatny ? { ['--month-accent' as string]: 'var(--poczta-private)' } : undefined}>
+      <header className="ksieg-hero" style={{ ['--month-accent' as string]: 'var(--poczta-private)' }}>
         <div className="ksieg-hero__art">
           <MailIllustration />
         </div>
@@ -847,14 +1171,41 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
         </div>
 
         <div className="ksieg-hero__nav">
-          <button className="button" onClick={() => setBoxesModal(true)}>
-            <Icon name="plus" size={14} /> {t.pocztaBoxesButton}
-          </button>
-          <button className="button button-primary" onClick={scanNow} disabled={scanDisabled}>
+          <button type="button" className="poczta-scan" onClick={scanNow} disabled={scanDisabled}>
             <Icon name={skanuje ? 'loader' : 'refresh'} size={14} className={skanuje ? 'icon-spin' : undefined} />{' '}
             {skanuje ? t.pocztaScanning : t.pocztaScanNow}
           </button>
         </div>
+
+        {zakladki.length > 0 && (
+          <div className="ksieg-hero__progress poczta-scope" role="tablist" aria-label={t.pocztaScopeSwitch}>
+            <button
+              role="tab"
+              aria-selected={!prywatny}
+              className={`poczta-scope__tab${!prywatny ? ' is-active' : ''}`}
+              onClick={() => switchTo(POCZTA_WSPOLNA)}
+            >
+              <Icon name="users" size={15} /> {t.pocztaScopeShared}
+              {(oczekujace.get(POCZTA_WSPOLNA) ?? 0) > 0 && (
+                <span className="poczta-scope__count">{oczekujace.get(POCZTA_WSPOLNA)}</span>
+              )}
+            </button>
+            {zakladki.map((z) => (
+              <button
+                key={z.klucz}
+                role="tab"
+                aria-selected={zakres === z.klucz}
+                className={`poczta-scope__tab poczta-scope__tab--private${zakres === z.klucz ? ' is-active' : ''}`}
+                onClick={() => switchTo(z.klucz)}
+              >
+                <Icon name="shield" size={15} /> {fill(t.pocztaScopeMine, { name: z.nazwa })}
+                {(oczekujace.get(z.klucz) ?? 0) > 0 && (
+                  <span className="poczta-scope__count">{oczekujace.get(z.klucz)}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {notice && (
@@ -878,35 +1229,6 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
         </div>
       )}
 
-      {zakladki.length > 0 && (
-        <div className="poczta-scope" role="tablist" aria-label={t.pocztaScopeSwitch}>
-          <button
-            role="tab"
-            aria-selected={!prywatny}
-            className={`poczta-scope__tab${!prywatny ? ' is-active' : ''}`}
-            onClick={() => switchTo(POCZTA_WSPOLNA)}
-          >
-            <Icon name="users" size={15} /> {t.pocztaScopeShared}
-            {(oczekujace.get(POCZTA_WSPOLNA) ?? 0) > 0 && (
-              <span className="poczta-scope__count">{oczekujace.get(POCZTA_WSPOLNA)}</span>
-            )}
-          </button>
-          {zakladki.map((z) => (
-            <button
-              key={z.klucz}
-              role="tab"
-              aria-selected={zakres === z.klucz}
-              className={`poczta-scope__tab poczta-scope__tab--private${zakres === z.klucz ? ' is-active' : ''}`}
-              onClick={() => switchTo(z.klucz)}
-            >
-              <Icon name="shield" size={15} /> {fill(t.pocztaScopeMine, { name: z.nazwa })}
-              {(oczekujace.get(z.klucz) ?? 0) > 0 && (
-                <span className="poczta-scope__count">{oczekujace.get(z.klucz)}</span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
       {prywatny && (
         <div className="poczta-scope-note poczta-scope-note--private" role="status">
           <Icon name="shield" size={15} />
@@ -955,6 +1277,27 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
           )}
         </div>
         <span className="ksieg-toolbar__count">{fill(t.pocztaShown, { shown: widoczne.length, total: kolejka })}</span>
+        {/* Priority — the same chips, colours and counts as the task board's filter. */}
+        <div className="zad-seg" role="group" aria-label={t.zadFilterGroupPrio}>
+          {(['all', ...ZADANIE_PRIORYTETY] as const).map((p) => (
+            <button
+              key={p}
+              type="button"
+              className={`zad-seg__btn${prioFiltr === p ? ' is-active' : ''}${p !== 'all' && liczniPrio[p] === 0 ? ' is-empty' : ''}`}
+              aria-pressed={prioFiltr === p}
+              onClick={() => setPrioFiltr(p === 'all' || prioFiltr === p ? 'all' : p)}
+            >
+              {p !== 'all' && <span className={`zad-prio-dot zad-prio-dot--${p}`} aria-hidden="true" />}
+              {p === 'all' ? t.zadFilterAll : prioLabel(t, p)}
+              {p !== 'all' && <span className="zad-seg__count">{liczniPrio[p]}</span>}
+            </button>
+          ))}
+        </div>
+        {filtr === 'spam' && liczniki.spam > 0 && (
+          <button type="button" className="button button-small button-danger" disabled={busy} onClick={deleteSpam}>
+            <Icon name="trash" size={14} /> {t.pocztaSpamDeleteAll} ({liczniki.spam})
+          </button>
+        )}
         <Select
           value={sort}
           size="sm"
@@ -965,6 +1308,18 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
           ]}
           onChange={(value) => setSort(value as PocztaSort)}
           className="ksieg-toolbar__sort"
+        />
+        {/* Where a mail's details open — each person's own choice. */}
+        <Select
+          value={tryb}
+          size="sm"
+          options={[
+            { value: 'panel', label: t.pocztaDetailModePanel },
+            { value: 'modal', label: t.pocztaDetailModeModal },
+          ]}
+          onChange={(value) => changeTryb(value as DetailMode)}
+          className="ksieg-toolbar__sort"
+          ariaLabel={t.pocztaDetailMode}
         />
         {/* Kto: whose mails — the owner's view of what everybody has taken. */}
         {!prywatny && (
@@ -997,6 +1352,43 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
         <div className="ksieg-rows poczta-rows">{widoczne.map(renderRow)}</div>
       )}
 
+      {szczegolyOtwarte && tryb === 'modal' && (
+        <div className="modal-overlay" onClick={closeDetail}>
+          <div className="modal modal--poczta-detail" onClick={(e) => e.stopPropagation()}>
+            <ModalDismiss onClose={closeDetail} ariaLabel={t.close} />
+            <ModalHeader icon="mail" title={detailTitle} subtitle={detailSubtitle} />
+            <div className="modal-body poczta-detail">{detailBody}</div>
+          </div>
+        </div>
+      )}
+      {zadaniePodglad && (
+        <ZadaniePreviewModal
+          key={zadaniePodglad.id}
+          language={language}
+          zadanie={zadaniePodglad}
+          users={users}
+          userEmail={userEmail ?? ''}
+          onCommentsChange={() => {}}
+          // Editing is the board's job: only this button leaves Poczta.
+          onEdit={() => {
+            const id = zadaniePodglad.id;
+            setZadaniePodglad(null);
+            onOpenZadanie?.(id);
+          }}
+          onClose={() => setZadaniePodglad(null)}
+        />
+      )}
+      {pelnyModal && mail && (
+        <div className="modal-overlay" onClick={() => setPelnyModal(false)}>
+          <div className="modal modal--poczta-detail" onClick={(e) => e.stopPropagation()}>
+            <ModalDismiss onClose={() => setPelnyModal(false)} ariaLabel={t.close} />
+            <ModalHeader icon="mail" title={detailTitle} subtitle={t.pocztaFullMail} />
+            <div className="modal-body poczta-detail">
+              <div className="poczta-fullmail__body">{pelnaTresc}</div>
+            </div>
+          </div>
+        </div>
+      )}
       {taskModal && mail && (
         <CreateTaskModal
           t={t}
@@ -1024,17 +1416,6 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
       {moveModal && mail && (
         <MoveModal t={t} mail={mail} busy={busy} onClose={() => setMoveModal(false)} onMove={() => void moveToShared()} />
       )}
-      {boxesModal && (
-        <BoxesModal
-          t={t}
-          language={language}
-          skrzynki={lista.skrzynkiOsobiste}
-          when={when}
-          onClose={() => setBoxesModal(false)}
-          onChanged={reload}
-          onAdded={(klucz) => switchTo(klucz)}
-        />
-      )}
       {attachModal && mail && (
         <AttachModal
           t={t}
@@ -1056,6 +1437,21 @@ const Poczta: React.FC<Props> = ({ language, userEmail }) => {
         />
       )}
     </div>
+    {szczegolyOtwarte && tryb === 'panel' && (
+      <aside className="poczta-panel" aria-label={t.pocztaDetailTitle}>
+        <header className="poczta-panel__head">
+          <div className="poczta-panel__titles">
+            <strong>{detailTitle}</strong>
+            {detailSubtitle && <span>{detailSubtitle}</span>}
+          </div>
+          <button type="button" className="ksieg-tool" onClick={closeDetail} aria-label={t.close} data-tip={t.close}>
+            <Icon name="x" size={16} />
+          </button>
+        </header>
+        <div className="poczta-panel__body poczta-detail">{detailBody}</div>
+      </aside>
+    )}
+    </div>
   );
 };
 
@@ -1075,6 +1471,34 @@ const AiCard: React.FC<{
     v === 'wysoka' ? t.pocztaAiConfHigh : v === 'niska' ? t.pocztaAiConfLow : t.pocztaAiConfMedium;
 
   return (
+    <div className="poczta-ai-wrap">
+      {mail.aiStatus === 'gotowe' && ai && (
+        <section className="poczta-ai-verdict">
+        <div className="poczta-ai__chips">
+          <span className={`poczta-tag ${ai.wymagaDzialania ? 'poczta-tag--act' : ''}`}>
+            {ai.wymagaDzialania ? t.pocztaAiRequires : t.pocztaAiNoActionNeeded}
+          </span>
+          {ai.kategoria && <span className="poczta-tag">{ai.kategoria}</span>}
+          {ai.priorytet && ai.priorytet !== 'normal' && (
+            <span className={`zad-prio zad-prio--${ai.priorytet} poczta-prio`}>
+              <PriorityMark priorytet={ai.priorytet} />
+              {prioLabel(t, ai.priorytet)}
+            </span>
+          )}
+          {ai.termin && (
+            <span className="poczta-tag">
+              {t.pocztaAiDeadline}: {ai.termin}
+            </span>
+          )}
+          <span className="poczta-ai__conf">{fill(t.pocztaAiConfidence, { value: confidence(ai.pewnosc) })}</span>
+        </div>
+        {ai.uzasadnienie && (
+          <p className="poczta-ai__why">
+            <span className="poczta-ai__label">{t.pocztaAiWhy}:</span> {ai.uzasadnienie}
+          </p>
+        )}
+        </section>
+      )}
     <section className="poczta-ai">
       <span className="poczta-section-label">
         <Icon name="sparkles" size={13} /> {t.pocztaProblem}
@@ -1092,26 +1516,6 @@ const AiCard: React.FC<{
       {mail.aiStatus === 'gotowe' && ai && (
         <>
           <p className="poczta-ai__summary">{ai.streszczenie || mail.temat || t.pocztaNoSubject}</p>
-          <div className="poczta-ai__chips">
-            <span className={`poczta-tag ${ai.wymagaDzialania ? 'poczta-tag--act' : ''}`}>
-              {ai.wymagaDzialania ? t.pocztaAiRequires : t.pocztaAiNoActionNeeded}
-            </span>
-            {ai.kategoria && <span className="poczta-tag">{ai.kategoria}</span>}
-            {ai.priorytet && ai.priorytet !== 'normal' && (
-              <span className={`poczta-tag${ai.priorytet === 'high' ? ' poczta-tag--act' : ''}`}>{prioLabel(t, ai.priorytet)}</span>
-            )}
-            {ai.termin && (
-              <span className="poczta-tag">
-                {t.pocztaAiDeadline}: {ai.termin}
-              </span>
-            )}
-            <span className="poczta-ai__conf">{fill(t.pocztaAiConfidence, { value: confidence(ai.pewnosc) })}</span>
-          </div>
-          {ai.uzasadnienie && (
-            <p className="poczta-ai__why">
-              <span className="poczta-ai__label">{t.pocztaAiWhy}:</span> {ai.uzasadnienie}
-            </p>
-          )}
           {prywatna && ai.dlaZespolu !== undefined && (
             <div className={`poczta-ai__team poczta-ai__team--${ai.dlaZespolu ? 'yes' : 'no'}`}>
               <div className="poczta-ai__team-head">
@@ -1131,6 +1535,7 @@ const AiCard: React.FC<{
         </>
       )}
     </section>
+    </div>
   );
 };
 
@@ -1143,9 +1548,8 @@ const MAIL_FRAME_STYLE =
 
 const MailBody: React.FC<{ t: T; mail: PocztaWiadomoscSzczegoly; zrodloDostepne: boolean }> = ({ t, mail, zrodloDostepne }) => {
   const notify = useNotify();
+  // Keyed by `mail.id` where it is used: a new mail starts with a fresh state.
   const [original, setOriginal] = useState<PocztaOryginalWynik | 'loading' | null>(null);
-
-  useEffect(() => setOriginal(null), [mail.id]);
 
   if (!mail.maTresc) {
     return <div className="poczta-body poczta-body--gone">{fill(t.pocztaBodyGone, { days: POCZTA_RETENCJA_DNI })}</div>;
@@ -1481,334 +1885,6 @@ const MoveModal: React.FC<{
           submitTone={verdict === false ? 'danger' : 'success'}
           busy={busy}
         />
-      </div>
-    </div>
-  );
-};
-
-/* ---------------------------- Own mailboxes ---------------------------- */
-
-type BoxesMode = { kind: 'list' } | { kind: 'form'; konto: PocztaSkrzynkaOsobista | null } | { kind: 'remove'; konto: PocztaSkrzynkaOsobista };
-
-const BoxesModal: React.FC<{
-  t: T;
-  language: Language;
-  skrzynki: PocztaSkrzynkaOsobista[];
-  when: (iso: string | null | undefined) => string;
-  onClose: () => void;
-  onChanged: () => Promise<void>;
-  onAdded: (klucz: string) => void;
-}> = ({ t, skrzynki, when, onClose, onChanged, onAdded }) => {
-  const notify = useNotify();
-  const [mode, setMode] = useState<BoxesMode>({ kind: 'list' });
-  const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [nazwa, setNazwa] = useState('');
-  const [user, setUser] = useState('');
-  const [pass, setPass] = useState('');
-  const [host, setHost] = useState('');
-  const [port, setPort] = useState(993);
-  const [wlaczona, setWlaczona] = useState(true);
-  const [blad, setBlad] = useState<string | null>(null);
-
-  const openForm = (konto: PocztaSkrzynkaOsobista | null) => {
-    setNazwa(konto?.nazwa ?? '');
-    setUser('');
-    setPass('');
-    setHost(konto?.host ?? '');
-    setPort(konto?.port ?? 993);
-    setWlaczona(konto?.wlaczona ?? true);
-    setBlad(null);
-    setMode({ kind: 'form', konto });
-  };
-
-  const input = (konto: PocztaSkrzynkaOsobista | null): PocztaSkrzynkaOsobistaInput => ({
-    id: konto?.id ?? '',
-    nazwa: nazwa.trim(),
-    host: host.trim(),
-    port,
-    user: user.trim(),
-    pass,
-    wlaczona,
-  });
-
-  const bladTekst = (kod: 'dane' | 'duplikat' | 'brak') =>
-    kod === 'duplikat' ? t.pocztaBoxesDuplicate : kod === 'brak' ? t.pocztaBoxesMissing : t.pocztaBoxesInvalid;
-
-  const save = async (konto: PocztaSkrzynkaOsobista | null) => {
-    setSaving(true);
-    setBlad(null);
-    try {
-      const wynik = await window.electronAPI.pocztaSkrzynkaSave(input(konto));
-      if (!wynik.ok) {
-        setBlad(bladTekst(wynik.blad));
-        return;
-      }
-      notify.success(t.pocztaBoxesSaved);
-      await onChanged();
-      if (!konto) onAdded(wynik.klucz);
-      setMode({ kind: 'list' });
-    } catch (err: unknown) {
-      notify.error(ipcErrorMessage(err, ''));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  /** Switching a saved mailbox on or off keeps everything else (login, host and password stay as saved). */
-  const toggleEnabled = async (konto: PocztaSkrzynkaOsobista) => {
-    setSaving(true);
-    try {
-      const wynik = await window.electronAPI.pocztaSkrzynkaSave({
-        id: konto.id,
-        nazwa: konto.nazwa,
-        host: konto.host,
-        port: konto.port,
-        user: '',
-        pass: '',
-        wlaczona: !konto.wlaczona,
-      });
-      if (!wynik.ok) notify.error(bladTekst(wynik.blad));
-      await onChanged();
-    } catch (err: unknown) {
-      notify.error(ipcErrorMessage(err, ''));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const test = async (konto: PocztaSkrzynkaOsobista | null) => {
-    setTesting(true);
-    try {
-      const wynik = await window.electronAPI.pocztaSkrzynkaTest(input(konto));
-      if (wynik.ok) notify.success(t.pocztaSettingsTestOk.replace('{count}', String(wynik.liczba ?? 0)));
-      else if (wynik.blad === 'smtp-missing') notify.error(t.pocztaBoxesInvalid);
-      else notify.error(t.pocztaSettingsTestFailed.replace('{error}', wynik.blad ?? ''));
-    } catch (err: unknown) {
-      notify.error(ipcErrorMessage(err, ''));
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const remove = async (konto: PocztaSkrzynkaOsobista) => {
-    setSaving(true);
-    try {
-      const n = await window.electronAPI.pocztaSkrzynkaRemove(konto.id);
-      notify.success(fill(t.pocztaBoxesRemoved, { count: n }));
-      await onChanged();
-      setMode({ kind: 'list' });
-    } catch (err: unknown) {
-      notify.error(ipcErrorMessage(err, ''));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  if (mode.kind === 'form') {
-    const konto = mode.konto;
-    return (
-      <div className="modal-overlay" onClick={onClose}>
-        <div className="modal modal--lg" onClick={(e) => e.stopPropagation()}>
-          <ModalDismiss onClose={onClose} ariaLabel={t.close} />
-          <ModalHeader
-            icon="shield"
-            title={konto ? t.pocztaBoxesEditTitle : t.pocztaBoxesNewTitle}
-            subtitle={t.pocztaBoxesSubtitle}
-          />
-          <div className="modal-body modal-body--sectioned">
-            <FormSection icon="mail" title={t.pocztaBoxesSection} description={t.pocztaBoxesSectionDesc}>
-              {blad && (
-                <div className="callout callout--danger" role="alert">
-                  <Icon name="alert-triangle" size={16} />
-                  <div className="callout__body">{blad}</div>
-                </div>
-              )}
-              <FormField label={t.pocztaBoxesName} htmlFor="poczta-box-name" required hint={t.pocztaBoxesNameHint}>
-                <input
-                  id="poczta-box-name"
-                  type="text"
-                  maxLength={40}
-                  value={nazwa}
-                  onChange={(e) => setNazwa(e.target.value)}
-                  autoFocus
-                />
-              </FormField>
-              <FormRow>
-                <FormField label={t.pocztaBoxesLogin} htmlFor="poczta-box-user" required hint={t.pocztaBoxesLoginHint}>
-                  {konto ? (
-                    <input id="poczta-box-user" type="text" value={konto.adres} disabled readOnly />
-                  ) : (
-                    <input
-                      id="poczta-box-user"
-                      type="text"
-                      autoComplete="off"
-                      value={user}
-                      onChange={(e) => setUser(e.target.value)}
-                    />
-                  )}
-                </FormField>
-                <FormField label={t.pocztaBoxesPassword} htmlFor="poczta-box-pass" required={!konto}>
-                  <input
-                    id="poczta-box-pass"
-                    type="password"
-                    autoComplete="new-password"
-                    value={pass}
-                    placeholder={konto ? t.pocztaBoxesPasswordKeep : ''}
-                    onChange={(e) => setPass(e.target.value)}
-                  />
-                </FormField>
-              </FormRow>
-              <FormRow>
-                <FormField label={t.pocztaBoxesHost} htmlFor="poczta-box-host">
-                  <input
-                    id="poczta-box-host"
-                    type="text"
-                    value={host}
-                    disabled={!!konto}
-                    placeholder="poczta.home.pl"
-                    onChange={(e) => setHost(e.target.value)}
-                  />
-                </FormField>
-                <FormField label={t.pocztaBoxesPort} htmlFor="poczta-box-port">
-                  <div className="form-inline form-inline--narrow">
-                    <input
-                      id="poczta-box-port"
-                      type="number"
-                      value={port}
-                      onChange={(e) => setPort(Number(e.target.value))}
-                    />
-                  </div>
-                </FormField>
-              </FormRow>
-              <label className="switch-row">
-                <span className="switch-row__text">
-                  <span className="switch-row__label">{t.pocztaBoxesEnabled}</span>
-                  <span className="switch-row__hint">{t.pocztaBoxesEnabledHint}</span>
-                </span>
-                <span className="toggle-switch">
-                  <input type="checkbox" checked={wlaczona} onChange={(e) => setWlaczona(e.target.checked)} />
-                  <span className="toggle-slider"></span>
-                </span>
-              </label>
-              <div className="section-actions">
-                <button
-                  type="button"
-                  className="button button-secondary"
-                  onClick={() => void test(konto)}
-                  disabled={testing || saving}
-                >
-                  <Icon name={testing ? 'loader' : 'mail'} size={14} className={testing ? 'icon-spin' : undefined} />{' '}
-                  {testing ? t.pocztaBoxesTesting : t.pocztaBoxesTest}
-                </button>
-              </div>
-            </FormSection>
-          </div>
-          <ModalFooter
-            note={<RequiredNote label={t.formRequiredNote} />}
-            onCancel={() => setMode({ kind: 'list' })}
-            cancelLabel={t.cancel}
-            onSubmit={() => void save(konto)}
-            submitLabel={t.save}
-            submitIcon="save"
-            submitDisabled={!nazwa.trim() || (!konto && (!user.trim() || !pass))}
-            submitTitle={t.pocztaBoxesInvalid}
-            busy={saving}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  if (mode.kind === 'remove') {
-    const konto = mode.konto;
-    return (
-      <div className="modal-overlay" onClick={onClose}>
-        <div className="modal" onClick={(e) => e.stopPropagation()}>
-          <ModalDismiss onClose={onClose} ariaLabel={t.close} />
-          <ModalHeader icon="trash" title={t.pocztaBoxesRemoveTitle} subtitle={konto.adres} />
-          <div className="modal-body">
-            <div className="callout callout--warning" role="alert">
-              <Icon name="alert-triangle" size={16} />
-              <div className="callout__body">{fill(t.pocztaBoxesRemoveConfirm, { name: konto.nazwa })}</div>
-            </div>
-          </div>
-          <ModalFooter
-            onCancel={() => setMode({ kind: 'list' })}
-            cancelLabel={t.cancel}
-            onSubmit={() => void remove(konto)}
-            submitLabel={t.pocztaBoxesRemove}
-            submitIcon="trash"
-            submitTone="danger"
-            autoFocus="cancel"
-            busy={saving}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal--lg" onClick={(e) => e.stopPropagation()}>
-        <ModalDismiss onClose={onClose} ariaLabel={t.close} />
-        <ModalHeader icon="shield" title={t.pocztaBoxesTitle} subtitle={t.pocztaBoxesSubtitle} />
-        <div className="modal-body modal-body--sectioned">
-          <FormSection icon="mail" title={t.pocztaBoxesTitle} description={t.pocztaBoxesSectionDesc}>
-            {skrzynki.length === 0 ? (
-              <p className="poczta-ai__note">{t.pocztaBoxesEmpty}</p>
-            ) : (
-              <ul className="poczta-boxes">
-                {skrzynki.map((k) => (
-                  <li key={k.id} className="poczta-boxes__item">
-                    <div className="poczta-boxes__main">
-                      <div className="poczta-boxes__name">
-                        <Icon name="shield" size={14} /> {k.nazwa}{' '}
-                        <span className={`poczta-tag${k.wlaczona ? ' poczta-tag--team' : ''}`}>
-                          {k.wlaczona ? t.pocztaBoxesOn : t.pocztaBoxesOff}
-                        </span>
-                      </div>
-                      <div className="poczta-boxes__meta">
-                        {k.adres} · {k.host}:{k.port} ·{' '}
-                        {k.stan?.ostatniSkanAt
-                          ? fill(t.pocztaBoxesLastScan, { when: when(k.stan.ostatniSkanAt) })
-                          : t.pocztaBoxesNeverRead}
-                      </div>
-                      {k.stan?.ostatniBlad && (
-                        <div className="poczta-boxes__error">{fill(t.pocztaLastError, { error: k.stan.ostatniBlad })}</div>
-                      )}
-                    </div>
-                    <div className="poczta-boxes__actions">
-                      <button className="button button-small button-subtle" onClick={() => openForm(k)} disabled={saving}>
-                        <Icon name="edit" size={13} /> {t.edit}
-                      </button>
-                      <button
-                        className="button button-small button-subtle"
-                        onClick={() => void toggleEnabled(k)}
-                        disabled={saving}
-                      >
-                        {k.wlaczona ? t.pocztaBoxesDisable : t.pocztaBoxesEnable}
-                      </button>
-                      <button
-                        className="button button-small button-subtle"
-                        onClick={() => setMode({ kind: 'remove', konto: k })}
-                        disabled={saving}
-                      >
-                        <Icon name="trash" size={13} /> {t.pocztaBoxesRemove}
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="section-actions">
-              <button type="button" className="button button-primary" onClick={() => openForm(null)}>
-                <Icon name="plus" size={14} /> {t.pocztaBoxesAdd}
-              </button>
-            </div>
-          </FormSection>
-        </div>
-        <ModalFooter onCancel={onClose} cancelLabel={t.close} />
       </div>
     </div>
   );

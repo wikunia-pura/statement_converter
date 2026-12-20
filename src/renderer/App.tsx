@@ -364,6 +364,8 @@ const App: React.FC = () => {
   const [ksiegMonth, setKsiegMonth] = useState<string>(() => currentMonthKey());
   const [ksiegFilter, setKsiegFilter] = useState<BookingFilter>('all');
   const [historySearchSeed, setHistorySearchSeed] = useState<string>('');
+  // A community to find on the Pulpit — set by a mail's "open in the Pulpit", consumed by the view.
+  const [ksiegSearchSeed, setKsiegSearchSeed] = useState<{ query: string; nonce: number } | null>(null);
   const [odczytyTab, setOdczytyTab] = useState<'convert' | 'history'>('convert');
   const [mailingTab, setMailingTab] = useState<'send' | 'templates' | 'types' | 'fields' | 'history'>('send');
   const [kalendarzTab, setKalendarzTab] = useState<'calendar' | 'types' | 'places'>('calendar');
@@ -1240,6 +1242,8 @@ const App: React.FC = () => {
             tileOrder={bookingsTileOrder}
             bookingsCollapsed={bookingsCollapsed}
             onToggleBookings={toggleBookings}
+            searchSeed={ksiegSearchSeed}
+            onSearchSeedUsed={() => setKsiegSearchSeed(null)}
             tasksArea={
               <ZadaniaPulpit
                 language={language}
@@ -1512,7 +1516,19 @@ const App: React.FC = () => {
               openSpotkanie(s.id, true);
             }}
           />}
-        {currentView === 'poczta' && <Poczta language={language} userEmail={session.email} />}
+        {currentView === 'poczta' && (
+          <Poczta
+            language={language}
+            userEmail={session.email}
+            onOpenZadanie={(id) => openZadaniaCard(id)}
+            onOpenKsiegowanie={(monthKey, nazwa) => {
+              changeKsiegMonth(monthKey);
+              setKsiegFilter('all');
+              setKsiegSearchSeed({ query: nazwa, nonce: Date.now() });
+              navigate('pulpit');
+            }}
+          />
+        )}
         {currentView === 'conowego' && (
           <CoNowego language={language} appVersion={appVersion} />
         )}

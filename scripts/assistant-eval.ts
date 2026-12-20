@@ -91,6 +91,27 @@ const EKRAN_PRZEGLADU: AsystentEkran = {
 
 const PYTANIA: Pytanie[] = [
   {
+    id: 'poczta-ksiegowanie',
+    kontekst: { widok: 'poczta' },
+    pytanie: 'Przy mailu o nocie obciążeniowej z listopada jest znaczek „Księgowanie”. Co on pokazuje i skąd bierze miesiąc?',
+    fakty: [['pulpit', 'pulpicie'], ['wyciąg', 'wyciągu'], ['miesiąc', 'miesiąca']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'poczta-karta-ai',
+    kontekst: { widok: 'poczta' },
+    pytanie: 'Dlaczego AI przy mailu o Śniardwy nie wybrało wspólnoty i skąd wie, czyj to mail?',
+    fakty: [['numer', 'numerem'], ['zakres', 'zakresu'], ['kilka', 'kilku']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'poczta-pdf-i-poczta-wylaczona',
+    kontekst: { widok: 'poczta' },
+    pytanie: 'Mail ma tylko „W załączniku faktura” — czy AI zajrzy do PDF-a? I jak sprawić, żeby AI nie proponowało mi maili?',
+    fakty: [['PDF', 'załącz'], ['skan', 'warstw'], ['Poczta', 'przełącznik']],
+    zakazane: ['nie wiem', 'nie czyta załączników'],
+  },
+  {
     // From a 👎 / "don't know" on 2026-12-18: the grey dot was not in the knowledge base.
     id: 'szare-kolko',
     kontekst: { widok: 'pulpit' },

@@ -69,6 +69,8 @@ export interface SkanerBaza {
   zapiszSkanPoczty(patch: Partial<Record<keyof PocztaSkanStan, unknown>>): Promise<void>;
   addPocztaWiadomosc(m: PocztaNowaWiadomosc): Promise<PocztaWiadomosc | null>;
   getPocztaDoAnalizy(limit: number, skrzynkaKlucz?: string): Promise<PocztaWiadomoscSzczegoly[]>;
+  /** The shared mailbox's finished card of the same mail, if any (see `kartaZWspolnej`). */
+  getPocztaKartaWspolna?(messageId: string): Promise<{ ai: PocztaAiKarta; aiModel: string | null } | null>;
   getPocztaWatek(watekId: string, przedId?: number, skrzynkaKlucz?: string): Promise<PocztaWiadomoscSzczegoly[]>;
   przejmijSkrzynkeOsobista(skrzynka: string, klucz: string, komputer: string, sekundy: number): Promise<boolean>;
   zwolnijSkrzynkeOsobista(skrzynka: string, klucz: string): Promise<void>;
@@ -80,6 +82,8 @@ export interface SkanerBaza {
   usunTrescStarejPoczty(): Promise<number>;
   getAppUsers(): Promise<AppUser[]>;
   getAllAdresy(): Promise<Adres[]>;
+  /** Open mails of the shared mailbox per person (assigned + proposed by the AI, still new). */
+  getPocztaObciazenie?(): Promise<Record<string, number>>;
 }
 
 /** A personal mailbox of the signed-in person as THIS computer has it (the password never leaves the machine). */
@@ -118,17 +122,32 @@ export interface SkanerZaleznosci {
   czyBrakSieci(message: string): boolean;
 }
 
+/**
+ * The card of a mail in a person's own mailbox that the shared mailbox has too
+ * (the person was in CC): the shared card, with the verdict for the shared view
+ * set to "no" — the mail is there already, moving it would show it twice. The
+ * person proposed there is dropped: it may be the shared queue's even-load pick,
+ * and a person's own mailbox has its owner.
+ */
+export function kartaZWspolnej(ai: PocztaAiKarta): PocztaAiKarta {
+  return { ...ai, proponowanyEmail: null, dlaZespolu: false, dlaZespoluPowod: 'Ten mail jest już we wspólnej skrzynce.' };
+}
+
 /** `user@host`: the identity the cloud watermark belongs to. A login that is an address already is one. */
 export function nazwaSkrzynki(user: string, host: string): string {
   const u = user.trim().toLowerCase();
   return u.includes('@') ? u : `${u}@${host.trim().toLowerCase()}`;
 }
 
-/** Persons and communities as the AI gets them. */
+/**
+ * Persons and communities as the AI gets them. A person marked "takes no mail"
+ * (Ustawienia → Użytkownicy) is never proposed, nor the fallback of the load
+ * balancing — someone who only builds the app, say.
+ */
 export function kontekstAiZDanych(users: AppUser[], adresy: Adres[]): KontekstAi {
   return {
     osoby: users
-      .filter((u) => u.email)
+      .filter((u) => u.email && u.pocztaWylaczona !== true)
       .map((u) => ({ email: u.email, imie: personName(u) ?? '', zakres: (u.zakres ?? '').trim() })),
     adresy: adresy
       .filter((a) => typeof a.id === 'number')
@@ -136,6 +155,8 @@ export function kontekstAiZDanych(users: AppUser[], adresy: Adres[]): KontekstAi
         id: a.id as number,
         nazwa: (a.nazwa ?? '').trim() || `#${a.id}`,
         zarzadEmaile: (a.zarzad ?? []).map((z) => (z.email ?? '').trim()).filter(Boolean),
+        alternatywneNazwy: (a.alternativeNames ?? []).map((n) => n.trim()).filter(Boolean),
+        konta: a.accountNumbers ?? [],
       })),
   };
 }
@@ -457,15 +478,36 @@ export class PocztaSkaner {
     const doAnalizy = await d.baza.getPocztaDoAnalizy(ANALIZ_NA_SKAN, skrzynkaKlucz);
     if (doAnalizy.length === 0) return 0;
     const kontekst = kontekstAiZDanych(await d.baza.getAppUsers(), await d.baza.getAllAdresy());
+    if (skrzynkaKlucz === POCZTA_WSPOLNA) {
+      const zBazy: Record<string, number> = (await d.baza.getPocztaObciazenie?.().catch(() => ({}))) ?? {};
+      kontekst.obciazenie = Object.fromEntries(kontekst.osoby.map((o) => [o.email.trim().toLowerCase(), zBazy[o.email.trim().toLowerCase()] ?? 0]));
+    }
     const nazwyAdresow = new Map(kontekst.adresy.map((a) => [a.id, a.nazwa]));
     const model = d.model();
     let gotowe = 0;
     let bledyZRzedu = 0;
     for (const w of doAnalizy) {
       try {
-        const watek = await d.baza.getPocztaWatek(w.watekId, w.id, skrzynkaKlucz);
-        const karta = await d.analizuj(w, watek, kontekst, apiKey, model, skrzynkaKlucz !== POCZTA_WSPOLNA);
-        await d.baza.setPocztaAnaliza(w.id, karta, model, karta.adresId != null ? (nazwyAdresow.get(karta.adresId) ?? null) : null);
+        // The same mail already read in the shared mailbox: its card is taken, not paid for again.
+        const wspolna =
+          skrzynkaKlucz !== POCZTA_WSPOLNA && d.baza.getPocztaKartaWspolna
+            ? await d.baza.getPocztaKartaWspolna(w.messageId).catch(() => null)
+            : null;
+        let karta: PocztaAiKarta;
+        let zModelu = model;
+        if (wspolna) {
+          karta = kartaZWspolnej(wspolna.ai);
+          zModelu = wspolna.aiModel ?? model;
+          logger.info(`[POCZTA-AI] mail ${w.id}: card taken from the shared mailbox`);
+        } else {
+          const watek = await d.baza.getPocztaWatek(w.watekId, w.id, skrzynkaKlucz);
+          karta = await d.analizuj(w, watek, kontekst, apiKey, model, skrzynkaKlucz !== POCZTA_WSPOLNA);
+        }
+        await d.baza.setPocztaAnaliza(w.id, karta, zModelu, karta.adresId != null ? (nazwyAdresow.get(karta.adresId) ?? null) : null);
+        // A mail given to somebody weighs on them for the next one of this run.
+        if (kontekst.obciazenie && karta.wymagaDzialania && karta.proponowanyEmail) {
+          kontekst.obciazenie[karta.proponowanyEmail] = (kontekst.obciazenie[karta.proponowanyEmail] ?? 0) + 1;
+        }
         gotowe++;
         bledyZRzedu = 0;
         // Each analysis takes seconds: the lease is renewed so a long queue is not taken over.

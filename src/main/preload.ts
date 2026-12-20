@@ -302,6 +302,7 @@ const IPC_CHANNELS = {
   POCZTA_CLOSE: 'poczta:close',
   POCZTA_REOPEN: 'poczta:reopen',
   POCZTA_CLOSE_BULK: 'poczta:close-bulk',
+  POCZTA_DELETE_SPAM: 'poczta:delete-spam',
   POCZTA_CREATE_TASK: 'poczta:create-task',
   POCZTA_ATTACH_TO_TASK: 'poczta:attach-to-task',
   POCZTA_SET_ADRES: 'poczta:set-adres',
@@ -316,8 +317,12 @@ const IPC_CHANNELS = {
   POCZTA_SKRZYNKA_SAVE: 'poczta:skrzynka-save',
   POCZTA_SKRZYNKA_REMOVE: 'poczta:skrzynka-remove',
   POCZTA_SKRZYNKA_TEST: 'poczta:skrzynka-test',
+  POCZTA_GET_KOMENTARZE: 'poczta:get-komentarze',
+  POCZTA_ADD_KOMENTARZ: 'poczta:add-komentarz',
+  POCZTA_DELETE_KOMENTARZ: 'poczta:delete-komentarz',
   POCZTA_CHANGED: 'poczta:changed',
   SET_APP_USER_ZAKRES: 'users:set-zakres',
+  SET_APP_USER_POCZTA_WYLACZONA: 'users:set-poczta-wylaczona',
   GET_SPOTKANIA_TYPY: 'kalendarz:get-typy',
   ADD_SPOTKANIE_TYP: 'kalendarz:add-typ',
   UPDATE_SPOTKANIE_TYP: 'kalendarz:update-typ',
@@ -981,6 +986,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Poczta
   pocztaGet: () => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_GET),
   pocztaGetOne: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_GET_ONE, id),
+  pocztaGetKomentarze: (wiadomoscId: number) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_GET_KOMENTARZE, wiadomoscId),
+  pocztaAddKomentarz: (input: import('../shared/types').PocztaKomentarzInput) =>
+    ipcRenderer.invoke(IPC_CHANNELS.POCZTA_ADD_KOMENTARZ, input),
+  pocztaDeleteKomentarz: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_DELETE_KOMENTARZ, id),
   pocztaLicznik: () => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_LICZNIK),
   pocztaAssign: (id: number, email: string | null, expectedUpdatedAt: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.POCZTA_ASSIGN, id, email, expectedUpdatedAt),
@@ -989,6 +998,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   pocztaReopen: (id: number, expectedUpdatedAt: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.POCZTA_REOPEN, id, expectedUpdatedAt),
   pocztaCloseBulk: (ids: number[]) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_CLOSE_BULK, ids),
+  pocztaDeleteSpam: (ids: number[]) => ipcRenderer.invoke(IPC_CHANNELS.POCZTA_DELETE_SPAM, ids),
   pocztaCreateTask: (id: number, input: unknown, expectedUpdatedAt: string, zalaczniki: string[]) =>
     ipcRenderer.invoke(IPC_CHANNELS.POCZTA_CREATE_TASK, id, input, expectedUpdatedAt, zalaczniki),
   pocztaAttachToTask: (id: number, zadanieId: number, expectedUpdatedAt: string) =>
@@ -1014,6 +1024,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.off(IPC_CHANNELS.POCZTA_CHANGED, listener);
   },
   setAppUserZakres: (id: string, zakres: string) => ipcRenderer.invoke(IPC_CHANNELS.SET_APP_USER_ZAKRES, id, zakres),
+  setAppUserPocztaWylaczona: (id: string, wylaczona: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SET_APP_USER_POCZTA_WYLACZONA, id, wylaczona),
   pozwyDodaj: (adresNazwa: string, dane: unknown) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_DODAJ, adresNazwa, dane),
   pozwyZapisz: (id: number, adresNazwa: string, dane: unknown, wczytano: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.POZWY_ZAPISZ, id, adresNazwa, dane, wczytano),

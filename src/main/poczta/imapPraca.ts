@@ -9,12 +9,18 @@
  * per-address connection limit (shared with the Outlook clients of the office)
  * is never held for long. Nothing here touches electron, the store or the log.
  */
-import { ImapFlow, type MessageStructureObject } from 'imapflow';
-import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
+import { ImapFlow, type ImapFlowOptions, type MessageStructureObject } from 'imapflow';
+import { simpleParser, type AddressObject, type Attachment, type ParsedMail } from 'mailparser';
 import {
+  POCZTA_PDF_MAX_BYTES,
+  POCZTA_PDF_MAX_PLIKOW,
+  POCZTA_PDF_MAX_STRON,
+  POCZTA_TEKST_ZALACZNIKOW_MAX,
   POCZTA_TRESC_MAX,
   POCZTA_ZALACZNIK_MAX_BYTES,
   adresZNaglowka,
+  czyKrotkaTresc,
+  liczbaLiter,
   idWiadomosci,
   przytnij,
   rozpoznajAutomatyczna,
@@ -44,6 +50,12 @@ export interface ZadanieSkanu {
   limit: number;
   /** The mailbox and the sending account: copies of our own mails are automatic. */
   wlasneAdresy: string[];
+  /**
+   * Leave the PDF attachments unread. Set when the scan runs inline in the main
+   * process (the background one died or hung): a file that broke the reader there
+   * must not freeze the whole app.
+   */
+  bezPdf?: boolean;
 }
 
 export interface WynikSkanu {
@@ -89,23 +101,34 @@ export interface WynikTestu {
 }
 
 const LIMIT_CZASU_MS = 30_000;
-/** A mail read for the list: the text part is at the start, attachments are not needed. */
+/**
+ * A mail read for the list: the text part is at the start. Its PDF attachments
+ * are read from this same source, so it holds a whole `POCZTA_PDF_MAX_BYTES`
+ * file (base64 adds a third) — a bigger one arrives cut and is skipped.
+ */
 const LIMIT_ZRODLA_LISTA = 1_500_000;
 /** A mail opened or an attachment fetched. */
 const LIMIT_ZRODLA_PELNE = 30_000_000;
 
-function polacz(konfig: ImapKonfig): ImapFlow {
-  return new ImapFlow({
+/** The connection's options. Exported for the tests. */
+export function opcjeImap(konfig: ImapKonfig): ImapFlowOptions {
+  return {
     host: konfig.host,
     port: konfig.port,
     secure: konfig.secure,
+    // Without direct TLS (port 143) the upgrade is required: the password never crosses the wire in clear.
+    ...(konfig.secure ? {} : { doSTARTTLS: true }),
     auth: { user: konfig.user, pass: konfig.pass },
     logger: false,
     connectionTimeout: LIMIT_CZASU_MS,
     greetingTimeout: LIMIT_CZASU_MS,
     socketTimeout: 120_000,
     disableCompression: true,
-  });
+  };
+}
+
+function polacz(konfig: ImapKonfig): ImapFlow {
+  return new ImapFlow(opcjeImap(konfig));
 }
 
 export function opisBledu(error: unknown): ImapBlad {
@@ -189,7 +212,7 @@ export function wiadomoscZMaila(
   const odEmail = od.email || adresZNaglowka(tekstNaglowka(parsed.headers.get('from')));
   const messageId = idWiadomosci(parsed.messageId, uidvalidity, uid);
   const references = Array.isArray(parsed.references) ? parsed.references : parsed.references ? [parsed.references] : [];
-  const automatyczna = rozpoznajAutomatyczna({ odEmail, naglowki, wlasneAdresy }) !== null;
+  const automatyczna = rozpoznajAutomatyczna({ odEmail, naglowki, wlasneAdresy, temat: parsed.subject ?? '' }) !== null;
   const data = parsed.date ?? dataSerwera ?? new Date();
   return {
     messageId,
@@ -206,6 +229,76 @@ export function wiadomoscZMaila(
     zalaczniki,
     rodzaj: automatyczna ? 'automatyczna' : 'zwykla',
   };
+}
+
+/** The text layer of one PDF (its first pages), or '' when it has none or cannot be read. */
+export type CzytnikPdf = (dane: Buffer) => Promise<string>;
+
+/** How long one PDF may take: a broken file must not hold the scan (and the mailbox's connection). */
+const PDF_LIMIT_MS = 10_000;
+
+const czytajPdf: CzytnikPdf = async (dane) => {
+  // Lazy, like the other readers: pdf-parse touches browser globals at load time.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const pdfParse = require('pdf-parse');
+  let stoper: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<string>((resolve) => {
+    stoper = setTimeout(() => resolve(''), PDF_LIMIT_MS);
+  });
+  try {
+    const odczyt = (pdfParse(dane, { max: POCZTA_PDF_MAX_STRON }) as Promise<{ text?: string }>).then((r) => r.text ?? '');
+    return await Promise.race([odczyt, limit]);
+  } finally {
+    clearTimeout(stoper);
+  }
+};
+
+function czyPdf(z: Pick<Attachment, 'contentType' | 'filename'>): boolean {
+  return /\bapplication\/pdf\b/i.test(z.contentType ?? '') || /\.pdf$/i.test(z.filename ?? '');
+}
+
+/**
+ * A PDF that ends where a PDF ends (`%%EOF` near its end). The list's source is
+ * capped, so an attachment past the cap arrives cut: such a file is not handed
+ * to the reader, which would fail on it or read only its first part.
+ */
+export function czyPelnyPdf(dane: Buffer): boolean {
+  return dane.subarray(Math.max(0, dane.length - 2048)).includes('%%EOF');
+}
+
+/**
+ * The text of a mail's PDF attachments, for the AI of a mail that says next to
+ * nothing itself ("W załączniku faktura."): each PDF's name and its text layer,
+ * collapsed, cut to `POCZTA_TEKST_ZALACZNIKOW_MAX` in all. null when the mail has
+ * text of its own, no PDF, or only PDFs without text (scans: there is no OCR).
+ * A PDF that cannot be read is skipped — never a reason to skip the mail.
+ */
+export async function tekstZalacznikowPdf(
+  trescTekst: string,
+  zalaczniki: readonly Pick<Attachment, 'contentType' | 'filename' | 'content'>[],
+  czytaj: CzytnikPdf = czytajPdf,
+): Promise<string | null> {
+  if (!czyKrotkaTresc(trescTekst)) return null;
+  const pdfy = zalaczniki
+    .filter((z) => czyPdf(z) && Buffer.isBuffer(z.content) && z.content.length > 0 && z.content.length <= POCZTA_PDF_MAX_BYTES && czyPelnyPdf(z.content))
+    .slice(0, POCZTA_PDF_MAX_PLIKOW);
+  const czesci: string[] = [];
+  for (const z of pdfy) {
+    let tekst: string;
+    try {
+      tekst = await czytaj(z.content);
+    } catch {
+      continue;
+    }
+    const zwiezly = tekst
+      .replace(/[ \t\u00a0]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+    if (liczbaLiter(zwiezly) === 0) continue;
+    czesci.push(`[${z.filename || 'PDF'}]\n${zwiezly}`);
+  }
+  return czesci.length ? przytnij(czesci.join('\n\n'), POCZTA_TEKST_ZALACZNIKOW_MAX) : null;
 }
 
 /**
@@ -250,9 +343,9 @@ export async function skanuj(zadanie: ZadanieSkanu): Promise<WynikSkanu | ImapBl
         try {
           const parsed = await simpleParser(m.source);
           const data = m.internalDate instanceof Date ? m.internalDate : m.internalDate ? new Date(m.internalDate) : undefined;
-          wiadomosci.push(
-            wiadomoscZMaila(parsed, zalacznikiZeStruktury(m.bodyStructure), uid, uidvalidity, data, zadanie.wlasneAdresy),
-          );
+          const w = wiadomoscZMaila(parsed, zalacznikiZeStruktury(m.bodyStructure), uid, uidvalidity, data, zadanie.wlasneAdresy);
+          if (w.rodzaj === 'zwykla' && !zadanie.bezPdf) w.zalacznikiTekst = await tekstZalacznikowPdf(w.trescTekst, parsed.attachments ?? []);
+          wiadomosci.push(w);
         } catch (error: unknown) {
           console.warn(`[POCZTA] mail UID ${uid} skipped, could not be parsed: ${String(error).slice(0, 200)}`);
         }

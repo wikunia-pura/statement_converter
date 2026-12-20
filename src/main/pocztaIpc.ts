@@ -15,7 +15,7 @@ import { dialog, ipcMain, powerMonitor, type BrowserWindow } from 'electron';
 import log from 'electron-log';
 import type DatabaseService from './database';
 import { pocztaWatek } from './pocztaWatek';
-import { analizujWiadomosc } from './poczta/pocztaAi';
+import { analizujWiadomosc, POCZTA_AI_MODEL } from './poczta/pocztaAi';
 import { PocztaSkaner, type SkanerZaleznosci } from './poczta/skaner';
 import type { ImapKonfig } from './poczta/imapPraca';
 import { uploadAttachmentBytes } from './zadaniaStorage';
@@ -30,6 +30,7 @@ import { AppError } from '../shared/app-errors';
 import {
   IPC_CHANNELS,
   ZADANIE_KOMENTARZ_MAX_LENGTH,
+  type PocztaKomentarzInput,
   type ZadanieInput,
   type ZadanieZalacznik,
 } from '../shared/types';
@@ -111,7 +112,8 @@ export function utworzSkaner(deps: PocztaIpcDeps): PocztaSkaner {
     email: deps.getEmail,
     komputer: os.hostname(),
     apiKey: deps.getApiKey,
-    model: () => database.getAiModel(),
+    // Pinned, not the Settings choice — see POCZTA_AI_MODEL.
+    model: () => POCZTA_AI_MODEL,
     teraz: () => new Date(),
     naZmiane: deps.naZmiane,
     czyBrakSieci: (m) => isServerUnreachable(m),
@@ -180,6 +182,8 @@ export function registerPocztaIpc(deps: PocztaIpcDeps, skaner: PocztaSkaner): vo
 
   ipcMain.handle(IPC_CHANNELS.POCZTA_GET, async (): Promise<PocztaLista> => {
     const email = await kto();
+    // Mails of tasks deleted meanwhile (by anyone, by any build) return to the queue before the list is read.
+    await database.otworzOsieroconePoczte().catch((e) => log.warn(`[POCZTA] orphaned task links not repaired: ${String(e)}`));
     const [wszystkie, p, osobiste] = await Promise.all([database.getPoczta(), polaczenie(), skrzynkiOsobiste(email)]);
     return { wiadomosci: wszystkie.filter((w) => widoczna(w, email)), skan: p.skan, polaczenie: p.lista, skrzynkiOsobiste: osobiste };
   });
@@ -190,6 +194,32 @@ export function registerPocztaIpc(deps: PocztaIpcDeps, skaner: PocztaSkaner): vo
     const wiadomosc = znaleziona && widoczna(znaleziona, email) ? znaleziona : null;
     const watek = wiadomosc ? await database.getPocztaWatek(wiadomosc.watekId, wiadomosc.id, wiadomosc.skrzynkaKlucz) : [];
     return { wiadomosc, watek, zrodloDostepne: wiadomosc ? konfigDlaMaila(wiadomosc, email) !== null : false };
+  });
+
+  // Comments under a mail of the shared mailbox. The author comes from the session
+  // (the notifier skips a person's own comments by it, and delete is scoped to it).
+  // A private mail has no conversation: nobody else may be tagged into something
+  // they cannot open.
+  const wspolnaWidoczna = async (id: number): Promise<boolean> => {
+    const mail = await database.getPocztaWiadomosc(Number(id));
+    return !!mail && !czyOsobista(mail) && widoczna(mail, await kto());
+  };
+
+  ipcMain.handle(IPC_CHANNELS.POCZTA_GET_KOMENTARZE, async (_, wiadomoscId: number) => {
+    if (!(await wspolnaWidoczna(wiadomoscId))) return [];
+    return database.getPocztaKomentarze(Number(wiadomoscId));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.POCZTA_ADD_KOMENTARZ, async (_, input: PocztaKomentarzInput) => {
+    if (!(await wspolnaWidoczna(input.wiadomoscId))) throw new AppError('pocztaGone');
+    return database.addPocztaKomentarz(input, await kto());
+  });
+
+  ipcMain.handle(IPC_CHANNELS.POCZTA_DELETE_KOMENTARZ, async (_, id: number) => {
+    const email = await kto();
+    if (!email) return false;
+    await database.deletePocztaKomentarz(Number(id), email);
+    return true;
   });
 
   ipcMain.handle(IPC_CHANNELS.POCZTA_LICZNIK, async (): Promise<PocztaLicznik> => {
@@ -225,6 +255,10 @@ export function registerPocztaIpc(deps: PocztaIpcDeps, skaner: PocztaSkaner): vo
 
   ipcMain.handle(IPC_CHANNELS.POCZTA_CLOSE_BULK, async (_, ids: number[]) =>
     database.zamknijPoczteHurtem(Array.isArray(ids) ? ids.map(Number) : [], await kto()),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.POCZTA_DELETE_SPAM, async (_, ids: number[]) =>
+    database.usunSpamPoczty(Array.isArray(ids) ? ids.map(Number) : []),
   );
 
   ipcMain.handle(
@@ -270,7 +304,13 @@ export function registerPocztaIpc(deps: PocztaIpcDeps, skaner: PocztaSkaner): vo
       }
       const zadanie = await database.addZadanie({ ...input, zalaczniki: [...(input.zalaczniki ?? []), ...dolaczone] }, email);
       try {
-        const wiadomosc = await database.powiazPoczteZZadaniem(mail.id, zadanie.id, expectedUpdatedAt, email);
+        const wiadomosc = await database.powiazPoczteZZadaniem(
+          mail.id,
+          zadanie.id,
+          expectedUpdatedAt,
+          email,
+          mail.wlascicielEmail ? null : zadanie.przypisanyEmail,
+        );
         return { zadanie, wiadomosc };
       } catch (error) {
         await database.deleteZadanie(zadanie.id).catch((e) => log.warn(`[POCZTA] stray task not removed: ${String(e)}`));
@@ -293,7 +333,14 @@ export function registerPocztaIpc(deps: PocztaIpcDeps, skaner: PocztaSkaner): vo
       const streszczenie = mail.ai?.streszczenie ? `\n${mail.ai.streszczenie}` : '';
       const tresc = `Mail: ${mail.temat || '(bez tematu)'}\nOd: ${od}${streszczenie}`.slice(0, ZADANIE_KOMENTARZ_MAX_LENGTH);
       await database.addZadanieKomentarz({ zadanieId: Number(zadanieId), tresc, mentions: [] }, email);
-      return database.powiazPoczteZZadaniem(mail.id, Number(zadanieId), String(expectedUpdatedAt), email);
+      const zadanie = await database.getZadanie(Number(zadanieId));
+      return database.powiazPoczteZZadaniem(
+        mail.id,
+        Number(zadanieId),
+        String(expectedUpdatedAt),
+        email,
+        mail.wlascicielEmail ? null : (zadanie?.przypisanyEmail ?? null),
+      );
     },
   );
 
@@ -405,6 +452,11 @@ export function registerPocztaIpc(deps: PocztaIpcDeps, skaner: PocztaSkaner): vo
 
   ipcMain.handle(IPC_CHANNELS.SET_APP_USER_ZAKRES, async (_, id: string, zakres: string) => {
     await database.setAppUserZakres(String(id), String(zakres ?? ''));
+    return true;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SET_APP_USER_POCZTA_WYLACZONA, async (_, id: string, wylaczona: boolean) => {
+    await database.setAppUserPocztaWylaczona(String(id), wylaczona === true);
     return true;
   });
 }

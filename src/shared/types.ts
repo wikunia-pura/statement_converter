@@ -1194,6 +1194,8 @@ export interface AppUser {
   color?: string | null;
   /** What the person is responsible for, in a sentence — handed to the AI of "Poczta" to suggest who takes a mail. */
   zakres?: string | null;
+  /** Takes no mail: the AI of "Poczta" never proposes the person (absent until poczta-ai-ulepszenia.sql is run). */
+  pocztaWylaczona?: boolean | null;
   createdAt: string;
 }
 
@@ -1224,6 +1226,8 @@ export interface AppUserName {
   color?: string | null;
   /** What the person is responsible for; absent in backups that predate the field. */
   zakres?: string | null;
+  /** Takes no mail; absent in backups that predate the flag. */
+  pocztaWylaczona?: boolean | null;
 }
 
 /**
@@ -2863,6 +2867,23 @@ export interface ZadanieKomentarz {
   createdAt: string;
 }
 
+/**
+ * One comment in the conversation under a mail of the shared mailbox ("Poczta").
+ * Same shape and rules as a task's comment (`mentions` are tagged MAILBOXES).
+ */
+export interface PocztaKomentarz {
+  id: number;
+  wiadomoscId: number;
+  /** Mailbox of the author, taken from the session — never from the renderer. */
+  autorEmail: string;
+  tresc: string;
+  mentions: string[];
+  createdAt: string;
+}
+
+/** What the comment box under a mail submits. */
+export type PocztaKomentarzInput = Pick<PocztaKomentarz, 'wiadomoscId' | 'tresc' | 'mentions'>;
+
 /** What the board shows on a card: how many comments it has, and the newest. */
 export interface ZadanieKomentarzPodsumowanie {
   zadanieId: number;
@@ -3239,6 +3260,11 @@ export interface BackupData {
      */
     pocztaWiadomosci?: PocztaWiadomosc[];
     /**
+     * The comments under the mails of the shared mailbox. Restored only for the
+     * mails that came back with `pocztaWiadomosci`. Absent in older backups.
+     */
+    pocztaKomentarze?: PocztaKomentarz[];
+    /**
      * Only the `PORTABLE_SETTINGS`. Backups written before the list existed carry
      * every setting, the machine-local ones too — a restore ignores those.
      */
@@ -3310,6 +3336,7 @@ export interface BackupCounts {
   asystentWiadomosci: number;
   asystentZuzycie: number;
   pocztaWiadomosci: number;
+  pocztaKomentarze: number;
 }
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -3363,6 +3390,7 @@ export function countBackup(data: BackupData): BackupCounts {
     asystentWiadomosci: (data.data.asystentRozmowy ?? []).reduce((n, r) => n + (r.wiadomosci?.length ?? 0), 0),
     asystentZuzycie: data.data.asystentZuzycie?.length ?? 0,
     pocztaWiadomosci: data.data.pocztaWiadomosci?.length ?? 0,
+    pocztaKomentarze: data.data.pocztaKomentarze?.length ?? 0,
   };
 }
 
@@ -3710,6 +3738,7 @@ export const IPC_CHANNELS = {
   POCZTA_CLOSE: 'poczta:close',
   POCZTA_REOPEN: 'poczta:reopen',
   POCZTA_CLOSE_BULK: 'poczta:close-bulk',
+  POCZTA_DELETE_SPAM: 'poczta:delete-spam',
   POCZTA_CREATE_TASK: 'poczta:create-task',
   POCZTA_ATTACH_TO_TASK: 'poczta:attach-to-task',
   POCZTA_SET_ADRES: 'poczta:set-adres',
@@ -3724,8 +3753,12 @@ export const IPC_CHANNELS = {
   POCZTA_SKRZYNKA_SAVE: 'poczta:skrzynka-save',
   POCZTA_SKRZYNKA_REMOVE: 'poczta:skrzynka-remove',
   POCZTA_SKRZYNKA_TEST: 'poczta:skrzynka-test',
+  POCZTA_GET_KOMENTARZE: 'poczta:get-komentarze',
+  POCZTA_ADD_KOMENTARZ: 'poczta:add-komentarz',
+  POCZTA_DELETE_KOMENTARZ: 'poczta:delete-komentarz',
   POCZTA_CHANGED: 'poczta:changed',
   SET_APP_USER_ZAKRES: 'users:set-zakres',
+  SET_APP_USER_POCZTA_WYLACZONA: 'users:set-poczta-wylaczona',
   GET_SPOTKANIA_TYPY: 'kalendarz:get-typy',
   ADD_SPOTKANIE_TYP: 'kalendarz:add-typ',
   UPDATE_SPOTKANIE_TYP: 'kalendarz:update-typ',

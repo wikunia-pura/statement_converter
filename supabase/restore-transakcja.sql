@@ -141,6 +141,8 @@ declare
     -- `poczta_skrzynki` (the scans' leases and watermarks) are state of the
     -- running system, not data — a restore never touches them.
     ['poczta_wiadomosci', 'zastap'],
+    -- Comments under those mails (poczta-komentarze.sql): after the mails they hang on.
+    ['poczta_komentarze', 'zastap'],
     ['app_users', 'nazwy']
   ];
   znane text[] := array(select porzadek[i][1] from generate_subscripts(porzadek, 1) as i);
@@ -209,7 +211,8 @@ begin
         set first_name = r->>'first_name',
             last_name = r->>'last_name',
             color = case when r ? 'color' then r->>'color' else u.color end,
-            zakres = case when r ? 'zakres' then coalesce(r->>'zakres', '') else u.zakres end
+            zakres = case when r ? 'zakres' then coalesce(r->>'zakres', '') else u.zakres end,
+            poczta_wylaczona = case when r ? 'poczta_wylaczona' then coalesce((r->>'poczta_wylaczona')::boolean, false) else u.poczta_wylaczona end
         where lower(btrim(u.email)) = lower(btrim(r->>'email'));
       end loop;
       continue;

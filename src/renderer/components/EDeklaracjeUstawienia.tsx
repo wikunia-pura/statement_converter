@@ -31,7 +31,7 @@ const EDeklaracjeUstawienia: React.FC<{ language: Language }> = ({ language }) =
   };
 
   return (
-    <FormSection icon="landmark" title={t.edeklTitle} description={t.edeklDesc}>
+    <FormSection collapsible defaultCollapsed icon="landmark" title={t.edeklTitle} description={t.edeklDesc}>
       <label className="switch-row">
         <span className="switch-row__text">
           <span className="switch-row__label">{t.edeklProd}</span>

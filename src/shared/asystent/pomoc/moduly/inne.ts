@@ -21,6 +21,97 @@ Stawki odsetek pobierają się same z NBP (stopa referencyjna + 5,5 p.p.); gdy N
   ],
 };
 
+export const POCZTA: PomocModul = {
+  id: 'poczta',
+  tytul: 'Poczta',
+  opis: 'Wspólna i osobiste skrzynki pocztowe czytane przez AI: kolejki i filtry, obsługa maila (przypisanie, zadanie, zamknięcie, komentarze), skanowanie i skrzynki osobiste, spam i automaty, karta AI i karta „Księgowanie” maila.',
+  widoki: ['poczta'],
+  sekcje: [
+    {
+      id: 'ksiegowanie',
+      tytul: 'Karta „Księgowanie” przy mailu',
+      tresc: `
+Gdy mail dotyczy pieniędzy wspólnoty (zapytanie o notę obciążeniową, fakturę, wpłatę, wyciąg…) i aplikacja rozpoznała wspólnotę, AI czyta z maila **miesiąc** („z listopada 2026” → listopad 2026), a wiersz maila dostaje znaczek „Księgowanie: <miesiąc> · wyciąg ✔” (Pulpit ma wyciąg tej wspólnoty za ten miesiąc), „· brak wyciągu” albo „· nieksięgowalna”. W szczegółach maila jest ramka **Księgowanie** z tym, co **Pulpit** już ma dla tej wspólnoty i miesiąca: wyciągi bankowe i PDF-y (klik otwiera plik; PDF w podglądzie), czy wyciąg jest skonwertowany i zaksięgowany w DOM, kto księguje, otwarte uwagi i oznaczenie „nieksięgowalna”. Przycisk „Otwórz na Pulpicie” przechodzi na Pulpit na ten miesiąc z wyszukaną wspólnotą. Zwykłe **zapytanie** (np. o termin zebrania) samo ramki nie dostaje — tylko gdy AI wyczytało z niego miesiąc rozliczenia; faktura, wpłata, rozliczenie czy windykacja dostają ją zawsze.
+
+Gdy mail nie wymienia miesiąca, ramka bierze **miesiąc przed datą maila** i pisze, że to domyślny wybór; strzałki ‹ › obok nazwy miesiąca zmieniają go jednym kliknięciem (zmiana dotyczy tylko Ciebie i tylko do zamknięcia widoku Poczty), „Wróć do miesiąca z maila” cofa. Przy każdym mailu z rozpoznaną wspólnotą, także bez znaczka, jest przycisk „Dopnij księgowanie”, który pokazuje tę samą ramkę. Karta tylko **czyta** dane Pulpitu — nie odczytuje transakcji z wyciągów ani PDF-ów, więc nie powie, którą pozycją jest dana nota; niczego też nie zapisuje. Bez wspólnoty przy mailu przycisk jest wyłączony — najpierw wskaż wspólnotę.`,
+    },
+    {
+      id: 'analiza-ai',
+      tytul: 'Karta AI maila: kategoria, osoba, wspólnota, termin',
+      tresc: `
+Każdy nowy mail (poza automatycznymi) czyta AI i zostawia przy nim **kartę**: czy trzeba coś zrobić, streszczenie, proponowaną osobę, wspólnotę, priorytet, termin, gotowy tytuł i opis zadania oraz kroki. To tylko propozycja — decyduje człowiek.
+
+**Kategoria** jest zawsze jedną z listy: zapytanie, awaria, reklamacja, faktura, wpłata, rozliczenie, windykacja, zmiana danych, zaświadczenie, przegląd, remont, media, zebranie, umowa, oferta, pismo urzędowe, informacja, powiadomienie systemowe, inne. Coś spoza listy trafia do „inne”.
+
+**Treść dla AI** jest oczyszczona: bez cytowanej historii (polskie i angielskie nagłówki odpowiedzi Gmaila, Outlooka, WP/Onetu, Apple Mail), bez stopek prawnych i „Wysłane z iPhone'a”, bez śmieci po konwersji z HTML. Przy krótkiej odpowiedzi („Tak”, „Dziękuję”) AI dostaje też początek cytowanego maila, żeby wiedzieć, na co to odpowiedź; przekazany dalej mail bez słowa od nadawcy jest czytany jako sprawa przekazana biuru. Gdy mail sam mówi niewiele („W załączniku faktura.”), aplikacja czyta **tekst z załączonych PDF-ów** (do 3 plików, do 1 MB każdy, pierwsze 5 stron; większy PDF jest pomijany) i daje go AI — faktura, nota czy pismo w załączniku to wtedy właściwa treść sprawy; numer konta wspólnoty z PDF-a też wskazuje wspólnotę. Skanu (PDF-u bez warstwy tekstowej) aplikacja nie odczyta — taki mail AI ocenia po temacie i nazwach załączników, z niską pewnością.
+
+**Osoba**: AI wybiera według zakresu z Administracja → Użytkownicy, a przy kilku równie pasujących — tę z najmniejszą liczbą otwartych maili. Osoba z wyłączonym przełącznikiem **Poczta** w Administracja → Użytkownicy nigdy nie dostaje propozycji (np. ktoś, kto nie zajmuje się pocztą biura) — sam tekst zakresu tego nie wyłącza.
+
+**Wspólnota**: po nazwie albo nazwie alternatywnej z Adresów, po ulicy z numerem (sama ulica, przy której jest kilka wspólnot, nie wystarczy), po skrzynce członka zarządu nadawcy i po numerze konta wspólnoty w treści — dwa ostatnie sprawdza kod, nie AI. Mail o kilku wspólnotach zostaje bez wspólnoty, a streszczenie je wymienia.
+
+**Termin** to tylko dzień, do którego trzeba coś zrobić albo odpowiedzieć, lub dzień zebrania, przeglądu czy wizyty — nie data wejścia w życie zmiany („od 1 stycznia nowa stawka”).
+
+Maile, które same mówią, że są automatyczne (nagłówki, zwroty, listy mailingowe, temat „Autoresponder:”, „Automatyczna odpowiedź”, „Out of office”, „Undeliverable”), w ogóle nie idą do AI.
+
+**Model i koszt**: Poczta zawsze czyta maile modelem **Haiku 5.5**, niezależnie od „Model AI” w Administracji (ten wybór dotyczy innych funkcji). Mail, który jest jednocześnie we wspólnej skrzynce i w Twojej osobistej, AI czyta raz — skrzynka osobista bierze kartę ze wspólnej (bez propozycji „dla zespołu”, bo zespół i tak go widzi, i bez proponowanej osoby, bo mail w Twojej skrzynce jest Twój).`,
+    },
+    {
+      id: 'kolejki',
+      tytul: 'Widok Poczta: kolejki, filtry i szczegóły maila',
+      tresc: `
+U góry są kafelki-kolejki z licznikami: **Do przejrzenia** (nowe maile, które AI uznało za wymagające działania albo jeszcze ich nie przeczytało), **Moje** (przypisane do Ciebie), **Przypisane** (ktoś się tym zajmuje), **Z zadaniem**, **Zamknięte** (załatwione albo „bez akcji”), **Automatyczne**, **Spam** i **Wszystkie** (cała skrzynka bez spamu). Domyślnie widok otwiera się na „Do przejrzenia”. Wiersz maila pokazuje wspólnotę, status, znaczek „Wymaga działania”, priorytet, liczbę załączników, streszczenie problemu od AI, pierwszy proponowany krok i osobę, która się tym zajmuje.
+
+Nad listą: wyszukiwarka (nadawca, temat, streszczenie), filtr priorytetu z karty AI, filtr „kto się zajmuje”, sortowanie (**Najnowsze**, **Wymagające działania najpierw**, **Wspólnota A–Z**) i przełącznik skrzynki (wspólna albo Twoja osobista). Można zaznaczyć kilka maili i naraz „Zamknij jako bez akcji”.
+
+Klik w wiersz otwiera **szczegóły**: w panelu bocznym albo w oknie (wybór jest Twój, pamiętany na tym komputerze). W szczegółach: wspólnota (do zmiany), przypisana osoba, karta AI z rekomendowanymi działaniami, ramka „Księgowanie”, komentarze zespołu i zwinięty **Pełny mail** (nagłówki, załączniki, treść, wcześniejsze wiadomości z wątku; „Pokaż oryginał” pobiera oryginał ze skrzynki, bez obrazków z internetu i bez skryptów; „Otwórz w oknie”).`,
+    },
+    {
+      id: 'obsluga',
+      tytul: 'Jak obsłużyć mail: przypisanie, zadanie, zamknięcie, komentarze',
+      tresc: `
+Każdy mail ma jeden z statusów: **Nowa**, **Przypisana**, **Zadanie**, **Załatwiona**, **Bez akcji**, **Automatyczna**. Co możesz z nim zrobić:
+- **Przypisać** — „Przypisz do mnie” albo wybór osoby; AI często sama podpowiada („AI proponuje: …”, jeden klik). „Zdejmij przypisanie” wraca do „Nowa”. Osoba, której ktoś przypisał mail, dostaje powiadomienie (nie da się go wyłączyć).
+- **Utworzyć zadanie** — „Utwórz zadanie” otwiera formularz wypełniony z karty AI (tytuł, opis, priorytet, termin, osoba); popraw, co trzeba, i zaznacz załączniki, które mają pójść do zadania (pobierane ze skrzynki). Mail dostaje status „Zadanie” i zostaje z nim powiązany („Zobacz zadanie”).
+- **Dołączyć do istniejącego zadania** — temat, nadawca i streszczenie trafiają do zadania jako komentarz, a mail się zamyka.
+- **Zamknąć** — „Załatwiona” (zrobione) albo „Bez akcji” (nic nie trzeba). „Przywróć do kolejki” cofa zamknięcie: mail wraca do „Nowa”, bez przypisania i bez powiązania z zadaniem.
+- **Zmienić wspólnotę** — jeśli AI jej nie rozpoznała albo się pomyliła („Wskaż wspólnotę”).
+- **Ponowić analizę** — gdy AI się nie udała (po 5 nieudanych próbach mail zostaje z błędem, dopóki ktoś nie ponowi ręcznie).
+
+Pod szczegółami są **komentarze zespołu** do maila (można oznaczyć osobę przez @). Oznaczona osoba oraz osoba, której przypisano mail, dostają powiadomienie. Komentarzy nie ma pod mailami prywatnymi — nikt inny nie mógłby ich otworzyć.
+
+Treść maila jest przechowywana 90 dni od zamknięcia; potem zostają temat, streszczenie i decyzja (a przy „Pokaż oryginał” pojawia się informacja, że treść usunięto).`,
+    },
+    {
+      id: 'skanowanie',
+      tytul: 'Skanowanie wspólnej skrzynki i jej ustawienia',
+      tresc: `
+Wspólna skrzynka jest czytana przez IMAP **tylko do odczytu** — aplikacja nic w niej nie usuwa ani nie oznacza. Korzysta z tego samego konta pocztowego co wysyłka maili (Mailing), więc najpierw zapisz konto w ustawieniach wysyłki; bez niego Poczta pokazuje komunikat o braku konta. Ustawienia **Poczta przychodząca** (Ustawienia, obok skrzynki do wysyłki): „Skanuj skrzynkę na tym komputerze”, serwer IMAP (puste = serwer z ustawień wysyłki) i port, „Sprawdź połączenie” (pokazuje liczbę wiadomości w INBOX albo błąd — także brak konta).
+
+Skanuje **jeden komputer naraz** (dzierżawa w bazie, odnawiana co kilka minut), nowe maile pobierane są mniej więcej co 2 minuty; reszta komputerów po prostu widzi wynik. Pierwszy skan czyta 7 dni wstecz. Gdy komputery były wyłączone (noc), pierwszy włączony rano nadrabia zaległości — pasek „Nadrabiam skrzynkę: X z Y”. Na komputerze z wyłączonym skanowaniem lista i tak pokazuje to, co zeskanowały inne. „Skanuj teraz” wymusza skan; gdy właśnie skanuje inny komputer, zmiany pojawią się same. Jeśli zespół skanuje inną skrzynkę niż ustawiona na tym komputerze, ten komputer nie skanuje, żeby nie pomieszać wiadomości. Przy liście jest „Ostatni skan” (kiedy, kto, który komputer) i ewentualny ostatni błąd.
+
+Załączniki i oryginały pobierane są ze skrzynki na żądanie („Pobierz”, „Pokaż oryginał”) — same nie trafiają do chmury; do chmury idą tylko pliki, które zaznaczysz przy tworzeniu zadania z maila. Kto nie dostaje propozycji maili od AI: Ustawienia → Administracja → Użytkownicy, kolumna **Poczta** (wyłącz dla osoby, która nie zajmuje się pocztą biura).`,
+    },
+    {
+      id: 'osobiste',
+      tytul: 'Skrzynki osobiste (prywatne) i przenoszenie do wspólnej',
+      tresc: `
+Każdy może dodać własne, **prywatne** skrzynki: Ustawienia → sekcja „Moje skrzynki” → „Dodaj skrzynkę” (nazwa na przełączniku, login — zwykle pełny adres, hasło, serwer IMAP i port, „Sprawdź połączenie”). Hasło zostaje **tylko na tym komputerze** (zaszyfrowane) i nie trafia do chmury, więc na każdym swoim komputerze dodajesz skrzynkę osobno. Login po dodaniu nie podlega zmianie (usuń skrzynkę i dodaj inną). Skrzynkę można wyłączyć na tym komputerze (nie jest wtedy czytana, a jej maile zostają).
+
+Maile osobiste widzisz **tylko Ty** i przełączasz się na nie przełącznikiem „Skrzynka” w Poczcie; w kolejce nie ma „Moje” ani „Przypisane”, a pod mailem nie ma komentarzy zespołu. AI czyta je tak samo (i mówi, czy mail „nadaje się do wspólnej”). Oryginały i załączniki pobierzesz tylko na komputerze, na którym dodano skrzynkę. Mail, który jest i we wspólnej, i w osobistej, AI czyta raz.
+
+„**Przenieś do wspólnej**” udostępnia mail całemu zespołowi (nadawca, temat, treść, analiza AI) i jest **ostateczne** — mail nie wróci do prywatnej skrzynki. Usunięcie skrzynki kasuje z chmury jej maile, których nie przeniesiono do wspólnej (te przeniesione zostają).`,
+    },
+    {
+      id: 'spam-automaty',
+      tytul: 'Spam i maile automatyczne',
+      tresc: `
+**Spam** w Poczcie to nie reklamy, lecz: nowy mail, który AI przeczytało i uznało, że **nic z nim nie trzeba zrobić** (informuje, dziękuje, potwierdza). Czeka w kolejce „Spam”, a nie w „Do przejrzenia”; mail, którego AI jeszcze nie przeczytało, zostaje w „Do przejrzenia”. Zawartość „Spamu” przejrzyj szybkim rzutem oka: coś potrzebnego zamkniesz jak każdy inny mail, a resztę usuniesz przyciskiem „Usuń wszystkie” (pyta o potwierdzenie; kasuje na stałe u wszystkich i nie wraca przy kolejnym skanie).
+
+**Automatyczne** to maile, które same mówią, że są automatyczne (nagłówki, zwroty, listy mailingowe, „Autoresponder”, „Out of office”, „Undeliverable”) — nie idą do AI i mają osobną kolejkę „Automatyczne”.`,
+    },
+  ],
+};
+
 export const PODPIS: PomocModul = {
   id: 'podpis',
   tytul: 'Podpis kwalifikowany',
@@ -64,7 +155,7 @@ Sekcja Administracja otwiera się po wpisaniu hasła („Otwórz”) — hasło 
       id: 'uzytkownicy',
       tytul: 'Użytkownicy, imiona i kolory',
       tresc: `
-Konta zakłada administrator w Supabase — aplikacja ich nie tworzy. W Administracja → Użytkownicy wpisujesz imię i nazwisko każdego konta („Zapisz” w wierszu albo Enter) — wtedy aplikacja używa ich zamiast e-maila (powitanie, kalendarz, zadania). Kolorowe kółko zmienia kolor osoby (widoczny u wszystkich), „×” wraca do koloru automatycznego. Lista jest wspólna i jest w kopii zapasowej.`,
+Konta zakłada administrator w Supabase — aplikacja ich nie tworzy. W Administracja → Użytkownicy wpisujesz imię i nazwisko każdego konta („Zapisz” w wierszu albo Enter) — wtedy aplikacja używa ich zamiast e-maila (powitanie, kalendarz, zadania). Kolorowe kółko zmienia kolor osoby (widoczny u wszystkich), „×” wraca do koloru automatycznego. Przełącznik **Poczta** mówi, czy AI może proponować tę osobę do maili — wyłącz go dla kogoś, kto nie zajmuje się pocztą biura. Lista jest wspólna i jest w kopii zapasowej.`,
     },
   ],
 };

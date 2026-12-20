@@ -22,6 +22,7 @@ import { AI_MODELS, DEFAULT_AI_MODEL } from '../../shared/ai-models';
 import EDeklaracjeUstawienia from '../components/EDeklaracjeUstawienia';
 import ZusUstawienia from '../components/ZusUstawienia';
 import PocztaUstawienia from '../components/PocztaUstawienia';
+import PocztaSkrzynkiOsobiste from '../components/PocztaSkrzynkiOsobiste';
 import { ipcErrorMessage } from '../ipcError';
 import TableScroll from '../components/TableScroll';
 
@@ -221,6 +222,8 @@ const Settings: React.FC<SettingsProps> = ({
   const notificationText: Record<NotificationId, [string, string]> = {
     zadanieAssigned: [t.notifZadanieAssigned, t.notifZadanieAssignedDesc],
     pocztaAssigned: [t.notifPocztaAssigned, t.notifPocztaAssignedDesc],
+    pocztaMention: [t.notifPocztaMention, t.notifPocztaMentionDesc],
+    pocztaComment: [t.notifPocztaComment, t.notifPocztaCommentDesc],
     zadanieChanged: [t.notifZadanieChanged, t.notifZadanieChangedDesc],
     zadanieOverdue: [t.notifZadanieOverdue, t.notifZadanieOverdueDesc],
     zadanieMention: [t.notifZadanieMention, t.notifZadanieMentionDesc],
@@ -472,7 +475,8 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{asystentRozmowy}', String(counts.asystentRozmowy))
       .replace('{asystentWiadomosci}', String(counts.asystentWiadomosci))
       .replace('{asystentZuzycie}', String(counts.asystentZuzycie))
-      .replace('{pocztaWiadomosci}', String(counts.pocztaWiadomosci));
+      .replace('{pocztaWiadomosci}', String(counts.pocztaWiadomosci))
+      .replace('{pocztaKomentarze}', String(counts.pocztaKomentarze));
   };
 
   const handleDownloadInstaller = async () => {
@@ -596,7 +600,7 @@ const Settings: React.FC<SettingsProps> = ({
   return (
     <div className="content-body">
       <div className="page-form">
-        <FormSection icon="settings" title={t.setSectionLook} description={t.setSectionLookDesc}>
+        <FormSection collapsible defaultCollapsed icon="settings" title={t.setSectionLook} description={t.setSectionLookDesc}>
           <div className="settings-list">
             <div className="settings-row">
               <div className="settings-label">
@@ -706,6 +710,8 @@ const Settings: React.FC<SettingsProps> = ({
 
         {/* Notifications: what may interrupt, and which of it can be switched off */}
         <FormSection
+          collapsible
+          defaultCollapsed
           icon="bell"
           title={t.notifTitle}
           description={t.notifIntro}
@@ -764,7 +770,7 @@ const Settings: React.FC<SettingsProps> = ({
           </div>
         </FormSection>
 
-        <FormSection icon="folder" title={t.setSectionFolders} description={t.setSectionFoldersDesc}>
+        <FormSection collapsible defaultCollapsed icon="folder" title={t.setSectionFolders} description={t.setSectionFoldersDesc}>
           {folderField(t.outputFolder, t.convertedFilesSaved, outputFolder, undefined, handleSelectOutputFolder)}
           {folderField(
             t.statementsFolderLabel,
@@ -817,9 +823,11 @@ const Settings: React.FC<SettingsProps> = ({
         </FormSection>
 
         {/* Podpis kwalifikowany — the card's library on this machine */}
+        <PocztaSkrzynkiOsobiste language={language} />
+
         <PodpisKartaUstawienia language={language} />
 
-        <FormSection icon="settings" title={t.setSectionSettingsIo} description={t.setSectionSettingsIoDesc}>
+        <FormSection collapsible defaultCollapsed icon="settings" title={t.setSectionSettingsIo} description={t.setSectionSettingsIoDesc}>
           <div className="section-actions section-actions--start">
             <button type="button" className="button button-export" onClick={handleExportSettings}>
               <Icon name="download" size={14} /> {t.setExport}
@@ -830,7 +838,7 @@ const Settings: React.FC<SettingsProps> = ({
           </div>
         </FormSection>
 
-        <FormSection icon="refresh" title={t.setSectionUpdates} description={t.setSectionUpdatesDesc}>
+        <FormSection collapsible defaultCollapsed icon="refresh" title={t.setSectionUpdates} description={t.setSectionUpdatesDesc}>
           <div className="section-actions section-actions--start">
             <button
               type="button"
@@ -904,7 +912,7 @@ const Settings: React.FC<SettingsProps> = ({
         >
           <UsersCard language={language} currentEmail={userEmail} onNamesChanged={onUserNamesChanged} />
 
-          <FormSection icon="bot" title={t.aiModel} description={t.aiModelDesc}>
+          <FormSection collapsible defaultCollapsed icon="bot" title={t.aiModel} description={t.aiModelDesc}>
             <Select
               value={aiModel}
               onChange={handleAiModelChange}
@@ -922,7 +930,7 @@ const Settings: React.FC<SettingsProps> = ({
           <ZusUstawienia language={language} />
 
           {/* Mailing — SMTP of the mailbox we send from (machine-local) */}
-          <FormSection icon="mail" title={t.smtpTitle} description={t.smtpHint}>
+          <FormSection collapsible defaultCollapsed icon="mail" title={t.smtpTitle} description={t.smtpHint}>
             <FormRow>
               <FormField label={t.smtpHost} htmlFor="smtp-host">
                 <input
@@ -1031,6 +1039,8 @@ const Settings: React.FC<SettingsProps> = ({
           <PocztaUstawienia language={language} />
 
           <FormSection
+            collapsible
+            defaultCollapsed
             icon="shield"
             title={t.backupTitle}
             description={t.backupDesc}

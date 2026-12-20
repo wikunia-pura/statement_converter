@@ -63,7 +63,7 @@ const PocztaUstawienia: React.FC<{ language: Language }> = ({ language }) => {
   };
 
   return (
-    <FormSection icon="mail" title={t.pocztaSettingsTitle} description={t.pocztaSettingsDesc}>
+    <FormSection collapsible defaultCollapsed icon="mail" title={t.pocztaSettingsTitle} description={t.pocztaSettingsDesc}>
       {ustawienia && !ustawienia.kontoZapisane && (
         <div className="callout callout--warning">
           <Icon name="alert-triangle" size={16} />

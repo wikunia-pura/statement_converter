@@ -11,8 +11,11 @@ import {
   oczyscCytat,
   pasujeDoFiltra,
   powodBrakuSkanu,
+  czyKrotkaTresc,
   przytnij,
+  rozdzielCytat,
   rozpoznajAutomatyczna,
+  uprosTresc,
   stanDzierzawy,
   walidujKarteAi,
   watekId,
@@ -40,6 +43,14 @@ describe('rozpoznajAutomatyczna', () => {
     expect(rozpoznajAutomatyczna({ ...baza, naglowki: { 'list-unsubscribe': 'x' } })).toBe('masowa');
     expect(rozpoznajAutomatyczna({ ...baza, naglowki: { precedence: 'bulk' } })).toBe('masowa');
   });
+  it('recognises an autoresponder or a bounce by its subject when it sets no header', () => {
+    expect(rozpoznajAutomatyczna({ ...baza, temat: 'Autoresponder: RWE004098471' })).toBe('auto-submitted');
+    expect(rozpoznajAutomatyczna({ ...baza, temat: 'Automatyczna odpowiedź: Faktura' })).toBe('auto-submitted');
+    expect(rozpoznajAutomatyczna({ ...baza, temat: 'Out of Office: urlop' })).toBe('auto-submitted');
+    expect(rozpoznajAutomatyczna({ ...baza, temat: 'Undeliverable: Opłaty' })).toBe('zwrot');
+    expect(rozpoznajAutomatyczna({ ...baza, temat: 'Nieobecność' })).toBeNull();
+    expect(rozpoznajAutomatyczna({ ...baza, temat: 'Re: Autoresponder nie działa' })).toBeNull();
+  });
 });
 
 describe('watekId / idWiadomosci', () => {
@@ -60,6 +71,43 @@ describe('oczyscCytat / przytnij', () => {
     expect(oczyscCytat(t)).toBe('Dzień dobry,\n\nproszę o zgodę.');
     expect(oczyscCytat('Tak.\n\nOn Mon, 1 Dec 2026, Jan <j@example.test> wrote:\nstare')).toBe('Tak.');
     expect(oczyscCytat('Tak.\nFrom: Jan\nstare')).toBe('Tak.');
+  });
+  it('cuts the reply headers of Polish webmail, Gmail, Apple Mail and Outlook, also in the middle of a line', () => {
+    const cut = (t: string) => rozdzielCytat(t).nowy;
+    expect(cut('Dziękuję. Dnia 16 grudnia 2026 09:29 Jan <j@example.test> napisał(a): Dzień dobry, stare')).toBe('Dziękuję.');
+    expect(cut('Tak\n\nśr., 9 gru 2026 o 08:29 Biuro <b@example.test> napisał(a):\nstare')).toBe('Tak');
+    expect(cut('Ok\n\nsob., 29 sie 2026, 11:00 użytkownik Jan <j@example.test>\nnapisał:\nstare')).toBe('Ok');
+    expect(cut('Ok\n\nWiadomość napisana przez Jan <j@example.test> w dniu 2 gru 2026, o godz. 10:11:\nstare')).toBe('Ok');
+    expect(cut('Ok\n*From:* Jan <j@example.test>\n*Sent:* Wednesday\nstare')).toBe('Ok');
+    expect(cut('Ok\n-----Original Message-----\nstare')).toBe('Ok');
+  });
+  it('keeps the quote apart, without its marks, and drops a closing notice', () => {
+    const { nowy, cytat } = rozdzielCytat(
+      'Proszę o fakturę za grudzień, bez niej nie zaksięgujemy wpłaty.\nTreść tej wiadomości zawiera informacje poufne.\n\nOn Mon, 1 Dec 2026, Jan wrote:\n> pytanie\n> o fakturę',
+    );
+    expect(nowy).toBe('Proszę o fakturę za grudzień, bez niej nie zaksięgujemy wpłaty.');
+    expect(cytat).toBe('On Mon, 1 Dec 2026, Jan wrote:\npytanie\no fakturę');
+  });
+  it('gives a forward its forwarded text', () => {
+    expect(oczyscCytat('---------- Forwarded message ---------\nOd: Jan <j@example.test>\nProszę o zajęcie się sprawą.')).toContain(
+      'Proszę o zajęcie się sprawą.',
+    );
+  });
+  it('clears the noise of a converted body: entities, line marks, picture slots, link duplicates, long links', () => {
+    expect(uprosTresc('A&nbsp;&amp;&#322;&#x105; B')).toBe('A &łą B');
+    expect(uprosTresc('Zasady#n#Zawsze#n#Dalej')).toBe('Zasady\nZawsze\nDalej');
+    expect(uprosTresc('Logo [cid:image001.png@01DA] biuro@example.test <mailto:biuro@example.test>')).toBe('Logo biuro@example.test');
+    expect(uprosTresc(`Link https://example.test/${'a'.repeat(60)} koniec`)).toBe('Link https://example.test/… koniec');
+    expect(uprosTresc('a\n\n\n\nb')).toBe('a\n\nb');
+  });
+  it('knows a mail that says next to nothing of its own', () => {
+    expect(czyKrotkaTresc('')).toBe(true);
+    expect(czyKrotkaTresc('W załączniku faktura.\n\nPozdrawiam\nJan\n\nWysłano z mojego iPhone')).toBe(true);
+    expect(
+      czyKrotkaTresc('Dzień dobry, proszę o sprawdzenie wpłaty za lokal 12 za listopad, bo w saldzie widzę niedopłatę.'),
+    ).toBe(false);
+    // A forward counts by what it forwards.
+    expect(czyKrotkaTresc('\n---------- Forwarded message ---------\nFrom: Jan <jan@example.test>\nW załączniku.')).toBe(true);
   });
   it('marks a cut text', () => {
     expect(przytnij('abc', 5)).toBe('abc');
@@ -113,7 +161,13 @@ describe('statuses and filters', () => {
     expect(czyDoAnalizy({ ...w, maTresc: false })).toBe(false);
   });
   it('filters the queue', () => {
-    const w = (status: never, przypisanyEmail: string | null = null) => ({ status, rodzaj: 'zwykla' as const, przypisanyEmail });
+    const w = (status: never, przypisanyEmail: string | null = null, ai: { wymagaDzialania: boolean } | null = null) => ({
+      status,
+      rodzaj: 'zwykla' as const,
+      przypisanyEmail,
+      zadanieId: null,
+      ai: ai as never,
+    });
     expect(pasujeDoFiltra(w('zalatwiona' as never, 'x@example.test'), 'wszystkie', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('nowa' as never), 'do-przejrzenia', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('przypisana' as never, 'ME@example.test'), 'moje', 'me@example.test')).toBe(true);
@@ -122,6 +176,44 @@ describe('statuses and filters', () => {
     expect(pasujeDoFiltra(w('bez_akcji' as never), 'zamkniete', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('zadanie' as never), 'zamkniete', 'me@example.test')).toBe(false);
     expect(pasujeDoFiltra(w('automatyczna' as never), 'automatyczne', 'me@example.test')).toBe(true);
+  });
+  it('keeps a mail with an assigned task in Assigned and Mine, and filters tasks by the link alone', () => {
+    const me = 'me@example.test';
+    const base = { rodzaj: 'zwykla' as const, ai: null as never };
+    const withTask = { ...base, status: 'zadanie' as never, przypisanyEmail: 'ME@example.test', zadanieId: 7 };
+    expect(pasujeDoFiltra(withTask, 'przypisane', me)).toBe(true);
+    expect(pasujeDoFiltra(withTask, 'moje', me)).toBe(true);
+    expect(pasujeDoFiltra(withTask, 'zadania', me)).toBe(true);
+    expect(pasujeDoFiltra({ ...withTask, przypisanyEmail: 'x@example.test' }, 'moje', me)).toBe(false);
+    const noOwner = { ...withTask, przypisanyEmail: null };
+    expect(pasujeDoFiltra(noOwner, 'przypisane', me)).toBe(false);
+    expect(pasujeDoFiltra(noOwner, 'moje', me)).toBe(false);
+    expect(pasujeDoFiltra(noOwner, 'zadania', me)).toBe(true);
+    const assignedOnly = { ...base, status: 'przypisana' as never, przypisanyEmail: me, zadanieId: null };
+    expect(pasujeDoFiltra(assignedOnly, 'zadania', me)).toBe(false);
+  });
+  it('puts new mails the AI found to need no action in spam, not in the review queue', () => {
+    const w = (status: never, ai: { wymagaDzialania: boolean } | null) => ({
+      status,
+      rodzaj: 'zwykla' as const,
+      przypisanyEmail: null,
+      ai: ai as never,
+    });
+    const me = 'me@example.test';
+    const nic = w('nowa' as never, { wymagaDzialania: false });
+    expect(pasujeDoFiltra(nic, 'spam', me)).toBe(true);
+    expect(pasujeDoFiltra(nic, 'do-przejrzenia', me)).toBe(false);
+    expect(pasujeDoFiltra(nic, 'wszystkie', me)).toBe(false);
+    const trzeba = w('nowa' as never, { wymagaDzialania: true });
+    expect(pasujeDoFiltra(trzeba, 'spam', me)).toBe(false);
+    expect(pasujeDoFiltra(trzeba, 'do-przejrzenia', me)).toBe(true);
+    expect(pasujeDoFiltra(trzeba, 'wszystkie', me)).toBe(true);
+    // not analysed yet: stays in the review queue
+    const bez = w('nowa' as never, null);
+    expect(pasujeDoFiltra(bez, 'spam', me)).toBe(false);
+    expect(pasujeDoFiltra(bez, 'do-przejrzenia', me)).toBe(true);
+    // a closed mail is never spam, whatever the AI said
+    expect(pasujeDoFiltra(w('bez_akcji' as never, { wymagaDzialania: false }), 'spam', me)).toBe(false);
   });
 });
 
@@ -140,6 +232,18 @@ describe('walidujKarteAi', () => {
     expect(k?.kroki).toEqual(['Sprawdzić wpłatę', 'Odpisać', 'Trzeci', 'Czwarty']);
     expect(walidujKarteAi({ wymagaDzialania: false, kroki: 'nie lista' }, znane)?.kroki).toEqual([]);
     expect(walidujKarteAi({ wymagaDzialania: false }, znane)?.kroki).toEqual([]);
+  });
+  it('keeps a category of the fixed list, files any other under "inne"', () => {
+    expect(walidujKarteAi({ wymagaDzialania: true, kategoria: ' Awaria ' }, znane)?.kategoria).toBe('awaria');
+    expect(walidujKarteAi({ wymagaDzialania: true, kategoria: 'pismo urzędowe' }, znane)?.kategoria).toBe('pismo urzędowe');
+    expect(walidujKarteAi({ wymagaDzialania: true, kategoria: 'prośba o kontakt' }, znane)?.kategoria).toBe('inne');
+    expect(walidujKarteAi({ wymagaDzialania: true }, znane)?.kategoria).toBe('');
+  });
+  it('keeps the month of a financial question only when it is a real YYYY-MM', () => {
+    expect(walidujKarteAi({ wymagaDzialania: true, miesiac: ' 2026-11 ' }, znane)?.miesiac).toBe('2026-11');
+    for (const zly of ['2026-13', '2026-00', '2026-1', 'listopad 2026', '2026-11-05', 11, null, undefined]) {
+      expect(walidujKarteAi({ wymagaDzialania: true, miesiac: zly }, znane)?.miesiac).toBeNull();
+    }
   });
   it('keeps what is valid and empties what the code cannot vouch for', () => {
     const k = walidujKarteAi(

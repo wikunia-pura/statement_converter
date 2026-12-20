@@ -3,7 +3,10 @@
  * started on first use, one process for the app's lifetime, jobs matched to
  * answers by id. If the process cannot start or keeps dying, the same functions
  * run inline (main/poczta/imapPraca.ts); a job whose process died under it is
- * run inline once, so nothing waits forever.
+ * run inline once, so nothing waits forever. A job that does not answer in time
+ * ends the process: a reader stuck on a file would otherwise block every later
+ * job. Inline, a scan leaves the PDF attachments unread (`bezPdf`), so the file
+ * that broke the process cannot freeze the app.
  */
 import path from 'path';
 import { utilityProcess, type UtilityProcess } from 'electron';
@@ -90,8 +93,11 @@ class PocztaWatek {
     return new Promise<T>((resolve) => {
       const timer = setTimeout(() => {
         if (!this.oczekujace.delete(id)) return;
-        log.warn(`[POCZTA] background job ${id} (${typ}) did not answer in time`);
+        log.warn(`[POCZTA] background job ${id} (${typ}) did not answer in time — ending the background process`);
         resolve({ ok: false, kod: 'siec', blad: 'Timeout' } as unknown as T);
+        // A hung process would leave every later job waiting the same time; the
+        // exit handler counts it and hands the other jobs to the inline path.
+        if (this.proces === proces) proces.kill();
       }, LIMIT_CZASU_MS);
       this.oczekujace.set(id, { resolve: resolve as (w: unknown) => void, naAwarie: () => resolve(inline()), timer });
       proces.postMessage({ id, typ, zadanie });
@@ -99,7 +105,7 @@ class PocztaWatek {
   }
 
   skanuj(zadanie: ZadanieSkanu): Promise<WynikSkanu | ImapBlad> {
-    return this.zlec('skanuj', zadanie, () => skanuj(zadanie));
+    return this.zlec('skanuj', zadanie, () => skanuj({ ...zadanie, bezPdf: true }));
   }
 
   oryginal(zadanie: ZadanieOryginalu): Promise<WynikOryginalu | ImapBlad> {

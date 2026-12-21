@@ -63,7 +63,8 @@ export function czyKategoriaFinansowa(kategoria: string | null | undefined): boo
  * Whether the row shows the card's chip on its own: a real mail, analysed, about
  * a recognised community, in a financial category — or one the AI read a month
  * from, which it does only for a financial or accounting question ("saldo za
- * listopad" filed as a plain "zapytanie"). Any other mail can still get the card
+ * listopad" filed as a plain "zapytanie") — or whose summary names a money matter
+ * (older cards have no month). Any other mail can still get the card
  * by hand — "Dopnij księgowanie".
  */
 export function czyKsiegowanieAuto(
@@ -74,8 +75,21 @@ export function czyKsiegowanieAuto(
     w.aiStatus === 'gotowe' &&
     w.adresId != null &&
     w.ai != null &&
-    (czyKategoriaFinansowa(w.ai.kategoria) || prawdziwyMiesiac((w.ai.miesiac ?? '').trim()))
+    (czyKategoriaFinansowa(w.ai.kategoria) ||
+      prawdziwyMiesiac((w.ai.miesiac ?? '').trim()) ||
+      czyTrescFinansowa(w.ai))
   );
+}
+
+/**
+ * Cards made before the AI read a month carry only a category — often a plain
+ * "zapytanie" — and the problem sentence ("pyta, czym jest załączona nota
+ * obciążeniowa z listopada") is the only place that says the mail is about money.
+ * The same stems are looked for there, in the summary and the task title.
+ */
+function czyTrescFinansowa(ai: Pick<PocztaWiadomosc['ai'] & object, 'streszczenie' | 'tytulZadania'>): boolean {
+  const tresc = bezOgonkow(`${ai.streszczenie ?? ''} ${ai.tytulZadania ?? ''}`);
+  return tresc.trim() !== '' && KATEGORIA_FINANSOWA_RE.test(tresc);
 }
 
 /* -------------------------------- Month --------------------------------- */

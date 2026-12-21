@@ -84,15 +84,15 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '13.4.0',
+    version: '14.0.0',
     date: '2026-12-21',
     title:
-      'Pan Funky — asystent AI, który zna całą aplikację, widzi to, co masz na ekranie, i sprawdza dane za Ciebie; przy tym Pozwy sądowe czytają przelewy z chmury, „Wyczyść historię” tylko za hasłem administratora, szerokie tabele nie przesuwają widoku, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, podgląd zdjęć w zadaniach, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+      'Poczta z AI — wspólna skrzynka biura czytana przez asystenta, który podpowiada, kto i co ma zrobić, oraz moduł Przeglądy; Pan Funky zna całą aplikację i sprawdza dane za Ciebie; do tego Pozwy sądowe czytają przelewy z chmury, „Wyczyść historię” tylko za hasłem administratora, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, banki i „nieksięgowalne” na Pulpicie',
     tagline:
-      'Pan Funky to czat w rogu ekranu (i w menu bocznym), który odpowiada na pytania o dowolną część FileFunky — krok po kroku, z linkami przenoszącymi do właściwego widoku. Zna instrukcję całej aplikacji, a do tego sam sprawdza Twoje dane: który wyciąg czeka, co leży w przeglądzie, kiedy spotkanie, jak stoi sprawozdanie, kto księguje wspólnotę. Widzi też ekran, na którym jesteś (Pulpit, zebranie, tablicę zadań, przegląd transakcji), więc wystarczy zapytać „co z tą listą?”. Gdy wyskoczy komunikat o błędzie, jednym kliknięciem pytasz, co on znaczy i co zrobić. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, szerokie tabele zostają w oknie, do wspólnoty dołączysz uchwały o wyborze zarządu, pliki z historii trafiają w tle do chmury, zdjęcia w zadaniach mają podgląd, a Pulpit pokazuje bank, notatki i miesiące „nieksięgowalne”. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank.',
+      'Dwa nowe moduły w menu po lewej. „Poczta” czyta wspólną skrzynkę biura (i Twoje osobiste, prywatne), a AI przy każdym mailu streszcza problem, rozpoznaje wspólnotę, proponuje osobę, termin i kolejne kroki — z maila zrobisz zadanie jednym kliknięciem, a przy sprawach o pieniądzach zobaczysz od razu, co Pulpit ma dla tej wspólnoty i miesiąca. „Przeglądy” pilnują terminów przeglądów technicznych (kominiarski, gazowy…) we wszystkich wspólnotach naraz. Pan Funky — czat w rogu ekranu — zna instrukcję całej aplikacji, widzi ekran, na którym jesteś, i sam sprawdza Twoje dane. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, szerokie tabele zostają w oknie, do wspólnoty dołączysz uchwały o wyborze zarządu, pliki z historii trafiają w tle do chmury, a Pulpit pokazuje bank, notatki i miesiące „nieksięgowalne”.',
     stats: [
-      { value: '14', label: 'nowych funkcji' },
-      { value: '9', label: 'usprawnień' },
+      { value: '16', label: 'nowych funkcji' },
+      { value: '10', label: 'usprawnień' },
       { value: '2', label: 'poprawki' },
     ],
     highlights: [
@@ -231,6 +231,149 @@ export const RELEASES: Release[] = [
         ],
         expect: [
           'Każdy użytkownik może zapytać Pana Funky „ile zostało limitu?” i dostanie wykorzystany procent.',
+        ],
+      },
+      {
+        id: 'poczta-ai',
+        kind: 'new',
+        icon: 'mail',
+        title: 'Poczta — maile biura czytane przez AI, z podpowiedzią, kto i co ma zrobić',
+        summary:
+          'Nowy moduł „Poczta” w menu po lewej czyta wspólną skrzynkę biura (tylko do odczytu — niczego w niej nie usuwa ani nie oznacza). Przy każdym mailu AI zostawia kartę: streszczenie problemu, wspólnotę, proponowaną osobę z uzasadnieniem, priorytet, termin i konkretne kroki do wykonania.',
+        details: [
+          'AI tylko proponuje — decyzja zawsze należy do Ciebie. Maile automatyczne (autoresponder, „Out of office”, listy mailingowe) nie idą do AI i mają własną kolejkę, a maile, przy których nic nie trzeba robić, czekają osobno w „Spamie”.',
+          'Skrzynkę skanuje jeden komputer naraz, mniej więcej co 2 minuty; pozostałe widzą wynik. Gdy komputery były na noc wyłączone, pierwszy włączony rano nadrabia zaległości.',
+        ],
+        where: ['Poczta'],
+        steps: [
+          {
+            do: 'Najpierw zapisz konto pocztowe w Ustawieniach (to samo, z którego wysyła Mailing), a w sekcji „Poczta przychodząca” kliknij „Sprawdź połączenie”.',
+            then: 'Aplikacja pokazuje liczbę wiadomości w skrzynce albo błąd. Bez zapisanego konta Poczta wyświetla komunikat o jego braku.',
+          },
+          {
+            do: 'Otwórz „Poczta” i wybierz kafelek „Do przejrzenia”.',
+            then: 'Widzisz nowe maile wymagające działania: wspólnotę, status, priorytet, streszczenie problemu od AI, pierwszy proponowany krok i osobę, która się tym zajmuje.',
+          },
+          {
+            do: 'Kliknij mail, a potem „Przypisz do mnie” (albo przyjmij propozycję AI jednym kliknięciem).',
+            then: 'Pod polem osoby widzisz jedno zdanie uzasadnienia — dlaczego akurat ta osoba. Przypisana osoba dostaje powiadomienie.',
+          },
+          {
+            do: 'Kliknij „Utwórz zadanie”.',
+            then: 'Formularz jest wypełniony z karty AI (tytuł, opis, priorytet, termin, osoba). Zaznacz załączniki, które mają pójść do zadania, i zapisz — mail dostaje status „Zadanie” i zostaje z nim powiązany.',
+          },
+          {
+            do: 'Gdy sprawa jest załatwiona, kliknij „Załatwiona”, a gdy nic nie trzeba robić — „Bez akcji”.',
+            then: 'Mail wchodzi do kolejki „Zamknięte”. „Przywróć do kolejki” cofa zamknięcie.',
+          },
+        ],
+        expect: [
+          'U góry są kolejki z licznikami: Do przejrzenia, Moje, Przypisane, Z zadaniem, Zamknięte, Automatyczne, Spam i Wszystkie. Nad listą masz wyszukiwarkę, filtr priorytetu, filtr „kto się zajmuje” i sortowanie (Najnowsze, Wymagające działania najpierw, Wspólnota A–Z).',
+          'Pod każdym mailem są komentarze zespołu — wpisz @, żeby oznaczyć osobę (dostanie powiadomienie). Maile o tym samym wątku są grupowane. Treść maila jest przechowywana 90 dni od zamknięcia, potem zostaje temat, streszczenie i decyzja.',
+          'AI, które nie ma wyciągnąć wniosków z krótkiego maila („W załączniku faktura”), czyta też tekst z załączonych PDF-ów (do 3 plików). Czytanie maili kosztuje niewiele — używa najtańszego modelu, niezależnie od ustawienia „Model AI” w Administracji.',
+        ],
+        note: {
+          type: 'tip',
+          text: 'Kto nie zajmuje się pocztą biura, nie musi dostawać propozycji: Ustawienia → Administracja → Użytkownicy, kolumna „Poczta” (wyłącz dla tej osoby).',
+        },
+      },
+      {
+        id: 'poczta-ksiegowanie',
+        kind: 'new',
+        icon: 'file-text',
+        title: 'Księgowanie przy mailu — co Pulpit ma dla tej wspólnoty i miesiąca',
+        summary:
+          'Gdy mail dotyczy pieniędzy wspólnoty (nota obciążeniowa, faktura, wpłata, saldo za miesiąc…), AI czyta z niego miesiąc, a przy mailu pojawia się ramka „Księgowanie” z tym, co Pulpit już wie o tej wspólnocie w tym miesiącu.',
+        where: ['Poczta', 'otwarty mail'],
+        steps: [
+          {
+            do: 'Otwórz mail, który mówi o pieniądzach wspólnoty rozpoznanej przez aplikację (np. „proszę o saldo za listopad”).',
+            then: 'Wiersz maila ma znaczek „Księgowanie: <miesiąc> · wyciąg ✔”, „· brak wyciągu” albo „· nieksięgowalna”, a w szczegółach jest ramka „Księgowanie”: wyciągi i PDF-y wspólnoty (klik otwiera plik), czy wyciąg jest skonwertowany i zaksięgowany, kto księguje, otwarte uwagi.',
+          },
+          {
+            do: 'Gdy mail nie wymienia miesiąca, strzałkami ‹ › obok nazwy miesiąca przejdź na właściwy.',
+            then: 'Ramka pokazuje dane za wybrany miesiąc. Domyślnie jest to miesiąc przed datą maila; „Wróć do miesiąca z maila” cofa zmianę.',
+          },
+          {
+            do: 'Przy mailu bez znaczka kliknij „Dopnij księgowanie”.',
+            then: 'Ta sama ramka pojawia się ręcznie — dostępna przy każdym mailu z rozpoznaną wspólnotą.',
+          },
+        ],
+        expect: [
+          'Ramka tylko czyta dane Pulpitu — niczego nie zapisuje i nie odczytuje transakcji z wyciągów, więc nie powie, którą pozycją jest dana nota.',
+          'Starsze karty AI, sprzed czytania miesiąca, są rozpoznawane po streszczeniu problemu (np. „nota obciążeniowa z listopada”), więc znaczek pojawia się także przy nich.',
+        ],
+      },
+      {
+        id: 'poczta-prywatne',
+        kind: 'new',
+        icon: 'eye-off',
+        title: 'Skrzynki osobiste — prywatne, z możliwością przeniesienia do wspólnej',
+        summary:
+          'Obok wspólnej skrzynki biura możesz dodać własne, prywatne skrzynki. Widzisz je tylko Ty, AI czyta je tak samo, a mail, który naprawdę jest sprawą biura, jednym kliknięciem trafia do wspólnej.',
+        where: ['Ustawienia', 'Moje skrzynki', 'Dodaj skrzynkę'],
+        steps: [
+          {
+            do: 'Wpisz nazwę (będzie na przełączniku), login — zwykle pełny adres, hasło, serwer IMAP i port, i kliknij „Sprawdź połączenie”.',
+            then: 'Aplikacja pokazuje, czy się zalogowała. Hasło zostaje zaszyfrowane tylko na tym komputerze i nie trafia do chmury, więc na drugim komputerze skrzynkę dodajesz osobno.',
+          },
+          {
+            do: 'W widoku Poczta przełącz „Skrzynka” na swoją.',
+            then: 'Widzisz tylko swoje maile — bez kolejek „Moje” i „Przypisane” i bez komentarzy zespołu.',
+          },
+          {
+            do: 'Przy mailu, który powinien zobaczyć zespół, kliknij „Przenieś do wspólnej”.',
+            then: 'Mail (nadawca, temat, treść i analiza AI) trafia do wspólnej skrzynki i jest dostępny dla całego biura.',
+          },
+        ],
+        note: {
+          type: 'warning',
+          text: '„Przenieś do wspólnej” jest ostateczne — mail nie wróci do prywatnej skrzynki. Usunięcie skrzynki kasuje z chmury jej maile, których nie przeniesiono do wspólnej.',
+        },
+      },
+      {
+        id: 'przeglady',
+        kind: 'new',
+        icon: 'clipboard',
+        title: 'Przeglądy — terminy przeglądów technicznych wszystkich wspólnot w jednym miejscu',
+        summary:
+          'Nowy moduł „Przeglądy” w menu po lewej, pod Pozwami sądowymi. Każdy typ przeglądu (kominiarski, gazowy, elektryczny…) ma własną zakładkę z listą wszystkich wspólnot z Adresów, ich terminami i statusem — od razu widać, kto jest po terminie.',
+        details: [
+          'Nowa wspólnota dodana w Adresach pojawia się na liście sama. Pliki (protokoły, zdjęcia, faktury) leżą w prywatnej chmurze i widzi je całe biuro; kopia zapasowa obejmuje przeglądy i opisy plików, ale nie same pliki.',
+        ],
+        where: ['Przeglądy'],
+        steps: [
+          {
+            do: 'Wejdź w ostatnią zakładkę „Typy przeglądów” i kliknij „Dodaj typ”. Wpisz nazwę, opcjonalnie cykl w miesiącach i „Ostrzegaj (dni przed terminem)”.',
+            then: 'Powstaje nowa zakładka typu. Liczba w kółku na zakładce to wspólnoty po terminie i z terminem wkrótce (czerwona, gdy coś jest po terminie).',
+          },
+          {
+            do: 'W zakładce typu kliknij wspólnotę, a potem „Dodaj przegląd”. Podaj datę, wykonawcę, opis i dołącz załączniki (PDF lub zdjęcia).',
+            then: 'Kolejny termin podpowiada się z cyklu typu (data + cykl) — możesz go zmienić. Przegląd ląduje w historii wspólnoty, a status na liście się odświeża.',
+          },
+          {
+            do: 'Nad listą kliknij „Pokaż po terminie”, a wyszukiwarką albo filtrami (Po terminie, Wkrótce, W terminie, Brak terminu, Nie dotyczy) zawęź widok.',
+            then: 'Zostają same wspólnoty, którymi trzeba się zająć. Sortowanie „Termin” stawia najpilniejsze na górze.',
+          },
+        ],
+        expect: [
+          'Statusy: „Po terminie” (czerwony), „Wkrótce” (pomarańczowy, w oknie ostrzeżenia typu), „W terminie” (zielony), „Brak terminu” oraz „Nie dotyczy” — dla wspólnoty bez danej instalacji (menu „⋯” → „Nie dotyczy tej wspólnoty”).',
+          'Termin ustawiony ręcznie (sekcja Termin → „Ustaw”) nadpisuje ten z przeglądu, np. gdy kominiarz umówił się na inny dzień; „Usuń ręczny termin” wraca do terminu z przeglądu.',
+        ],
+        note: {
+          type: 'warning',
+          text: 'Usunięcie typu przeglądu kasuje też jego zapisane przeglądy i załączniki — aplikacja pyta o potwierdzenie i podaje ich liczbę.',
+        },
+      },
+      {
+        id: 'stabilnosc-audyt',
+        kind: 'improved',
+        icon: 'shield',
+        title: 'Spokojniejsza praca — mniej cichych błędów i przypadkowych duplikatów',
+        summary:
+          'Przegląd całej aplikacji wyłapał miejsca, w których coś mogło się po cichu nie udać. Naprawione: błąd wczytywania nie opróżnia już list Kalendarza, Zebrań i Planów (zostają poprzednie dane i pojawia się komunikat), zapis spotkania nie dubluje się po częściowej awarii, a podwójne kliknięcie w ekranach scalania i konwersji nie uruchamia akcji dwa razy.',
+        details: [
+          'Notatki ZUS nie nadpiszą już wersji zapisanej w międzyczasie przez kogoś innego — aplikacja pokaże, że rekord się zmienił. Usuwanie zebrania zamyka wpis dopiero po powodzeniu operacji. Data „dziś” jest liczona w czasie lokalnym, nie UTC.',
         ],
       },
       {

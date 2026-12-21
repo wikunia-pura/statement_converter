@@ -96,6 +96,11 @@ describe('czyKsiegowanieAuto', () => {
     expect(czyKsiegowanieAuto({ ...baza, ai: { kategoria: 'zapytanie', miesiac: '2026-11' } as never })).toBe(true);
     expect(czyKsiegowanieAuto({ ...baza, ai: { kategoria: 'zapytanie', miesiac: 'bzdura' } as never })).toBe(false);
   });
+  it('takes an older card with no month when its summary names a money matter', () => {
+    const streszczenie = 'Lokator pyta, czym jest załączona nota obciążeniowa z listopada 2026.';
+    expect(czyKsiegowanieAuto({ ...baza, ai: { kategoria: 'zapytanie', streszczenie } as never })).toBe(true);
+    expect(czyKsiegowanieAuto({ ...baza, ai: { kategoria: 'zapytanie', streszczenie: 'Pyta o godziny pracy biura.' } as never })).toBe(false);
+  });
 });
 
 describe('miesiacMaila', () => {

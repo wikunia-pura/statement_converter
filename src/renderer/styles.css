@@ -16524,6 +16524,19 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   background: var(--bg-surface);
 }
 .poczta-ai-verdict .poczta-ai__why { margin: 0; }
+/* The AI's reasoning, tucked right under the assignee it explains. */
+.poczta-assign-why {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0 0 0 var(--s-2);
+  border-left: 2px solid var(--accent, var(--border-strong));
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.poczta-assign-why > svg { flex: none; margin-top: 2px; }
 
 /* The open mail's card: community → problem → who → what to do → the full mail. */
 .poczta-section-label {

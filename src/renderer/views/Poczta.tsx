@@ -746,7 +746,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
             </div>
           )}
           {!prywatnaMail && (
-            <div className={`poczta-field${proponowana ? ' poczta-field--wide' : ''}`}>
+            <div className={`poczta-field${proponowana || mail.ai?.uzasadnienie ? ' poczta-field--wide' : ''}`}>
               <span className="poczta-section-label">{t.pocztaAssignee}</span>
               <div className="poczta-row__assign">
                 {/* The AI's suggestion sits right beside the assignee, as on the list's rows. */}
@@ -764,6 +764,13 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
                 )}
                 {whoCell(mail)}
               </div>
+              {/* The AI's reasoning belongs to the assignee choice it explains, not to the verdict box. */}
+              {mail.aiStatus === 'gotowe' && mail.ai?.uzasadnienie && (
+                <p className="poczta-assign-why">
+                  <Icon name="sparkles" size={12} />
+                  <span>{mail.ai.uzasadnienie}</span>
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -1492,7 +1499,7 @@ const AiCard: React.FC<{
           )}
           <span className="poczta-ai__conf">{fill(t.pocztaAiConfidence, { value: confidence(ai.pewnosc) })}</span>
         </div>
-        {ai.uzasadnienie && (
+        {ai.uzasadnienie && prywatna && (
           <p className="poczta-ai__why">
             <span className="poczta-ai__label">{t.pocztaAiWhy}:</span> {ai.uzasadnienie}
           </p>

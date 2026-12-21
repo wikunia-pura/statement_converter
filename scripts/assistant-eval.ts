@@ -181,6 +181,13 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem'],
   },
   {
+    id: 'poczta-uzasadnienie-osoby',
+    kontekst: { widok: 'poczta' },
+    pytanie: 'Skąd mam wiedzieć, dlaczego AI zaproponowało akurat tę osobę do maila?',
+    fakty: [['uzasadnieni'], ['pod polem', 'pod osobą', 'Osoba']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'poczta-karta-ai',
     kontekst: { widok: 'poczta' },
     pytanie: 'Dlaczego AI przy mailu o Śniardwy nie wybrało wspólnoty i skąd wie, czyj to mail?',

@@ -11,8 +11,6 @@ import {
   KsiegowaniePrzypisanie,
   KsiegowanieNieksiegowalne,
   KsiegowanieUwaga,
-  Spotkanie,
-  SpotkanieTyp,
 } from '../../shared/types';
 import { translations, Language } from '../translations';
 import { useNotify } from '../components/Notifications';
@@ -22,17 +20,6 @@ import Select from '../components/Select';
 import SearchableSelect from '../components/SearchableSelect';
 import { comparePeople, personColor, personLabel } from '../../shared/app-users';
 import MonthIllustration, { monthAccent } from '../components/MonthIllustration';
-import {
-  countAlerts,
-  firstMonthWithState,
-  formatStamp,
-  hasAnyAlert,
-  spotkaniaFromToday,
-  SpotkaniaAlerts,
-  SpotkanieStateFilter,
-  upcomingSpotkania,
-} from '../../shared/calendar';
-import MeetingsIllustration from '../components/MeetingsIllustration';
 import OverflowMenu from '../components/OverflowMenu';
 import { NoteEditor, uwagaMeta, uwagaResolvedMeta } from '../components/PostingNotes';
 import { MentionText, mentionLabels } from '../components/MentionEditor';
@@ -158,22 +145,6 @@ interface Props {
   userEmail?: string;
   /** Jump to the Converter's Historia tab with this text already searched. */
   onShowInHistory?: (query: string) => void;
-  /**
-   * Jump to the Kalendarz with one of its "needs doing" filters already on, on
-   * `monthKey` — the first month the tile's meetings are in (null: today's).
-   */
-  onShowInCalendar?: (filter: SpotkanieStateFilter, monthKey: string | null) => void;
-  /** Show the meetings/calendar area. Off in the Converter's tab — the calendar lives on the dashboard only. */
-  showCalendar?: boolean;
-  /** A band rendered between the calendar and the bookings — the dashboard's task list. */
-  tasksArea?: React.ReactNode;
-  /**
-   * Makes the bookings area collapsible: the month banner always stays, the rest
-   * folds away. Left out in the Converter's tab, where the bookings ARE the page
-   * and folding them would leave it empty.
-   */
-  bookingsCollapsed?: boolean;
-  onToggleBookings?: () => void;
   /** The filter tiles' saved order (filter ids, set in Ustawienia); null = the default. */
   tileOrder?: string[] | null;
   /**
@@ -190,6 +161,12 @@ interface Props {
    */
   searchSeed?: { query: string; nonce: number } | null;
   onSearchSeedUsed?: () => void;
+  /**
+   * Single-community mode (the Pulpit's window): shows only the community with
+   * this name — its row opened, with notes, files, convert and assignee — and
+   * none of the month's chrome (banner, tiles, toolbar, selection bar).
+   */
+  focusNazwa?: string;
 }
 
 /** Last path segment, both separators — what the user recognises as "the file". */
@@ -226,135 +203,6 @@ const STATE_ICON: Record<AddressBookingGroup['state'], React.ComponentProps<type
  */
 /* ========================= Kalendarz, from the dashboard ==================== */
 
-/**
- * The dashboard's first area: the calendar's four "needs doing" states.
- *
- * Its own banner and its own box, above the month's bookings and separate from
- * them, because it answers a different question. Sitting between the booking
- * tiles and the booking list it read as a third row of the same thing — and as
- * though it were scoped to the month on screen, which it is not: these are
- * counted from today forward, whatever month the bookings below are showing.
- *
- * Each tile is also the way in: it opens the Kalendarz with that filter already
- * applied, because a tile that only navigated would leave the user to find the
- * meetings it had just counted.
- */
-const CalendarAlerts: React.FC<{
-  alerts: SpotkaniaAlerts;
-  language: Language;
-  locale: string;
-  /** The next meeting from now on, or null when nothing is scheduled. */
-  next: Spotkanie | null;
-  /** How many are still ahead, for the line shown when there is no next one. */
-  upcomingCount: number;
-  onOpen?: (filter: SpotkanieStateFilter) => void;
-}> = ({ alerts, language, locale, next, upcomingCount, onOpen }) => {
-  const t = translations[language];
-  const anything = hasAnyAlert(alerts);
-  const outstanding = alerts.overdue + alerts.changed + alerts.tentative;
-
-  // Two facts, the same shape the month bar uses: how much is waiting, and the
-  // one thing that happens next — which is what a dashboard is asked first.
-  const facts = [
-    anything ? t.ksKalFactsOutstanding.replace('{count}', String(outstanding)) : t.ksKalFactsNone,
-    next
-      ? t.ksKalFactsNext
-          .replace('{when}', formatStamp(next.startsAt, locale))
-          .replace('{name}', next.nazwa)
-      : t.ksKalFactsNoUpcoming.replace('{count}', String(upcomingCount)),
-  ];
-
-  const kinds: {
-    filter: SpotkanieStateFilter;
-    count: number;
-    tone: string;
-    icon: React.ComponentProps<typeof Icon>['name'];
-    label: string;
-    hint: string;
-  }[] = [
-    {
-      filter: 'overdue',
-      count: alerts.overdue,
-      tone: 'overdue',
-      icon: 'alert-circle',
-      label: t.ksKalOverdue,
-      hint: t.ksKalOverdueHint,
-    },
-    {
-      filter: 'changed',
-      count: alerts.changed,
-      tone: 'changed',
-      icon: 'alert-triangle',
-      label: t.ksKalChanged,
-      hint: t.ksKalChangedHint,
-    },
-    {
-      filter: 'tentative',
-      count: alerts.tentative,
-      tone: 'tentative',
-      icon: 'clock',
-      label: t.ksKalTentative,
-      hint: t.ksKalTentativeHint,
-    },
-  ];
-
-  return (
-    <section className="ks-area ks-area--kal">
-      {/* Built like the month bar below it — art, tint, glow, then the type —
-          so the two banners read as one family. */}
-      <header className="ks-kal-hero">
-        <div className="ks-kal-hero__art">
-          <MeetingsIllustration />
-        </div>
-
-        <div className="ks-kal-hero__id">
-          <span className="ks-kal-hero__eyebrow">
-            <Icon name="calendar" size={13} /> {t.ksKalEyebrow}
-          </span>
-          <h2 className="ks-kal-hero__title">{t.ksKalTitle}</h2>
-          <p className="ks-kal-hero__facts">{facts.join(' · ')}</p>
-          <p className="ks-kal-hero__sub">{t.ksKalNote}</p>
-        </div>
-
-        {onOpen && (
-          <div className="ks-kal-hero__nav">
-            <button type="button" className="ks-area__action" onClick={() => onOpen('all')}>
-              {t.ksKalOpenAll} <Icon name="arrow-right" size={13} />
-            </button>
-          </div>
-        )}
-      </header>
-
-      {/* Nothing outstanding means nothing to show: no tiles, and no reassurance
-          bar either — a band that says "all clear" is still a band to read. The
-          banner's own facts line already says so. */}
-      {anything && (
-        <div className="ks-kal__tiles">
-          {kinds.map((kind) => (
-            <button
-              key={kind.filter}
-              type="button"
-              className={`ks-kal-tile ks-kal-tile--${kind.tone}${
-                kind.count === 0 ? ' is-empty' : ''
-              }`}
-              onClick={() => onOpen?.(kind.filter)}
-              disabled={!onOpen || kind.count === 0}
-              data-tip={kind.count === 0 ? kind.hint : t.ksKalOpen.replace('{what}', kind.label)}
-            >
-              <span className="ks-kal-tile__icon">
-                <Icon name={kind.icon} size={16} />
-              </span>
-              <span className="ks-kal-tile__count">{kind.count}</span>
-              <span className="ks-kal-tile__label">{kind.label}</span>
-              <span className="ks-kal-tile__hint">{kind.hint}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-};
-
 const Ksiegowania: React.FC<Props> = ({
   language,
   monthKey,
@@ -363,28 +211,18 @@ const Ksiegowania: React.FC<Props> = ({
   setFilter,
   userEmail,
   onShowInHistory,
-  onShowInCalendar,
-  showCalendar = true,
-  tasksArea,
-  bookingsCollapsed = false,
-  onToggleBookings,
   tileOrder = null,
   allowDropStatement = false,
   searchSeed = null,
   onSearchSeedUsed,
+  focusNazwa,
 }) => {
   const t = translations[language];
-  // Folding needs a host that can remember it; without one the area never folds.
-  const folded = !!onToggleBookings && bookingsCollapsed;
   const notify = useNotify();
   const locale = language === 'en' ? 'en-GB' : 'pl-PL';
 
   const [history, setHistory] = useState<ConversionHistory[]>([]);
   const [adresy, setAdresy] = useState<Adres[]>([]);
-  // The calendar's side of the dashboard: enough to count the four states the
-  // section reports, read from the same three sources the Kalendarz reads.
-  const [spotkania, setSpotkania] = useState<Spotkanie[]>([]);
-  const [spotkaniaTypy, setSpotkaniaTypy] = useState<SpotkanieTyp[]>([]);
   // The month's queue and the notes on communities — see `groupByAddress`.
   const [priorities, setPriorities] = useState<KsiegowaniePriorytet[]>([]);
   const [uwagi, setUwagi] = useState<KsiegowanieUwaga[]>([]);
@@ -515,8 +353,6 @@ const Ksiegowania: React.FC<Props> = ({
       const [
         historyData,
         adresyData,
-        spotkaniaData,
-        typyData,
         priorityData,
         uwagiData,
         plikiData,
@@ -530,8 +366,6 @@ const Ksiegowania: React.FC<Props> = ({
           // The dashboard's own records — the history log may be cleared.
           window.electronAPI.getKsiegowaniaKonwersje(),
           window.electronAPI.getAdresy(),
-          window.electronAPI.getSpotkania(),
-          window.electronAPI.getSpotkaniaTypy(),
           // Priorities and notes are extras: a table that is not there yet (the
           // migration not run) must not take the whole dashboard down with it.
           window.electronAPI.getKsiegowaniaPriorytety().catch(() => [] as KsiegowaniePriorytet[]),
@@ -549,8 +383,6 @@ const Ksiegowania: React.FC<Props> = ({
       if (!loadSeq.isLatest(ticket)) return;
       setHistory(historyData);
       setAdresy(adresyData);
-      setSpotkania(spotkaniaData);
-      setSpotkaniaTypy(typyData);
       setPriorities(priorityData);
       setUwagi(uwagiData);
       setPliki(plikiData);
@@ -579,25 +411,6 @@ const Ksiegowania: React.FC<Props> = ({
     setSettleId((id) => id + 1);
     await load(true);
   };
-
-  /**
-   * The four calendar states, counted from today on.
-   *
-   * A dashboard is about what can still be done: a notice period that ran out
-   * on a meeting held in March is a fact, not a task, and letting those pile up
-   * would make the tile a number nobody can bring back to zero. Browsing to
-   * March in the calendar still shows them, which is where looking at what
-   * already happened belongs.
-   */
-  const kalAlerts: SpotkaniaAlerts = useMemo(
-    () =>
-      countAlerts(spotkaniaFromToday(spotkania), spotkaniaTypy),
-    [spotkania, spotkaniaTypy],
-  );
-
-  /** What is next, and how much is ahead — the banner's two facts. */
-  const kalUpcoming = useMemo(() => upcomingSpotkania(spotkania, 5), [spotkania]);
-  const kalNext = kalUpcoming[0] ?? null;
 
   // A conversion of a statement the folder scan pinned counts in that
   // statement's month, not in the month it happened to be converted in.
@@ -722,7 +535,7 @@ const Ksiegowania: React.FC<Props> = ({
       partialOnly ? 'tylko niepełny miesiąc' : null,
     ].filter((f): f is string => f !== null);
     return {
-      tytul: `Pulpit — ${monthLabel(monthKey, locale)}`,
+      tytul: `Księgowania — ${monthLabel(monthKey, locale)}`,
       dane: opisPulpitu({
         miesiac: monthLabel(monthKey, locale),
         filtry,
@@ -1459,38 +1272,86 @@ const Ksiegowania: React.FC<Props> = ({
   const shownPriorities = priorityGroups.slice(0, PRIORITY_SHOWN);
   const hiddenPriorities = priorityGroups.length - shownPriorities.length;
 
+  const noopToggle = () => undefined;
+  const renderRow = (group: AddressBookingGroup, index: number) => (
+    <CommunityRow
+      key={group.key}
+      group={group}
+      language={language}
+      locale={locale}
+      open={focusNazwa ? true : isOpen(group.key)}
+      onToggle={focusNazwa ? noopToggle : rowToggle}
+      saving={group.rows.some((r) => saving.has(r.entry.id)) ? saving : NO_SAVING}
+      formatDateTime={formatDateTime}
+      kontoTypy={kontoTypy}
+      onSetBooked={rowSetBooked}
+      onOpenFile={rowOpenFile}
+      onShowInHistory={onShowInHistory ? rowShowInHistory : undefined}
+      noteActions={noteActions}
+      noteBusy={noteBusy.has(group.key)}
+      plikActions={plikActions}
+      onConvert={rowConvert}
+      onConvertOne={rowConvertOne}
+      onDropStatement={allowDropStatement ? rowDropStatement : undefined}
+      selected={selected.has(group.key)}
+      onToggleSelected={rowToggleSelected}
+      hideSelect={focusNazwa !== undefined}
+      assignee={assigneeOf(group)}
+      users={users}
+      peopleOptions={peopleOptions}
+      onAssign={rowAssign}
+      userEmail={userEmail}
+      reorderable={index < queueLength && !!group.priority}
+      reorderBusy={orderSaving}
+      reorderDragging={prioDrag?.from === group.key}
+      reorderOver={prioDrag !== null && prioDrag.over === group.key && prioDrag.from !== group.key}
+      reorderActions={reorderActions}
+      onReorderDrop={reorderDrop}
+    />
+  );
+
+  if (focusNazwa !== undefined) {
+    const wanted = focusNazwa.trim().toLowerCase();
+    const group = groups.find((g) => g.nazwa.trim().toLowerCase() === wanted);
+    return (
+      <div className="ksieg-focus">
+        {isLoading ? (
+          <Loader label={t.loading} />
+        ) : !group ? (
+          <div className="ksieg-empty">
+            <Icon name="search" size={34} />
+            <span>{t.ksNoResults}</span>
+          </div>
+        ) : (
+          <div className="ksieg-rows">{renderRow(group, queueLength)}</div>
+        )}
+        {conversion && (
+          <ConversionModal
+            language={language}
+            title={conversion.title}
+            entries={conversion.entries}
+            dropFor={conversion.dropFor}
+            onClose={(converted) => {
+              setConversion(null);
+              if (converted) {
+                setSelected(new Set());
+                void load(true);
+              }
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     // `--fill` so the lower band reaches the bottom of the window on a short
     // month; the page still scrolls once the list outgrows it.
     <div className="content-body content-body--fill">
       <div className="ksieg">
-        {/* -------------------- Area one: the calendar ---------------------- */}
-        {showCalendar && (
-          <CalendarAlerts
-            alerts={kalAlerts}
-            language={language}
-            locale={locale}
-            next={kalNext}
-            upcomingCount={kalUpcoming.length}
-            onOpen={
-              onShowInCalendar &&
-              ((filter) =>
-                onShowInCalendar(
-                  filter,
-                  // Counted from today on, like the tiles themselves.
-                  firstMonthWithState(spotkaniaFromToday(spotkania), filter, spotkaniaTypy),
-                ))
-            }
-          />
-        )}
-
-        {tasksArea}
-
         {/* -------------------- Area two: the month's bookings -------------- */}
         <section
-          className={`ks-area ks-area--ksieg${showCalendar ? '' : ' ks-area--ksieg-solo'}${
-            folded ? ' ks-area--folded' : ''
-          }`}
+          className="ks-area ks-area--ksieg ks-area--ksieg-solo"
           // On the section, not the banner: the band's ground takes the month's
           // colour too, and the banner inherits it from here.
           style={{ ['--month-accent' as string]: monthAccent(monthNumber) }}
@@ -1594,18 +1455,6 @@ const Ksiegowania: React.FC<Props> = ({
             >
               <Icon name="refresh" size={16} />
             </button>
-            {onToggleBookings && (
-              <button
-                type="button"
-                className="ksieg-nav-arrow ksieg-fold"
-                onClick={onToggleBookings}
-                data-tip={folded ? t.ksExpand : t.ksCollapse}
-                aria-label={folded ? t.ksExpand : t.ksCollapse}
-                aria-expanded={!folded}
-              >
-                <Icon name="chevron-down" size={17} />
-              </button>
-            )}
           </div>
 
           <div className="ksieg-hero__progress">
@@ -1625,7 +1474,6 @@ const Ksiegowania: React.FC<Props> = ({
         </header>
         </div>
 
-        {!folded && (
         <div className="ksieg-content">
         {/* ------------------------ Categories / filters -------------------- */}
         <BookingTiles totals={totals} language={language} filter={filter} onFilter={setFilter} order={tiles} />
@@ -1821,41 +1669,6 @@ const Ksiegowania: React.FC<Props> = ({
               </div>
             )}
             {(() => {
-              const renderRow = (group: AddressBookingGroup, index: number) => (
-                <CommunityRow
-                  key={group.key}
-                  group={group}
-                  language={language}
-                  locale={locale}
-                  open={isOpen(group.key)}
-                  onToggle={rowToggle}
-                  saving={group.rows.some((r) => saving.has(r.entry.id)) ? saving : NO_SAVING}
-                  formatDateTime={formatDateTime}
-                  kontoTypy={kontoTypy}
-                  onSetBooked={rowSetBooked}
-                  onOpenFile={rowOpenFile}
-                  onShowInHistory={onShowInHistory ? rowShowInHistory : undefined}
-                  noteActions={noteActions}
-                  noteBusy={noteBusy.has(group.key)}
-                  plikActions={plikActions}
-                  onConvert={rowConvert}
-                  onConvertOne={rowConvertOne}
-                  onDropStatement={allowDropStatement ? rowDropStatement : undefined}
-                  selected={selected.has(group.key)}
-                  onToggleSelected={rowToggleSelected}
-                  assignee={assigneeOf(group)}
-                  users={users}
-                  peopleOptions={peopleOptions}
-                  onAssign={rowAssign}
-                  userEmail={userEmail}
-                  reorderable={index < queueLength && !!group.priority}
-                  reorderBusy={orderSaving}
-                  reorderDragging={prioDrag?.from === group.key}
-                  reorderOver={prioDrag !== null && prioDrag.over === group.key && prioDrag.from !== group.key}
-                  reorderActions={reorderActions}
-                  onReorderDrop={reorderDrop}
-                />
-              );
               const rest = visible.slice(queueLength);
               return (
                 <>
@@ -1972,7 +1785,6 @@ const Ksiegowania: React.FC<Props> = ({
           </div>
         )}
         </div>
-        )}
         </section>
       </div>
 
@@ -2295,6 +2107,7 @@ const CommunityRow = React.memo(function CommunityRow({
   onDropStatement,
   selected,
   onToggleSelected,
+  hideSelect,
   assignee,
   users,
   peopleOptions,
@@ -2334,6 +2147,8 @@ const CommunityRow = React.memo(function CommunityRow({
   selected: boolean;
   /** `range`: Shift was held — tick everything since the last tick. */
   onToggleSelected: (key: string, range: boolean) => void;
+  /** No batch tick — the row stands alone (the Pulpit's window). */
+  hideSelect?: boolean;
   /** Who posts this community this month (a mailbox), or nobody. */
   assignee: string | null;
   users: AppUser[];
@@ -2510,8 +2325,8 @@ const CommunityRow = React.memo(function CommunityRow({
       {/* The tick for batch actions (convert, assign) sits left of the head —
           outside it, as the head is a button and cannot hold a control of its
           own. The whole head opens the row; there is no chevron to aim at. */}
-      <div className={`ksieg-row__headwrap${canNote ? '' : ' is-plain'}`}>
-      {canNote && (
+      <div className={`ksieg-row__headwrap${canNote && !hideSelect ? '' : ' is-plain'}`}>
+      {canNote && !hideSelect && (
         <span className="ksieg-row__select">
           <label
             className={`ks-check${selected ? ' is-on' : ''}`}

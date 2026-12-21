@@ -105,6 +105,7 @@ import {
 import type { ArchiwumPlik, ArchiwumZrodlo, PlanExpected, ZebranieStatusRow } from '../shared/types';
 import { ARCHIWUM_OBIEKT, type WierszPorzadkow } from '../shared/archiwum';
 import { normalizePlan, normalizePobrania, normalizeUstawienia } from '../shared/plan-gospodarczy';
+import { normalizujUstawieniaPulpitu, type PulpitUstawienia } from '../shared/pulpit';
 import { daneNaKolejnyRok, normalizeDane, normalizeStawki, tylkoCyfry } from '../shared/podatki';
 import { daneCitNaKolejnyRok, normalizeCitUstawienia, normalizeDaneCit, oznaczAutorowRegul } from '../shared/podatki-cit';
 import { normalizeIdentyfikacja, zasilZDn1 } from '../shared/adres-identyfikacja';
@@ -221,7 +222,6 @@ interface SettingsStoreSchema {
     skipUserApproval: boolean;
     contractorSortOrder: 'name-asc' | 'name-desc' | 'account-asc' | 'account-desc';
     sidebarCollapsed: boolean;
-    bookingsCollapsed: boolean;
     bookingsMonth: string;
     /** Kalendarz: instant hover card over a meeting in the month grid. */
     calendarHoverCard: boolean;
@@ -341,7 +341,7 @@ const KS_UWAGA_COLS =
   'id, adresId:adres_id, adresNazwa:adres_nazwa, tresc, mentions, createdBy:created_by, createdAt:created_at, resolvedAt:resolved_at, resolvedBy:resolved_by';
 const ZADANIE_COLS =
   'id, tytul, opis, status, priorytet, pozycja, przypisanyEmail:przypisany_email, termin, zalaczniki, zarchiwizowane, ' +
-  'spotkanieId:spotkanie_id, ' +
+  'spotkanieId:spotkanie_id, statusOd:status_od, ' +
   'createdBy:created_by, createdAt:created_at, updatedAt:updated_at, updatedBy:updated_by';
 /** What the notifier needs of a card: no description, no files. */
 const ZADANIE_NOTIFIER_COLS =
@@ -732,7 +732,6 @@ class DatabaseService {
           skipUserApproval: false,
           contractorSortOrder: 'name-asc',
           sidebarCollapsed: true,
-          bookingsCollapsed: false,
           bookingsMonth: '',
           calendarHoverCard: false,
           lastSeenVersion: '',
@@ -3613,6 +3612,7 @@ class DatabaseService {
       zalaczniki: Array.isArray(r.zalaczniki) ? (r.zalaczniki as ZadanieZalacznik[]) : [],
       zarchiwizowane: r.zarchiwizowane === true,
       spotkanieId: r.spotkanieId != null ? Number(r.spotkanieId) : null,
+      statusOd: r.statusOd ?? r.updatedAt ?? r.createdAt ?? '',
       createdBy: r.createdBy ?? '',
       updatedBy: r.updatedBy ?? '',
     } as Zadanie;
@@ -3806,7 +3806,34 @@ class DatabaseService {
     }
     if (patch.termin !== undefined) values.termin = DatabaseService.zadanieTermin(patch.termin);
     if (patch.priorytet !== undefined) values.priorytet = DatabaseService.zadaniePriorytet(patch.priorytet);
-    if (Object.keys(values).length === 0) throw new Error('patchZadanie: nothing to change');
+    if (patch.status !== undefined) {
+      // A change of column from outside the board (the Pulpit): the card goes on
+      // top of its new column, as a drag there would put it. Same column = no move.
+      const status = DatabaseService.zadanieStatus(patch.status);
+      const { data: current, error: readError } = await getSupabase()
+        .from('zadania')
+        .select('status')
+        .eq('id', id)
+        .maybeSingle();
+      if (readError) throw new Error(`patchZadanie (odczyt): ${readError.message}`);
+      if (!current) {
+        this.invalidateTable('zadania');
+        throw new AppError('zadanieGone');
+      }
+      if (current.status !== status) {
+        values.status = status;
+        values.pozycja = await this.zadanieTopPozycja(status);
+      }
+    }
+    if (Object.keys(values).length === 0) {
+      if (patch.status !== undefined) {
+        const { data, error } = await getSupabase().from('zadania').select(ZADANIE_COLS).eq('id', id).maybeSingle();
+        if (error) throw new Error(`patchZadanie: ${error.message}`);
+        if (!data) throw new AppError('zadanieGone');
+        return DatabaseService.zadanieFromRow(data);
+      }
+      throw new Error('patchZadanie: nothing to change');
+    }
     const { data, error } = await getSupabase()
       .from('zadania')
       .update({ ...values, updated_at: new Date().toISOString(), updated_by: changedBy })
@@ -7358,6 +7385,37 @@ class DatabaseService {
     if (error) throw new Error(`setZebraniaUstawienia: ${error.message}`);
   }
 
+  // ------------------ Pulpit: thresholds for stuck tasks ------------------
+
+  /** The stored row, or null while the defaults are in use — for the backup. */
+  private async getPulpitUstawieniaRow(): Promise<PulpitUstawienia | null> {
+    const { data, error } = await getSupabase()
+      .from('pulpit_ustawienia')
+      .select('todoDni:todo_dni, inProgressDni:in_progress_dni, updatedAt:updated_at, updatedBy:updated_by')
+      .eq('id', 1)
+      .maybeSingle();
+    if (error) throw new Error(`getPulpitUstawieniaRow: ${error.message}`);
+    return data ? normalizujUstawieniaPulpitu(data as Partial<PulpitUstawienia>) : null;
+  }
+
+  /** The team's thresholds; the built-in defaults until an admin saves them (or a restore left no row). */
+  async getPulpitUstawienia(): Promise<PulpitUstawienia> {
+    return (await this.getPulpitUstawieniaRow()) ?? normalizujUstawieniaPulpitu(null);
+  }
+
+  async setPulpitUstawienia(zmiana: { todoDni: unknown; inProgressDni: unknown }, who: string): Promise<PulpitUstawienia> {
+    const value = normalizujUstawieniaPulpitu(zmiana as Partial<PulpitUstawienia>);
+    const { error } = await getSupabase().from('pulpit_ustawienia').upsert({
+      id: 1,
+      todo_dni: value.todoDni,
+      in_progress_dni: value.inProgressDni,
+      updated_at: new Date().toISOString(),
+      updated_by: who,
+    });
+    if (error) throw new Error(`setPulpitUstawienia: ${error.message}`);
+    return this.getPulpitUstawienia();
+  }
+
   // ------------------ Księgowania: priorities and notes ------------------
 
   /** Every priority — or only those of `fromMonthKey` (`YYYY-MM`) and later (the notifier's window). */
@@ -8170,6 +8228,7 @@ class DatabaseService {
       zebraniaSprawozdania,
       zebraniaWspolnoty,
       zebraniaUstawienia,
+      pulpitUstawienia,
       planyGospodarcze,
       podatkiNieruchomosci,
       podatkiStawki,
@@ -8224,6 +8283,7 @@ class DatabaseService {
       optionalSection('zebraniaSprawozdania', () => this.getSprawozdaniaFull()),
       optionalSection('zebraniaWspolnoty', () => this.getZebraniaWspolnoty()),
       optionalSection('zebraniaUstawienia', () => this.getZebraniaUstawieniaRow()),
+      optionalSection('pulpitUstawienia', () => this.getPulpitUstawieniaRow()),
       optionalSection('planyGospodarcze', () => this.getPlanyWlasne()),
       optionalSection('podatkiNieruchomosci', () => this.getPodatkiNieruchomosci()),
       optionalSection('podatkiStawki', () => this.getPodatkiStawki()),
@@ -8284,6 +8344,7 @@ class DatabaseService {
         zebraniaSprawozdania,
         zebraniaWspolnoty,
         zebraniaUstawienia,
+        pulpitUstawienia,
         planyGospodarcze,
         podatkiNieruchomosci,
         podatkiStawki,
@@ -8859,6 +8920,16 @@ class DatabaseService {
     }
     if (d.zebraniaUstawienia !== undefined) {
       put('zebrania_ustawienia', d.zebraniaUstawienia ? [{ id: 1, dane: normalizeUstawienia(d.zebraniaUstawienia) }] : []);
+    }
+    // The Pulpit's thresholds: one row, or none (the defaults) when the backup had none.
+    if (d.pulpitUstawienia !== undefined) {
+      const p = d.pulpitUstawienia ? normalizujUstawieniaPulpitu(d.pulpitUstawienia) : null;
+      put(
+        'pulpit_ustawienia',
+        p
+          ? [{ id: 1, todo_dni: p.todoDni, in_progress_dni: p.inProgressDni, updated_at: p.updatedAt || now, updated_by: p.updatedBy }]
+          : [],
+      );
     }
     if (d.planyGospodarcze) {
       const ids = idsOf(d.planyGospodarcze);
@@ -9522,6 +9593,8 @@ class DatabaseService {
           zarchiwizowane: z.zarchiwizowane === true,
           // Absent in backups written before tasks could belong to a meeting.
           spotkanie_id: spotkanieIdOf(z.spotkanieId),
+          // Absent in backups written before the Pulpit measured stuck cards.
+          status_od: z.statusOd || z.updatedAt || z.createdAt,
           created_by: z.createdBy ?? '',
           created_at: z.createdAt,
           updated_at: z.updatedAt,

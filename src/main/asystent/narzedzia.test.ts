@@ -207,7 +207,7 @@ describe('the tools', () => {
 
   it('czytaj_pomoc reads a module and names the others when the id is wrong', async () => {
     const w = await wykonajNarzedzie('czytaj_pomoc', { modul: 'pulpit' }, zrodla(), null);
-    expect(w.tresc).toMatch(/^# Pulpit/);
+    expect(w.tresc).toMatch(/^# Księgowania/);
     const zle = await wykonajNarzedzie('czytaj_pomoc', { modul: 'xyz' }, zrodla(), null);
     expect(zle.tresc).toContain('Dostępne:');
   });

@@ -84,18 +84,116 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '14.0.0',
+    version: '14.5.0',
     date: '2026-12-21',
     title:
-      'Poczta z AI — wspólna skrzynka biura czytana przez asystenta, który podpowiada, kto i co ma zrobić, oraz moduł Przeglądy; Pan Funky zna całą aplikację i sprawdza dane za Ciebie; do tego Pozwy sądowe czytają przelewy z chmury, „Wyczyść historię” tylko za hasłem administratora, uchwały o wyborze zarządu w Adresach, pliki z historii w chmurze, banki i „nieksięgowalne” na Pulpicie',
+      'Nowy Pulpit — wszystko, co czeka na Ciebie albo na zespół, na jednym ekranie, z akcjami na miejscu; Poczta z AI, moduł Przeglądy i Pan Funky, który zna całą aplikację i sprawdza dane za Ciebie; do tego Pozwy sądowe z przelewami z chmury, uchwały o wyborze zarządu w Adresach i pliki z historii w chmurze',
     tagline:
-      'Dwa nowe moduły w menu po lewej. „Poczta” czyta wspólną skrzynkę biura (i Twoje osobiste, prywatne), a AI przy każdym mailu streszcza problem, rozpoznaje wspólnotę, proponuje osobę, termin i kolejne kroki — z maila zrobisz zadanie jednym kliknięciem, a przy sprawach o pieniądzach zobaczysz od razu, co Pulpit ma dla tej wspólnoty i miesiąca. „Przeglądy” pilnują terminów przeglądów technicznych (kominiarski, gazowy…) we wszystkich wspólnotach naraz. Pan Funky — czat w rogu ekranu — zna instrukcję całej aplikacji, widzi ekran, na którym jesteś, i sam sprawdza Twoje dane. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, szerokie tabele zostają w oknie, do wspólnoty dołączysz uchwały o wyborze zarządu, pliki z historii trafiają w tle do chmury, a Pulpit pokazuje bank, notatki i miesiące „nieksięgowalne”.',
+      'Pulpit to teraz pierwszy ekran z licznikami, listą „Wymaga uwagi”, powiadomieniami i widżetami modułów (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy): zadanie, maila i wspólnotę załatwisz bez wychodzenia z niego, w trybie „Moje” albo „Zespół”. Lista wspólnot miesiąca przeniosła się do Księgowania → zakładka „Księgowania”. Dwa nowe moduły w menu po lewej: „Poczta” czyta wspólną skrzynkę biura, a AI przy każdym mailu streszcza problem, rozpoznaje wspólnotę i proponuje osobę, termin i kroki; „Przeglądy” pilnują terminów przeglądów technicznych we wszystkich wspólnotach naraz. Pan Funky — czat w rogu ekranu — zna instrukcję całej aplikacji, widzi ekran, na którym jesteś, i sam sprawdza Twoje dane. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, do wspólnoty dołączysz uchwały o wyborze zarządu, a pliki z historii trafiają w tle do chmury.',
     stats: [
-      { value: '16', label: 'nowych funkcji' },
-      { value: '10', label: 'usprawnień' },
+      { value: '19', label: 'nowych funkcji' },
+      { value: '11', label: 'usprawnień' },
       { value: '2', label: 'poprawki' },
     ],
     highlights: [
+      {
+        id: 'pulpit-dashboard',
+        kind: 'new',
+        icon: 'home',
+        title: 'Nowy Pulpit — co czeka na Ciebie we wszystkich modułach, na jednym ekranie',
+        summary:
+          'Pulpit nie jest już listą wspólnot: pokazuje liczniki (nieoznaczone w DOM, zadania po terminie i długo wiszące, spotkania dziś, maile do obsłużenia, przeglądy po terminie), listę „Wymaga uwagi” ułożoną od najpilniejszego, powiadomienia i widżety modułów — Księgowania, Zadania, Kalendarz, Poczta i Przeglądy.',
+        details: [
+          'Lista „Wymaga uwagi” zbiera w grupach: po terminie, zaległe w DOM (do 3 miesięcy wstecz), dziś, zadania, które długo wiszą w jednej kolumnie, i maile do obsłużenia. W każdej grupie na górze jest to, co czeka najdłużej.',
+          'Pełna lista wspólnot miesiąca — kafelki, filtry, banki, notatki, K / Z / ✓ — jest teraz w menu Księgowania → zakładka „Księgowania”.',
+        ],
+        where: ['Pulpit (pierwszy ekran albo klik w logo FF)'],
+        steps: [
+          {
+            do: 'Uruchom aplikację albo kliknij logo FF w lewym górnym rogu.',
+            then: 'Otwiera się Pulpit: u góry rząd liczników, pod nim „Wymaga uwagi” i „Powiadomienia”, niżej widżety modułów.',
+          },
+          {
+            do: 'Kliknij licznik, np. „Zadania po terminie”.',
+            then: 'Lista „Wymaga uwagi” pokazuje tylko te pozycje. Ponowny klik w licznik (albo krzyżyk przy nazwie filtra) pokazuje wszystko.',
+          },
+          {
+            do: 'Kliknij „Widżety” u góry, zaznacz, które pokazać, i strzałkami ustaw ich kolejność.',
+            then: 'Pulpit od razu się przestawia; wybór jest zapamiętany na tym komputerze.',
+          },
+        ],
+        expect: [
+          'Dane odświeżają się same co 5 minut; kółeczko obok „Widżety” odświeża je od razu.',
+          'Kliknięcie powiadomienia otwiera rzecz: zadanie i spotkanie w okienku na Pulpicie, maila w Poczcie, księgowanie w Księgowaniach.',
+        ],
+      },
+      {
+        id: 'pulpit-akcje',
+        kind: 'new',
+        icon: 'check-circle',
+        title: 'Akcje prosto z Pulpitu: zadanie gotowe, mail załatwiony, wspólnota zaksięgowana',
+        summary:
+          'Najczęstsze rzeczy zrobisz bez przechodzenia do modułu. Pulpit oferuje te same akcje co moduł — ani jednej więcej.',
+        where: ['Pulpit', 'widżety'],
+        steps: [
+          {
+            do: 'W widżecie Zadania kliknij zielony ✓ na końcu wiersza.',
+            then: 'Zadanie przechodzi do „Gotowe”. Status, termin i osobę zmienisz w tym samym wierszu, a klik w tytuł otwiera kartę zadania w okienku.',
+          },
+          {
+            do: 'W widżecie Poczta kliknij wiersz maila.',
+            then: 'Mail otwiera się w okienku — ten sam widok co w Poczcie, z kartą AI i przyciskami. Zielony ✓ w wierszu oznacza maila jako załatwiony od razu.',
+          },
+          {
+            do: 'W widżecie Księgowania kliknij przycisk na końcu wiersza wspólnoty: K (konwersja), Z („Zaksięgowane”) albo „nieksięgowalna”.',
+            then: 'Działa dokładnie jak w Księgowaniach. Klik w nazwę wspólnoty otwiera jej wiersz z Księgowań w okienku, a menu „⋯” ma priorytet, uwagę i „Pokaż w Księgowaniach”.',
+          },
+        ],
+        expect: [
+          'Osoba stoi tuż przed przyciskiem na końcu wiersza; za długie imię i nazwisko kończy się „…”.',
+        ],
+      },
+      {
+        id: 'pulpit-zespol',
+        kind: 'new',
+        icon: 'users',
+        title: 'Moje / Zespół — Twoje sprawy albo całe biuro',
+        summary:
+          '„Moje” pokazuje tylko to, co jest Twoje: wspólnoty, które księgujesz, Twoje zadania, spotkania i maile. „Zespół” pokazuje wszystko, z osobą przy każdej pozycji, oraz tabelę z licznikami na każdą osobę.',
+        where: ['Pulpit', 'Moje / Zespół'],
+        steps: [
+          {
+            do: 'Kliknij „Zespół” u góry Pulpitu.',
+            then: 'Pojawia się tabela „Zespół — podział na osoby” (z wierszem „Bez osoby” dla nieprzypisanych), a przy pozycjach widać, czyje są.',
+          },
+        ],
+        expect: [
+          'Przeglądy są wspólne, więc widać je w obu trybach. Wybór trybu jest zapamiętany na tym komputerze.',
+        ],
+      },
+      {
+        id: 'pulpit-progi',
+        kind: 'new',
+        icon: 'clock',
+        title: 'Zadania, które utknęły — progi ustawia administrator',
+        summary:
+          'Zadanie „długo wisi”, gdy stoi w jednej kolumnie dłużej niż próg: domyślnie „Do zrobienia” 14 dni, „W toku” 7 dni. Liczy się czas od ostatniej zmiany kolumny, nie od utworzenia zadania.',
+        where: ['Ustawienia', 'Administracja', 'Pulpit — zadania, które utknęły'],
+        steps: [
+          {
+            do: 'Otwórz Administrację (hasło), w karcie „Pulpit — zadania, które utknęły” wpisz liczby dni i zapisz.',
+            then: 'Nowe progi obowiązują od razu u wszystkich.',
+          },
+        ],
+      },
+      {
+        id: 'okienka-bez-skoku',
+        kind: 'improved',
+        icon: 'maximize',
+        title: 'Okienka nie skaczą podczas wczytywania',
+        summary:
+          'Okienko otwierane z listy (np. wspólnota z Księgowań) pokazuje podczas wczytywania mały wskaźnik zamiast wysokiej zaślepki, więc nie zmienia nagle rozmiaru, gdy dane się pojawią.',
+      },
       {
         id: 'pan-funky',
         kind: 'new',
@@ -169,10 +267,10 @@ export const RELEASES: Release[] = [
         title: 'Pan Funky widzi ekran, na którym jesteś',
         summary:
           'Na Pulpicie, w otwartym zebraniu, na tablicy Zadań, w Kalendarzu, w otwartym pozwie, na liście Adresów i w Sprawozdaniach wystarczy zapytać „co z tą listą?”, „podsumuj to zebranie”, „które zadania są po terminie?”, „dlaczego nie mogę pobrać tego pozwu?” — Pan Funky wie, co masz przed oczami: miesiąc i filtry, wspólnotę i dokumenty zebrania, karty zadań, spotkania miesiąca, braki w pozwie.',
-        where: ['Pulpit', 'Zebrania', 'Zadania', 'Kalendarz', 'Pozwy', 'Adresy', 'Sprawozdania', 'Przegląd transakcji'],
+        where: ['Pulpit', 'Księgowania', 'Zebrania', 'Zadania', 'Kalendarz', 'Pozwy', 'Adresy', 'Sprawozdania', 'Przegląd transakcji'],
         steps: [
           {
-            do: 'Wejdź na Pulpit, ustaw filtr i miesiąc, a potem otwórz Pana Funky i zapytaj: „Co jest na tej liście?”.',
+            do: 'Wejdź w Księgowania → zakładkę „Księgowania”, ustaw filtr i miesiąc, a potem otwórz Pana Funky i zapytaj: „Co jest na tej liście?”.',
             then: 'Odpowiedź dotyczy dokładnie tych wspólnot, które widzisz po filtrach — z liczbą „N z M wspólnot”.',
           },
           {
@@ -281,9 +379,9 @@ export const RELEASES: Release[] = [
         id: 'poczta-ksiegowanie',
         kind: 'new',
         icon: 'file-text',
-        title: 'Księgowanie przy mailu — co Pulpit ma dla tej wspólnoty i miesiąca',
+        title: 'Księgowanie przy mailu — co Księgowania mają dla tej wspólnoty i miesiąca',
         summary:
-          'Gdy mail dotyczy pieniędzy wspólnoty (nota obciążeniowa, faktura, wpłata, saldo za miesiąc…), AI czyta z niego miesiąc, a przy mailu pojawia się ramka „Księgowanie” z tym, co Pulpit już wie o tej wspólnocie w tym miesiącu.',
+          'Gdy mail dotyczy pieniędzy wspólnoty (nota obciążeniowa, faktura, wpłata, saldo za miesiąc…), AI czyta z niego miesiąc, a przy mailu pojawia się ramka „Księgowanie” z tym, co Księgowania już wiedzą o tej wspólnocie w tym miesiącu.',
         where: ['Poczta', 'otwarty mail'],
         steps: [
           {
@@ -300,7 +398,7 @@ export const RELEASES: Release[] = [
           },
         ],
         expect: [
-          'Ramka tylko czyta dane Pulpitu — niczego nie zapisuje i nie odczytuje transakcji z wyciągów, więc nie powie, którą pozycją jest dana nota.',
+          'Ramka tylko czyta dane Księgowań — niczego nie zapisuje i nie odczytuje transakcji z wyciągów, więc nie powie, którą pozycją jest dana nota.',
           'Starsze karty AI, sprzed czytania miesiąca, są rozpoznawane po streszczeniu problemu (np. „nota obciążeniowa z listopada”), więc znaczek pojawia się także przy nich.',
         ],
       },
@@ -395,13 +493,13 @@ export const RELEASES: Release[] = [
         id: 'pulpit-miesiac-niepelny',
         kind: 'improved',
         icon: 'calendar',
-        title: 'Pulpit: wyciąg obejmujący tylko część miesiąca jest oznaczony',
+        title: 'Księgowania: wyciąg obejmujący tylko część miesiąca jest oznaczony',
         summary:
           'Gdy wyciąg pokrywa tylko część miesiąca, przy banku wspólnoty widać plakietkę „Niepełny miesiąc” (z okresami, które wyciągi obejmują), a filtr „Niepełny miesiąc” zbiera takie wspólnoty w jednym miejscu. Filtry mają własny rząd z przyciskiem czyszczenia, a plakietki księgowania stoją pod plikami wyciągu.',
-        where: ['Pulpit'],
+        where: ['Księgowania', 'Księgowania'],
         steps: [
           {
-            do: 'Otwórz Pulpit i znajdź wspólnotę z plakietką „Niepełny miesiąc” obok banku (albo kliknij filtr „Niepełny miesiąc”).',
+            do: 'Otwórz Księgowania → zakładkę „Księgowania” i znajdź wspólnotę z plakietką „Niepełny miesiąc” obok banku (albo kliknij filtr „Niepełny miesiąc”).',
             then: 'Brakująca część miesiąca wymaga dołączenia kolejnego wyciągu; Pan Funky też o tym wie i wspomni o tym w odpowiedzi.',
           },
         ],
@@ -535,7 +633,7 @@ export const RELEASES: Release[] = [
           'Wysyłanie działa w osobnym procesie w tle i nie spowalnia pracy. Po aktualizacji każdy komputer sam wyśle też pliki starszych wpisów, które ma na dysku.',
           'Chmura to tylko dodatek: pliki zostają na komputerach. Ten sam plik jest w chmurze tylko raz, nawet gdy ma go kilka osób.',
         ],
-        where: ['Pulpit / Historia', 'Otwórz'],
+        where: ['Księgowania / Historia', 'Otwórz'],
         steps: [
           {
             do: 'Kliknij „Otwórz” przy pliku, którego nie ma na tym komputerze — np. przy wyciągu, który zeskanował ktoś inny.',
@@ -552,7 +650,7 @@ export const RELEASES: Release[] = [
         expect: [
           'Pobrana kopia jest tymczasowa — żeby ją zachować, zapisz ją w swoim folderze.',
           'Gdy chmura zbliży się do limitu (85%), aplikacja sama usuwa z niej pliki najstarszych wpisów, aż zejdzie do 70%. Usuwane są tylko kopie w chmurze — historia i pliki na komputerach zostają.',
-          '„Wyczyść historię” w odczytach, mailingu i podpisach usuwa też pliki tej historii z chmury. Pliki konwersji zostają, bo należą też do Pulpitu.',
+          '„Wyczyść historię” w odczytach, mailingu i podpisach usuwa też pliki tej historii z chmury. Pliki konwersji zostają, bo należą też do Księgowań.',
         ],
         note: {
           type: 'warning',
@@ -649,10 +747,10 @@ export const RELEASES: Release[] = [
         id: 'pulpit-banki',
         kind: 'new',
         icon: 'landmark',
-        title: 'Bank przy każdej wspólnocie na Pulpicie',
+        title: 'Bank przy każdej wspólnocie w Księgowaniach',
         summary:
-          'Przy każdej wspólnocie na Pulpicie widać jej bank. Listę możesz posortować i przefiltrować po banku, a także pogrupować w sekcje po bankach albo po statusie.',
-        where: ['Pulpit'],
+          'Przy każdej wspólnocie na liście Księgowań widać jej bank. Listę możesz posortować i przefiltrować po banku, a także pogrupować w sekcje po bankach albo po statusie.',
+        where: ['Księgowania', 'Księgowania'],
         steps: [
           {
             do: 'W menu „Bank wspólnoty” nad listą wybierz bank, „Kilka banków” albo „Bez banku”.',
@@ -674,7 +772,7 @@ export const RELEASES: Release[] = [
         title: 'Wspólnota „nieksięgowalna” w danym miesiącu',
         summary:
           'Gdy w danym miesiącu nie ma czego księgować (np. bank nie przysłał wyciągu), oznacz wspólnotę jako nieksięgowalną. Przestaje wtedy wisieć wśród pracy do zrobienia i nie blokuje 100% postępu.',
-        where: ['Pulpit'],
+        where: ['Księgowania', 'Księgowania'],
         steps: [
           {
             do: 'W wierszu wspólnoty, która nie ma jeszcze pliku, kliknij znak przekreślonego koła — w miejscu, gdzie zwykle są przyciski K / Z / ✓.',
@@ -693,10 +791,10 @@ export const RELEASES: Release[] = [
         id: 'pulpit-notatki',
         kind: 'new',
         icon: 'message-square',
-        title: 'Filtr „Z notatkami” na Pulpicie',
+        title: 'Filtr „Z notatkami” w Księgowaniach',
         summary:
           'Jednym kliknięciem zawęzisz listę do wspólnot, które mają notatkę — otwartą uwagę albo notatkę przy priorytecie.',
-        where: ['Pulpit'],
+        where: ['Księgowania', 'Księgowania'],
         steps: [
           {
             do: 'Nad listą kliknij „Z notatkami”.',
@@ -778,9 +876,9 @@ export const RELEASES: Release[] = [
         id: 'pulpit-drobne',
         kind: 'improved',
         icon: 'home',
-        title: 'Drobne usprawnienia nawigacji i Pulpitu',
+        title: 'Drobne usprawnienia nawigacji',
         summary:
-          'Kliknięcie logo FF w lewym górnym rogu otwiera Pulpit. „Podpis kwalifikowany” przeniesiono na koniec grupy Mailing w menu. Na Pulpicie osoba przypisana do wspólnoty stoi w stałej kolumnie, a długie imię i nazwisko jest skracane.',
+          'Kliknięcie logo FF w lewym górnym rogu otwiera Pulpit. „Podpis kwalifikowany” przeniesiono na koniec grupy Mailing w menu. W Księgowaniach osoba przypisana do wspólnoty stoi w stałej kolumnie, a długie imię i nazwisko jest skracane.',
       },
     ],
   },

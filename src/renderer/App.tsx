@@ -13,7 +13,6 @@ import OdczytyHistoria from './views/OdczytyHistoria';
 import { MailingDraft, emptyMailingDraft } from './views/mailingDraft';
 import type { ZebranieTab } from './views/Zebrania';
 import type { PodpisPlikEntry } from './views/PodpisPdf';
-import ZadaniaPulpit from './components/ZadaniaPulpit';
 import ModuleTabs from './components/ModuleTabs';
 import CoNowego from './views/CoNowego';
 import Login from './views/Login';
@@ -36,6 +35,7 @@ import ArchiwumPobieranieModal from './components/ArchiwumPobieranieModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import { NotificationProvider } from './components/Notifications';
 import TipLayer from './components/TipLayer';
+import { tabTypu } from './components/przeglady/przegladyShared';
 import { AsystentProvider } from './asystent/AsystentContext';
 import { AsystentNavItem, AsystentWarstwa } from './asystent/AsystentWarstwa';
 import type { CelLinku } from '../shared/asystent/markdown';
@@ -97,6 +97,7 @@ const PodatkiZus = lazyView(() => import('./views/PodatkiZus'));
 const PodpisPdf = lazyView(() => import('./views/PodpisPdf'));
 const PozwySadowe = lazyView(() => import('./views/PozwySadowe'));
 const Przeglady = lazyView(() => import('./views/Przeglady'));
+const Pulpit = lazyView(() => import('./pulpit/Pulpit'));
 const PodpisHistoria = lazyView(() => import('./views/PodpisHistoria'));
 
 /**
@@ -348,9 +349,8 @@ const App: React.FC = () => {
   const [sidebarOrder, setSidebarOrder] = useState<string[] | null>(null);
   const [sidebarOrderOpen, setSidebarOrderOpen] = useState(false);
   const [sidebarOrderSaving, setSidebarOrderSaving] = useState(false);
-  // The dashboard's Księgowania area: folded to its month banner, or open. Kept
-  // here (and in settings) so it survives navigating away and restarting.
-  const [bookingsCollapsed, setBookingsCollapsed] = useState(false);
+  // The order of the Księgowania tiles. Kept here (and in settings) so it
+  // survives navigating away and restarting.
   const [bookingsTileOrder, setBookingsTileOrder] = useState<string[] | null>(null);
   const [zaliczkiFiles, setZaliczkiFiles] = useState<ZaliczkiFileEntry[]>([]);
   const [zaliczkiGeneratedPath, setZaliczkiGeneratedPath] = useState<string | null>(null);
@@ -458,7 +458,7 @@ const App: React.FC = () => {
   // A notification about Księgowania was clicked: the priorities live on the dashboard.
   useEffect(() => {
     if (typeof window === 'undefined' || !window.electronAPI) return;
-    return window.electronAPI.onOpenKsiegowania(() => navigate('pulpit'));
+    return window.electronAPI.onOpenKsiegowania(() => navigate('converter', 'bookings'));
     // Same reasoning as the effect below: `navigate` is stable enough.
   }, []);
 
@@ -533,7 +533,7 @@ const App: React.FC = () => {
     // Somebody else's change, which main's cached lists may not have yet; sent
     // before the view mounts, so its reads arrive after it.
     void window.electronAPI.invalidateDataCache().catch(() => undefined);
-    if (target.view === 'ksiegowania') navigate('pulpit');
+    if (target.view === 'ksiegowania') navigate('converter', 'bookings');
     else if (target.view === 'poczta') navigate('poczta');
     else if (target.view === 'kalendarz') openSpotkanie(target.spotkanieId);
     else openZadaniaCard(target.zadanieId);
@@ -812,7 +812,6 @@ const App: React.FC = () => {
       setLanguage(settings.language || 'pl');
       setSidebarCollapsed(settings.sidebarCollapsed);
       setSidebarOrder(settings.sidebarOrder ?? null);
-      setBookingsCollapsed(settings.bookingsCollapsed);
       setBookingsTileOrder(settings.bookingsTileOrder ?? null);
       // Back on the month the Księgowania view was left on, even after a restart.
       if (/^\d{4}-\d{2}$/.test(settings.bookingsMonth ?? '')) setKsiegMonth(settings.bookingsMonth);
@@ -844,12 +843,6 @@ const App: React.FC = () => {
     const next = !sidebarCollapsed;
     setSidebarCollapsed(next);
     void window.electronAPI.setSidebarCollapsed(next);
-  };
-
-  const toggleBookings = () => {
-    const next = !bookingsCollapsed;
-    setBookingsCollapsed(next);
-    void window.electronAPI.setBookingsCollapsed(next);
   };
 
   // Refusals from the main process (AppError) read in the app's language.
@@ -1247,41 +1240,25 @@ const App: React.FC = () => {
           }
         >
         {currentView === 'pulpit' && (
-          <Ksiegowania
+          <Pulpit
             language={language}
-            monthKey={ksiegMonth}
-            setMonthKey={changeKsiegMonth}
-            filter={ksiegFilter}
-            setFilter={setKsiegFilter}
             userEmail={session.email}
-            tileOrder={bookingsTileOrder}
-            bookingsCollapsed={bookingsCollapsed}
-            onToggleBookings={toggleBookings}
-            searchSeed={ksiegSearchSeed}
-            onSearchSeedUsed={() => setKsiegSearchSeed(null)}
-            tasksArea={
-              <ZadaniaPulpit
-                language={language}
-                userEmail={session.email}
-                onOpen={(seed) => {
-                  setZadaniaSeed(seed);
-                  setZadaniaOpen(null);
-                  navigate('zadania');
-                }}
-              />
+            onOpenTarget={openNotificationTarget}
+            onShowKsiegowanie={(monthKey, nazwa) => {
+              changeKsiegMonth(monthKey);
+              if (nazwa) setKsiegSearchSeed({ query: nazwa, nonce: Date.now() });
+              navigate('converter', 'bookings');
+            }}
+            onOpenZadania={() => openZadaniaCard()}
+            onOpenKalendarz={() => navigate('kalendarz', 'calendar')}
+            onOpenPoczta={() => navigate('poczta')}
+            onOpenPrzeglady={(typId, adres) =>
+              navigate(
+                'przeglady',
+                typId === null ? undefined : tabTypu(typId),
+                adres ? { id: String(adres.id), label: adres.nazwa } : undefined,
+              )
             }
-            onShowInHistory={(query) => {
-              setHistorySearchSeed(query);
-              navigate('converter', 'history');
-            }}
-            onShowInCalendar={(filter, monthKey) => {
-              setKalStateFilter(filter);
-              // The month too: the first one holding what the tile counted — the
-              // tiles count from today on, and the calendar would otherwise open
-              // on whatever month it was last left at, maybe showing none of them.
-              setKalMonth(monthKey ?? currentMonthKey());
-              navigate('kalendarz', 'calendar');
-            }}
           />
         )}
         {currentView === 'converter' && (
@@ -1303,16 +1280,12 @@ const App: React.FC = () => {
                 setFilter={setKsiegFilter}
                 userEmail={session.email}
                 tileOrder={bookingsTileOrder}
-                showCalendar={false}
                 allowDropStatement
+                searchSeed={ksiegSearchSeed}
+                onSearchSeedUsed={() => setKsiegSearchSeed(null)}
                 onShowInHistory={(query) => {
                   setHistorySearchSeed(query);
                   navigate('converter', 'history');
-                }}
-                onShowInCalendar={(filter, monthKey) => {
-                  setKalStateFilter(filter);
-                  setKalMonth(monthKey ?? currentMonthKey());
-                  navigate('kalendarz', 'calendar');
                 }}
               />
             )}
@@ -1543,7 +1516,7 @@ const App: React.FC = () => {
               changeKsiegMonth(monthKey);
               setKsiegFilter('all');
               setKsiegSearchSeed({ query: nazwa, nonce: Date.now() });
-              navigate('pulpit');
+              navigate('converter', 'bookings');
             }}
           />
         )}

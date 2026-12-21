@@ -15,6 +15,7 @@ import Loader from '../components/Loader';
 import UsersCard from '../components/UsersCard';
 import ArchiwumCard from '../components/ArchiwumCard';
 import AsystentAdminCard from '../asystent/AsystentAdminCard';
+import PulpitAdminCard from '../pulpit/PulpitAdminCard';
 import AdminPasswordModal, { isAdminUnlocked } from '../components/AdminPasswordModal';
 import { FormField, FormRow, FormSection } from '../components/FormSection';
 import { PodpisKartaUstawienia } from '../components/PodpisKarta';
@@ -469,6 +470,7 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{zebraniaSprawozdania}', String(counts.zebraniaSprawozdania))
       .replace('{zebraniaWspolnoty}', String(counts.zebraniaWspolnoty))
       .replace('{zebraniaUstawienia}', String(counts.zebraniaUstawienia))
+      .replace('{pulpitUstawienia}', String(counts.pulpitUstawienia))
       .replace('{planyGospodarcze}', String(counts.planyGospodarcze))
       .replace('{podatkiNieruchomosci}', String(counts.podatkiNieruchomosci))
       .replace('{podatkiStawki}', String(counts.podatkiStawki))
@@ -939,6 +941,9 @@ const Settings: React.FC<SettingsProps> = ({
 
           {/* Asystent AI — its model and the office's monthly limit (shared), this month's cost, answers to fix */}
           <AsystentAdminCard language={language} />
+
+          {/* Pulpit — after how many days a task counts as stuck (shared by the team) */}
+          <PulpitAdminCard language={language} />
 
           {/* e-Deklaracje and ZUS — which service signed documents go to (machine-local, test by default) */}
           <EDeklaracjeUstawienia language={language} />

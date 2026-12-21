@@ -145,7 +145,7 @@ import { eksportujPakiet } from './zebrania/pakiet';
 import { wersjaLabel } from '../shared/zebrania';
 import { imageMimeType } from '../shared/zadania';
 import { AppError, localizeErrorMessage } from '../shared/app-errors';
-import { ADMIN_PASSWORD_KEY, checkAdminPassword, isServerUnreachable, markAdminUnlocked } from './adminPassword';
+import { ADMIN_PASSWORD_KEY, checkAdminPassword, isAdminUnlockedFor, isServerUnreachable, markAdminUnlocked } from './adminPassword';
 import { isTransientUpdateError, type UpdateErrorEvent } from '../shared/update-errors';
 import { errorTextIn } from './errorText';
 import { dn1Pdf } from './podatki/dn1Pdf';
@@ -2680,7 +2680,6 @@ function setupIpcHandlers() {
       })(),
       // Expanded unless explicitly folded, so installs that predate this setting
       // see the bookings exactly as before — `boolSetting` reads absent as false.
-      bookingsCollapsed: boolSetting('bookingsCollapsed'),
       // A JSON list of filter ids, as for the menu; null = the default order.
       bookingsTileOrder: (() => {
         const raw = database.getSetting('bookingsTileOrder') as unknown;
@@ -2833,11 +2832,6 @@ function setupIpcHandlers() {
   ipcMain.handle(IPC_CHANNELS.SET_BOOKINGS_TILE_ORDER, async (_, order: string[] | null) => {
     const clean = Array.isArray(order) ? order.map(String) : null;
     database.setSetting('bookingsTileOrder', clean ? JSON.stringify(clean) : '');
-    return true;
-  });
-
-  ipcMain.handle(IPC_CHANNELS.SET_BOOKINGS_COLLAPSED, async (_, collapsed: boolean) => {
-    database.setSetting('bookingsCollapsed', collapsed.toString());
     return true;
   });
 
@@ -4020,6 +4014,17 @@ function setupIpcHandlers() {
   );
 
   ipcMain.handle(IPC_CHANNELS.ZEBRANIA_USTAWIENIA_GET, async () => database.getZebraniaUstawienia());
+
+  /* ------------------------------ Pulpit ------------------------------ */
+  // Thresholds for stuck tasks: everyone reads them, only an unlocked admin saves them.
+  ipcMain.handle(IPC_CHANNELS.PULPIT_USTAWIENIA_GET, async () => database.getPulpitUstawienia());
+
+  ipcMain.handle(IPC_CHANNELS.PULPIT_USTAWIENIA_SET, async (_, zmiana: unknown) => {
+    const email = await zebraniaWho();
+    if (!email || !isAdminUnlockedFor(email)) throw new AppError('adminLocked');
+    const z = (zmiana ?? {}) as { todoDni?: unknown; inProgressDni?: unknown };
+    return database.setPulpitUstawienia({ todoDni: z.todoDni, inProgressDni: z.inProgressDni }, email);
+  });
 
   ipcMain.handle(IPC_CHANNELS.ZEBRANIA_USTAWIENIA_SET, async (_, value: ZebraniaUstawienia) => {
     await database.setZebraniaUstawienia(value, await zebraniaWho());

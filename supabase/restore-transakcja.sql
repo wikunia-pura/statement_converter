@@ -142,6 +142,8 @@ declare
     ['asystent_wiadomosci', 'zastap'],
     ['asystent_zuzycie', 'zastap'],
     ['asystent_ustawienia', 'zastap'],
+    -- The Pulpit's one settings row (pulpit-dashboard.sql): points at nothing.
+    ['pulpit_ustawienia', 'zastap'],
     -- The shared mailbox's mails (poczta.sql): after `zadania` and `adresy`,
     -- which they point at. Only the shared view's mails: a person's private mails
     -- are neither exported nor deleted by a restore. `poczta_skan` and

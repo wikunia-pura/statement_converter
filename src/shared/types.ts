@@ -9,6 +9,7 @@ import type { Pozew, PozwyStawkaZapis } from './pozwy';
 import type { AdresDokument } from './adres-dokumenty';
 import type { Przeglad, PrzegladTyp, PrzegladWspolnota, PrzegladZalacznik } from './przeglady';
 import type { AsystentRozmowaZWiadomosciami, AsystentUstawienia, AsystentZuzycieWpis } from './asystent/typy';
+import type { PulpitUstawienia } from './pulpit';
 import type { PocztaWiadomosc } from './poczta';
 
 export interface Bank {
@@ -2722,6 +2723,13 @@ export interface Zadanie {
    * own. Absent in older backups — read as null. Deleting the meeting nulls it.
    */
   spotkanieId: number | null;
+  /**
+   * When the card entered its current column — set by the database whenever
+   * `status` changes (trigger in pulpit-dashboard.sql), so an edit of the title
+   * does not reset it. What the Pulpit measures "stuck in To do / In progress"
+   * by. Absent in backups written before it existed — read as `updatedAt`.
+   */
+  statusOd: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -2849,7 +2857,7 @@ export type ZadanieInput = Pick<
 };
 
 /** A quick edit on the board: only the fields given are written. */
-export type ZadaniePatch = Partial<Pick<ZadanieInput, 'tytul' | 'przypisanyEmail' | 'termin' | 'priorytet'>>;
+export type ZadaniePatch = Partial<Pick<ZadanieInput, 'tytul' | 'przypisanyEmail' | 'termin' | 'priorytet' | 'status'>>;
 
 /**
  * One comment in a task's conversation.
@@ -2951,8 +2959,6 @@ export interface AppSettings {
   sidebarCollapsed: boolean; // Collapse the navigation sidebar to an icon-only rail (default: true)
   /** View ids in the order the person arranged the menu; null = the default order. */
   sidebarOrder?: string[] | null;
-  /** Dashboard: the Księgowania area is folded down to its month banner (default: false). */
-  bookingsCollapsed: boolean;
   /** Dashboard: the filter tiles in the order the person arranged them; null = the default. */
   bookingsTileOrder?: string[] | null;
   /**
@@ -3039,7 +3045,6 @@ export const PORTABLE_SETTINGS = [
   'contractorSortOrder',
   'sidebarCollapsed',
   'sidebarOrder',
-  'bookingsCollapsed',
   'bookingsTileOrder',
   'calendarHoverCard',
 ] as const satisfies readonly (keyof AppSettings)[];
@@ -3267,6 +3272,11 @@ export interface BackupData {
     /** The office's monthly limit; null when nobody has changed the default. */
     asystentUstawienia?: AsystentUstawienia | null;
     /**
+     * The Pulpit's thresholds for stuck tasks (one row for the team); null while
+     * the defaults are in use. Absent in backups written before the Pulpit dashboard.
+     */
+    pulpitUstawienia?: PulpitUstawienia | null;
+    /**
      * The mails of the shared mailbox ("Poczta") — who took each, what came of
      * it and the AI's card. NOT the text of the mails (a copy of the mailbox,
      * dropped 90 days after closing anyway), so a restored mail has no body.
@@ -3332,6 +3342,7 @@ export interface BackupCounts {
   zebraniaSprawozdania: number;
   zebraniaWspolnoty: number;
   zebraniaUstawienia: number;
+  pulpitUstawienia: number;
   planyGospodarcze: number;
   podatkiNieruchomosci: number;
   podatkiStawki: number;
@@ -3390,6 +3401,7 @@ export function countBackup(data: BackupData): BackupCounts {
     zebraniaSprawozdania: data.data.zebraniaSprawozdania?.length ?? 0,
     zebraniaWspolnoty: data.data.zebraniaWspolnoty?.length ?? 0,
     zebraniaUstawienia: data.data.zebraniaUstawienia ? 1 : 0,
+    pulpitUstawienia: data.data.pulpitUstawienia ? 1 : 0,
     planyGospodarcze: data.data.planyGospodarcze?.length ?? 0,
     podatkiNieruchomosci: data.data.podatkiNieruchomosci?.length ?? 0,
     podatkiStawki: data.data.podatkiStawki?.length ?? 0,
@@ -3513,7 +3525,6 @@ export const IPC_CHANNELS = {
   SET_CONTRACTOR_SORT_ORDER: 'settings:set-contractor-sort-order',
   SET_SIDEBAR_COLLAPSED: 'settings:set-sidebar-collapsed',
   SET_SIDEBAR_ORDER: 'settings:set-sidebar-order',
-  SET_BOOKINGS_COLLAPSED: 'settings:set-bookings-collapsed',
   SET_BOOKINGS_TILE_ORDER: 'settings:set-bookings-tile-order',
   SET_BOOKINGS_MONTH: 'settings:set-bookings-month',
   SET_CALENDAR_HOVER_CARD: 'settings:set-calendar-hover-card',
@@ -3637,6 +3648,8 @@ export const IPC_CHANNELS = {
   ZEBRANIA_WSPOLNOTA_SET: 'zebrania:wspolnota-set',
   ZEBRANIA_USTAWIENIA_GET: 'zebrania:ustawienia-get',
   ZEBRANIA_USTAWIENIA_SET: 'zebrania:ustawienia-set',
+  PULPIT_USTAWIENIA_GET: 'pulpit:ustawienia-get',
+  PULPIT_USTAWIENIA_SET: 'pulpit:ustawienia-set',
   ZEBRANIA_DOKUMENT_EXPORT: 'zebrania:dokument-export',
   SPRAWOZDANIA_IMPORT: 'sprawozdania:import',
   SPRAWOZDANIE_DELETE: 'sprawozdania:delete',

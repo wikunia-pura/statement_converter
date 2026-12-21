@@ -10,7 +10,7 @@ export const KONWERTER: PomocModul = {
       id: 'zakladki',
       tytul: 'Zakładki Konwertera',
       tresc: `
-Widok Księgowania (w menu dawniej „Konwerter”) ma dwie zakładki: **Księgowania** (ten sam ekran co Pulpit) i **Historia** (dziennik wszystkich konwersji). Osobnej zakładki „Konwersja” już nie ma — wyciąg wrzucony ręcznie konwertujesz z wiersza wspólnoty (patrz „Konwersja krok po kroku”).`,
+Widok Księgowania (w menu dawniej „Konwerter”) ma dwie zakładki: **Księgowania** (lista wspólnot w miesiącu: pliki, konwersje, oznaczenia w DOM) i **Historia** (dziennik wszystkich konwersji). Osobnej zakładki „Konwersja” już nie ma — wyciąg wrzucony ręcznie konwertujesz z wiersza wspólnoty (patrz „Konwersja krok po kroku”).`,
     },
     {
       id: 'banki',
@@ -26,7 +26,7 @@ Konwertery: Santander (XML), PKO BP (MT940, także paczki ZIP z dziennymi raport
 2. Upuść plik wyciągu (opcjonalnie z jego PDF-em o tej samej nazwie) na pole albo kliknij i wybierz. Jeśli wspólnota nie ma przypisanego banku, najpierw wybierz bank w oknie. Plik dostaje wiersz w tabeli — **wspólnota jest już ustawiona** (zablokowana), a typ konta uzupełnia się z numeru rachunku z pliku. Plik, którego numer rachunku należy do innej wspólnoty, aplikacja pomija z komunikatem.
 3. Sprawdź **Typ konta** (np. „Eksploatacja (131-1)”) — od niego zależy, na które konto pójdzie plik. Bez wyboru aplikacja bierze typ domyślny.
 4. W kolumnie PDF kliknij „Dodaj PDF”, żeby dołączyć PDF wyciągu (pomaga w Przeglądzie transakcji — wyszukiwanie wpisu w PDF, pełne pole ucięte przez bank).
-5. „Konwertuj” w wierszu albo „Konwertuj wszystkie”. Trwającą konwersję przerwiesz przyciskiem „Anuluj” — nic się wtedy nie zapisuje (ani plik, ani historia, ani Pulpit).
+5. „Konwertuj” w wierszu albo „Konwertuj wszystkie”. Trwającą konwersję przerwiesz przyciskiem „Anuluj” — nic się wtedy nie zapisuje (ani plik, ani historia, ani Księgowania).
 6. Gdy coś wymaga decyzji, otwiera się **Przegląd transakcji**. Po jego zakończeniu powstają pliki.
 7. Po konwersji: „Podgląd” (plik do sprawdzenia) i „Księgowość” (plik do importu w DOM). „Konwertuj ponownie” i „Usuń z listy” są pod „⋯”. Błąd konwersji jest w czerwonej ramce z przyciskiem „Kopiuj”, a przycisk wiersza zmienia się na „Spróbuj ponownie”.`,
     },
@@ -40,9 +40,9 @@ Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → F
       id: 'ostrzezenia',
       tytul: 'Ostrzeżenia przy wczytaniu pliku',
       tresc: `
-- **Wyciąg już przetworzony**: Konwerter rozpoznaje wyciąg po treści (nie po nazwie) i pisze pod nazwą pliku, gdzie już poszedł — na czerwono „Ten wyciąg jest już w DOM na …”, na żółto „…nie jest jeszcze w DOM”, a także gdy na Pulpicie oznaczono go jako zaksięgowany ręcznie. Konwersji nie blokuje — ponowna konwersja może być celową poprawką na inne konto.
+- **Wyciąg już przetworzony**: Konwerter rozpoznaje wyciąg po treści (nie po nazwie) i pisze pod nazwą pliku, gdzie już poszedł — na czerwono „Ten wyciąg jest już w DOM na …”, na żółto „…nie jest jeszcze w DOM”, a także gdy w Księgowaniach oznaczono go jako zaksięgowany ręcznie. Konwersji nie blokuje — ponowna konwersja może być celową poprawką na inne konto.
 - **„To najprawdopodobniej zły plik”**: czerwona ramka pod nazwą pliku, gdy coś się nie zgadza z wspólnotą, dla której plik wczytano — numer rachunku z pliku należy do innej wspólnoty albo nie jest przypisany do tej, ten sam wyciąg był już konwertowany dla innej wspólnoty, albo bank wspólnoty z Adresów różni się od banku pliku. Ramka tylko ostrzega, konwersji nie blokuje; zwykle trzeba zamknąć okno i wrzucić właściwy plik.
-- **Uwaga do księgowania**: gdy wspólnota ma otwartą uwagę na Pulpicie, pojawia się komunikat z jej treścią (raz na sesję), a pod adresem w tabeli — wyróżniona uwaga.
+- **Uwaga do księgowania**: gdy wspólnota ma otwartą uwagę w Księgowaniach, pojawia się komunikat z jej treścią (raz na sesję), a pod adresem w tabeli — wyróżniona uwaga.
 - **Linie, których nie udało się odczytać**: ekran akceptacji otwiera się zawsze, z czerwoną ramką i listą linii (nieczytelna kwota, data, układ). Trzeba zaznaczyć „Rozumiem — tych pozycji nie będzie w pliku księgowym” i zaksięgować je ręcznie. Plik z kilkoma rachunkami (np. BNP) księguje tylko rachunek wspólnoty.`,
     },
     {
@@ -137,7 +137,7 @@ Księgowania → zakładka Historia: konwersje pogrupowane w dni, a w każdym dn
       id: 'wyczysc',
       tytul: 'Wyczyść historię',
       tresc: `
-„Wyczyść historię” usuwa tylko dziennik konwersji — **stan Pulpitu (pliki księgowe i oznaczenia DOM) zostaje**. Historia jest wspólna dla całego biura, więc czyszczenie kasuje ją wszystkim: aplikacja najpierw prosi o hasło do Administracji (raz na sesję), potem pyta „Wyczyścić historię całego zespołu?” i podaje, ile wpisów zniknie — „Wyczyść u wszystkich” tego nie cofnie. Tak samo działa to w historii Odczytów liczników, Podpisu kwalifikowanego i Mailingu. Historię można też wyeksportować i zaimportować z pliku. Odczyty liczników, Mailing i Podpis kwalifikowany mają własne historie w swoich modułach.`,
+„Wyczyść historię” usuwa tylko dziennik konwersji — **stan Księgowań (pliki księgowe i oznaczenia DOM) zostaje**. Historia jest wspólna dla całego biura, więc czyszczenie kasuje ją wszystkim: aplikacja najpierw prosi o hasło do Administracji (raz na sesję), potem pyta „Wyczyścić historię całego zespołu?” i podaje, ile wpisów zniknie — „Wyczyść u wszystkich” tego nie cofnie. Tak samo działa to w historii Odczytów liczników, Podpisu kwalifikowanego i Mailingu. Historię można też wyeksportować i zaimportować z pliku. Odczyty liczników, Mailing i Podpis kwalifikowany mają własne historie w swoich modułach.`,
     },
   ],
 };

@@ -1,0 +1,72 @@
+import type { PomocModul } from '../index';
+
+/** The Pulpit view: the personal / team dashboard (the month's bookings list moved to Księgowania). */
+export const DASHBOARD: PomocModul = {
+  id: 'dashboard',
+  tytul: 'Pulpit — dashboard',
+  opis: 'Pierwszy ekran: liczniki, lista „Wymaga uwagi”, powiadomienia i widżety (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy) z akcjami na miejscu; tryb Moje i Zespół.',
+  widoki: ['pulpit'],
+  sekcje: [
+    {
+      id: 'uklad',
+      tytul: 'Układ Pulpitu',
+      tresc: `
+Pulpit to pierwszy ekran po uruchomieniu (także klik w logo FF). Pokazuje, co wymaga Twojej uwagi we wszystkich modułach naraz — nie jest jedynym miejscem pracy, ale najczęstsze akcje zrobisz bez wychodzenia z niego. Od góry:
+- powitanie, dzisiejsza data, przełącznik **Moje / Zespół**, przycisk **„Widżety”** i kółeczko odświeżania (dane odświeżają się też same co 5 minut);
+- rząd **liczników**;
+- w trybie Zespół — tabela **„Zespół — podział na osoby”**;
+- dwie kolumny: **„Wymaga uwagi”** (lewa) i **„Powiadomienia”** (prawa);
+- **widżety** modułów w wierszach: szerokie listy z przyciskami (Księgowania, Zadania) po lewej, węższe (Kalendarz, Poczta, Przeglądy) po prawej; karty w jednym wierszu zaczynają się i kończą na tej samej wysokości (Kalendarz „dziś i jutro” stoi nad Pocztą). W wąskim oknie widżety idą jeden pod drugim.
+
+W wierszach przycisk na końcu robi główną akcję: zielony ✓ przy zadaniu i mailu oznacza „załatwione”, a przy wspólnocie są przyciski jak w Księgowaniach. Osoba stoi tuż przed nim; za długie imię i nazwisko kończy się „…”.
+
+Pełna lista wspólnot miesiąca (kafelki, filtry, K / Z / ✓) jest w menu Księgowania → zakładka „Księgowania” (moduł „Księgowania (lista wspólnot w miesiącu)”).`,
+    },
+    {
+      id: 'liczniki',
+      tytul: 'Liczniki',
+      tresc: `
+- **Nieoznaczone w DOM** — wspólnoty bieżącego miesiąca z plikiem księgowym, który nie jest jeszcze oznaczony w DOM (w trybie Moje — tylko te, które księgujesz Ty). Klik w ten kafel przewija do widżetu Księgowania. Osobny czerwony kafel **„Zaległe w DOM”** (widoczny, gdy są takie wspólnoty) liczy je z **3 poprzednich miesięcy**; klik w niego filtruje „Wymaga uwagi”, ponowny klik pokazuje wszystko.
+- **Zadania po terminie**, **Zadania długo wiszą**, **Spotkania dziś**, **Materiały po terminie** (pokazywany tylko, gdy jest coś po terminie), **Maile do obsłużenia**, **Przeglądy po terminie** — klik filtruje listę „Wymaga uwagi” do tej rzeczy, ponowny klik (albo krzyżyk przy nazwie filtra) pokazuje wszystko.
+- **Gotowe (7 dni)** — zadania przeniesione do „Gotowe” w ostatnich 7 dniach; klik otwiera tablicę Zadania.`,
+    },
+    {
+      id: 'wymaga-uwagi',
+      tytul: 'Lista „Wymaga uwagi” i kolejność',
+      tresc: `
+Lista zbiera rzeczy z modułów w grupach, w tej kolejności:
+1. **Po terminie** — zadania z terminem w przeszłości, spotkania z materiałami po terminie, przeglądy po terminie.
+2. **Zaległe w DOM** — poprzednie miesiące (do 3 wstecz) z nieoznaczonymi wspólnotami; „Pokaż wspólnoty” rozwija listę z akcjami.
+3. **Dziś** — zadania z terminem na dziś, dzisiejsze spotkania, przeglądy z terminem dziś.
+4. **Długo wiszą** — zadania, które za długo stoją w jednej kolumnie: domyślnie **„Do zrobienia” dłużej niż 14 dni** albo **„W toku” dłużej niż 7 dni**. Liczy się czas od ostatniej zmiany kolumny (statusu), nie od utworzenia. Progi ustawia administrator: Ustawienia → Administracja → „Pulpit — zadania, które utknęły” (jedno ustawienie dla całego zespołu, za hasłem do Administracji).
+5. **Poczta** — maile przypisane do Ciebie (w trybie Zespół: wszystkie otwarte), jeszcze nie załatwione.
+
+W każdej grupie na górze jest to, co czeka najdłużej. W trybie Zespół przy każdej pozycji widać osobę (albo „Wspólne” — np. spotkanie bez uczestników).`,
+    },
+    {
+      id: 'akcje',
+      tytul: 'Akcje na Pulpicie',
+      tresc: `
+- **Księgowania** („Do oznaczenia w DOM · miesiąc” — widżet pokazuje tylko wspólnoty jeszcze nieoznaczone w DOM; pełną listę miesiąca otwiera link „Wszystkie w Księgowaniach”; zaległe miesiące są w „Wymaga uwagi”): jak w Księgowaniach przycisk w wierszu zależy od stanu wspólnoty: **K** (są pliki do konwersji — otwiera okienko wspólnoty), **Z** („Zaksięgowane” — oznacza w DOM wszystkie nieoznaczone pliki księgowe wspólnoty z tego miesiąca; przekonwertowane, czekają na DOM), ✓ (wszystko już w DOM) albo **„nieksięgowalna”** (nie ma jeszcze żadnego pliku). Pulpit nie oferuje akcji, której nie ma w Księgowaniach. Klik w nazwę wspólnoty otwiera jej wiersz z Księgowań (notatki, pliki, konwersja, „Kto księguje”) w okienku na Pulpicie, bez przechodzenia do Księgowań. Menu „⋯”: oznaczenie wyciągu bez konwersji jako zaksięgowanego (z potwierdzeniem), dodanie / zdjęcie priorytetu, notatka priorytetu, uwaga do wspólnoty (z tagowaniem @) i „Pokaż w Księgowaniach”.
+- **Zadania**: status (klik w plakietkę statusu), termin (klik w datę otwiera kalendarzyk) i osoba (lista osób) zmieniasz w wierszu, a zielony przycisk ✓ na końcu przenosi zadanie do „Gotowe”; klik w tytuł otwiera kartę zadania w okienku (z „Edytuj”).
+- **Kalendarz**: „Otwórz” albo klik w nazwę otwiera kartę spotkania w okienku.
+- **Poczta**: klik w wiersz otwiera mail w okienku — ten sam widok co w module Poczta (karta AI, treść, załączniki i jego przyciski); jeśli mail zostanie w tym czasie przeniesiony albo zniknie, okienko samo się zamyka. W wierszu osobę zmienisz z listy (mail prywatny nie ma osoby), a zielony ✓ oznacza mail jako załatwiony od razu.
+- **Przeglądy**: „Przejdź” otwiera zakładkę typu przeglądu w module Przeglądy.`,
+    },
+    {
+      id: 'powiadomienia',
+      tytul: 'Powiadomienia na Pulpicie',
+      tresc: `
+Kolumna „Powiadomienia” to ta sama lista co pod dzwonkiem, tylko większa: nieprzeczytane na górze (pogrubione), podział na „Dziś” i „Wcześniej”. Klik otwiera rzecz (zadanie i spotkanie w okienku na Pulpicie — zawsze w aktualnej wersji, z ostatnimi zmianami; mail w module Poczta, księgowanie w Księgowania → „Księgowania”); przy wierszu są „Oznacz jako przeczytane” i „Usuń”. Powiadomienia są osobiste — zapisane na tym komputerze, jak w dzwonku.`,
+    },
+    {
+      id: 'tryby-widzety',
+      tytul: 'Moje / Zespół i widżety',
+      tresc: `
+- **Moje** — tylko Twoje rzeczy: wspólnoty, które księgujesz w danym miesiącu (przypisanie „Kto księguje”), Twoje zadania, spotkania, w których jesteś uczestnikiem (i te bez uczestników), maile przypisane do Ciebie; przeglądy są wspólne, więc widać je w obu trybach. Widżet Księgowania pokazuje pasek „Moje wspólnoty: X z Y oznaczonych w DOM”.
+- **Zespół** — wszystko, z osobą przy pozycji, i tabela z licznikami na każdą osobę (wiersz „Bez osoby” dla nieprzypisanych; osoby bez niczego do zrobienia się nie pokazują).
+- Wybór trybu i widżetów jest zapamiętany na tym komputerze. „Widżety” → zaznacz, które pokazać, strzałkami ustaw kolejność.
+- Widżety: **Księgowania** (bieżący miesiąc, kolejka priorytetów na górze), **Zadania** (liczby w kolumnach, ile długo wisi, Gotowe z 7 dni, otwarte zadania według terminu), **Kalendarz** (dziś i jutro), **Poczta**, **Przeglądy** (typy z czymś po terminie albo wkrótce). Każdy ma link do pełnego modułu; długie listy rozwija „Pokaż wszystkie”.`,
+    },
+  ],
+};

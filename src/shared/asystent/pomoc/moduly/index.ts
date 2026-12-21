@@ -8,6 +8,7 @@
 import type { PomocModul } from '../index';
 import { OGOLNE } from './ogolne';
 import { PULPIT } from './pulpit';
+import { DASHBOARD } from './dashboard';
 import { HISTORIA, KONWERTER, PRZEGLAD } from './konwerter';
 import { ADRESY, BANKI, KONTRAHENCI } from './kartoteki';
 import { HOMEBANKING, NOTY, ODCZYTY, SCALANIE, ZALICZKI } from './konwersje';
@@ -22,6 +23,7 @@ import { PRZEGLADY } from './przeglady';
 
 export const MODULY: PomocModul[] = [
   OGOLNE,
+  DASHBOARD,
   PULPIT,
   KONWERTER,
   PRZEGLAD,

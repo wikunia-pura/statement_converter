@@ -12,7 +12,7 @@ interface Props {
 }
 
 /** "5 min ago" in the app's language; under a minute is "just now". */
-function ago(iso: string, language: Language, justNow: string): string {
+export function ago(iso: string, language: Language, justNow: string): string {
   const seconds = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
   if (!Number.isFinite(seconds) || seconds < 60) return justNow;
   const rtf = new Intl.RelativeTimeFormat(language === 'en' ? 'en' : 'pl', { numeric: 'auto' });

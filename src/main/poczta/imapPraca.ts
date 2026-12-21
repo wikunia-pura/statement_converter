@@ -246,7 +246,9 @@ const czytajPdf: CzytnikPdf = async (dane) => {
     stoper = setTimeout(() => resolve(''), PDF_LIMIT_MS);
   });
   try {
-    const odczyt = (pdfParse(dane, { max: POCZTA_PDF_MAX_STRON }) as Promise<{ text?: string }>).then((r) => r.text ?? '');
+    // A small Buffer is a slice of Node's shared 8 KB pool; pdf.js reads the pool from offset 0 and
+    // fails with "bad XRef entry". A Uint8Array copy owns its memory, so it reads the same everywhere.
+    const odczyt = (pdfParse(new Uint8Array(dane), { max: POCZTA_PDF_MAX_STRON }) as Promise<{ text?: string }>).then((r) => r.text ?? '');
     return await Promise.race([odczyt, limit]);
   } finally {
     clearTimeout(stoper);

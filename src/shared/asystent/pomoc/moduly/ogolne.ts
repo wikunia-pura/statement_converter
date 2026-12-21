@@ -10,9 +10,9 @@ export const OGOLNE: PomocModul = {
       id: 'czym-jest',
       tytul: 'Czym jest FileFunky',
       tresc: `
-FileFunky to aplikacja biura zarządzającego wspólnotami mieszkaniowymi. Zamienia wyciągi bankowe (8 banków) na pliki księgowe do systemu DOM, pilnuje na Pulpicie, co w danym miesiącu jest już zaksięgowane, a do tego prowadzi kalendarz spotkań, zebrania (zawiadomienia, sprawozdania, plany gospodarcze, uchwały), mailing do jednostek ZGN, podatki (DN-1, CIT-8, PIT, ZUS), pozwy sądowe, przeglądy techniczne wspólnot (np. kominiarskie) i inne konwersje (zaliczki, noty, odczyty liczników, scalanie wpłat, homebanking).
+FileFunky to aplikacja biura zarządzającego wspólnotami mieszkaniowymi. Zamienia wyciągi bankowe (8 banków) na pliki księgowe do systemu DOM, pilnuje w Księgowaniach, co w danym miesiącu jest już zaksięgowane, a do tego prowadzi kalendarz spotkań, zebrania (zawiadomienia, sprawozdania, plany gospodarcze, uchwały), mailing do jednostek ZGN, podatki (DN-1, CIT-8, PIT, ZUS), pozwy sądowe, przeglądy techniczne wspólnot (np. kominiarskie) i inne konwersje (zaliczki, noty, odczyty liczników, scalanie wpłat, homebanking).
 
-Wszyscy w biurze pracują na **jednej wspólnej bazie w chmurze** (Supabase): adresy, kontrahenci, banki, historia konwersji, stan Pulpitu, kalendarz, zadania, zebrania, podatki i przeglądy są widoczne dla każdego zalogowanego. Zmiany innych osób pojawiają się najpóźniej po minucie albo po kliknięciu odświeżania. Ustawienia folderów, skrzynki pocztowej i karty do podpisu są natomiast **lokalne** — każdy komputer ustawia je sam.`,
+Wszyscy w biurze pracują na **jednej wspólnej bazie w chmurze** (Supabase): adresy, kontrahenci, banki, historia konwersji, stan Księgowań, kalendarz, zadania, zebrania, podatki i przeglądy są widoczne dla każdego zalogowanego. Zmiany innych osób pojawiają się najpóźniej po minucie albo po kliknięciu odświeżania. Ustawienia folderów, skrzynki pocztowej i karty do podpisu są natomiast **lokalne** — każdy komputer ustawia je sam.`,
     },
     {
       id: 'menu',
@@ -44,7 +44,7 @@ Zamknięcie okna (X) nie wyłącza aplikacji — chowa się przy zegarze (Window
       id: 'powiadomienia',
       tytul: 'Powiadomienia i dzwonek',
       tresc: `
-Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni Twoje zadanie, minie jego termin, oznaczy Cię @ w komentarzu, w notatce na Pulpicie, gdy zmieni się stan materiałów spotkania albo termin spotkania. Kliknięcie powiadomienia otwiera właściwe miejsce. Własne działania nigdy Cię nie powiadamiają.
+Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni Twoje zadanie, minie jego termin, oznaczy Cię @ w komentarzu, w notatce w Księgowaniach, gdy zmieni się stan materiałów spotkania albo termin spotkania. Kliknięcie powiadomienia otwiera właściwe miejsce. Własne działania nigdy Cię nie powiadamiają.
 
 - Lista ostatnich 100 powiadomień jest pod **dzwonkiem** obok powitania w menu („Oznacz wszystkie jako przeczytane”, „Usuń wszystkie”).
 - Które powiadomienia chcesz dostawać, ustawisz w Ustawienia → Powiadomienia (ustawienie jest przypisane do konta, nie komputera). Powiadomienia z Księgowań (priorytet, notatka w priorytecie, uwaga) są domyślnie wyłączone.

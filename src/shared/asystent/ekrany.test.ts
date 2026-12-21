@@ -6,6 +6,9 @@ import { opisPozwu, type PozewDoOpisu } from './ekran-pozwu';
 import { opisKalendarza } from './ekran-kalendarza';
 import { opisListy } from './ekran-listy';
 import type { AddressBookingGroup } from '../bookings';
+import { opisDashboardu } from './ekran-dashboardu';
+import type { PulpitItem } from '../pulpit';
+import type { Zadanie } from '../types';
 
 const grupa = (over: Partial<AddressBookingGroup>): AddressBookingGroup =>
   ({
@@ -193,5 +196,58 @@ describe('opisListy', () => {
 
   it('handles an empty list', () => {
     expect(opisListy({ nazwa: 'Sprawozdania', filtry: ['szukaj: „x”'], wszystkich: 4, wiersze: [] })).toContain('Lista jest pusta');
+  });
+});
+
+describe('opisDashboardu', () => {
+  const liczniki = {
+    domBiezacy: 3,
+    domZalegle: 2,
+    zadaniaPoTerminie: 1,
+    zadaniaUtkniete: 1,
+    spotkaniaDzis: 0,
+    materialyPoTerminie: 0,
+    poczta: 0,
+    przegladyPoTerminie: 0,
+    doneTydzien: 4,
+  };
+  const zad = (over: Record<string, unknown>) =>
+    ({ id: 1, tytul: 'Dach', status: 'in_progress', termin: null, ...over }) as unknown as Zadanie;
+
+  it('says whose view it is, the counters with the thresholds, and one line per item with its owner', () => {
+    const tekst = opisDashboardu({
+      tryb: 'moje',
+      email: 'ania@biuro.pl',
+      miesiac: 'grudzień 2026',
+      liczniki,
+      items: [
+        { rodzaj: 'zadanie', id: 'z1', grupa: 'po_terminie', osoby: ['ania@biuro.pl'], wspolne: false, od: '', zadanie: zad({ tytul: 'Dźwig', status: 'todo', termin: '2026-12-10' }), dni: 3 },
+        { rodzaj: 'zadanie', id: 'z2', grupa: 'utkniete', osoby: ['ania@biuro.pl'], wspolne: false, od: '', zadanie: zad({}), dni: 9 },
+      ] as unknown as PulpitItem[],
+      filtr: null,
+      progi: { todoDni: 14, inProgressDni: 7 },
+      osoba: () => 'Ania',
+    });
+    expect(tekst).toContain('Moje (Ania)');
+    expect(tekst).toContain('nieoznaczone w DOM 3 (+2 zaległe');
+    expect(tekst).toContain('Do zrobienia > 14 dni, W toku > 7 dni');
+    expect(tekst).toContain('- [po terminie] Zadanie „Dźwig” (Do zrobienia, termin 2026-12-10); czyje: Ania');
+    expect(tekst).toContain('- [długo wisi] Zadanie „Dach” (W toku, w tej kolumnie od 9 dni); czyje: Ania');
+  });
+
+  it('names the counter filter and says when nothing needs attention', () => {
+    const tekst = opisDashboardu({
+      tryb: 'zespol',
+      email: 'ania@biuro.pl',
+      miesiac: 'grudzień 2026',
+      liczniki,
+      items: [],
+      filtr: 'Zadania po terminie',
+      progi: { todoDni: 14, inProgressDni: 7 },
+      osoba: (e) => e,
+    });
+    expect(tekst).toContain('Zespół (wszyscy)');
+    expect(tekst).toContain('zawężona kafelkiem: Zadania po terminie');
+    expect(tekst.endsWith('(nic)')).toBe(true);
   });
 });

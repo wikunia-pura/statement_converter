@@ -2,29 +2,30 @@ import type { PomocModul } from '../index';
 
 export const PULPIT: PomocModul = {
   id: 'pulpit',
-  tytul: 'Pulpit (Księgowania)',
+  tytul: 'Księgowania (lista wspólnot w miesiącu)',
   opis: 'Co jest do zaksięgowania w miesiącu: wspólnoty, pliki z folderu, konwersje, oznaczenia „w DOM”, priorytety, uwagi, przypisania osób.',
-  widoki: ['pulpit'],
+  // The Księgowania view's Księgowania tab (prompt.ts picks it by the tab); the Pulpit view is the dashboard module.
+  widoki: [],
   sekcje: [
     {
       id: 'uklad',
-      tytul: 'Układ Pulpitu',
+      tytul: 'Układ ekranu Księgowań',
       tresc: `
-Pulpit to pierwszy ekran po uruchomieniu. Ma trzy sekcje: „Spotkania — do zrobienia” (z Kalendarza, liczone od dziś w przód), „Moje zadania” (kafelki Przeterminowane, Dzisiaj, Nadchodzące, Wszystkie — klik otwiera Zadania z filtrem) i **Księgowania** wybranego miesiąca. Ten sam ekran Księgowań jest zakładką „Księgowania” w widoku Księgowania (w menu dawniej „Konwerter”).
+Pełna lista wspólnot do zaksięgowania w wybranym miesiącu jest w menu **Księgowania** → zakładka „Księgowania” (w menu dawniej „Konwerter”). Dawniej ten ekran był Pulpitem; teraz Pulpit to dashboard z tym, co wymaga uwagi (moduł „Pulpit — dashboard”), a na nim widżet Księgowania z Twoimi wspólnotami bieżącego miesiąca i najczęstszymi akcjami.
 
-Baner miesiąca: nazwa miesiąca z grafiką pory roku, strzałki ‹ ›, lista miesięcy, „Dziś”, kółeczko odświeżania (pobiera zmiany innych osób bez czyszczenia ekranu), strzałka zwijania Księgowań. Pod nazwą: ile wspólnot ma księgowanie i ile zostaje bez oznaczenia w DOM, zdanie z następnym krokiem i pasek „Zaksięgowane w DOM” (X z Y wspólnot, procent). Miesiąc z błędem konwersji nie jest skończony („Najpierw błędy…”).`,
+Baner miesiąca: nazwa miesiąca z grafiką pory roku, strzałki ‹ ›, lista miesięcy, „Dziś”, kółeczko odświeżania (pobiera zmiany innych osób bez czyszczenia ekranu). Pod nazwą: ile wspólnot ma księgowanie i ile zostaje bez oznaczenia w DOM, zdanie z następnym krokiem i pasek „Zaksięgowane w DOM” (X z Y wspólnot, procent). Miesiąc z błędem konwersji nie jest skończony („Najpierw błędy…”).`,
     },
     {
       id: 'miesiac-wyciagu',
       tytul: 'Do którego miesiąca trafia plik',
       tresc: `
-Plik księgowy liczy się w miesiącu, **za który jest wyciąg** (okres z transakcji), a nie w miesiącu konwersji. Wyciąg za wrzesień skonwertowany w październiku jest na Pulpicie we wrześniu — przełącz Pulpit na wrzesień, żeby go oznaczyć w DOM.`,
+Plik księgowy liczy się w miesiącu, **za który jest wyciąg** (okres z transakcji), a nie w miesiącu konwersji. Wyciąg za wrzesień skonwertowany w październiku jest w Księgowaniach we wrześniu — przełącz Księgowania na wrzesień, żeby go oznaczyć w DOM.`,
     },
     {
       id: 'niepelny-miesiac',
       tytul: 'Niepełny miesiąc (wyciąg za część miesiąca)',
       tresc: `
-Wspólnota może wyglądać na zaksięgowaną, choć wyciąg obejmuje tylko część miesiąca (np. 1–15 grudnia) — reszta dni nie jest wtedy zaksięgowana. Pulpit to wykrywa:
+Wspólnota może wyglądać na zaksięgowaną, choć wyciąg obejmuje tylko część miesiąca (np. 1–15 grudnia) — reszta dni nie jest wtedy zaksięgowana. Księgowania to wykrywają:
 - Konwersja zapisuje **pierwszy i ostatni dzień wyciągu** (z transakcji). W rozwiniętym wierszu, pod datą konwersji, widać zakres dni tego księgowania (np. „01.12 – 15.12”); gdy to część miesiąca, jest niebieski.
 - Wspólnota dostaje niebieski znaczek **„Niepełny miesiąc”** z zakresem dni, obok znaczka banku — po najechaniu widać, jakie okresy są zaksięgowane i że brakujące dni trzeba zaksięgować **osobnym wyciągiem**.
 - W drugim rzędzie paska (FILTRY) jest przełącznik **„Niepełny miesiąc”** z licznikiem — pokazuje tylko takie wspólnoty; „Wyczyść filtry” wyłącza wszystkie filtry naraz.
@@ -56,7 +57,7 @@ Przy wspólnocie: kolorowe kółko z najważniejszą liczbą (czerwone — błę
       tytul: 'Kwadrat akcji K / Z / ✓ i oznaczanie „w DOM”',
       tresc: `
 Kwadrat po prawej stronie wiersza wspólnoty:
-- **K** — konwertuj wyciągi z folderu (otwiera okno konwersji nad Pulpitem).
+- **K** — konwertuj wyciągi z folderu (otwiera okno konwersji nad listą).
 - **Z** — zaksięguj w DOM: oznacza wszystkie nieoznaczone pliki księgowe wspólnoty z tego miesiąca naraz.
 - **zielony ✓** — wszystko w DOM; kliknięcie zdejmuje oznaczenie (po najechaniu ✓ zmienia się w strzałkę cofania).
 - **kreska** — brak pliku księgowego, nie ma czego księgować.
@@ -91,13 +92,13 @@ Wyciąg trafił do złej wspólnoty? Popraw numer rachunku w Adresach i zeskanuj
     },
     {
       id: 'konwersja-z-pulpitu',
-      tytul: 'Konwersja z Pulpitu',
+      tytul: 'Konwersja z Księgowań',
       tresc: `
 „K” przy wspólnocie albo „Konwertuj” przy wyciągu otwiera okno konwersji z gotowymi wyciągami: wspólnota, bank, typ konta i PDF są już ustawione. Pola „Bank” i „Adres” są zablokowane (ustalił je skan z numeru konta) — typ konta i PDF możesz zmienić. Kilka wspólnot naraz: zaznacz pola wyboru (Shift+klik zaznacza zakres, „Zaznacz wszystkie do konwersji”), potem „Konwertuj zaznaczone” na pasku u dołu. Konwersja działa jak w Konwerterze (Przegląd transakcji itd.).`,
     },
     {
       id: 'nieksiegowalne',
-      tytul: 'Wspólnota nieksięgowalna',
+      tytul: 'Wspólnota nieksięgowalna (jak oznaczyć)',
       tresc: `
 Gdy w danym miesiącu nie ma czego księgować (np. bank nie przysłał wyciągu), kliknij przekreślone kółko w miejscu kwadratu akcji (dostępne, gdy wspólnota nie ma pliku). Wspólnota dostaje „Nieksięgowalna”, trafia pod kafelek „Nieksięgowalne” i nie blokuje 100%. Dotyczy tylko wybranego miesiąca i widzą to wszyscy. Cofasz kliknięciem znaku „Nieksięgowalna”. Powód wpisz zwykłą uwagą księgowania.`,
     },
@@ -113,7 +114,7 @@ Gdy wyciąg trafił do DOM inną drogą (np. wpisany ręcznie), w „Pliki z fol
       tresc: `
 Wspólnota bez pliku (kafelek „Brak plików”, w wierszu „bez pliku”) znaczy, że skan folderu nie znalazł dla niej wyciągu w tym miesiącu. Co zrobić — wybierz drogę pasującą do sytuacji:
 1. **Wyciąg jest, ale skan go nie widzi** (leży poza folderem nadrzędnym, bank przysłał go inną drogą, ma inny numer rachunku niż w Adresach): wrzuć go do folderu i kliknij „Znajdź pliki księgowe” albo popraw numer rachunku w Adresach i zeskanuj ponownie.
-2. **Wyciąg masz, a nie chcesz go wkładać do folderu**: przekonwertuj go ręcznie: w widoku Księgowania przy wspólnocie kliknij ikonę wrzucania wyciągu (po prawej od przycisku uwagi) i wrzuć plik do okna konwersji. Taka konwersja pojawi się na Pulpicie wspólnoty w grupie „Inne konwersje” i można ją oznaczyć „w DOM”.
+2. **Wyciąg masz, a nie chcesz go wkładać do folderu**: przekonwertuj go ręcznie: w widoku Księgowania przy wspólnocie kliknij ikonę wrzucania wyciągu (po prawej od przycisku uwagi) i wrzuć plik do okna konwersji. Taka konwersja pojawi się przy wspólnocie w Księgowaniach w grupie „Inne konwersje” i można ją oznaczyć „w DOM”.
 3. **Wyciąg już trafił do DOM inną drogą** (np. wpisany ręcznie): przy wyciągu w „Pliki z folderu” użyj „⋯” → „Oznacz jako zaksięgowane” — to wymaga, żeby wyciąg był przypisany do wspólnoty (droga 1), bo oznaczenie dotyczy konkretnego wyciągu.
 4. **W tym miesiącu naprawdę nie ma czego księgować** (np. bank nie przysłał wyciągu, brak ruchu): oznacz wspólnotę jako nieksięgowalną (przekreślone kółko) i wpisz powód uwagą księgowania — wspólnota przestaje blokować 100% miesiąca.
 Dobrze jest też zostawić uwagę do księgowania albo @oznaczyć osobę, która ma dosłać wyciąg.`,
@@ -124,7 +125,7 @@ Dobrze jest też zostawić uwagę do księgowania albo @oznaczyć osobę, która
       tresc: `
 - **Priorytet**: flaga przy wspólnocie — „Priorytet N”, wspólnota idzie na górę. Dotyczy jednego miesiąca. Kolejność zmieniasz przeciągając wiersz w kolejce priorytetów. Do priorytetu można dodać notatkę („Dodaj notatkę”). Priorytet zdejmuje się sam, gdy wspólnota ma wszystko w DOM i nic więcej do zrobienia. Zdjęcie flagi usuwa notatkę.
 - **Uwaga do księgowania**: ikona uwagi przy wspólnocie → treść → „Dodaj uwagę”. Uwaga nie jest związana z miesiącem — wisi, aż ktoś kliknie „Sprawa rozwiązana” („Otwórz ponownie” przywraca). Konwerter przypomina o niej, gdy wrzucisz wyciąg tej wspólnoty.
-- **@**: w notatce i uwadze wpisz „@” i wybierz osobę — dostanie powiadomienie „Oznaczono Cię na Pulpicie”.`,
+- **@**: w notatce i uwadze wpisz „@” i wybierz osobę — dostanie powiadomienie „Oznaczono Cię w Księgowaniach”.`,
     },
     {
       id: 'kto-ksieguje',
@@ -134,7 +135,7 @@ Kliknij awatar (albo puste kółko) przy wspólnocie: „Przypisz do mnie”, �
     },
     {
       id: 'otwieranie-plikow',
-      tytul: 'Otwieranie plików z Pulpitu',
+      tytul: 'Otwieranie plików z Księgowań',
       tresc: `
 Pliki otwierają się z dysku komputera, na którym powstały; jeśli ich tam nie ma, aplikacja pobiera kopię z chmury. Plik księgowy zapisuje się w „Folderze wyjściowym” komputera, który robił konwersję (Ustawienia → Foldery) — żeby otwierał się wszystkim, ustaw ten folder na dysku wspólnym. Stan Pulpitu (pliki księgowe, oznaczenia DOM) jest zapisany osobno od historii konwersji — „Wyczyść historię” go nie kasuje.`,
     },

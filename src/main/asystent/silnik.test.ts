@@ -206,6 +206,7 @@ describe('what the model is given', () => {
     expect(modulyWidoku({ widok: 'adresy' }).map((m) => m.id)).toEqual(['adresy']);
     expect(modulyWidoku({ widok: 'converter', zakladka: 'history' }).map((m) => m.id)).toEqual(['historia', 'przeglad']);
     expect(modulyWidoku({ widok: 'converter', zakladka: 'bookings' }).map((m) => m.id)).toEqual(['pulpit', 'przeglad']);
+    expect(modulyWidoku({ widok: 'pulpit' }).map((m) => m.id)).toEqual(['dashboard']);
     expect(modulyWidoku({ widok: 'nieznany' }).map((m) => m.id)).toEqual(['ogolne']);
   });
 

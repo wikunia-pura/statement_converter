@@ -72,9 +72,10 @@ ${opisLinkow()}`.trim();
 
 /**
  * The modules for where the person is: the view's own, with the tab's where a
- * tab is its own screen — the Księgowania view's Księgowania tab is the Pulpit, its
- * Historia the conversion log — plus the review screen's in the converter and
- * on the Pulpit, where held transactions come up.
+ * tab is its own screen — the Księgowania view's Księgowania tab is the month's
+ * bookings list (module 'pulpit', the screen's old name), its Historia the
+ * conversion log — plus the review screen's in the converter, where held
+ * transactions come up. The Pulpit view itself is the dashboard module.
  */
 export function modulyWidoku(k: AsystentKontekst): PomocModul[] {
   const ids: string[] = [];
@@ -84,7 +85,7 @@ export function modulyWidoku(k: AsystentKontekst): PomocModul[] {
     const glowny = modulDlaWidoku(k.widok);
     if (glowny) ids.push(glowny.id);
   }
-  if (k.widok === 'converter' || k.widok === 'pulpit') ids.push('przeglad');
+  if (k.widok === 'converter') ids.push('przeglad');
   if (ids.length === 0) ids.push('ogolne');
   return [...new Set(ids)].map(modulPomocy).filter((m): m is PomocModul => m !== null);
 }

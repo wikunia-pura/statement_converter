@@ -42,6 +42,12 @@ interface Props {
   onOpenZadanie?: (zadanieId: number) => void;
   /** Opens the Pulpit on a month, with the community searched — the bookkeeping card's "Otwórz na Pulpicie". */
   onOpenKsiegowanie?: (monthKey: string, adresNazwa: string) => void;
+  /**
+   * Single-mail mode (the Pulpit's window): only this mail's details window,
+   * none of the list around it; `onFocusClose` is called when it is closed.
+   */
+  focusId?: number;
+  onFocusClose?: () => void;
 }
 
 type T = (typeof translations)['pl'];
@@ -200,7 +206,7 @@ function senderLabel(w: Pick<PocztaWiadomosc, 'odNazwa' | 'odEmail'>): string {
   return w.odNazwa || w.odEmail;
 }
 
-const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsiegowanie }) => {
+const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsiegowanie, focusId, onFocusClose }) => {
   const t = translations[language];
   const notify = useNotify();
   const locale = language === 'pl' ? 'pl-PL' : 'en-GB';
@@ -219,7 +225,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
   const [szukaj, setSzukaj] = useState('');
   const [sort, setSort] = useState<PocztaSort>('recent');
   const [whoFilter, setWhoFilter] = useState<WhoFilter>('all');
-  const [wybrane, setWybrane] = useState<number | null>(null);
+  const [wybrane, setWybrane] = useState<number | null>(focusId ?? null);
   const [otwarta, setOtwarta] = useState<PocztaOtwarta | null>(null);
   const [skanuje, setSkanuje] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -228,7 +234,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
   const [zakres, setZakres] = useState<string>(POCZTA_WSPOLNA);
   const [moveModal, setMoveModal] = useState(false);
   /** The mail's details are on screen (as a panel or a window, see `tryb`); `wybrane` alone only loads a mail for a row action. */
-  const [szczegolyOtwarte, setSzczegolyOtwarte] = useState(false);
+  const [szczegolyOtwarte, setSzczegolyOtwarte] = useState(focusId !== undefined);
   const [tryb, setTryb] = useState<DetailMode>(() => readDetailMode(userEmail));
   useEffect(() => setTryb(readDetailMode(userEmail)), [userEmail]);
   const changeTryb = (mode: DetailMode) => {
@@ -252,6 +258,10 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
   };
   const selectedRef = useRef<number | null>(null);
   selectedRef.current = wybrane;
+  // In focus mode the window is only this one mail: once it is gone (moved, deleted, or it cannot be
+  // read) there is nothing left to show, so the window closes instead of spinning forever.
+  const focusCloseRef = useRef<(() => void) | undefined>(undefined);
+  focusCloseRef.current = focusId !== undefined ? onFocusClose : undefined;
 
   const loadOpen = useCallback(async (id: number | null) => {
     if (id == null) {
@@ -260,9 +270,15 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
     }
     try {
       const result = await window.electronAPI.pocztaGetOne(id);
-      if (selectedRef.current === id) setOtwarta(result);
+      if (selectedRef.current === id) {
+        setOtwarta(result);
+        if (!result.wiadomosc) focusCloseRef.current?.();
+      }
     } catch {
-      if (selectedRef.current === id) setOtwarta(null);
+      if (selectedRef.current === id) {
+        setOtwarta(null);
+        focusCloseRef.current?.();
+      }
     }
   }, []);
 
@@ -450,7 +466,10 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
     setWybrane(id);
     setSzczegolyOtwarte(true);
   };
-  const closeDetail = () => setSzczegolyOtwarte(false);
+  const closeDetail = () => {
+    setSzczegolyOtwarte(false);
+    onFocusClose?.();
+  };
 
   // Nothing on screen needs the mail any more: forget it (the load is only for the details and the row's modals).
   useEffect(() => {
@@ -548,6 +567,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
       setMoveModal(false);
       selectedRef.current = null;
       setWybrane(null);
+      focusCloseRef.current?.();
       notify.success(t.pocztaMoveDone);
       await reload();
     } catch (err) {
@@ -563,6 +583,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
 
 
   if (!lista) {
+    if (focusId !== undefined) return null;
     return (
       <div className="content-body">
         <Loader />
@@ -1156,6 +1177,101 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
   const detailTitle = mail?.temat || t.pocztaNoSubject;
   const detailSubtitle = mail ? `${senderLabel(mail)} · ${when(mail.dataWiadomosci)}` : undefined;
 
+  const podmodale = (
+    <>
+      {zadaniePodglad && (
+        <ZadaniePreviewModal
+          key={zadaniePodglad.id}
+          language={language}
+          zadanie={zadaniePodglad}
+          users={users}
+          userEmail={userEmail ?? ''}
+          onCommentsChange={() => {}}
+          // Editing is the board's job: only this button leaves Poczta.
+          onEdit={() => {
+            const id = zadaniePodglad.id;
+            setZadaniePodglad(null);
+            onOpenZadanie?.(id);
+          }}
+          onClose={() => setZadaniePodglad(null)}
+        />
+      )}
+      {pelnyModal && mail && (
+        <div className="modal-overlay" onClick={() => setPelnyModal(false)}>
+          <div className="modal modal--poczta-detail" onClick={(e) => e.stopPropagation()}>
+            <ModalDismiss onClose={() => setPelnyModal(false)} ariaLabel={t.close} />
+            <ModalHeader icon="mail" title={detailTitle} subtitle={t.pocztaFullMail} />
+            <div className="modal-body poczta-detail">
+              <div className="poczta-fullmail__body">{pelnaTresc}</div>
+            </div>
+          </div>
+        </div>
+      )}
+      {taskModal && mail && (
+        <CreateTaskModal
+          t={t}
+          mail={mail}
+          userEmail={userEmail}
+          personOptions={personOptions}
+          zrodloDostepne={zrodloDostepne}
+          onClose={() => setTaskModal(false)}
+          onCreate={async (input, names) => {
+            try {
+              await window.electronAPI.pocztaCreateTask(mail.id, input, mail.updatedAt, names);
+              setTaskModal(false);
+              notify.success(t.pocztaTaskCreated);
+              await reload();
+            } catch (err) {
+              if (isIpcError(err, 'pocztaConflict') || isIpcError(err, 'pocztaGone')) {
+                setTaskModal(false);
+                await reload();
+              }
+              notify.error(ipcErrorMessage(err, ''));
+            }
+          }}
+        />
+      )}
+      {moveModal && mail && (
+        <MoveModal t={t} mail={mail} busy={busy} onClose={() => setMoveModal(false)} onMove={() => void moveToShared()} />
+      )}
+      {attachModal && mail && (
+        <AttachModal
+          t={t}
+          onClose={() => setAttachModal(false)}
+          onAttach={async (zadanieId) => {
+            try {
+              await window.electronAPI.pocztaAttachToTask(mail.id, zadanieId, mail.updatedAt);
+              setAttachModal(false);
+              notify.success(t.pocztaTaskAttached);
+              await reload();
+            } catch (err) {
+              if (isIpcError(err, 'pocztaConflict') || isIpcError(err, 'pocztaGone')) {
+                setAttachModal(false);
+                await reload();
+              }
+              notify.error(ipcErrorMessage(err, ''));
+            }
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (focusId !== undefined) {
+    return (
+      <>
+        <div className="modal-overlay" onClick={closeDetail}>
+          <div className="modal modal--poczta-detail" onClick={(e) => e.stopPropagation()}>
+            <ModalDismiss onClose={closeDetail} ariaLabel={t.close} />
+            <ModalHeader icon="mail" title={detailTitle} subtitle={detailSubtitle} />
+            <div className="modal-body poczta-detail">{detailBody}</div>
+          </div>
+        </div>
+        {podmodale}
+      </>
+    );
+  }
+
   return (
     <div className={`poczta-shell${szczegolyOtwarte && tryb === 'panel' ? ' poczta-shell--panel' : ''}`}>
     <div className={`content-body poczta${prywatny ? ' poczta--private' : ''}`}>
@@ -1368,81 +1484,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
           </div>
         </div>
       )}
-      {zadaniePodglad && (
-        <ZadaniePreviewModal
-          key={zadaniePodglad.id}
-          language={language}
-          zadanie={zadaniePodglad}
-          users={users}
-          userEmail={userEmail ?? ''}
-          onCommentsChange={() => {}}
-          // Editing is the board's job: only this button leaves Poczta.
-          onEdit={() => {
-            const id = zadaniePodglad.id;
-            setZadaniePodglad(null);
-            onOpenZadanie?.(id);
-          }}
-          onClose={() => setZadaniePodglad(null)}
-        />
-      )}
-      {pelnyModal && mail && (
-        <div className="modal-overlay" onClick={() => setPelnyModal(false)}>
-          <div className="modal modal--poczta-detail" onClick={(e) => e.stopPropagation()}>
-            <ModalDismiss onClose={() => setPelnyModal(false)} ariaLabel={t.close} />
-            <ModalHeader icon="mail" title={detailTitle} subtitle={t.pocztaFullMail} />
-            <div className="modal-body poczta-detail">
-              <div className="poczta-fullmail__body">{pelnaTresc}</div>
-            </div>
-          </div>
-        </div>
-      )}
-      {taskModal && mail && (
-        <CreateTaskModal
-          t={t}
-          mail={mail}
-          userEmail={userEmail}
-          personOptions={personOptions}
-          zrodloDostepne={zrodloDostepne}
-          onClose={() => setTaskModal(false)}
-          onCreate={async (input, names) => {
-            try {
-              await window.electronAPI.pocztaCreateTask(mail.id, input, mail.updatedAt, names);
-              setTaskModal(false);
-              notify.success(t.pocztaTaskCreated);
-              await reload();
-            } catch (err) {
-              if (isIpcError(err, 'pocztaConflict') || isIpcError(err, 'pocztaGone')) {
-                setTaskModal(false);
-                await reload();
-              }
-              notify.error(ipcErrorMessage(err, ''));
-            }
-          }}
-        />
-      )}
-      {moveModal && mail && (
-        <MoveModal t={t} mail={mail} busy={busy} onClose={() => setMoveModal(false)} onMove={() => void moveToShared()} />
-      )}
-      {attachModal && mail && (
-        <AttachModal
-          t={t}
-          onClose={() => setAttachModal(false)}
-          onAttach={async (zadanieId) => {
-            try {
-              await window.electronAPI.pocztaAttachToTask(mail.id, zadanieId, mail.updatedAt);
-              setAttachModal(false);
-              notify.success(t.pocztaTaskAttached);
-              await reload();
-            } catch (err) {
-              if (isIpcError(err, 'pocztaConflict') || isIpcError(err, 'pocztaGone')) {
-                setAttachModal(false);
-                await reload();
-              }
-              notify.error(ipcErrorMessage(err, ''));
-            }
-          }}
-        />
-      )}
+      {podmodale}
     </div>
     {szczegolyOtwarte && tryb === 'panel' && (
       <aside className="poczta-panel" aria-label={t.pocztaDetailTitle}>
@@ -1465,7 +1507,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
 /* ------------------------------ AI card ------------------------------ */
 
 /** What the AI made of the mail: the problem in a sentence, how sure it is, and what kind of matter it is. */
-const AiCard: React.FC<{
+export const AiCard: React.FC<{
   t: T;
   mail: PocztaWiadomoscSzczegoly;
   prywatna: boolean;
@@ -1553,7 +1595,7 @@ const MAIL_CSP =
 const MAIL_FRAME_STYLE =
   '<style>body{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1c1c1e;background:#fff;margin:12px;word-wrap:break-word}img{max-width:100%;height:auto}table{max-width:100%}a{color:#0a58ca}</style>';
 
-const MailBody: React.FC<{ t: T; mail: PocztaWiadomoscSzczegoly; zrodloDostepne: boolean }> = ({ t, mail, zrodloDostepne }) => {
+export const MailBody: React.FC<{ t: T; mail: PocztaWiadomoscSzczegoly; zrodloDostepne: boolean }> = ({ t, mail, zrodloDostepne }) => {
   const notify = useNotify();
   // Keyed by `mail.id` where it is used: a new mail starts with a fresh state.
   const [original, setOriginal] = useState<PocztaOryginalWynik | 'loading' | null>(null);

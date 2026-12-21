@@ -86,7 +86,6 @@ const IPC_CHANNELS = {
   SET_CONTRACTOR_SORT_ORDER: 'settings:set-contractor-sort-order',
   SET_SIDEBAR_COLLAPSED: 'settings:set-sidebar-collapsed',
   SET_SIDEBAR_ORDER: 'settings:set-sidebar-order',
-  SET_BOOKINGS_COLLAPSED: 'settings:set-bookings-collapsed',
   SET_BOOKINGS_TILE_ORDER: 'settings:set-bookings-tile-order',
   SET_BOOKINGS_MONTH: 'settings:set-bookings-month',
   SET_CALENDAR_HOVER_CARD: 'settings:set-calendar-hover-card',
@@ -186,6 +185,8 @@ const IPC_CHANNELS = {
   ZEBRANIA_WSPOLNOTA_SET: 'zebrania:wspolnota-set',
   ZEBRANIA_USTAWIENIA_GET: 'zebrania:ustawienia-get',
   ZEBRANIA_USTAWIENIA_SET: 'zebrania:ustawienia-set',
+  PULPIT_USTAWIENIA_GET: 'pulpit:ustawienia-get',
+  PULPIT_USTAWIENIA_SET: 'pulpit:ustawienia-set',
   ZEBRANIA_DOKUMENT_EXPORT: 'zebrania:dokument-export',
   SPRAWOZDANIA_IMPORT: 'sprawozdania:import',
   SPRAWOZDANIE_DELETE: 'sprawozdania:delete',
@@ -584,8 +585,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.SET_SIDEBAR_COLLAPSED, collapsed),
   setSidebarOrder: (order: string[] | null) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_SIDEBAR_ORDER, order),
-  setBookingsCollapsed: (collapsed: boolean) =>
-    ipcRenderer.invoke(IPC_CHANNELS.SET_BOOKINGS_COLLAPSED, collapsed),
   setBookingsTileOrder: (order: string[] | null) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_BOOKINGS_TILE_ORDER, order),
   setBookingsMonth: (monthKey: string) => ipcRenderer.invoke(IPC_CHANNELS.SET_BOOKINGS_MONTH, monthKey),
@@ -831,6 +830,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.ZEBRANIA_WSPOLNOTA_SET, adresNazwa, patch),
   getZebraniaUstawienia: () => ipcRenderer.invoke(IPC_CHANNELS.ZEBRANIA_USTAWIENIA_GET),
   setZebraniaUstawienia: (value: unknown) => ipcRenderer.invoke(IPC_CHANNELS.ZEBRANIA_USTAWIENIA_SET, value),
+  getPulpitUstawienia: () => ipcRenderer.invoke(IPC_CHANNELS.PULPIT_USTAWIENIA_GET),
+  setPulpitUstawienia: (zmiana: unknown) => ipcRenderer.invoke(IPC_CHANNELS.PULPIT_USTAWIENIA_SET, zmiana),
   exportZebranieDokument: (request: unknown) => ipcRenderer.invoke(IPC_CHANNELS.ZEBRANIA_DOKUMENT_EXPORT, request),
   // Sprawozdania
   importSprawozdania: () => ipcRenderer.invoke(IPC_CHANNELS.SPRAWOZDANIA_IMPORT),

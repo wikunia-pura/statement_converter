@@ -10,7 +10,7 @@ export const SLOWNIK: PomocModul = {
       id: 'ksiegowosc',
       tytul: 'Księgowość i systemy biura',
       tresc: `
-- **DOM** — program księgowy biura, do którego trafiają pliki z Konwertera. „Zaksięgowane w DOM” na Pulpicie = ktoś wczytał plik do DOM-u i zaznaczył to w aplikacji.
+- **DOM** — program księgowy biura, do którego trafiają pliki z Konwertera. „Zaksięgowane w DOM” w Księgowaniach = ktoś wczytał plik do DOM-u i zaznaczył to w aplikacji.
 - **vDom** — program, z którego pochodzą sprawozdania finansowe wspólnot (Excel); numer wspólnoty z vDom (nr wsp.) łączy sprawozdanie z planem gospodarczym.
 - **IMPEX** — folder (Ustawienia → Foldery), do którego trafiają pliki TXT z odczytów liczników, gotowe do wczytania do systemu.
 - **SWRK** — indywidualne rachunki wirtualne mieszkańców; wpłaty na nie rozlicza moduł „Scalanie wpłat”, nie Konwerter.
@@ -43,11 +43,12 @@ export const SLOWNIK: PomocModul = {
       id: 'aplikacja',
       tytul: 'Pojęcia z samej aplikacji',
       tresc: `
-- **Pulpit** — zakładka „Księgowania” w Konwerterze: lista wspólnot na wybrany miesiąc ze stanem pracy (szare kółko, zielone, błąd…). Pełne znaczenie oznaczeń: moduł „Pulpit”.
+- **Pulpit** — pierwszy ekran: liczniki, „Wymaga uwagi”, powiadomienia i widżety (moduł „Pulpit — dashboard”).
+- **Księgowania** — zakładka „Księgowania” w menu Księgowania (dawniej Konwerter): lista wspólnot na wybrany miesiąc ze stanem pracy (szare kółko, zielone, błąd…). Dawniej nazywana Pulpitem. Pełne znaczenie oznaczeń: moduł „Księgowania (lista wspólnot w miesiącu)”.
 - **Przegląd transakcji** — ekran, na którym akceptujesz lub poprawiasz wstrzymane wpłaty przed wygenerowaniem pliku. Strażniki (np. ucięte pole, sklejona nazwa) wstrzymują transakcję do przeglądu.
 - **Nieksięgowalna** — wspólnota oznaczona na jeden miesiąc jako „nic do księgowania” (np. bank nie przysłał wyciągu).
 - **Niepełny miesiąc** — pliki wspólnoty nie pokrywają wszystkich dni miesiąca.
-- **Priorytet** — kolejka wspólnot do zrobienia najpierw (z notatką). **Uwaga** — notatka przy wspólnocie na Pulpicie, otwarta do rozwiązania; w uwagach i priorytetach można oznaczać osoby znakiem @.
+- **Priorytet** — kolejka wspólnot do zrobienia najpierw (z notatką). **Uwaga** — notatka przy wspólnocie w Księgowaniach, otwarta do rozwiązania; w uwagach i priorytetach można oznaczać osoby znakiem @.
 - **Kto księguje** — przypisanie osoby do wspólnoty na dany miesiąc.
 - **Reguła lokalu** — fraza z opisu przelewu przypisana do lokalu wspólnoty (Adresy).
 - **Pan Funky** — ten asystent. **Baza wiedzy** — opisy modułów, z których korzysta.

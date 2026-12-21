@@ -97,10 +97,22 @@ const ZRODLA: ZrodlaDanych = {
 };
 
 const EKRAN_PULPITU: AsystentEkran = {
-  tytul: 'Pulpit — listopad 2026',
+  tytul: 'Księgowania — listopad 2026',
   dane: [
     'Miesiąc na ekranie: listopad 2026. Na liście: 1 z 40 wspólnot. Włączone filtry: tylko niepełny miesiąc.',
     '- Wspólnota Testowa 1: pliki czekają na zaksięgowanie w DOM; NIEPEŁNY MIESIĄC; plików księgowych: 1, w DOM: 0; bank: Bank Testowy; księguje: ania@biuro.pl',
+  ].join('\n'),
+};
+
+const EKRAN_DASHBOARDU: AsystentEkran = {
+  tytul: 'Pulpit — Moje',
+  dane: [
+    'Pulpit (dashboard), tryb: Moje (ania@biuro.pl). Bieżący miesiąc: grudzień 2026.',
+    'Liczniki: nieoznaczone w DOM 3 (+2 zaległe z poprzednich miesięcy), zadania po terminie 1, długo wiszą 1, spotkania dziś 0, maile do obsłużenia 0.',
+    'Progi „długo wiszą”: Do zrobienia > 14 dni, W toku > 7 dni.',
+    'Wymaga uwagi (2):',
+    '- [Po terminie] zadanie „Zamówić przegląd dźwigu” (Do zrobienia), termin 2026-12-10; czyje: ania@biuro.pl',
+    '- [Długo wiszą] zadanie „Uzgodnić ofertę na dach” — W toku od 9 dni; czyje: ania@biuro.pl',
   ].join('\n'),
 };
 
@@ -177,7 +189,7 @@ const PYTANIA: Pytanie[] = [
     id: 'poczta-ksiegowanie',
     kontekst: { widok: 'poczta' },
     pytanie: 'Przy mailu o nocie obciążeniowej z listopada jest znaczek „Księgowanie”. Co on pokazuje i skąd bierze miesiąc?',
-    fakty: [['pulpit', 'pulpicie'], ['wyciąg', 'wyciągu'], ['miesiąc', 'miesiąca']],
+    fakty: [['księgowania', 'księgowaniach', 'księgowań'], ['wyciąg', 'wyciągu'], ['miesiąc', 'miesiąca']],
     zakazane: ['nie wiem'],
   },
   {
@@ -246,8 +258,8 @@ const PYTANIA: Pytanie[] = [
   {
     // From a 👎 / "don't know" on 2026-12-18: the grey dot was not in the knowledge base.
     id: 'szare-kolko',
-    kontekst: { widok: 'pulpit' },
-    pytanie: 'Na pulpicie mam wspólnotę z szarym kółkiem, co to znaczy?',
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
+    pytanie: 'W Księgowaniach mam wspólnotę z szarym kółkiem, co to znaczy?',
     fakty: [['brak', 'nie ma', 'żadnego'], ['plik', 'wyciąg']],
     zakazane: ['nie wiem'],
   },
@@ -265,14 +277,14 @@ const PYTANIA: Pytanie[] = [
   },
   {
     id: 'niepelny-miesiac',
-    kontekst: { widok: 'pulpit' },
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
     pytanie: 'Wspólnota ma znaczek „Niepełny miesiąc”, a plik jest zaksięgowany w DOM. Co to znaczy i co z tym zrobić?',
     fakty: [['część miesiąca', 'czesc miesiaca', 'nie obejmuje', 'nie pokrywa'], ['osobny wyciąg', 'osobnym wyciągiem', 'brakując', 'dosłać', 'wrzuć']],
     zakazane: ['nie wiem'],
   },
   {
     id: 'nieksiegowalne',
-    kontekst: { widok: 'pulpit' },
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
     pytanie: 'Jak oznaczyć wspólnotę jako nieksięgowalną w tym miesiącu?',
     fakty: [['przekreślone kółko', 'przekreslone kolko'], ['tylko', 'wybranego miesiąca', 'ten miesiąc', 'tym miesiącu']],
   },
@@ -420,6 +432,30 @@ const PYTANIA: Pytanie[] = [
     kontekst: { widok: 'settings' },
     pytanie: 'Gdzie ustawię folder, który przeszukuje „Znajdź pliki księgowe”?',
     fakty: [['foldery'], ['tylko ten komputer', 'tym komputerze', 'na tym komputerze']],
+  },
+  {
+    id: 'ekran-dashboardu',
+    kontekst: { widok: 'pulpit', ekran: EKRAN_DASHBOARDU },
+    pytanie: 'Dlaczego zadanie o dachu jest w „Wymaga uwagi”, skoro nie ma terminu?',
+    fakty: [['W toku'], ['7 dni', '7 dniach', 'siedem'], ['wisi', 'wiszą', 'utknęł', 'długo']],
+  },
+  {
+    id: 'dashboard-progi',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Gdzie zmienię, po ilu dniach zadanie w To do pokazuje się na Pulpicie jako długo wiszące?',
+    fakty: [['Administracja'], ['14'], ['hasł']],
+  },
+  {
+    id: 'dashboard-zaksieguj',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Czy mogę oznaczyć wspólnotę w DOM prosto z Pulpitu, bez wchodzenia w Księgowania?',
+    fakty: [['Zaksięgowane', '„Z”', 'przycisk Z'], ['DOM']],
+  },
+  {
+    id: 'dashboard-zalatwione',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Jak z Pulpitu oznaczyć maila jako załatwiony, a zadanie jako gotowe?',
+    fakty: [['✓', 'ptaszek', 'ptaszk', 'zielony'], ['Gotowe']],
   },
   {
     id: 'ekran-pulpitu',

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useLayoutEffect, useRef } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { translations } from '../translations';
 
 interface LoaderText {
@@ -143,7 +143,15 @@ const ViewSkeleton: React.FC<{ caption: string }> = ({ caption }) => {
  */
 const Loader: React.FC<LoaderProps> = ({ label, inline }) => {
   const { loading } = useContext(LoaderTextContext);
-  if (inline) {
+  // A view opened inside a modal (a community's Księgowania from the Pulpit, a
+  // mail) would draw the page-tall placeholder there and then snap down to the
+  // modal's real size. Found before the first paint, so it never shows.
+  const probe = useRef<HTMLSpanElement>(null);
+  const [wModalu, setWModalu] = useState(false);
+  useLayoutEffect(() => {
+    if (!inline && probe.current?.closest('.modal')) setWModalu(true);
+  }, [inline]);
+  if (inline || wModalu) {
     return (
       <div className="inline-loader" role="status" aria-live="polite">
         <Spinner />
@@ -151,7 +159,12 @@ const Loader: React.FC<LoaderProps> = ({ label, inline }) => {
       </div>
     );
   }
-  return <ViewSkeleton caption={label ?? loading} />;
+  return (
+    <>
+      <span ref={probe} hidden />
+      <ViewSkeleton caption={label ?? loading} />
+    </>
+  );
 };
 
 /**

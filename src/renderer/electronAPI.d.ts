@@ -18,6 +18,7 @@ import type { PitDane, PodatekPit } from '../shared/podatki-pit';
 import type { PodatekZusPlatnik, PodatekZusRozliczenie, ZusPlatnikDane, ZusRozliczenieDane } from '../shared/podatki-zus';
 import type { ZusSrodowisko, ZusWysylka } from '../shared/zus-ewd';
 import type { PodatkiPitUpoResult, PodatkiZusPotwierdzeniaResult, PodatkiZusWyslijResult } from '../shared/types';
+import type { PulpitUstawienia } from '../shared/pulpit';
 import type { CitPrzegladPozycja } from '../shared/podatki-cit';
 import type {
   PodatkiPitExcelResult,
@@ -356,7 +357,6 @@ interface ElectronAPI {
   setSidebarCollapsed: (collapsed: boolean) => Promise<boolean>;
   /** The menu's order as view ids; null restores the default. */
   setSidebarOrder: (order: string[] | null) => Promise<boolean>;
-  setBookingsCollapsed: (collapsed: boolean) => Promise<boolean>;
   /** The dashboard's filter tiles as filter ids; null restores the default order. */
   setBookingsTileOrder: (order: string[] | null) => Promise<boolean>;
   /** Remember the month the Pulpit / Księgowania view is on (`YYYY-MM`). */
@@ -726,6 +726,10 @@ interface ElectronAPI {
   ) => Promise<boolean>;
   getZebraniaUstawienia: () => Promise<ZebraniaUstawienia>;
   setZebraniaUstawienia: (value: ZebraniaUstawienia) => Promise<boolean>;
+  /** The Pulpit's thresholds for stuck tasks — the team's defaults until an admin saves them. */
+  getPulpitUstawienia: () => Promise<PulpitUstawienia>;
+  /** Admin only (unlocked Administracja); returns the saved row. */
+  setPulpitUstawienia: (zmiana: { todoDni: number; inProgressDni: number }) => Promise<PulpitUstawienia>;
   /** Write a version's statement or plan to Downloads; the path of the file. */
   exportZebranieDokument: (request: ZebranieDokumentRequest) => Promise<{ filePath: string }>;
   /**

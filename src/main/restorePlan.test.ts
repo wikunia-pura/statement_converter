@@ -89,6 +89,29 @@ describe('planRestore', () => {
     expect(rows(plan, 'ksiegowania_pliki')!.map((r) => [r.adres_id, r.bank_id])).toEqual([[5, 1]]);
   });
 
+  it("keeps when a task entered its column, and the Pulpit's thresholds", () => {
+    const zadanie = { id: 3, tytul: 'x', status: 'in_progress', createdAt: T, updatedAt: '2026-02-01T00:00:00.000Z' };
+    const plan = DatabaseService.planRestore(
+      backup({
+        zadania: [zadanie, { ...zadanie, id: 4, statusOd: '2026-01-15T00:00:00.000Z' }],
+        pulpitUstawienia: { todoDni: 21, inProgressDni: 999, updatedAt: T, updatedBy: 'admin@example.pl' },
+      }),
+      NO_LOOKUPS,
+    );
+    // A backup written before `status_od` existed: the last change is the best that is known.
+    expect(rows(plan, 'zadania')!.map((r) => [r.id, r.status_od])).toEqual([
+      [3, '2026-02-01T00:00:00.000Z'],
+      [4, '2026-01-15T00:00:00.000Z'],
+    ]);
+    // A threshold out of range falls back to its default.
+    expect(rows(plan, 'pulpit_ustawienia')).toEqual([
+      { id: 1, todo_dni: 21, in_progress_dni: 7, updated_at: T, updated_by: 'admin@example.pl' },
+    ]);
+    // Null = the defaults were in use: the row goes. Absent = an older backup: the table is left alone.
+    expect(rows(DatabaseService.planRestore(backup({ pulpitUstawienia: null }), NO_LOOKUPS), 'pulpit_ustawienia')).toEqual([]);
+    expect(tablesOf(DatabaseService.planRestore(backup({}), NO_LOOKUPS))).not.toContain('pulpit_ustawienia');
+  });
+
   it('drops a link the backup cannot back, and gives a meeting one entry at most', () => {
     const zadanie = { id: 3, tytul: 'x', status: 'todo', spotkanieId: 40, createdAt: T, updatedAt: T };
     const withoutMeetings = DatabaseService.planRestore(backup({ zadania: [zadanie] }), NO_LOOKUPS);
@@ -515,6 +538,7 @@ describe('planRestore', () => {
           { id: 3, autorEmail: 'a@example.pl', model: 'claude-haiku-5-5', inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, kosztUsd: 0.1, createdAt: T },
         ],
         asystentUstawienia: { limitUsd: 20, model: 'claude-haiku-5-5', updatedAt: T, updatedBy: 'a' },
+        pulpitUstawienia: { todoDni: 14, inProgressDni: 7, updatedAt: T, updatedBy: 'a' },
         ksiegowaniaNieksiegowalne: [{ id: 1, monthKey: '2026-01', adresNazwa: 'Lipowa 1', createdBy: 'a', createdAt: T }],
         podatkiZus: [{ id: 1, nip: '1234563218', dane: {}, createdAt: T, createdBy: 'a', updatedAt: T, updatedBy: 'a' }],
         podatkiZusRozliczenia: [
@@ -539,6 +563,7 @@ describe('planRestore', () => {
     for (const t of [
       'adresy', 'pozwy_sadowe', 'pozwy_stawki', 'archiwum_pliki', 'adresy_dokumenty', 'asystent_rozmowy', 'asystent_wiadomosci',
       'asystent_ustawienia', 'ksiegowania_nieksiegowalne', 'podatki_zus', 'podatki_zus_rozliczenia', 'podatki_zus_wysylki',
+      'pulpit_ustawienia',
     ]) {
       expect(checked.has(t), `${t} was not compared with its SQL`).toBe(true);
     }

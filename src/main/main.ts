@@ -6,7 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import { pathToFileURL } from 'url';
 import { spawn } from 'child_process';
-import { isConversionCancelled } from '../shared/conversion-cancel';
+import { ConversionCancelledError, isConversionCancelled } from '../shared/conversion-cancel';
 import DatabaseService from './database';
 import { registerPocztaIpc, uruchomSkaner, utworzSkaner } from './pocztaIpc';
 import ConverterRegistry, { setDatabaseInstance } from './converterRegistry';
@@ -2035,6 +2035,9 @@ function setupIpcHandlers() {
     },
   );
 
+  /** Statements converted from their cloud copy this session: pinned path → downloaded copy. */
+  const cloudStatementCopies = new Map<string, string>();
+
   /**
    * Write a conversion to the history log and to the dashboard's record, with
    * the month the STATEMENT covers — read from its transactions, the way the
@@ -2058,11 +2061,15 @@ function setupIpcHandlers() {
     let periodFrom: string | null = null;
     let periodTo: string | null = null;
     let inputHash: string | null = null;
-    if (data.inputPath && fs.existsSync(data.inputPath)) {
+    // A statement converted from its cloud copy is read there: the history still
+    // records the path the Pulpit pinned.
+    const source =
+      data.inputPath && !fs.existsSync(data.inputPath) ? cloudStatementCopies.get(data.inputPath) : data.inputPath;
+    if (source && fs.existsSync(source)) {
       // Labels for the dashboard — never fail a conversion over either.
       if (converterId) {
         try {
-          const period = await statementPeriodOf(converterId, data.inputPath);
+          const period = await statementPeriodOf(converterId, source);
           monthKey = period?.monthKey ?? null;
           periodFrom = period?.from ?? null;
           periodTo = period?.to ?? null;
@@ -2071,7 +2078,7 @@ function setupIpcHandlers() {
         }
       }
       try {
-        inputHash = await sha1(data.inputPath);
+        inputHash = await sha1(source);
       } catch {
         inputHash = null;
       }
@@ -2105,6 +2112,30 @@ function setupIpcHandlers() {
     if (activeConversions.get(inputPath) === controller) activeConversions.delete(inputPath);
   };
 
+  /**
+   * Where a conversion reads its statement: undefined when the file is on this
+   * computer. One it does not have — the Pulpit's path to a file another
+   * computer scanned, a file moved or deleted since — is read from its cloud
+   * copy, downloaded the way "Otwórz" does (the window shows the progress).
+   * No copy, or a failed download, is a worded refusal; a download the person
+   * cancelled cancels the conversion.
+   */
+  const statementSource = async (inputPath: string, sender: Electron.WebContents): Promise<string | undefined> => {
+    if (fs.existsSync(inputPath)) return undefined;
+    const file = path.basename(inputPath);
+    const copy = await archiwum.otworzZChmury(inputPath, (zdarzenie) => {
+      if (!sender.isDestroyed()) sender.send('archiwum:pobieranie', zdarzenie);
+    });
+    if (!copy) throw new AppError('statementNotHere', { file });
+    if ('zgloszone' in copy) {
+      if (copy.zgloszone === 'anulowane') throw new ConversionCancelledError();
+      throw new AppError('statementCloudCopyFailed', { file });
+    }
+    log.info(`[CONVERT] statement read from its cloud copy: ${file}`);
+    cloudStatementCopies.set(inputPath, copy.sciezka);
+    return copy.sciezka;
+  };
+
   ipcMain.handle(IPC_CHANNELS.CANCEL_CONVERSION, async (_, inputPath: string) => {
     const controller = activeConversions.get(inputPath);
     if (!controller) return false;
@@ -2115,7 +2146,7 @@ function setupIpcHandlers() {
 
   ipcMain.handle(
     IPC_CHANNELS.CONVERT_FILE,
-    async (_, inputPath: string, bankId: number, fileName: string, adresId?: number | null, accountTypeId?: number | null) => {
+    async (event, inputPath: string, bankId: number, fileName: string, adresId?: number | null, accountTypeId?: number | null) => {
       const controller = startConversion(inputPath);
       try {
         // Nothing here works without a session: the bank, address and
@@ -2123,10 +2154,8 @@ function setupIpcHandlers() {
         // used to come back empty and surface as "Bank not found".
         await authService.requireSession();
 
-        // Validate input file exists
-        if (!fs.existsSync(inputPath)) {
-          throw new Error('Input file not found');
-        }
+        // Not on this computer: read from its cloud copy.
+        const readFrom = await statementSource(inputPath, event.sender);
 
         const bank = await database.getBankById(bankId);
         if (!bank) {
@@ -2172,7 +2201,8 @@ function setupIpcHandlers() {
           bank.name,
           undefined,
           accountConfig,
-          controller.signal
+          controller.signal,
+          readFrom
         );
 
         // Check if review is needed
@@ -2318,9 +2348,8 @@ function setupIpcHandlers() {
         // used to come back empty and surface as "Bank not found".
         await authService.requireSession();
 
-        if (!fs.existsSync(inputPath)) {
-          throw new Error('Input file not found');
-        }
+        // Not on this computer: read from its cloud copy.
+        const readFrom = await statementSource(inputPath, event.sender);
 
         const bank = await database.getBankById(bankId);
         if (!bank) {
@@ -2366,7 +2395,8 @@ function setupIpcHandlers() {
             bank.name,
             onProgress,
             accountConfig,
-            controller.signal
+            controller.signal,
+            readFrom
           );
 
           // Check if review is needed
@@ -2424,7 +2454,8 @@ function setupIpcHandlers() {
               bank.name,
               onProgress,
               accountConfig,
-              controller.signal
+              controller.signal,
+              readFrom
             );
 
             // Check if review is needed

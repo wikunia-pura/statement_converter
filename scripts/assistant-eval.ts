@@ -162,6 +162,12 @@ const EKRAN_PRZEGLADU: AsystentEkran = {
 
 const PYTANIA: Pytanie[] = [
   {
+    id: 'konwersja-wyciag-z-innego-komputera',
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
+    pytanie: 'Wyciąg skanował kolega na swoim komputerze. Czy przekonwertuję go u siebie z Księgowań?',
+    fakty: [['chmur'], ['tak', 'pobier']],
+  },
+  {
     id: 'adresy-import-excel',
     kontekst: { widok: 'adresy' },
     pytanie: 'Czy mogę zaimportować listę wspólnot z Excela?',

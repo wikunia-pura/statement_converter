@@ -1244,8 +1244,15 @@ class ConverterRegistry {
     onProgress?: ConversionProgressCallback,
     accountConfig?: { bankAccountSymbol: string; apartmentPrefix: string },
     /** Aborted by "Anuluj": the converter stops and nothing is written. */
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /**
+     * Where the statement is read from, when not at `inputPath`: the cloud copy
+     * of a file this computer does not have. `inputPath` stays the statement's
+     * identity — the review keeps it and the history records it.
+     */
+    readFrom?: string
   ): Promise<ConvertResult> {
+    const source = readFrom ?? inputPath;
     // Persistent extraction cache lives in userData so it survives across runs.
     // Only used by AI-enabled conversions; non-AI flows don't write to it.
     const cachePath = useAI
@@ -1256,7 +1263,7 @@ class ConverterRegistry {
       try {
         // Reuse the non-AI result computed during analyzeWithoutAI for this file
         // (only valid for non-AI conversions; the AI path recomputes).
-        const memoKey = useAI ? null : await this.fileMemoKey(converterId, inputPath, adresId);
+        const memoKey = useAI ? null : await this.fileMemoKey(converterId, source, adresId);
         const bank = bankOf(converterId);
         let provider: 'none' | 'anthropic' | 'openai' = 'none';
         let apiKey = '';
@@ -1289,7 +1296,7 @@ class ConverterRegistry {
           cachePath,
         });
 
-        const content = bank.read(inputPath);
+        const content = bank.read(source);
         const result = await this.convertReusingMemo(memoKey, () => converter.convert(content, { onProgress, signal }));
 
         let output = conversionPreview(bank, result, language);

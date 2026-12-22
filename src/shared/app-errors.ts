@@ -172,6 +172,14 @@ export const APP_ERRORS = {
   },
 
   // ---------------- Converter ----------------
+  statementNotHere: {
+    pl: 'Wyciągu „{file}” nie ma na tym komputerze ani w chmurze — zeskanowano go na innym komputerze albo przeniesiono lub usunięto, zanim trafił do chmury. Przekonwertuj go na komputerze, na którym jest, albo skopiuj go do folderu wyciągów i spróbuj ponownie.',
+    en: 'The statement “{file}” is neither on this computer nor in the cloud — it was scanned on another computer, or moved or deleted before it reached the cloud. Convert it on the computer that has it, or copy it into the statements folder and try again.',
+  },
+  statementCloudCopyFailed: {
+    pl: 'Wyciągu „{file}” nie ma na tym komputerze, a jego kopii z chmury nie udało się pobrać. Sprawdź internet i spróbuj ponownie.',
+    en: 'The statement “{file}” is not on this computer, and its cloud copy could not be downloaded. Check the internet connection and try again.',
+  },
   converterNotFound: {
     pl: "Konwerter '{converter}' nie został znaleziony. Bank: '{bank}'. Dostępne konwertery: {available}",
     en: "Converter '{converter}' was not found. Bank: '{bank}'. Available converters: {available}",

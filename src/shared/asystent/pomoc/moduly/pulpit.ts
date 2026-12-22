@@ -137,7 +137,7 @@ Kliknij awatar (albo puste kółko) przy wspólnocie: „Przypisz do mnie”, �
       id: 'otwieranie-plikow',
       tytul: 'Otwieranie plików z Księgowań',
       tresc: `
-Pliki otwierają się z dysku komputera, na którym powstały; jeśli ich tam nie ma, aplikacja pobiera kopię z chmury. Plik księgowy zapisuje się w „Folderze wyjściowym” komputera, który robił konwersję (Ustawienia → Foldery) — żeby otwierał się wszystkim, ustaw ten folder na dysku wspólnym. Stan Pulpitu (pliki księgowe, oznaczenia DOM) jest zapisany osobno od historii konwersji — „Wyczyść historię” go nie kasuje.`,
+Pliki otwierają się z dysku komputera, na którym powstały; jeśli ich tam nie ma, aplikacja pobiera kopię z chmury. Tak samo konwersja wyciągu z Księgowań: gdy wyciąg zeskanowano na innym komputerze, aplikacja pobiera jego kopię z chmury i konwertuje ją (historia zapisuje oryginalną ścieżkę). Komunikat „Wyciągu … nie ma na tym komputerze ani w chmurze” znaczy, że tamten komputer nie zdążył wysłać pliku do chmury albo plik przeniesiono lub usunięto — trzeba przekonwertować go na komputerze, na którym jest, albo skopiować do folderu wyciągów. Plik księgowy zapisuje się w „Folderze wyjściowym” komputera, który robił konwersję (Ustawienia → Foldery) — żeby otwierał się wszystkim, ustaw ten folder na dysku wspólnym. Stan Pulpitu (pliki księgowe, oznaczenia DOM) jest zapisany osobno od historii konwersji — „Wyczyść historię” go nie kasuje.`,
     },
   ],
 };

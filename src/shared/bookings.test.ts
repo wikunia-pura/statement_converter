@@ -7,15 +7,18 @@ import {
   groupByAddress,
   hasCommunityNotes,
   leavesMonthUncovered,
+  accountMonthState,
   manualMarkOf,
   matchesBankFilter,
   priorConversionsOf,
   sectionOf,
   sortGroups,
+  statementCoverage,
   statusSectionOf,
   toBookingRows,
 } from './bookings';
 import { Adres, Bank, ConversionHistory, KsiegowanieUwaga, KsiegowaniePlik, KsiegowaniePriorytet } from './types';
+import type { StatementFacts } from './statement-facts';
 
 const MONTH = '2026-11';
 
@@ -336,10 +339,28 @@ describe('leavesMonthUncovered', () => {
   it('a statement through the whole month covers it', () => {
     expect(leavesMonthUncovered(m, [{ from: '2026-12-01', to: '2026-12-31' }])).toBe(false);
   });
-  it('lets the first and last banking day be a few days off the edges', () => {
-    // 1 Jan on a holiday: the first transaction on the 4th, three days short.
+  it('lets a statement skip only the weekends and holidays at the edges', () => {
+    // 1 Jan a holiday, 2–3 Jan a weekend; 30–31 Jan a weekend.
     expect(leavesMonthUncovered('2027-01', [{ from: '2027-01-04', to: '2027-01-29' }])).toBe(false);
-    expect(leavesMonthUncovered(m, [{ from: '2026-12-02', to: '2026-12-29' }])).toBe(false);
+    // 2 Dec is a Wednesday: one banking day short is a hole (a wrong day picked in the export form).
+    expect(leavesMonthUncovered(m, [{ from: '2026-12-02', to: '2026-12-31' }])).toBe(true);
+    // 24–27 Dec are Christmas Eve, Christmas and a weekend, but 28–31 Dec are banking days.
+    expect(leavesMonthUncovered(m, [{ from: '2026-12-01', to: '2026-12-23' }])).toBe(true);
+  });
+  it('a strict range (BOŚ export) may not leave out even a weekend', () => {
+    expect(leavesMonthUncovered('2027-01', [{ from: '2027-01-04', to: '2027-01-31', strict: true }])).toBe(true);
+    expect(leavesMonthUncovered('2027-01', [{ from: '2027-01-01', to: '2027-01-31', strict: true }])).toBe(false);
+  });
+  it('a balance that does not carry on from the previous statement leaves the month partial', () => {
+    expect(
+      leavesMonthUncovered(m, [
+        {
+          from: '2026-12-01',
+          to: '2026-12-31',
+          note: { kind: 'chain-broken', opening: 100, previousClosing: 50, previousTo: '2026-11-30' },
+        },
+      ]),
+    ).toBe(true);
   });
   it('flags a statement that stops mid-month', () => {
     expect(leavesMonthUncovered(m, [{ from: '2026-12-01', to: '2026-12-17' }])).toBe(true);
@@ -373,23 +394,44 @@ describe('partial months on the group', () => {
     periodTo: to,
   });
 
+  // The period as the statement file declares it (PKO BP: :60F:/:62F:).
+  const declared = (entry: ConversionHistory, from: string, to: string): ConversionHistory => ({
+    ...entry,
+    statementFacts: { converter: 'pko_mt940', account: null, from, to, opening: null, closing: null, number: null },
+  });
+
   it('flags a community whose posted statement stops short of the month, and only that one', () => {
     const groups = groupsFor(adresy, [
-      posted(1, '2026-11-01', '2026-11-17', 'Alfa_Eksploatacja_20261118_100000.txt'),
-      posted(2, '2026-11-01', '2026-11-30', 'Beta_Eksploatacja_20261118_100000.txt'),
+      declared(posted(1, '2026-11-02', '2026-11-17', 'Alfa_Eksploatacja_20261118_100000.txt'), '2026-11-02', '2026-11-17'),
+      declared(posted(2, '2026-11-05', '2026-11-27', 'Beta_Eksploatacja_20261118_100000.txt'), '2026-11-02', '2026-11-30'),
       posted(3, null, null, 'Gamma_Eksploatacja_20261118_100000.txt'),
     ]);
     expect(byName(groups, 'Alfa').partial).toBe(true);
     expect(byName(groups, 'Alfa').partialConversionIds.size).toBe(1);
+    // The file covers the month; its operations' quiet days do not matter.
     expect(byName(groups, 'Beta').partial).toBe(false);
     // Nothing known about the days: never flagged on a guess.
     expect(byName(groups, 'Gamma').partial).toBe(false);
+    expect(byName(groups, 'Gamma').unconfirmed).toBe(false);
+  });
+
+  it('days only from the operations are "unconfirmed", never "partial"', () => {
+    const groups = groupsFor(adresy, [
+      posted(1, '2026-11-02', '2026-11-17', 'Alfa_Eksploatacja_20261118_100000.txt'),
+      posted(2, '2026-11-02', '2026-11-30', 'Beta_Eksploatacja_20261201_100000.txt'),
+    ]);
+    const alfa = byName(groups, 'Alfa');
+    expect(alfa.partial).toBe(false);
+    expect(alfa.unconfirmed).toBe(true);
+    expect(alfa.unconfirmedConversionIds.size).toBe(1);
+    // Operations on every banking day of the month leave nothing to doubt.
+    expect(byName(groups, 'Beta').unconfirmed).toBe(false);
   });
 
   it('two accounts are judged apart: a full one does not cover for a short one', () => {
     const groups = groupsFor(adresy, [
-      posted(1, '2026-11-01', '2026-11-30', 'Alfa_Eksploatacja_20261118_100000.txt'),
-      posted(1, '2026-11-01', '2026-11-10', 'Alfa_Remontowe_20261118_100000.txt'),
+      declared(posted(1, '2026-11-01', '2026-11-30', 'Alfa_Eksploatacja_20261118_100000.txt'), '2026-11-02', '2026-11-30'),
+      declared(posted(1, '2026-11-01', '2026-11-10', 'Alfa_Remontowe_20261118_100000.txt'), '2026-11-02', '2026-11-10'),
     ]);
     expect(byName(groups, 'Alfa').partial).toBe(true);
     expect(byName(groups, 'Alfa').partialConversionIds.size).toBe(1);
@@ -397,16 +439,230 @@ describe('partial months on the group', () => {
 
   it('halves of one account that join up are a full month', () => {
     const groups = groupsFor(adresy, [
-      posted(1, '2026-11-01', '2026-11-15', 'Alfa_Eksploatacja_20261116_100000.txt'),
-      posted(1, '2026-11-16', '2026-11-30', 'Alfa_Eksploatacja_20261201_100000.txt'),
+      declared(posted(1, '2026-11-01', '2026-11-15', 'Alfa_Eksploatacja_20261116_100000.txt'), '2026-11-01', '2026-11-15'),
+      declared(posted(1, '2026-11-16', '2026-11-30', 'Alfa_Eksploatacja_20261201_100000.txt'), '2026-11-16', '2026-11-30'),
     ]);
     expect(byName(groups, 'Alfa').partial).toBe(false);
+    expect(byName(groups, 'Alfa').unconfirmed).toBe(false);
+  });
+
+  const ACCOUNT = '11222233334444555566667777';
+  const ingFacts = (to: string, opening: number | null, closing: number | null, number: string | null = null): StatementFacts => ({
+    converter: 'ing',
+    account: ACCOUNT,
+    from: null,
+    to,
+    opening,
+    closing,
+    number,
+  });
+  const withFacts = (entry: ConversionHistory, facts: StatementFacts): ConversionHistory => ({ ...entry, statementFacts: facts });
+
+  it('a full-month statement whose first operation came late is not partial when the balance carries on', () => {
+    const october = withFacts(
+      { ...posted(1, '2026-10-01', '2026-10-31', 'Alfa_Eksploatacja_20261102_100000.txt'), monthKey: '2026-10' },
+      ingFacts('2026-10-31', 1000, 5000),
+    );
+    const november = withFacts(posted(1, '2026-11-05', '2026-11-30', 'Alfa_Eksploatacja_20261201_100000.txt'), ingFacts('2026-11-30', 5000, 9000));
+    const group = byName(groupsFor(adresy, [october, november]), 'Alfa');
+    expect(group.partial).toBe(false);
+    expect(group.periodByConversionId.get(november.id)).toMatchObject({ from: '2026-11-01', to: '2026-11-30', note: null });
+  });
+
+  it('a balance that does not match the previous statement flags the month, with both balances', () => {
+    const october = withFacts(
+      { ...posted(1, '2026-10-01', '2026-10-31', 'Alfa_Eksploatacja_20261102_100000.txt'), monthKey: '2026-10' },
+      ingFacts('2026-10-31', 1000, 5000),
+    );
+    const november = withFacts(posted(1, '2026-11-02', '2026-11-30', 'Alfa_Eksploatacja_20261201_100000.txt'), ingFacts('2026-11-30', 4000, 9000));
+    const group = byName(groupsFor(adresy, [october, november]), 'Alfa');
+    expect(group.partial).toBe(true);
+    expect(group.periodByConversionId.get(november.id)?.note).toEqual({
+      kind: 'chain-broken',
+      opening: 4000,
+      previousClosing: 5000,
+      previousTo: '2026-10-31',
+    });
+  });
+
+  it('the first statement of an account: ING numbered by month starts on the 1st, otherwise on the first operation', () => {
+    const numbered = withFacts(posted(1, '2026-11-09', '2026-11-30', 'Alfa_Eksploatacja_20261201_100000.txt'), ingFacts('2026-11-30', 0, 10, '00011'));
+    expect(byName(groupsFor(adresy, [numbered]), 'Alfa').partial).toBe(false);
+    const unnumbered = withFacts(posted(2, '2026-11-09', '2026-11-30', 'Beta_Eksploatacja_20261201_100000.txt'), {
+      ...ingFacts('2026-11-30', 0, 10),
+      account: '9'.repeat(26),
+    });
+    const beta = byName(groupsFor(adresy, [unnumbered]), 'Beta');
+    expect(beta.partial).toBe(false);
+    expect(beta.unconfirmed).toBe(true);
+    expect(beta.periodByConversionId.get(unnumbered.id)?.note).toEqual({ kind: 'from-transactions' });
   });
 
   it('takes the days of the pinned statement when the record has none', () => {
     const plik = { ...statement(1, 'Alfa', null, 'ING'), periodFrom: '2026-11-01', periodTo: '2026-11-12' };
     const conv = { ...posted(1, null, null, 'Alfa_Eksploatacja_20261118_100000.txt'), fileName: plik.fileName, inputHash: plik.fileHash };
     const groups = groupsFor(adresy, [conv], [plik]);
-    expect(byName(groups, 'Alfa').partial).toBe(true);
+    expect(byName(groups, 'Alfa').unconfirmed).toBe(true);
+    expect(byName(groups, 'Alfa').periodByConversionId.get(conv.id)).toMatchObject({ from: '2026-11-01', to: '2026-11-12' });
+  });
+
+  it('prefers the pinned statement\'s facts, read under the name the bank gave the file', () => {
+    const plik = {
+      ...statement(1, 'Alfa', null, 'PKO BP'),
+      periodFrom: '2026-11-04',
+      periodTo: '2026-11-27',
+      statementFacts: { converter: 'pko_mt940', account: null, from: '2026-11-03', to: '2026-11-30', opening: 1, closing: 2, number: '1' },
+    };
+    const conv = declared(
+      { ...posted(1, null, null, 'Alfa_Eksploatacja_20261201_100000.txt'), fileName: plik.fileName, inputHash: plik.fileHash },
+      '2026-11-04',
+      '2026-11-27',
+    );
+    const group = byName(groupsFor(adresy, [conv], [plik]), 'Alfa');
+    expect(group.periodByConversionId.get(conv.id)).toMatchObject({ from: '2026-11-03', to: '2026-11-30', note: null });
+    // 2 November is a Monday: the export started a banking day late.
+    expect(group.partial).toBe(true);
+  });
+
+  it('a pinned statement read without a header does not hide the record\'s own facts', () => {
+    const plik = {
+      ...statement(1, 'Alfa', null, 'PKO BP'),
+      statementFacts: { converter: 'pko_mt940', account: null, from: null, to: null, opening: null, closing: null, number: null },
+    };
+    const conv = declared(
+      { ...posted(1, null, null, 'Alfa_Eksploatacja_20261201_100000.txt'), fileName: plik.fileName, inputHash: plik.fileHash },
+      '2026-11-02',
+      '2026-11-30',
+    );
+    const group = byName(groupsFor(adresy, [conv], [plik]), 'Alfa');
+    expect(group.periodByConversionId.get(conv.id)).toMatchObject({ from: '2026-11-02', to: '2026-11-30', note: null });
+    expect(group.partial).toBe(false);
+  });
+
+  it('statements of one account number cover the month together whatever their output was named', () => {
+    const onAccount = (entry: ConversionHistory, account: string | null, from: string, to: string): ConversionHistory => ({
+      ...entry,
+      statementFacts: { converter: 'pko_mt940', account, from, to, opening: null, closing: null, number: null },
+    });
+    const first = onAccount(posted(1, null, null, 'Alfa_Eksploatacja_2_20261113_100000.txt'), '111', '2026-11-02', '2026-11-12');
+    const later = onAccount(posted(1, null, null, 'Alfa_Eksploatacja_20261207_100000.txt'), '111', '2026-11-02', '2026-11-30');
+    // A middle report read without its number goes with the account its type was seen on.
+    const middle = posted(1, '2026-11-13', '2026-11-19', 'Alfa_Eksploatacja_2_20261120_100000.txt');
+    const alfa = byName(groupsFor(adresy, [first, middle, later]), 'Alfa');
+    expect(alfa.partial).toBe(false);
+    expect(alfa.unconfirmed).toBe(false);
+    // Two account numbers never cover each other's days.
+    const other = onAccount(posted(2, null, null, 'Beta_Eksploatacja_20261113_100000.txt'), '111', '2026-11-02', '2026-11-12');
+    const second = onAccount(posted(2, null, null, 'Beta_Eksploatacja_20261207_100000.txt'), '222', '2026-11-02', '2026-11-30');
+    expect(byName(groupsFor(adresy, [other, second]), 'Beta').partialConversionIds).toEqual(new Set([other.id]));
+  });
+});
+
+describe('accountMonthState', () => {
+  const m = '2026-11';
+  it('a hole the files prove is partial; one only the operations show is unconfirmed', () => {
+    expect(accountMonthState(m, [{ from: '2026-11-03', to: '2026-11-30', note: null }])).toBe('partial');
+    expect(accountMonthState(m, [{ from: '2026-11-03', to: '2026-11-30', note: { kind: 'from-transactions' } }])).toBe('unconfirmed');
+    expect(accountMonthState(m, [{ from: '2026-11-02', to: '2026-11-30', note: { kind: 'from-transactions' } }])).toBe('full');
+  });
+  it('an old conversion whose operations lie within a confirmed statement cannot excuse the days it leaves', () => {
+    expect(
+      accountMonthState(m, [
+        { from: '2026-11-02', to: '2026-11-10', note: null },
+        { from: '2026-11-03', to: '2026-11-08', note: { kind: 'from-transactions' } },
+      ]),
+    ).toBe('partial');
+    expect(
+      accountMonthState(m, [
+        { from: '2026-11-02', to: '2026-11-10', note: null },
+        { from: '2026-11-03', to: '2026-11-25', note: { kind: 'from-transactions' } },
+      ]),
+    ).toBe('unconfirmed');
+  });
+  it('a broken balance chain is partial even when the days look whole', () => {
+    expect(
+      accountMonthState(m, [
+        { from: '2026-11-01', to: '2026-11-30', note: { kind: 'chain-broken', opening: 1, previousClosing: 2, previousTo: '2026-10-31' } },
+      ]),
+    ).toBe('partial');
+  });
+});
+
+describe('statementCoverage', () => {
+  const tx = { from: '2026-11-09', to: '2026-11-27' };
+  const facts = (over: Partial<StatementFacts>): StatementFacts => ({
+    converter: 'ing',
+    account: '1'.repeat(26),
+    from: null,
+    to: '2026-11-30',
+    opening: 500,
+    closing: 900,
+    number: null,
+    ...over,
+  });
+
+  it('a file that states its period is taken at its word; BOŚ strictly', () => {
+    expect(statementCoverage(facts({ converter: 'bnp_xml', from: '2026-11-01' }), tx, [])).toEqual({
+      from: '2026-11-01',
+      to: '2026-11-30',
+      strict: false,
+      note: null,
+    });
+    expect(statementCoverage(facts({ converter: 'bos_xml', from: '2026-11-03' }), tx, [])?.strict).toBe(true);
+  });
+
+  it('the start is the day after a previous statement whose closing balance is this opening', () => {
+    expect(statementCoverage(facts({}), tx, [{ to: '2026-10-31', closing: 500 }])).toMatchObject({ from: '2026-11-01', note: null });
+    expect(statementCoverage(facts({ converter: 'pko_sa' }), tx, [{ to: '2026-11-15', closing: 500 }])).toMatchObject({
+      from: '2026-11-16',
+      note: null,
+    });
+  });
+
+  it('a previous statement two months back says nothing about the month between', () => {
+    expect(statementCoverage(facts({}), tx, [{ to: '2026-09-30', closing: 500 }])).toMatchObject({
+      from: '2026-11-09',
+      note: { kind: 'from-transactions' },
+    });
+  });
+
+  it('ING/Alior statement number N in month N starts on the 1st; PKO SA has no number to go by', () => {
+    expect(statementCoverage(facts({ converter: 'alior', number: '11' }), tx, [])).toMatchObject({ from: '2026-11-01', note: null });
+    expect(statementCoverage(facts({ number: '00010' }), tx, [])?.note).toEqual({ kind: 'from-transactions' });
+    expect(statementCoverage(facts({ converter: 'pko_sa' }), tx, [])?.note).toEqual({ kind: 'from-transactions' });
+  });
+
+  it('a start nobody knows — no previous statement, no operation dates — is unknown, not the last day', () => {
+    expect(statementCoverage(facts({ converter: 'pko_sa' }), null, [])).toBeNull();
+  });
+
+  it('PKO BP daily reports without the bank\'s name start where the previous statement ends, by its balance — the end is the last operation', () => {
+    const daily = facts({ converter: 'pko_mt940', to: '2026-11-27' });
+    expect(statementCoverage(daily, tx, [{ to: '2026-10-30', closing: 500 }])).toMatchObject({
+      from: '2026-10-31',
+      to: '2026-11-27',
+      note: { kind: 'end-from-transactions' },
+    });
+  });
+
+  it('a part of the month converted on its own does not break the chain an older statement carries on', () => {
+    // Latest first: 1–20.11 converted alone (closing 700), then October (closing 500 = this opening).
+    const previous = [
+      { to: '2026-11-20', closing: 700 },
+      { to: '2026-10-31', closing: 500 },
+    ];
+    expect(statementCoverage(facts({}), tx, previous)).toMatchObject({ from: '2026-11-01', note: null });
+    // None carries on: broken against the latest.
+    expect(statementCoverage(facts({ opening: 1 }), tx, previous)?.note).toEqual({
+      kind: 'chain-broken',
+      opening: 1,
+      previousClosing: 700,
+      previousTo: '2026-11-20',
+    });
+  });
+
+  it('without facts, the transactions — noted as such; without either, nothing', () => {
+    expect(statementCoverage(null, tx, [])).toEqual({ ...tx, strict: false, note: { kind: 'from-transactions' } });
+    expect(statementCoverage(null, null, [])).toBeNull();
   });
 });

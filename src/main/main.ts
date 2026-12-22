@@ -102,7 +102,18 @@ import { formatApartmentMappingLine, parseApartmentMappingLine } from '../shared
 import { extractPdfText } from '../shared/pdf-utils';
 import { sanitizeForFilename } from '../shared/outputPaths';
 import { extractAccountNumbersFromFile } from '../shared/account-extractor-node';
-import { resolveScanConflicts, scanStatementsFolder, sha1, statementPeriodOf } from './statementScanner';
+import {
+  resolveScanConflicts,
+  scanStatementsFolder,
+  sha1,
+  statementFactsOf,
+  statementFactsToStore,
+  statementPeriodOf,
+} from './statementScanner';
+import { noStatementFacts, type StatementFacts } from '../shared/statement-facts';
+import { kluczSciezki, kluczSkanu } from '../shared/archiwum';
+import { isSafeScanRelPath } from '../shared/statement-scan';
+import type { KsiegowaniePlik } from '../shared/types';
 import type { ScanStore } from './statementScanner';
 import type { ConversionHistory, ScanDecision } from '../shared/types';
 import { extractZaliczkiFromPdf } from './zaliczki/extractor';
@@ -2057,14 +2068,15 @@ function setupIpcHandlers() {
     converterId: string | null | undefined,
     data: Parameters<typeof database.addConversionHistory>[0],
   ): Promise<string | null> => {
-    let monthKey: string | null = null;
-    let periodFrom: string | null = null;
-    let periodTo: string | null = null;
-    let inputHash: string | null = null;
     // A statement converted from its cloud copy is read there: the history still
     // records the path the Pulpit pinned.
     const source =
       data.inputPath && !fs.existsSync(data.inputPath) ? cloudStatementCopies.get(data.inputPath) : data.inputPath;
+    let monthKey: string | null = null;
+    let periodFrom: string | null = null;
+    let periodTo: string | null = null;
+    let inputHash: string | null = null;
+    let statementFacts: StatementFacts | null = null;
     if (source && fs.existsSync(source)) {
       // Labels for the dashboard — never fail a conversion over either.
       if (converterId) {
@@ -2076,6 +2088,7 @@ function setupIpcHandlers() {
         } catch {
           monthKey = null;
         }
+        statementFacts = statementFactsOf(converterId, source);
       }
       try {
         inputHash = await sha1(source);
@@ -2084,7 +2097,9 @@ function setupIpcHandlers() {
       }
     }
     try {
-      const recordError = (await database.addConversionHistory({ ...data, monthKey, periodFrom, periodTo, inputHash })).error;
+      const recordError = (
+        await database.addConversionHistory({ ...data, monthKey, periodFrom, periodTo, inputHash, statementFacts })
+      ).error;
       // The statement, accounting file and preview to the cloud, in the background.
       if (data.status === 'success') {
         // Off the conversion's path: the community's name is one more read.
@@ -3019,11 +3034,41 @@ function setupIpcHandlers() {
   // its hash would link the conversion to a statement it never read.
   // Once per record per session; the next dashboard load shows the result.
   const sourceBackfillTried = new Set<number>();
+  /** Records whose header facts were looked for this session (`k:` conversion, `p:` pinned statement). */
+  const cloudFactsTried = new Set<string>();
+  /**
+   * The header facts of a statement this computer does not have, read from its
+   * cloud copy (see archiwum) — only when the copy is the very file recorded
+   * (`sha1Expected`), read under the name the bank gave it. A copy read
+   * without a header, or one that is not the file recorded (another version
+   * kept under its name), gives the empty facts, so it is not downloaded again
+   * — on any computer. Null when there is no copy or it cannot be read now.
+   */
+  const factsFromCloudCopy = async (
+    klucze: string[],
+    sha1Expected: string,
+    converterId: string,
+    bankName: string,
+  ): Promise<StatementFacts | null> => {
+    const copy = await archiwum.kopiaDoOdczytu(klucze);
+    if (!copy) return null;
+    try {
+      if ((await sha1(copy.sciezka)) !== sha1Expected) {
+        log.info(`[KSIEGOWANIA] cloud copy of ${bankName} is another version than the one recorded — period not read`);
+        return noStatementFacts(converterId);
+      }
+      return statementFactsToStore(converterId, copy.sciezka, bankName);
+    } finally {
+      await archiwum.usunKopie(copy.sciezka);
+    }
+  };
   const HASH_CLOCK_SKEW_MS = 2 * 60 * 1000; // file server vs database clock, as in shared/bookings
   const backfillSourceFacts = async (rows: ConversionHistory[]): Promise<void> => {
+    // The header only once its column is there (ksiegowania-salda.sql run).
+    const factsStored = database.statementFactsStored('konwersje');
     const todo = rows.filter(
       (r) =>
-        (!r.monthKey || !r.periodFrom || !r.inputHash) &&
+        (!r.monthKey || !r.periodFrom || !r.inputHash || (factsStored && !r.statementFacts)) &&
         r.status === 'success' &&
         !r.manual &&
         !sourceBackfillTried.has(r.id) &&
@@ -3034,11 +3079,23 @@ function setupIpcHandlers() {
     const banks = await database.getAllBanks();
     let months = 0;
     let hashes = 0;
+    let headers = 0;
+    for (const row of todo) sourceBackfillTried.add(row.id);
     for (const row of todo) {
-      sourceBackfillTried.add(row.id);
-      const facts: { monthKey?: string; periodFrom?: string; periodTo?: string; inputHash?: string } = {};
+      const facts: Parameters<typeof database.setKsiegowanieSourceFacts>[1] = {};
+      const bank = banks.find((b) => b.name === row.bankName && !!b.converterId);
+      // The header only from a file unchanged since the conversion — like the days below.
+      if (factsStored && !row.statementFacts && bank) {
+        try {
+          const { mtimeMs } = await fs.promises.stat(row.inputPath);
+          if (mtimeMs <= Date.parse(row.convertedAt) + HASH_CLOCK_SKEW_MS) {
+            facts.statementFacts = statementFactsToStore(bank.converterId, row.inputPath) ?? undefined;
+          }
+        } catch {
+          /* unreadable now — the month is judged from its transactions */
+        }
+      }
       if (!row.monthKey || !row.periodFrom) {
-        const bank = banks.find((b) => b.name === row.bankName && !!b.converterId);
         try {
           const period = bank ? await statementPeriodOf(bank.converterId, row.inputPath) : null;
           if (period) {
@@ -3063,28 +3120,67 @@ function setupIpcHandlers() {
           /* unreadable now — it links by file name, as before */
         }
       }
-      if (facts.monthKey || facts.periodFrom || facts.inputHash) {
+      if (facts.monthKey || facts.periodFrom || facts.inputHash || facts.statementFacts) {
         try {
           await database.setKsiegowanieSourceFacts(row.id, facts);
           if (facts.monthKey) months++;
           if (facts.inputHash) hashes++;
+          if (facts.statementFacts) headers++;
         } catch (error: unknown) {
           log.warn(`[KSIEGOWANIA] conversion ${row.id} not updated:`, getErrorMessage(error));
         }
       }
       await new Promise((resolve) => setImmediate(resolve));
     }
-    if (months > 0 || hashes > 0) {
-      log.info(`[KSIEGOWANIA] older conversions filled in: ${months} statement month(s), ${hashes} input hash(es)`);
+    if (months > 0 || hashes > 0 || headers > 0) {
+      log.info(
+        `[KSIEGOWANIA] older conversions filled in: ${months} statement month(s), ${hashes} input hash(es), ${headers} statement header(s)`,
+      );
     }
+  };
+
+  // Conversions whose statement this computer does not have (made on another
+  // computer, from the office share, moved since): the header facts from the
+  // statement's cloud copy — only the very file converted (same hash).
+  const backfillFactsFromCloud = async (rows: ConversionHistory[]): Promise<void> => {
+    if (!database.statementFactsStored('konwersje')) return;
+    const todo = rows.filter(
+      (r) =>
+        !r.statementFacts &&
+        r.status === 'success' &&
+        !r.manual &&
+        !!r.inputPath &&
+        !!r.inputHash &&
+        !cloudFactsTried.has(`k:${r.id}`),
+    );
+    if (todo.length === 0) return;
+    // Claimed before the first wait: a dashboard reload meanwhile must not start a second pass.
+    for (const row of todo) cloudFactsTried.add(`k:${row.id}`);
+    const banks = await database.getAllBanks();
+    let filled = 0;
+    for (const row of todo) {
+      const bank = banks.find((b) => b.name === row.bankName && !!b.converterId);
+      if (!bank) continue;
+      // Here and unchanged since the conversion: the pass above reads it. Changed since: only the cloud keeps what was converted.
+      if (fs.existsSync(row.inputPath) && (await sha1(row.inputPath).catch(() => null)) === row.inputHash) continue;
+      const facts = await factsFromCloudCopy([kluczSciezki(row.inputPath)], row.inputHash!, bank.converterId, path.basename(row.inputPath));
+      if (!facts) continue;
+      try {
+        await database.setKsiegowanieSourceFacts(row.id, { statementFacts: facts });
+        filled++;
+      } catch (error: unknown) {
+        log.warn(`[KSIEGOWANIA] conversion ${row.id} not updated:`, getErrorMessage(error));
+      }
+    }
+    if (filled > 0) log.info(`[KSIEGOWANIA] conversions filled in from the cloud: ${filled} statement header(s)`);
   };
 
   ipcMain.handle(IPC_CHANNELS.GET_KS_KONWERSJE, async () => {
     try {
       const rows = await database.getKsiegowaniaKonwersje();
-      void backfillSourceFacts(rows).catch((error: unknown) =>
-        log.warn('[KSIEGOWANIA] source facts backfill failed:', getErrorMessage(error)),
-      );
+      void backfillSourceFacts(rows)
+        .then(() => backfillFactsFromCloud(rows))
+        .catch((error: unknown) => log.warn('[KSIEGOWANIA] source facts backfill failed:', getErrorMessage(error)));
       return rows;
     } catch (error: unknown) {
       const message = getErrorMessage(error);
@@ -5798,9 +5894,47 @@ function setupIpcHandlers() {
 
   /* ------------- Księgowania: "Znajdź pliki księgowe" (folder scan) ------------- */
 
+  // Statements pinned before their header facts (period, balances) were read:
+  // read them from the statements folder, else from the statement's cloud
+  // copy — only the very file pinned (same hash), under the name the bank gave
+  // it. Once per row per session; the next load shows the result.
+  const backfillPlikFacts = async (pliki: KsiegowaniePlik[]): Promise<void> => {
+    if (!database.statementFactsStored('pliki')) return;
+    const root = (database.getSetting('statementsFolder') || '').trim();
+    const rootHere = !!root && fs.existsSync(root);
+    const todo = pliki.filter(
+      (p) =>
+        p.kind === 'statement' && p.status === 'ok' && !p.statementFacts && !!p.converterId && !cloudFactsTried.has(`p:${p.id}`),
+    );
+    // Claimed before the first wait: a dashboard reload meanwhile must not start a second pass.
+    for (const plik of todo) cloudFactsTried.add(`p:${plik.id}`);
+    let filled = 0;
+    for (const plik of todo) {
+      const bankName = plik.originalName ?? plik.fileName;
+      try {
+        const absPath = rootHere && isSafeScanRelPath(plik.relPath) ? path.join(root, ...plik.relPath.split('/')) : null;
+        const facts =
+          absPath && fs.existsSync(absPath) && (await sha1(absPath)) === plik.fileHash
+            ? statementFactsToStore(plik.converterId!, absPath, bankName)
+            : await factsFromCloudCopy([kluczSkanu(plik.relPath)], plik.fileHash, plik.converterId!, bankName);
+        if (!facts) continue;
+        await database.setKsiegowaniePlikFacts(plik.id, facts);
+        filled++;
+      } catch (error: unknown) {
+        log.warn(`[KSIEGOWANIA] statement ${plik.id} header not read:`, getErrorMessage(error));
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    if (filled > 0) log.info(`[KSIEGOWANIA] pinned statements filled in: ${filled} statement header(s)`);
+  };
+
   ipcMain.handle(IPC_CHANNELS.GET_KS_PLIKI, async () => {
     try {
-      return await database.getKsiegowaniaPliki();
+      const pliki = await database.getKsiegowaniaPliki();
+      void backfillPlikFacts(pliki).catch((error: unknown) =>
+        log.warn('[KSIEGOWANIA] statement header backfill failed:', getErrorMessage(error)),
+      );
+      return pliki;
     } catch (error: unknown) {
       // The dashboard reads this on every load: a missing table (the migration
       // not run yet) must only hide the scan's filters, not the dashboard.

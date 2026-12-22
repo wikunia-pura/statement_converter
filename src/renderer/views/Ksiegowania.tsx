@@ -53,6 +53,8 @@ import {
   hasCommunityNotes,
   isBookingFinished,
   type StatementDays,
+  type StatementCoverage,
+  type CoverageNote,
   matchesBookingFilter,
   matchesBookingSearch,
   monthLabel,
@@ -69,6 +71,7 @@ import { opisPulpitu } from '../../shared/asystent/ekran-pulpitu';
 import { useRequestSeq } from '../hooks/useRequestSeq';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { ipcErrorMessage } from '../ipcError';
+import { formatGr } from '../../shared/pozwy';
 
 /** The "Kto" filter: everyone, the signed-in person, nobody, or one person. */
 type WhoFilter = { kind: 'all' } | { kind: 'mine' } | { kind: 'none' } | { kind: 'person'; email: string };
@@ -2384,18 +2387,21 @@ const CommunityRow = React.memo(function CommunityRow({
             {group.partial && (
               <span
                 className="ksieg-partial-badge"
-                data-tip={t.ksPartialBadgeHint.replace(
-                  '{periods}',
-                  [...group.partialConversionIds]
-                    .map((id) => group.periodByConversionId.get(id))
-                    .filter((p): p is StatementDays => !!p)
-                    .map((p) => formatPeriod(p.from, p.to))
-                    .filter((text, i, all) => all.indexOf(text) === i)
-                    .join(', '),
-                )}
+                data-tip={partialBadgeTip(group, t)}
               >
                 {t.ksPartialBadge}
-                {partialRange(group) && <span className="ksieg-partial-badge__range">{partialRange(group)}</span>}
+                {partialRange(group, group.partialConversionIds) && (
+                  <span className="ksieg-partial-badge__range">{partialRange(group, group.partialConversionIds)}</span>
+                )}
+              </span>
+            )}
+            {/* Days missing only by the operations' dates — no statement file to tell: neutral, not "Niepełny miesiąc". */}
+            {group.unconfirmed && (
+              <span className="ksieg-partial-badge ksieg-partial-badge--unconfirmed" data-tip={unconfirmedBadgeTip(group, t)}>
+                {t.ksUnconfirmedBadge}
+                {partialRange(group, group.unconfirmedConversionIds) && (
+                  <span className="ksieg-partial-badge__range">{partialRange(group, group.unconfirmedConversionIds)}</span>
+                )}
               </span>
             )}
             {/* "Brak pliku" means no booking file yet — but a statement found in
@@ -2861,16 +2867,53 @@ function formatDaysShort(days: StatementDays): string {
   return days.from === days.to ? short(days.from) : `${short(days.from)} – ${short(days.to)}`;
 }
 
+/** Why the days of a statement are what they are, when it is not the file's own word — one line of a tooltip. */
+function coverageNoteText(note: CoverageNote | null | undefined, t: Trans): string | null {
+  if (!note) return null;
+  if (note.kind === 'chain-broken') {
+    return t.ksPartialChainBroken
+      .replace('{opening}', formatGr(note.opening))
+      .replace('{closing}', formatGr(note.previousClosing))
+      .replace('{date}', formatPeriod(note.previousTo, note.previousTo));
+  }
+  if (note.kind === 'end-from-transactions') return t.ksPartialEndFromTransactions;
+  return t.ksPartialFromTransactions;
+}
+
+const uniqueTexts = (texts: (string | null)[]) => texts.filter((x, i, all): x is string => !!x && all.indexOf(x) === i);
+
+function coveragesOf(group: AddressBookingGroup, ids: Set<number>): StatementCoverage[] {
+  return [...ids].map((id) => group.periodByConversionId.get(id)).filter((p): p is StatementCoverage => !!p);
+}
+
+/** The "Niepełny miesiąc" badge's hint: the days posted, then why, once per reason. */
+function partialBadgeTip(group: AddressBookingGroup, t: Trans): string {
+  const coverages = coveragesOf(group, group.partialConversionIds);
+  const periods = uniqueTexts(coverages.map((p) => formatPeriod(p.from, p.to))).join(', ');
+  return [t.ksPartialBadgeHint.replace('{periods}', periods), ...uniqueTexts(coverages.map((p) => coverageNoteText(p.note, t)))].join(
+    '\n',
+  );
+}
+
+/** The "Okres niepotwierdzony" badge's hint: the operations' days, and why nobody can tell more. */
+function unconfirmedBadgeTip(group: AddressBookingGroup, t: Trans): string {
+  const coverages = coveragesOf(group, group.unconfirmedConversionIds);
+  const periods = uniqueTexts(coverages.map((p) => formatPeriod(p.from, p.to))).join(', ');
+  return [t.ksUnconfirmedBadgeHint.replace('{periods}', periods), ...uniqueTexts(coverages.map((p) => coverageNoteText(p.note, t)))].join(
+    '\n',
+  );
+}
+
 /**
- * What the "Niepełny miesiąc" badge says beside its name: the days posted, or
- * — when several accounts fall short differently — the first and how many more.
+ * What a month badge says beside its name: the days of the files `ids`, or —
+ * when several accounts differ — the first and how many more.
  */
-function partialRange(group: AddressBookingGroup): string {
+function partialRange(group: AddressBookingGroup, ids: Set<number>): string {
   const texts = [
     ...new Set(
-      [...group.partialConversionIds]
+      [...ids]
         .map((id) => group.periodByConversionId.get(id))
-        .filter((p): p is StatementDays => !!p)
+        .filter((p): p is StatementCoverage => !!p)
         .sort((a, b) => a.from.localeCompare(b.from))
         .map(formatDaysShort),
     ),
@@ -3161,8 +3204,8 @@ const FileRow: React.FC<{
   row: BookingRow;
   /** The statement's PDF found by the folder scan, when there is one. */
   pdf: KsiegowaniePlik | null;
-  /** The days the statement covers, when known. */
-  period: StatementDays | null;
+  /** The days the statement covers, when known, and why they are what they are. */
+  period: StatementCoverage | null;
   /** The month is posted in part and this file is one of the accounts that fall short. */
   partial: boolean;
   onOpenPlik: (plik: KsiegowaniePlik) => void;
@@ -3221,9 +3264,13 @@ const FileRow: React.FC<{
         {period && row.isBooking && (
           <span
             className={`ksieg-file__period${partial ? ' is-partial' : ''}`}
-            data-tip={`${t.ksFilePeriod.replace('{period}', formatPeriod(period.from, period.to))}${
-              partial ? `\n${t.ksFilePeriodPartialHint}` : ''
-            }`}
+            data-tip={[
+              t.ksFilePeriod.replace('{period}', formatPeriod(period.from, period.to)),
+              partial ? t.ksFilePeriodPartialHint : null,
+              coverageNoteText(period.note, t),
+            ]
+              .filter(Boolean)
+              .join('\n')}
           >
             {formatDaysShort(period)}
           </span>

@@ -9874,6 +9874,12 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   border: 1px solid var(--info-border);
   color: var(--info);
 }
+/* Not known either way (no statement file to read the period from): neutral, dashed. */
+.ksieg-partial-badge--unconfirmed {
+  background: var(--bg-surface-sunken);
+  border: 1px dashed var(--border-default);
+  color: var(--text-secondary);
+}
 
 /* The community's bank beside its name — neutral: identity, not a state.
    "Bez banku" is dashed: something to set, not a bank of its own. */

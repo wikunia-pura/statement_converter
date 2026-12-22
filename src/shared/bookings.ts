@@ -28,6 +28,8 @@ import {
 import { adresPartOfOutputPath, sanitizeForFilename } from './outputPaths';
 import { pdfForStatement } from './statement-scan';
 import { normalizeName } from './text';
+import { isNonBankingDay } from './polish-holidays';
+import type { StatementFacts } from './statement-facts';
 
 /* ------------------------------- Months -------------------------------- */
 
@@ -494,36 +496,141 @@ function pdfsOfConversions(
 
 /* ------------------------ Months posted in part -------------------------- */
 
-/** The days a statement covers: first and last transaction, `YYYY-MM-DD`. */
+/** The days a statement covers, `YYYY-MM-DD`, both counted. */
 export interface StatementDays {
   from: string;
   to: string;
 }
 
 /**
- * How many days at either end of a month may have no transaction before the
- * statement counts as covering "less than the month". A month does not start
- * and end on banking days: 1 January falls on a holiday, the 31st on a Sunday,
- * and Christmas leaves a hole of its own — three days is the weekend plus the
- * holiday that touches it, and no more.
+ * What the Pulpit makes of one statement: the days it covers and how sure that
+ * is. `strict` — a range the user typed into the bank's export form (BOŚ), so
+ * not even a Sunday may be left out. `note` — why the days are not the file's
+ * own word: the start came from the transactions, or the balance does not carry
+ * on from the previous statement (then the month is partial, whatever the days).
  */
-export const PARTIAL_MONTH_EDGE_DAYS = 3;
+export interface StatementCoverage extends StatementDays {
+  strict: boolean;
+  note: CoverageNote | null;
+}
+
+export type CoverageNote =
+  /** Opening balance ≠ the previous statement's closing balance: operations are missing in between. */
+  | { kind: 'chain-broken'; opening: number; previousClosing: number; previousTo: string }
+  /** Nothing in the file or before it confirms the start: the days are the first and last operation. */
+  | { kind: 'from-transactions' }
+  /** The start follows from the previous statement, but the file names no end: the end is the last operation (PKO BP's daily reports renamed). */
+  | { kind: 'end-from-transactions' };
+
+/** A statement's end and closing balance, as the next statement of the account checks against. */
+export interface StatementLink {
+  to: string;
+  closing: number | null;
+}
 
 function dayNumber(iso: string): number {
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return Date.UTC(y, m - 1, d) / 86_400_000;
 }
 
+function isoOfDay(day: number): string {
+  return new Date(day * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * The days a statement covers, from what its file says about itself
+ * (`facts`, see shared/statement-facts) rather than from its first and last
+ * transaction — a quiet first week is not a missing one:
+ * - the file's own period where the bank writes one (BNP, Erste, Pocztowy,
+ *   PKO BP; BOŚ too, strictly — its range is typed in by whoever exports);
+ * - ING, Alior, PKO SA (and PKO BP's daily reports renamed) write only the
+ *   end: the start is the day after the previous statement of the account
+ *   whose closing balance is exactly this one's opening balance (`previous`,
+ *   the statements of the account ending before this one, latest first — an
+ *   earlier part of the month converted on its own, or a statement overlapping
+ *   this one, does not break the chain while an older one carries on). No
+ *   statement with that balance = operations missing;
+ * - PKO BP's daily reports renamed write no end either: their last report is
+ *   the last day with operations, so the end is a guess, noted as such;
+ * - with no previous statement (a new community, a new account): ING and
+ *   Alior number statements by month, so number N in month N starts on the 1st;
+ *   otherwise the first operation's day, noted as such.
+ * Without facts (a record whose file is nowhere, not even in the cloud) the
+ * days are the transactions', noted as such too. Days noted `from-transactions`
+ * or `end-from-transactions` are a guess: they never make the month "Niepełny miesiąc", only "Okres
+ * niepotwierdzony" (see `accountMonthState`). Null when nothing is known.
+ */
+export function statementCoverage(
+  facts: StatementFacts | null | undefined,
+  transactions: StatementDays | null,
+  previous: readonly StatementLink[],
+): StatementCoverage | null {
+  const fromTransactions = (): StatementCoverage | null =>
+    transactions ? { ...transactions, strict: false, note: { kind: 'from-transactions' } } : null;
+  if (!facts) return fromTransactions();
+  const to = facts.to ?? transactions?.to ?? null;
+  if (!to) return fromTransactions();
+  if (facts.from) return { from: facts.from, to, strict: facts.converter === 'bos_xml', note: null };
+  const [y, m] = to.split('-').map(Number);
+  const monthStart = Date.UTC(y, m - 1, 1) / 86_400_000;
+  const previousMonthStart = Date.UTC(y, m - 2, 1) / 86_400_000;
+  // PKO BP's daily reports under a name not the bank's: the end is the last
+  // day with operations, not a declared one.
+  const endGuessed = facts.converter === 'pko_mt940';
+  // Only statements ending since the previous month count: one ending two
+  // months back says nothing about the month in between.
+  const candidates =
+    facts.opening != null
+      ? previous.filter((p) => p.closing != null && dayNumber(p.to) >= previousMonthStart)
+      : [];
+  if (candidates.length > 0) {
+    const chained = candidates.find((p) => p.closing === facts.opening);
+    if (chained) {
+      const note: CoverageNote | null = endGuessed ? { kind: 'end-from-transactions' } : null;
+      return { from: isoOfDay(dayNumber(chained.to) + 1), to, strict: false, note };
+    }
+    const latest = candidates[0];
+    return {
+      from: transactions?.from ?? to,
+      to,
+      strict: false,
+      note: { kind: 'chain-broken', opening: facts.opening!, previousClosing: latest.closing!, previousTo: latest.to },
+    };
+  }
+  if ((facts.converter === 'ing' || facts.converter === 'alior') && facts.number && Number.parseInt(facts.number, 10) === m) {
+    return { from: isoOfDay(monthStart), to, strict: false, note: null };
+  }
+  // Neither the file, the previous statement nor the operations say when it
+  // starts: unknown, and the dashboard never flags on a guess.
+  return transactions ? { from: transactions.from, to, strict: false, note: { kind: 'from-transactions' } } : null;
+}
+
+/** Days `from`…`to` (day numbers, both counted) left out: allowed only when no bank works on any of them. */
+function holeMatters(from: number, to: number, strict: boolean): boolean {
+  if (from > to) return false;
+  if (strict) return true;
+  for (let day = from; day <= to; day++) if (!isNonBankingDay(isoOfDay(day))) return true;
+  return false;
+}
+
 /**
  * Whether the statements of ONE account leave days of the month unposted: the
  * first one starts late, the last one ends early, or there is a hole between
- * two of them. Statements are clipped to the month, so one that runs over its
- * edge is not "late". Several statements that follow each other (1–15, then
- * 16–31) cover it together.
+ * two of them — counting only days a bank works on (a Saturday, Sunday or
+ * holiday at the edge is no hole), and every day for a `strict` range. A
+ * statement whose balance does not follow from the previous one leaves the
+ * month partial whatever its days. Statements are clipped to the month, so one
+ * that runs over its edge is not "late". Several statements that follow each
+ * other (1–15, then 16–31) cover it together.
  */
-export function leavesMonthUncovered(monthKey: string, periods: StatementDays[]): boolean {
+export function leavesMonthUncovered(
+  monthKey: string,
+  periods: (StatementDays & { strict?: boolean; note?: CoverageNote | null })[],
+): boolean {
   const [y, m] = monthKey.split('-').map(Number);
   if (!y || !m || periods.length === 0) return false;
+  if (periods.some((p) => p.note?.kind === 'chain-broken')) return true;
+  const strict = periods.some((p) => p.strict === true);
   const first = Date.UTC(y, m - 1, 1) / 86_400_000;
   const last = Date.UTC(y, m, 0) / 86_400_000;
   const clipped = periods
@@ -531,13 +638,72 @@ export function leavesMonthUncovered(monthKey: string, periods: StatementDays[])
     .filter((p) => p.from <= p.to)
     .sort((a, b) => a.from - b.from);
   if (clipped.length === 0) return true; // posted from a statement of another month entirely
+  if (holeMatters(first, clipped[0].from - 1, strict)) return true;
   let to = clipped[0].to;
-  if (clipped[0].from - first > PARTIAL_MONTH_EDGE_DAYS) return true;
   for (const p of clipped.slice(1)) {
-    if (p.from - to - 1 > PARTIAL_MONTH_EDGE_DAYS) return true;
+    if (holeMatters(to + 1, p.from - 1, strict)) return true;
     to = Math.max(to, p.to);
   }
-  return last - to > PARTIAL_MONTH_EDGE_DAYS;
+  return holeMatters(to + 1, last, strict);
+}
+
+/**
+ * How the statements of ONE account cover the month:
+ * - `partial` — a balance that does not carry on, or a hole the files' own
+ *   periods prove (`leavesMonthUncovered`);
+ * - `full` — no hole, even where some days are only the operations';
+ * - `unconfirmed` — a hole appears only by days taken from the operations
+ *   (no statement file to read them from): maybe a quiet week, maybe a
+ *   statement exported short — nobody can tell, so it is not called partial.
+ * A guessed statement whose operations all fall within the confirmed days
+ * (typically the same statement converted before its file was read) adds no
+ * day, so it cannot excuse a hole the confirmed statements leave.
+ */
+export function accountMonthState(
+  monthKey: string,
+  periods: (StatementDays & { strict?: boolean; note?: CoverageNote | null })[],
+): 'full' | 'partial' | 'unconfirmed' {
+  if (!leavesMonthUncovered(monthKey, periods)) return 'full';
+  if (periods.some((p) => p.note?.kind === 'chain-broken')) return 'partial';
+  const guessed = (p: (typeof periods)[number]) => p.note?.kind === 'from-transactions' || p.note?.kind === 'end-from-transactions';
+  const confirmed = periods.filter((p) => !guessed(p));
+  const within = (p: StatementDays) => confirmed.some((c) => c.from <= p.from && p.to <= c.to);
+  return periods.some((p) => guessed(p) && !within(p)) ? 'unconfirmed' : 'partial';
+}
+
+/**
+ * Every statement of every account the app knows of — pinned by the scan or
+ * converted — by account, ordered by end: where the next statement of an
+ * account looks for the balance it must open with.
+ */
+export function statementLinks(pliki: KsiegowaniePlik[], rows: BookingRow[]): Map<string, StatementLink[]> {
+  const out = new Map<string, StatementLink[]>();
+  const add = (facts: StatementFacts | null | undefined) => {
+    if (!facts?.account || !facts.to) return;
+    const list = out.get(facts.account);
+    const link = { to: facts.to, closing: facts.closing };
+    if (list) list.push(link);
+    else out.set(facts.account, [link]);
+  };
+  for (const p of pliki) if (p.kind === 'statement' && p.status === 'ok') add(p.statementFacts);
+  for (const r of rows) if (r.entry.status === 'success' && !r.manual) add(r.entry.statementFacts);
+  for (const list of out.values()) list.sort((a, b) => a.to.localeCompare(b.to));
+  return out;
+}
+
+/** The statements of the account ending before `to`, latest first. */
+export function previousStatements(
+  links: Map<string, StatementLink[]>,
+  facts: StatementFacts | null | undefined,
+): StatementLink[] {
+  if (!facts?.account || !facts.to) return [];
+  const before = (links.get(facts.account) ?? []).filter((link) => link.to < facts.to!);
+  return before.reverse();
+}
+
+/** Facts that say anything — not the empty record of a file read without a header (`noStatementFacts`). */
+function informative(facts: StatementFacts | null | undefined): StatementFacts | null {
+  return facts && (facts.to || facts.from || facts.opening != null || facts.closing != null) ? facts : null;
 }
 
 /* --------------------------- Per-address groups ------------------------- */
@@ -607,10 +773,11 @@ export interface AddressBookingGroup {
   fileErrors: KsiegowaniePlik[];
   /**
    * The days each accounting file's statement covers, by conversion record id —
-   * from the record itself, else from the pinned statement it was made from.
-   * Files whose period is unknown are absent.
+   * read from the statement file's own header and balances (see
+   * `statementCoverage`), else from its transactions. Files whose period is
+   * unknown are absent.
    */
-  periodByConversionId: Map<number, StatementDays>;
+  periodByConversionId: Map<number, StatementCoverage>;
   /**
    * The month is posted in part: the files of some account do not cover it
    * (see `leavesMonthUncovered`) — "Niepełny miesiąc". False when nothing is
@@ -619,6 +786,14 @@ export interface AddressBookingGroup {
   partial: boolean;
   /** The files of the accounts that leave the month uncovered — the ones to mark. */
   partialConversionIds: Set<number>;
+  /**
+   * Some account seems to leave days out, but only by days read from its
+   * operations — no statement file says what it covers (see
+   * `accountMonthState`): "Okres niepotwierdzony", not "Niepełny miesiąc".
+   */
+  unconfirmed: boolean;
+  /** The files of those accounts. */
+  unconfirmedConversionIds: Set<number>;
 }
 
 /**
@@ -939,6 +1114,9 @@ export function groupByAddress(
   // Every pinned statement's conversion (any month), and the month's files
   // under the key of their community's row.
   const { byPlik: conversions, allByPlik: allConversions } = linkConversions(pliki, rows);
+  // Every statement's end and closing balance, by account — the chain each
+  // month's statements are checked against.
+  const links = statementLinks(pliki, rows);
   const plikiByKey = new Map<string, KsiegowaniePlik[]>();
   for (const p of pliki) {
     if (p.monthKey !== monthKey) continue;
@@ -998,34 +1176,61 @@ export function groupByAddress(
     );
     const errors = conversionErrors + fileErrors.length;
 
-    // The days each file covers: its own record, else the statement it was made
-    // from (an older record the source file could not be read for).
-    const periodByConversionId = new Map<number, StatementDays>();
+    // The days each file covers. Its transactions' first and last day and the
+    // file's own header come from its record, else from the statement it was
+    // made from (an older record the source file could not be read for).
+    const transactionDays = new Map<number, StatementDays>();
+    const pinnedFacts = new Map<number, StatementFacts>();
     for (const s of statements) {
-      if (!s.plik.periodFrom || !s.plik.periodTo) continue;
       for (const r of s.conversions) {
-        periodByConversionId.set(r.entry.id, { from: s.plik.periodFrom, to: s.plik.periodTo });
+        if (s.plik.periodFrom && s.plik.periodTo) {
+          transactionDays.set(r.entry.id, { from: s.plik.periodFrom, to: s.plik.periodTo });
+        }
+        if (s.plik.statementFacts) pinnedFacts.set(r.entry.id, s.plik.statementFacts);
       }
     }
+    const periodByConversionId = new Map<number, StatementCoverage>();
+    const accountByConversionId = new Map<number, string>();
     for (const r of bookings) {
       if (r.entry.periodFrom && r.entry.periodTo) {
-        periodByConversionId.set(r.entry.id, { from: r.entry.periodFrom, to: r.entry.periodTo });
+        transactionDays.set(r.entry.id, { from: r.entry.periodFrom, to: r.entry.periodTo });
       }
+      // The pinned statement's facts first: the scan read them under the name the
+      // bank gave the file (PKO BP's daily reports carry their range in it),
+      // before the file was renamed after its community.
+      const facts = informative(pinnedFacts.get(r.entry.id)) ?? informative(r.entry.statementFacts);
+      const coverage = statementCoverage(facts, transactionDays.get(r.entry.id) ?? null, previousStatements(links, facts));
+      if (coverage) periodByConversionId.set(r.entry.id, coverage);
+      if (facts?.account) accountByConversionId.set(r.entry.id, facts.account);
     }
-    // Per account (the type its file name carries): two statements of one
-    // account may cover the month between them, two accounts never do.
+    // Per account: two statements of one account may cover the month between
+    // them, two accounts never do. The account is the number the statement
+    // itself carries; the type in the file's name ("…_Eksploatacja_…") stands in
+    // only for a file read without it — that name changed over time
+    // ("Eksploatacja_2" then "Eksploatacja" for one account), so a type already
+    // seen with a number takes that number.
+    const accountOfType = new Map<string, string>();
+    for (const r of bookings) {
+      const account = accountByConversionId.get(r.entry.id);
+      if (account && !accountOfType.has(typeOfOutput(r))) accountOfType.set(typeOfOutput(r), account);
+    }
     const postedByAccount = new Map<string, BookingRow[]>();
     for (const r of bookings) {
       if (r.manual || !periodByConversionId.has(r.entry.id)) continue;
-      const account = typeOfOutput(r);
+      const type = typeOfOutput(r);
+      const account = accountByConversionId.get(r.entry.id) ?? accountOfType.get(type) ?? `type:${type}`;
       const bucket = postedByAccount.get(account);
       if (bucket) bucket.push(r);
       else postedByAccount.set(account, [r]);
     }
     const partialConversionIds = new Set<number>();
+    const unconfirmedConversionIds = new Set<number>();
     for (const accountRows of postedByAccount.values()) {
       const days = accountRows.map((r) => periodByConversionId.get(r.entry.id)!);
-      if (leavesMonthUncovered(monthKey, days)) for (const r of accountRows) partialConversionIds.add(r.entry.id);
+      const state = accountMonthState(monthKey, days);
+      if (state === 'full') continue;
+      const marked = state === 'partial' ? partialConversionIds : unconfirmedConversionIds;
+      for (const r of accountRows) marked.add(r.entry.id);
     }
     return {
       adresId,
@@ -1059,6 +1264,8 @@ export function groupByAddress(
       periodByConversionId,
       partial: partialConversionIds.size > 0,
       partialConversionIds,
+      unconfirmed: unconfirmedConversionIds.size > 0,
+      unconfirmedConversionIds,
     };
   };
 

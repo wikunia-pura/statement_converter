@@ -740,7 +740,7 @@ class Archiwum {
       const wynik = await zlecenie.wynik;
       if (wynik.wynik === 'ok') {
         wyslij('gotowe', { pobrane: razem });
-        log.info(`[ARCHIWUM] opened from the cloud: ${nazwa}`);
+        log.info(`[ARCHIWUM] downloaded from the cloud: ${nazwa}`);
         return { sciezka: wynik.sciezka };
       }
       if (wynik.wynik === 'anulowane') {
@@ -753,6 +753,39 @@ class Archiwum {
     } finally {
       this.anulowania.delete(id);
     }
+  }
+
+  /**
+   * A file's cloud copy downloaded quietly, for the app's own reading — the
+   * Pulpit fills in what a statement says about itself (period, balances) when
+   * the computer has no such file. Nothing is shown; null when there is no copy
+   * or it could not be downloaded. `klucze` as the rows are keyed
+   * (`kluczSciezki` of a path, `kluczSkanu` of a scanned file). The caller reads
+   * the copy, then removes it with `usunKopie`.
+   */
+  async kopiaDoOdczytu(klucze: string[]): Promise<{ sciezka: string; nazwa: string } | null> {
+    const z = this.zaleznosci;
+    if (!z) return null;
+    let plik: Awaited<ReturnType<DatabaseService['findArchiwumPlik']>>;
+    try {
+      plik = await z.database.findArchiwumPlik(klucze);
+    } catch (error: unknown) {
+      const message = wiadomosc(error);
+      if (!brakSql(message)) log.warn(`[ARCHIWUM] cloud copy not looked up: ${message}`);
+      return null;
+    }
+    if (!plik || !ARCHIWUM_OBIEKT.test(plik.obiekt) || !/^[0-9a-f]{64}$/.test(plik.sha256)) return null;
+    const nazwa = safeFileName(plik.nazwa, 'plik');
+    if (isExecutableName(nazwa)) return null;
+    const wynik = await this.pobierz(plik, nazwa, () => {});
+    return 'sciezka' in wynik ? { sciezka: wynik.sciezka, nazwa: plik.nazwa } : null;
+  }
+
+  /** A copy from `kopiaDoOdczytu`, with the folder made for it. Never throws. */
+  async usunKopie(sciezka: string): Promise<void> {
+    const folder = path.dirname(sciezka);
+    if (path.dirname(folder) !== this.tempRoot()) return;
+    await fs.promises.rm(folder, { recursive: true, force: true }).catch(() => {});
   }
 
   /** The person closed the download window. */

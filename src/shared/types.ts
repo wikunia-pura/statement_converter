@@ -11,6 +11,7 @@ import type { Przeglad, PrzegladTyp, PrzegladWspolnota, PrzegladZalacznik } from
 import type { AsystentRozmowaZWiadomosciami, AsystentUstawienia, AsystentZuzycieWpis } from './asystent/typy';
 import type { PulpitUstawienia } from './pulpit';
 import type { PocztaWiadomosc } from './poczta';
+import type { StatementFacts } from './statement-facts';
 
 export interface Bank {
   id: number;
@@ -494,6 +495,13 @@ export interface ConversionHistory {
   periodFrom?: string | null;
   periodTo?: string | null;
   /**
+   * What the converted statement file says about itself — account, declared
+   * period, opening/closing balance, number (see shared/statement-facts). The
+   * Pulpit's "Niepełny miesiąc" reads it. Absent on older rows until the
+   * source file is read again.
+   */
+  statementFacts?: StatementFacts | null;
+  /**
    * SHA-1 of the converted input file — the hash the folder scan keeps in
    * `KsiegowaniePlik.fileHash` — so the conversion stays linked to its pinned
    * statement after the file is renamed or moved. Only the dashboard's own
@@ -669,6 +677,8 @@ export interface KsiegowaniePlik {
   /** First and last day the file covers (`YYYY-MM-DD`). */
   periodFrom: string | null;
   periodTo: string | null;
+  /** A statement's own header facts — declared period, balances (see shared/statement-facts). */
+  statementFacts: StatementFacts | null;
   scannedAt: string;
   scannedBy: string | null;
 }

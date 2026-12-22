@@ -35,6 +35,7 @@ function linia(g: AddressBookingGroup, kto: string | null): string {
   const czesci = [
     g.nieksiegowalne ? 'nieksięgowalna w tym miesiącu' : (STAN[g.state] ?? g.state),
     g.partial ? 'NIEPEŁNY MIESIĄC' : null,
+    g.unconfirmed ? 'okres niepotwierdzony (brak pliku wyciągu, okres tylko z dat operacji)' : null,
     g.generated ? `plików księgowych: ${g.generated}, w DOM: ${g.booked}` : null,
     g.errors ? `błędów: ${g.errors}` : null,
     g.ready ? `wyciągów gotowych do konwersji: ${g.ready}` : null,

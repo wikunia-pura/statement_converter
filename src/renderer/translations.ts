@@ -1835,6 +1835,15 @@ export const translations = {
       'Zaksięgowane wyciągi obejmują tylko część miesiąca: {periods}. Brakujące dni trzeba zaksięgować osobnym wyciągiem.',
     ksFilePeriod: 'Okres {period}',
     ksFilePeriodPartialHint: 'Wyciąg nie obejmuje całego miesiąca — dni spoza tego okresu nie są zaksięgowane.',
+    ksPartialChainBroken:
+      'Saldo otwarcia {opening} zł nie zgadza się z saldem zamknięcia poprzedniego wyciągu ({closing} zł, do {date}) — między wyciągami brakuje operacji.',
+    ksPartialFromTransactions:
+      'Okres policzony z dat operacji — nie ma pliku wyciągu (ani na tym komputerze, ani w chmurze) ani salda poprzedniego wyciągu, które potwierdziłyby, za jakie dni jest wyciąg.',
+    ksPartialEndFromTransactions:
+      'Koniec okresu to ostatni dzień z operacjami — raporty dzienne PKO BP pod nazwą inną niż nadana przez bank (Raporty_MT940_…) nie mówią, do kiedy był eksport.',
+    ksUnconfirmedBadge: 'Okres niepotwierdzony',
+    ksUnconfirmedBadgeHint:
+      'Wyciągi: {periods} — części dni nie da się potwierdzić plikiem wyciągu, znane są tylko z dat operacji. To może być okres bez operacji albo wyciąg pobrany za krótki — sprawdź w banku. Nie liczy się do „Niepełny miesiąc”.',
     ksBankFilterLabel: 'Bank wspólnoty',
     ksBankFilterAll: 'Wszystkie banki',
     ksBankMulti: 'Kilka banków',
@@ -7298,6 +7307,15 @@ export const translations = {
       'The posted statements cover only part of the month: {periods}. The missing days need a statement of their own.',
     ksFilePeriod: 'Period {period}',
     ksFilePeriodPartialHint: 'The statement does not cover the whole month — days outside this period are not posted.',
+    ksPartialChainBroken:
+      'Opening balance {opening} zł does not match the closing balance of the previous statement ({closing} zł, up to {date}) — operations are missing between the statements.',
+    ksPartialFromTransactions:
+      'Period taken from the operation dates — there is no statement file (neither on this computer nor in the cloud) and no balance of a previous statement to confirm the days the statement covers.',
+    ksPartialEndFromTransactions:
+      'The period ends on the last day with operations — PKO BP daily reports under a name other than the bank\'s (Raporty_MT940_…) do not say up to when they were exported.',
+    ksUnconfirmedBadge: 'Period unconfirmed',
+    ksUnconfirmedBadgeHint:
+      'Statements: {periods} — some of the days cannot be confirmed by a statement file, they are known only from the operation dates. It may be a period without operations or a statement exported too short — check in the bank. Not counted as "Partial month".',
     ksBankFilterLabel: "Community's bank",
     ksBankFilterAll: 'All banks',
     ksBankMulti: 'Several banks',

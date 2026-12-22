@@ -110,6 +110,7 @@ import { daneNaKolejnyRok, normalizeDane, normalizeStawki, tylkoCyfry } from '..
 import { daneCitNaKolejnyRok, normalizeCitUstawienia, normalizeDaneCit, oznaczAutorowRegul } from '../shared/podatki-cit';
 import { normalizeIdentyfikacja, zasilZDn1 } from '../shared/adres-identyfikacja';
 import { normalizePowierzchnie } from '../shared/adres-powierzchnie';
+import { normalizeStatementFacts, type StatementFacts } from '../shared/statement-facts';
 import {
   ADRES_DOKUMENT_OBIEKT,
   ADRES_DOKUMENT_RODZAJE,
@@ -337,6 +338,23 @@ const KS_PLIK_COLS =
   'converterId:converter_id, relPath:rel_path, fileName:file_name, originalName:original_name, fileSize:file_size, ' +
   'fileMtime:file_mtime, fileHash:file_hash, ignoredHashes:ignored_hashes, periodFrom:period_from, periodTo:period_to, scannedAt:scanned_at, ' +
   'scannedBy:scanned_by';
+/**
+ * `ksiegowania_pliki.statement_facts` comes with ksiegowania-salda.sql. Until it
+ * is run, a query naming it fails as a whole — so it is left out after the
+ * first such failure and the pinned files load without their header facts.
+ */
+let ksPlikFactsColumn = true;
+const ksPlikCols = (): string => (ksPlikFactsColumn ? `${KS_PLIK_COLS}, statementFacts:statement_facts` : KS_PLIK_COLS);
+/** Run a `ksiegowania_pliki` query once more without the facts column when the database does not have it yet. */
+async function withKsPlikFacts<T extends { error: { message: string } | null }>(run: () => PromiseLike<T>): Promise<T> {
+  const result = await run();
+  if (result.error && ksPlikFactsColumn && missingColumn(result.error.message, ['statement_facts'])) {
+    log.warn('[KSIEGOWANIA] column ksiegowania_pliki.statement_facts is missing — run ksiegowania-salda.sql');
+    ksPlikFactsColumn = false;
+    return run();
+  }
+  return result;
+}
 const KS_UWAGA_COLS =
   'id, adresId:adres_id, adresNazwa:adres_nazwa, tresc, mentions, createdBy:created_by, createdAt:created_at, resolvedAt:resolved_at, resolvedBy:resolved_by';
 const ZADANIE_COLS =
@@ -413,6 +431,7 @@ const KS_KONWERSJE_OPTIONAL: Record<string, string> = {
   period_from: 'periodFrom:period_from',
   period_to: 'periodTo:period_to',
   input_hash: 'inputHash:input_hash',
+  statement_facts: 'statementFacts:statement_facts',
   recznie: 'manual:recznie',
   odrzucone_at: 'discardedAt:odrzucone_at',
   odrzucone_by: 'discardedBy:odrzucone_by',
@@ -530,6 +549,8 @@ interface CacheEntry<T> {
 
 class DatabaseService {
   private settingsStore: Store<SettingsStoreSchema>;
+  /** `ksiegowania_konwersje.statement_facts` was there at the last read (see `statementFactsStored`). */
+  private konwersjeFactsColumn = false;
 
   // In-memory cache for the reference tables that the conversion pipeline reads
   // repeatedly (multiple times per file, per batch). A short TTL keeps data fresh
@@ -1778,6 +1799,8 @@ class DatabaseService {
     periodTo?: string | null;
     /** SHA-1 of the input file, when it could be read. */
     inputHash?: string | null;
+    /** What the statement file says about itself (period, balances), when it could be read. */
+    statementFacts?: StatementFacts | null;
   }): Promise<{ error: string | null }> {
     // The name is stored next to the id on purpose: a restore renumbers the
     // addresses, and the name is what the Księgowania view falls back to.
@@ -1816,6 +1839,7 @@ class DatabaseService {
       period_from: data.periodFrom ?? null,
       period_to: data.periodTo ?? null,
       input_hash: data.inputHash ?? null,
+      statement_facts: data.statementFacts ?? null,
     });
     if (bookingError) log.error(`[KSIEGOWANIA] conversion record not saved: ${bookingError.message}`);
     const { error: historyError } = await getSupabase().from('history').insert(row);
@@ -1873,9 +1897,11 @@ class DatabaseService {
         delete optional[missing];
       }
     }
+    this.konwersjeFactsColumn = 'statement_facts' in optional;
     return rows.map(h => ({
       ...h,
       errorMessage: h.errorMessage ?? undefined,
+      statementFacts: normalizeStatementFacts(h.statementFacts),
       bookedInDom: h.bookedInDom === true,
       manual: h.manual === true,
       discardedAt: h.discardedAt ?? null,
@@ -1889,11 +1915,9 @@ class DatabaseService {
    * month and community) with no output file, already ticked in DOM.
    */
   async markKsiegowaniePlikBooked(plikId: number, by: string | null): Promise<void> {
-    const { data, error } = await getSupabase()
-      .from('ksiegowania_pliki')
-      .select(KS_PLIK_COLS)
-      .eq('id', plikId)
-      .maybeSingle();
+    const { data, error } = await withKsPlikFacts(() =>
+      getSupabase().from('ksiegowania_pliki').select(ksPlikCols()).eq('id', plikId).maybeSingle(),
+    );
     if (error) throw new Error(`markKsiegowaniePlikBooked: ${error.message}`);
     const plik = data as unknown as KsiegowaniePlik | null;
     if (!plik) throw new Error('markKsiegowaniePlikBooked: the file is no longer pinned');
@@ -1986,17 +2010,24 @@ class DatabaseService {
    */
   async setKsiegowanieSourceFacts(
     id: number,
-    facts: { monthKey?: string; periodFrom?: string; periodTo?: string; inputHash?: string },
+    facts: { monthKey?: string; periodFrom?: string; periodTo?: string; inputHash?: string; statementFacts?: StatementFacts },
   ): Promise<void> {
-    const patch: Record<string, string> = {};
+    const patch: Record<string, unknown> = {};
     if (facts.monthKey) patch.month_key = facts.monthKey;
     if (facts.periodFrom && facts.periodTo) {
       patch.period_from = facts.periodFrom;
       patch.period_to = facts.periodTo;
     }
     if (facts.inputHash) patch.input_hash = facts.inputHash;
+    if (facts.statementFacts) patch.statement_facts = facts.statementFacts;
     if (Object.keys(patch).length === 0) return;
     let { error } = await getSupabase().from('ksiegowania_konwersje').update(patch).eq('id', id);
+    // The facts column comes with ksiegowania-salda.sql: without it the rest is still written.
+    if (error && 'statement_facts' in patch && missingColumn(error.message, ['statement_facts'])) {
+      delete patch.statement_facts;
+      if (Object.keys(patch).length === 0) return;
+      ({ error } = await getSupabase().from('ksiegowania_konwersje').update(patch).eq('id', id));
+    }
     // The period columns come with ksiegowania-okres.sql: without them the month
     // and the hash are still written.
     if (error && 'period_from' in patch && missingColumn(error.message, ['period_from', 'period_to'])) {
@@ -7799,6 +7830,7 @@ class DatabaseService {
       fileSize: Number(r.fileSize ?? 0),
       periodFrom: r.periodFrom ?? null,
       periodTo: r.periodTo ?? null,
+      statementFacts: normalizeStatementFacts(r.statementFacts),
       ignoredHashes: Array.isArray(r.ignoredHashes) ? r.ignoredHashes : [],
       scannedBy: r.scannedBy ?? null,
     } as KsiegowaniePlik;
@@ -7806,11 +7838,13 @@ class DatabaseService {
 
   /** Every pinned file, or one month's (`YYYY-MM`) when given. */
   async getKsiegowaniaPliki(monthKey?: string): Promise<KsiegowaniePlik[]> {
-    const rows = await fetchAllPaged<any>('getKsiegowaniaPliki', (from, to) => {
-      let query = getSupabase().from('ksiegowania_pliki').select(KS_PLIK_COLS);
-      if (monthKey) query = query.eq('month_key', monthKey);
-      return query.order('month_key', { ascending: false }).order('id', { ascending: true }).range(from, to);
-    });
+    const rows = await fetchAllPaged<any>('getKsiegowaniaPliki', (from, to) =>
+      withKsPlikFacts(() => {
+        let query = getSupabase().from('ksiegowania_pliki').select(ksPlikCols());
+        if (monthKey) query = query.eq('month_key', monthKey);
+        return query.order('month_key', { ascending: false }).order('id', { ascending: true }).range(from, to);
+      }),
+    );
     return rows.map(DatabaseService.ksPlik);
   }
 
@@ -7836,28 +7870,49 @@ class DatabaseService {
       ignored_hashes: p.ignoredHashes,
       period_from: p.periodFrom,
       period_to: p.periodTo,
+      ...(ksPlikFactsColumn ? { statement_facts: p.statementFacts ?? null } : {}),
       scanned_by: p.scannedBy,
     };
   }
 
   async addKsiegowaniePlik(p: Omit<KsiegowaniePlik, 'id' | 'scannedAt'>): Promise<KsiegowaniePlik> {
-    const { data, error } = await getSupabase()
-      .from('ksiegowania_pliki')
-      .insert(DatabaseService.ksPlikRow(p))
-      .select(KS_PLIK_COLS)
-      .single();
+    const { data, error } = await withKsPlikFacts(() =>
+      getSupabase().from('ksiegowania_pliki').insert(DatabaseService.ksPlikRow(p)).select(ksPlikCols()).single(),
+    );
     return DatabaseService.ksPlik(unwrap(data, error, 'addKsiegowaniePlik'));
   }
 
   /** Point a pinned row at another file (a newer version, a moved file) — the whole record is rewritten. */
   async replaceKsiegowaniePlik(id: number, p: Omit<KsiegowaniePlik, 'id' | 'scannedAt'>): Promise<KsiegowaniePlik> {
-    const { data, error } = await getSupabase()
-      .from('ksiegowania_pliki')
-      .update({ ...DatabaseService.ksPlikRow(p), scanned_at: new Date().toISOString() })
-      .eq('id', id)
-      .select(KS_PLIK_COLS)
-      .single();
+    const { data, error } = await withKsPlikFacts(() =>
+      getSupabase()
+        .from('ksiegowania_pliki')
+        .update({ ...DatabaseService.ksPlikRow(p), scanned_at: new Date().toISOString() })
+        .eq('id', id)
+        .select(ksPlikCols())
+        .single(),
+    );
     return DatabaseService.ksPlik(unwrap(data, error, 'replaceKsiegowaniePlik'));
+  }
+
+  /**
+   * Whether the statements' header facts can be stored (ksiegowania-salda.sql
+   * has been run) — as the last read of each table found it. The backfill in
+   * main downloads nothing it could not keep.
+   */
+  statementFactsStored(table: 'konwersje' | 'pliki'): boolean {
+    return table === 'konwersje' ? this.konwersjeFactsColumn : ksPlikFactsColumn;
+  }
+
+  /** Record a pinned statement's header facts read afterwards (see the backfill in main). */
+  async setKsiegowaniePlikFacts(id: number, facts: StatementFacts): Promise<void> {
+    if (!ksPlikFactsColumn) return;
+    const { error } = await getSupabase().from('ksiegowania_pliki').update({ statement_facts: facts }).eq('id', id);
+    if (error && missingColumn(error.message, ['statement_facts'])) {
+      ksPlikFactsColumn = false;
+      return;
+    }
+    if (error) throw new Error(`setKsiegowaniePlikFacts: ${error.message}`);
   }
 
   /** Remember newer files the user chose not to swap in, so the scan stops offering them. */
@@ -9508,6 +9563,8 @@ class DatabaseService {
       const anyManual = d.ksiegowaniaKonwersje.some((h) => h.manual === true);
       const anyDiscarded = d.ksiegowaniaKonwersje.some((h) => !!h.discardedAt);
       const anyPeriod = d.ksiegowaniaKonwersje.some((h) => !!h.periodFrom);
+      // Header facts (ksiegowania-salda.sql) the same way.
+      const anyFacts = d.ksiegowaniaKonwersje.some((h) => !!h.statementFacts);
       const ids = idsOf(d.ksiegowaniaKonwersje);
       put(
         'ksiegowania_konwersje',
@@ -9529,6 +9586,7 @@ class DatabaseService {
           month_key: h.monthKey ?? null,
           input_hash: h.inputHash ?? null,
           ...(anyPeriod ? { period_from: h.periodFrom ?? null, period_to: h.periodTo ?? null } : {}),
+          ...(anyFacts ? { statement_facts: normalizeStatementFacts(h.statementFacts) } : {}),
           ...(anyManual ? { recznie: h.manual === true } : {}),
           ...(anyDiscarded
             ? { odrzucone_at: h.discardedAt ?? null, odrzucone_by: h.discardedAt ? h.discardedBy ?? null : null }
@@ -9539,6 +9597,8 @@ class DatabaseService {
     // Files pinned by the folder scan — records only; the files stay in the folder.
     if (d.ksiegowaniaPliki) {
       const ids = idsOf(d.ksiegowaniaPliki);
+      // Header facts go on every row or on none (see ksiegowania_konwersje above).
+      const anyPlikFacts = d.ksiegowaniaPliki.some((p) => !!p.statementFacts);
       const rows = d.ksiegowaniaPliki.map((p, i) => ({
         id: ids[i],
         month_key: p.monthKey,
@@ -9561,6 +9621,7 @@ class DatabaseService {
         ignored_hashes: p.ignoredHashes ?? [],
         period_from: p.periodFrom ?? null,
         period_to: p.periodTo ?? null,
+        ...(anyPlikFacts ? { statement_facts: normalizeStatementFacts(p.statementFacts) } : {}),
         scanned_at: p.scannedAt,
         scanned_by: p.scannedBy ?? null,
       }));

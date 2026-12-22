@@ -22,6 +22,7 @@ import { czysc, doGroszy, nipPoprawny, tylkoCyfry } from './podatki';
 import { czescPliku, dataZPesela, peselPoprawny } from './podatki-pit';
 import { foldText } from './text';
 import { ZUS_NFZ, ZUS_TYTULY } from './zus-slowniki';
+import { polishHolidays } from './polish-holidays';
 
 export { peselPoprawny, nipPoprawny, dataZPesela };
 
@@ -626,31 +627,8 @@ export const okresZDaty = (iso: string): string => iso.slice(0, 7);
 /** Days in `od`…`do`, both counted. */
 export const dniOkresu = (od: string, doo: string): number => Math.round((utc(doo).getTime() - utc(od).getTime()) / 86400000) + 1;
 
-/** Easter Sunday (Gregorian, anonymous algorithm). */
-function wielkanoc(rok: number): string {
-  const a = rok % 19;
-  const b = Math.floor(rok / 100);
-  const c = rok % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const miesiac = Math.floor((h + l - 7 * m + 114) / 31);
-  const dzien = ((h + l - 7 * m + 114) % 31) + 1;
-  return `${rok}-${pad2(miesiac)}-${pad2(dzien)}`;
-}
-
-/** Polish public holidays of a year (Christmas Eve since 2025). */
-export function swieta(rok: number): Set<string> {
-  const w = wielkanoc(rok);
-  const stale = ['01-01', '01-06', '05-01', '05-03', '08-15', '11-01', '11-11', '12-25', '12-26', ...(rok >= 2025 ? ['12-24'] : [])];
-  return new Set([...stale.map((d) => `${rok}-${d}`), w, dodajDni(w, 1), dodajDni(w, 49), dodajDni(w, 60)]);
-}
+/** Polish public holidays of a year (Christmas Eve since 2025) — the shared calendar. */
+export const swieta = polishHolidays;
 
 const DZIEN_TERMINU: Record<string, number> = { '1': 5, '2': 10, '3': 15, '4': 15, '6': 20 };
 

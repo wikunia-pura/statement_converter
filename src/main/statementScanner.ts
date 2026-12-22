@@ -63,6 +63,7 @@ import {
   sniffTextFormat,
 } from '../shared/statement-scan';
 import { linkConversions, toBookingRows } from '../shared/bookings';
+import { noStatementFacts, readStatementFacts, type StatementFacts } from '../shared/statement-facts';
 import type { BaseConverter } from '../shared/base-converter';
 import { SantanderXmlConverter } from '../converters/santander-xml';
 import { PKOBPMT940Converter } from '../converters/pko-mt940';
@@ -377,6 +378,44 @@ export async function statementPeriodOf(converterId: string, absPath: string) {
   return periodOfDates(transactions.map((t) => parseLooseDate(t.exeDate) ?? parseLooseDate(t.creatDate)));
 }
 
+/**
+ * What the statement file says about itself — declared period, balances,
+ * number (see shared/statement-facts). `fileName` — the name the bank gave it,
+ * when the file now lies under another (renamed by the scan, a cloud copy).
+ * Null when the bank's file has no such header or cannot be read; never throws.
+ */
+export function statementFactsOf(converterId: string, absPath: string, fileName?: string | null): StatementFacts | null {
+  try {
+    const content = contentFor(converterId, absPath);
+    return typeof content === 'string'
+      ? readStatementFacts(converterId, content, fileName ?? path.basename(absPath))
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The facts to store for a statement read on purpose (the dashboard's backfill):
+ * the header, or — when the file was read and has none — the empty facts, so
+ * it is not read again. Null when it could not be read now (locked, gone, a
+ * network share away): nothing is stored, the next session tries again.
+ */
+export function statementFactsToStore(converterId: string, absPath: string, fileName?: string | null): StatementFacts | null {
+  let content: ReturnType<typeof contentFor>;
+  try {
+    content = contentFor(converterId, absPath);
+  } catch {
+    return null;
+  }
+  try {
+    const facts = typeof content === 'string' ? readStatementFacts(converterId, content, fileName ?? path.basename(absPath)) : null;
+    return facts ?? noStatementFacts(converterId);
+  } catch {
+    return noStatementFacts(converterId);
+  }
+}
+
 class Scanner {
   private readonly accountTypeOf: (adres: Adres, account: string) => string | null;
   private readonly knownAccounts: Set<string>;
@@ -408,6 +447,7 @@ class Scanner {
       ignoredHashes: [],
       periodFrom: null,
       periodTo: null,
+      statementFacts: null,
       scannedBy: this.input.scannedBy,
       ...fields,
     };
@@ -571,6 +611,7 @@ class Scanner {
           converterId,
           periodFrom: period.from,
           periodTo: period.to,
+          statementFacts: statementFactsOf(converterId, file.absPath),
         }),
       },
     };
@@ -840,6 +881,8 @@ export async function scanStatementsFolder(input: ScanInput, store: ScanStore): 
         const row = await store.replaceKsiegowaniePlik(byHash.id, {
           ...placed,
           originalName: byHash.originalName ?? placed.originalName,
+          // Read the first time under the bank's own name (see statementFactsOf); found again under ours.
+          statementFacts: byHash.statementFacts?.from ? byHash.statementFacts : placed.statementFacts,
           ignoredHashes: byHash.ignoredHashes,
         });
         existing[existing.indexOf(byHash)] = row;

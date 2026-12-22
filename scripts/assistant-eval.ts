@@ -289,6 +289,27 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem'],
   },
   {
+    id: 'niepelny-miesiac-saldo',
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
+    pytanie: 'Wyciąg z ING jest za cały listopad, ale pierwsza wpłata przyszła 5-go. Skąd program wie, że to pełny miesiąc, i kiedy pokaże „Niepełny miesiąc”?',
+    fakty: [['saldo', 'salda', 'sald'], ['poprzedni', 'poprzedniego'], ['weekend', 'święt', 'swiet', 'sobot', 'niedziel']],
+    zakazane: ['nie wiem', '3 dni'],
+  },
+  {
+    id: 'okres-niepotwierdzony',
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
+    pytanie: 'Przy wspólnocie jest szary znaczek „Okres niepotwierdzony”. Czy to to samo co „Niepełny miesiąc” i czy muszę coś dosyłać?',
+    fakty: [['dat operacji', 'daty operacji', 'z operacji'], ['nie liczy', 'nie jest', 'nie wlicza', 'nie to samo'], ['pliku wyciągu', 'brak pliku', 'nie ma pliku', 'chmur']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'niepelny-miesiac-jeden-rachunek',
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
+    pytanie: 'Listopad jednej wspólnoty konwertowałem w trzech częściach i pliki wyszły raz jako „Eksploatacja_2”, raz jako „Eksploatacja”. Czy przez to dostanę „Niepełny miesiąc”?',
+    fakty: [['numer rachunku', 'numerze rachunku', 'ten sam rachunek', 'jednego rachunku'], ['razem', 'łącznie', 'pokrywają']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'nieksiegowalne',
     kontekst: { widok: 'converter', zakladka: 'bookings' },
     pytanie: 'Jak oznaczyć wspólnotę jako nieksięgowalną w tym miesiącu?',

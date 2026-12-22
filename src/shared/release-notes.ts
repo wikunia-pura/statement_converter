@@ -84,16 +84,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '14.5.0',
-    date: '2026-12-21',
+    version: '15.0.0',
+    date: '2026-12-22',
     title:
-      'Nowy Pulpit — wszystko, co czeka na Ciebie albo na zespół, na jednym ekranie, z akcjami na miejscu; Poczta z AI, moduł Przeglądy i Pan Funky, który zna całą aplikację i sprawdza dane za Ciebie; do tego Pozwy sądowe z przelewami z chmury, uchwały o wyborze zarządu w Adresach i pliki z historii w chmurze',
+      'Nowy Pulpit — wszystko, co czeka na Ciebie albo na zespół, na jednym ekranie, z akcjami na miejscu; Poczta z AI, moduł Przeglądy i Pan Funky, który zna całą aplikację i sprawdza dane za Ciebie; do tego Pozwy sądowe z przelewami z chmury, uchwały o wyborze zarządu w Adresach i pliki z historii w chmurze; „Niepełny miesiąc” liczony z samego pliku wyciągu i ciągłości sald',
     tagline:
-      'Pulpit to teraz pierwszy ekran z licznikami, listą „Wymaga uwagi”, powiadomieniami i widżetami modułów (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy): zadanie, maila i wspólnotę załatwisz bez wychodzenia z niego, w trybie „Moje” albo „Zespół”. Lista wspólnot miesiąca przeniosła się do Księgowania → zakładka „Księgowania”. Dwa nowe moduły w menu po lewej: „Poczta” czyta wspólną skrzynkę biura, a AI przy każdym mailu streszcza problem, rozpoznaje wspólnotę i proponuje osobę, termin i kroki; „Przeglądy” pilnują terminów przeglądów technicznych we wszystkich wspólnotach naraz. Pan Funky — czat w rogu ekranu — zna instrukcję całej aplikacji, widzi ekran, na którym jesteś, i sam sprawdza Twoje dane. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, do wspólnoty dołączysz uchwały o wyborze zarządu, a pliki z historii trafiają w tle do chmury.',
+      'Pulpit to teraz pierwszy ekran z licznikami, listą „Wymaga uwagi”, powiadomieniami i widżetami modułów (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy): zadanie, maila i wspólnotę załatwisz bez wychodzenia z niego, w trybie „Moje” albo „Zespół”. Lista wspólnot miesiąca przeniosła się do Księgowania → zakładka „Księgowania”. Dwa nowe moduły w menu po lewej: „Poczta” czyta wspólną skrzynkę biura, a AI przy każdym mailu streszcza problem, rozpoznaje wspólnotę i proponuje osobę, termin i kroki; „Przeglądy” pilnują terminów przeglądów technicznych we wszystkich wspólnotach naraz. Pan Funky — czat w rogu ekranu — zna instrukcję całej aplikacji, widzi ekran, na którym jesteś, i sam sprawdza Twoje dane. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, do wspólnoty dołączysz uchwały o wyborze zarządu, a pliki z historii trafiają w tle do chmury. Widżet Księgowania pokazuje stan miesiąca na jednym pasku i listę tylko tych wspólnot, przy których jest coś do zrobienia; „Niepełny miesiąc” bierze dni z pliku wyciągu i sald, a wyciąg zeskanowany na innym komputerze przekonwertujesz z jego kopii w chmurze.',
     stats: [
       { value: '19', label: 'nowych funkcji' },
-      { value: '11', label: 'usprawnień' },
-      { value: '2', label: 'poprawki' },
+      { value: '13', label: 'usprawnień' },
+      { value: '3', label: 'poprawki' },
     ],
     highlights: [
       {
@@ -128,6 +128,88 @@ export const RELEASES: Release[] = [
         ],
       },
       {
+        id: 'pulpit-ksiegowania-stan',
+        kind: 'improved',
+        icon: 'bar-chart',
+        title: 'Widżet Księgowania: stan miesiąca na jednym pasku i lista tego, co faktycznie czeka',
+        summary:
+          'Widżet „Księgowania · miesiąc” pokazuje pasek podzielony na stany wszystkich wspólnot (W DOM, Do oznaczenia (Z), Do konwersji (K), Błędy, Brak wyciągu, Nieksięgowalne), a pod nim listę „Do konwersji i oznaczenia w DOM” — tylko wspólnoty, przy których możesz coś zrobić od razu.',
+        details: [
+          'Na liście najpierw są wspólnoty do oznaczenia w DOM (Z), potem do konwersji (K); w każdej grupie najpierw te z priorytetem, potem alfabetycznie. Wspólnot bez wyciągu na liście nie ma — widać je na pasku jako „Brak wyciągu”.',
+          'W trybie „Moje” pasek i lista liczą tylko wspólnoty, które księgujesz.',
+        ],
+        where: ['Pulpit', 'widżet „Księgowania”'],
+        steps: [
+          {
+            do: 'Najedź na kawałek paska albo pozycję legendy pod nim.',
+            then: 'Podpowiedź mówi, ile wspólnot jest w tym stanie.',
+          },
+          {
+            do: 'Kliknij kawałek paska albo pozycję legendy, np. „Do oznaczenia (Z)”.',
+            then: 'Otwiera się okienko z wierszami tych wspólnot — tymi samymi co w Księgowaniach, z przyciskami K / Z / ✓.',
+          },
+          {
+            do: 'Kliknij „Pokaż w Księgowaniach” na dole okienka.',
+            then: 'Przechodzisz do Księgowania → zakładka „Księgowania” na ten miesiąc, z włączonym filtrem tego stanu.',
+          },
+          {
+            do: 'Na liście „Do konwersji i oznaczenia w DOM” kliknij nazwę wspólnoty.',
+            then: 'Otwiera się okienko z jej wierszem z Księgowań. „Pokaż w Księgowaniach” na dole przenosi do Księgowań z tą wspólnotą wpisaną w wyszukiwarkę.',
+          },
+        ],
+        expect: ['Gdy nie ma nic do konwersji ani do oznaczenia, lista mówi to wprost, a pasek nadal pokazuje cały miesiąc.'],
+      },
+      {
+        id: 'niepelny-miesiac-z-pliku',
+        kind: 'improved',
+        icon: 'calendar',
+        title: '„Niepełny miesiąc” liczony z pliku wyciągu i sald, nie z dat operacji',
+        summary:
+          'Dni, za które jest wyciąg, aplikacja bierze z samego pliku (.sta, .xml, .exp), a gdy bank podaje tylko dzień końca (ING, Alior, PKO SA) — z ciągłości sald z poprzednim wyciągiem konta. Spokojny pierwszy tydzień bez wpłat nie robi już z miesiąca „niepełnego”.',
+        details: [
+          'Nie ma żadnej tolerancji poza sobotami, niedzielami i świętami: wyciąg wyeksportowany od 3. zamiast od 1. dnia (w dzień roboczy) zawsze da znaczek „Niepełny miesiąc”. W BOŚ, gdzie zakres wpisuje się ręcznie, nie pomija się nawet weekendu.',
+          'Gdy saldo otwarcia nie zgadza się z saldem zamknięcia poprzedniego wyciągu, między wyciągami brakuje operacji — podpowiedź znaczka podaje oba salda.',
+          'Paczka raportów PKO BP („Raporty_MT940_…zip”) bierze okres z nazwy nadanej przez bank. Wyciągi jednego rachunku liczą się razem po numerze rachunku, nawet gdy pliki księgowe nazwano inaczej (np. „Eksploatacja_2” i „Eksploatacja”).',
+        ],
+        where: ['Księgowania', 'zakładka „Księgowania”'],
+        steps: [
+          {
+            do: 'Najedź na znaczek „Niepełny miesiąc” przy wspólnocie.',
+            then: 'Podpowiedź pokazuje okresy wyciągów i brakujące dni albo niezgodne salda.',
+          },
+          {
+            do: 'Jeśli przy wspólnocie jest szary znaczek „Okres niepotwierdzony”, najedź na niego.',
+            then: 'Widać okresy znane tylko z dat operacji — pliku wyciągu nie ma ani na tym komputerze, ani w chmurze. To nie jest „Niepełny miesiąc” i nie liczy się do jego filtra.',
+          },
+        ],
+        expect: [
+          'Starsze konwersje uzupełniają się same w tle przy otwarciu Księgowań — z pliku na tym komputerze albo z jego kopii w chmurze.',
+        ],
+        note: {
+          type: 'tip',
+          text: 'Przy „Okres niepotwierdzony” zajrzyj do wyciągu w banku — zwykle po prostu nie było operacji na początku albo końcu miesiąca.',
+        },
+      },
+      {
+        id: 'konwersja-z-chmury',
+        kind: 'fixed',
+        icon: 'download',
+        title: 'Wyciąg zeskanowany na innym komputerze konwertuje się z kopii w chmurze',
+        summary:
+          'Przycisk K przy wyciągu, którego nie ma na tym komputerze, nie kończy się już błędem „nie znaleziono pliku” — aplikacja pobiera kopię wyciągu z chmury i konwertuje ją.',
+        where: ['Księgowania', 'zakładka „Księgowania”', 'przycisk K'],
+        steps: [
+          {
+            do: 'Kliknij K przy wspólnocie, której wyciąg zeskanował inny komputer.',
+            then: 'Konwersja rusza jak zwykle; w historii zostaje oryginalna ścieżka pliku.',
+          },
+        ],
+        note: {
+          type: 'warning',
+          text: 'Komunikat „Wyciągu … nie ma na tym komputerze ani w chmurze” znaczy, że tamten komputer nie zdążył wysłać pliku do chmury albo plik przeniesiono lub usunięto. Przekonwertuj go na komputerze, na którym jest, albo skopiuj go do folderu wyciągów.',
+        },
+      },
+      {
         id: 'pulpit-akcje',
         kind: 'new',
         icon: 'check-circle',
@@ -145,7 +227,7 @@ export const RELEASES: Release[] = [
             then: 'Mail otwiera się w okienku — ten sam widok co w Poczcie, z kartą AI i przyciskami. Zielony ✓ w wierszu oznacza maila jako załatwiony od razu.',
           },
           {
-            do: 'W widżecie Księgowania kliknij przycisk na końcu wiersza wspólnoty: K (konwersja), Z („Zaksięgowane”) albo „nieksięgowalna”.',
+            do: 'Na liście „Do konwersji i oznaczenia w DOM” w widżecie Księgowania kliknij przycisk na końcu wiersza wspólnoty: K (konwersja) albo Z („Zaksięgowane”).',
             then: 'Działa dokładnie jak w Księgowaniach. Klik w nazwę wspólnoty otwiera jej wiersz z Księgowań w okienku, a menu „⋯” ma priorytet, uwagę i „Pokaż w Księgowaniach”.',
           },
         ],

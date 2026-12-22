@@ -29,7 +29,7 @@ import { adresPartOfOutputPath, sanitizeForFilename } from './outputPaths';
 import { pdfForStatement } from './statement-scan';
 import { normalizeName } from './text';
 import { isNonBankingDay } from './polish-holidays';
-import type { StatementFacts } from './statement-facts';
+import { pkoReportRange, type StatementFacts } from './statement-facts';
 
 /* ------------------------------- Months -------------------------------- */
 
@@ -701,6 +701,21 @@ export function previousStatements(
   return before.reverse();
 }
 
+/**
+ * A conversion whose statement was never read — not on this computer, not in
+ * the cloud — still has the name of the file it was made from. PKO BP names
+ * its archive of daily reports after the range picked in the export form
+ * (`Raporty_MT940_20261102_20261130.zip`), the same range the scan reads from
+ * a pinned archive. Null for any other name.
+ */
+export function factsFromSourceName(inputPath: string | null | undefined): StatementFacts | null {
+  const name = (inputPath ?? '').replace(/\\/g, '/').split('/').pop() ?? '';
+  const range = pkoReportRange(name);
+  return range
+    ? { converter: 'pko_mt940', account: null, from: range.from, to: range.to, opening: null, closing: null, number: null }
+    : null;
+}
+
 /** Facts that say anything — not the empty record of a file read without a header (`noStatementFacts`). */
 function informative(facts: StatementFacts | null | undefined): StatementFacts | null {
   return facts && (facts.to || facts.from || facts.opening != null || facts.closing != null) ? facts : null;
@@ -1197,8 +1212,12 @@ export function groupByAddress(
       }
       // The pinned statement's facts first: the scan read them under the name the
       // bank gave the file (PKO BP's daily reports carry their range in it),
-      // before the file was renamed after its community.
-      const facts = informative(pinnedFacts.get(r.entry.id)) ?? informative(r.entry.statementFacts);
+      // before the file was renamed after its community. A file read nowhere:
+      // the range PKO BP put in the name of its archive.
+      const facts =
+        informative(pinnedFacts.get(r.entry.id)) ??
+        informative(r.entry.statementFacts) ??
+        (r.manual ? null : factsFromSourceName(r.entry.inputPath));
       const coverage = statementCoverage(facts, transactionDays.get(r.entry.id) ?? null, previousStatements(links, facts));
       if (coverage) periodByConversionId.set(r.entry.id, coverage);
       if (facts?.account) accountByConversionId.set(r.entry.id, facts.account);

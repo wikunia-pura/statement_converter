@@ -539,6 +539,23 @@ describe('partial months on the group', () => {
     expect(group.partial).toBe(false);
   });
 
+  it('a record whose file was read nowhere takes the range PKO BP named its archive after', () => {
+    const named = (entry: ConversionHistory, file: string): ConversionHistory => ({ ...entry, inputPath: `W:\\Wyciągi\\PKO\\${file}` });
+    // The first part of the month read from its file, the whole month only by its name.
+    const first = declared(posted(1, null, null, 'Alfa_Eksploatacja_20261113_100000.txt'), '2026-11-02', '2026-11-12');
+    const whole = named(posted(1, '2026-11-03', '2026-11-27', 'Alfa_Eksploatacja_20261210_100000.txt'), 'Raporty_MT940_20261102_20261130(1).zip');
+    const alfa = byName(groupsFor(adresy, [first, whole]), 'Alfa');
+    expect(alfa.periodByConversionId.get(whole.id)).toMatchObject({ from: '2026-11-02', to: '2026-11-30', note: null });
+    expect(alfa.partial).toBe(false);
+    expect(alfa.unconfirmed).toBe(false);
+    // A name the bank did not give it says nothing: the operations' days, as before.
+    const renamed = named(posted(2, '2026-11-03', '2026-11-27', 'Beta_Eksploatacja_20261210_100000.txt'), 'Beta_Eksploatacja_2026-11.zip');
+    expect(byName(groupsFor(adresy, [renamed]), 'Beta').periodByConversionId.get(renamed.id)?.note).toEqual({ kind: 'from-transactions' });
+    // A range named short of the month is a statement exported short.
+    const short = named(posted(3, '2026-11-03', '2026-11-12', 'Gamma_Eksploatacja_20261113_100000.txt'), 'Raporty_MT940_20261102_20261112.zip');
+    expect(byName(groupsFor(adresy, [short]), 'Gamma').partial).toBe(true);
+  });
+
   it('statements of one account number cover the month together whatever their output was named', () => {
     const onAccount = (entry: ConversionHistory, account: string | null, from: string, to: string): ConversionHistory => ({
       ...entry,

@@ -84,7 +84,7 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '15.0.0',
+    version: '15.0.1',
     date: '2026-12-22',
     title:
       'Nowy Pulpit — wszystko, co czeka na Ciebie albo na zespół, na jednym ekranie, z akcjami na miejscu; Poczta z AI, moduł Przeglądy i Pan Funky, który zna całą aplikację i sprawdza dane za Ciebie; do tego Pozwy sądowe z przelewami z chmury, uchwały o wyborze zarządu w Adresach i pliki z historii w chmurze; „Niepełny miesiąc” liczony z samego pliku wyciągu i ciągłości sald',
@@ -169,7 +169,7 @@ export const RELEASES: Release[] = [
         details: [
           'Nie ma żadnej tolerancji poza sobotami, niedzielami i świętami: wyciąg wyeksportowany od 3. zamiast od 1. dnia (w dzień roboczy) zawsze da znaczek „Niepełny miesiąc”. W BOŚ, gdzie zakres wpisuje się ręcznie, nie pomija się nawet weekendu.',
           'Gdy saldo otwarcia nie zgadza się z saldem zamknięcia poprzedniego wyciągu, między wyciągami brakuje operacji — podpowiedź znaczka podaje oba salda.',
-          'Paczka raportów PKO BP („Raporty_MT940_…zip”) bierze okres z nazwy nadanej przez bank. Wyciągi jednego rachunku liczą się razem po numerze rachunku, nawet gdy pliki księgowe nazwano inaczej (np. „Eksploatacja_2” i „Eksploatacja”).',
+          'Paczka raportów PKO BP („Raporty_MT940_…zip”) bierze okres z nazwy nadanej przez bank — także stara konwersja, której paczki nie ma już ani na tym komputerze, ani w chmurze (wtedy z nazwy pliku zapisanej przy konwersji). Wyciągi jednego rachunku liczą się razem po numerze rachunku, nawet gdy pliki księgowe nazwano inaczej (np. „Eksploatacja_2” i „Eksploatacja”).',
         ],
         where: ['Księgowania', 'zakładka „Księgowania”'],
         steps: [

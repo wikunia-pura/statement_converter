@@ -310,6 +310,13 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem'],
   },
   {
+    id: 'niepelny-miesiac-paczka-pko-bez-pliku',
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
+    pytanie: 'Listopad z PKO BP skonwertowałam z paczki „Raporty_MT940_20261102_20261130.zip”, ale tej paczki nie ma już na dysku ani w chmurze. Skąd program wie, za jakie dni był wyciąg?',
+    fakty: [['nazwy paczki', 'nazwa paczki', 'nazwy pliku', 'nazwa pliku', 'z nazwy'], ['2', '02'], ['30']],
+    zakazane: ['nie wiem', 'Okres niepotwierdzony'],
+  },
+  {
     id: 'nieksiegowalne',
     kontekst: { widok: 'converter', zakladka: 'bookings' },
     pytanie: 'Jak oznaczyć wspólnotę jako nieksięgowalną w tym miesiącu?',

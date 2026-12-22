@@ -4,7 +4,7 @@
  * "Wymaga uwagi" — so "what should I do first", "why is this one red" or
  * "whose is this" can be answered about what the person sees.
  */
-import type { PulpitGrupa, PulpitItem, PulpitLiczniki } from '../pulpit';
+import type { PulpitGrupa, PulpitItem, PulpitKsiegowanie, PulpitLiczniki, StanKsiegowania } from '../pulpit';
 
 export interface DashboardDoOpisu {
   /** "Moje" (the signed-in person's) or "Zespół" (everybody's). */
@@ -20,6 +20,8 @@ export interface DashboardDoOpisu {
   filtr: string | null;
   /** Thresholds for "stuck" tasks. */
   progi: { todoDni: number; inProgressDni: number };
+  /** The Księgowania widget: the month bar's counts and the list to convert (K) / mark in DOM (Z); null while loading. */
+  ksiegowania: { stany: Record<StanKsiegowania, number>; lista: PulpitKsiegowanie[] } | null;
   /** A person's name for a mailbox. */
   osoba: (email: string) => string;
 }
@@ -32,6 +34,15 @@ const GRUPA: Record<PulpitGrupa, string> = {
   dzis: 'dziś',
   utkniete: 'długo wisi',
   poczta: 'poczta do obsłużenia',
+};
+
+const STAN: Record<StanKsiegowania, string> = {
+  dom: 'w DOM',
+  waiting: 'do oznaczenia (Z)',
+  ready: 'do konwersji (K)',
+  errors: 'błędy',
+  nofiles: 'brak wyciągu',
+  excluded: 'nieksięgowalne',
 };
 
 const STATUS: Record<string, string> = { todo: 'Do zrobienia', in_progress: 'W toku', done: 'Gotowe' };
@@ -70,6 +81,20 @@ export function opisDashboardu(d: DashboardDoOpisu): string {
   const naglowek = [
     `Widok: ${d.tryb === 'moje' ? `Moje (${d.osoba(d.email)})` : 'Zespół (wszyscy)'}. Miesiąc księgowań: ${d.miesiac}.`,
     `Liczniki: nieoznaczone w DOM ${l.domBiezacy} (+${l.domZalegle} zaległe z poprzednich miesięcy); zadania po terminie ${l.zadaniaPoTerminie}; długo wiszą ${l.zadaniaUtkniete} (progi: Do zrobienia > ${d.progi.todoDni} dni, W toku > ${d.progi.inProgressDni} dni); spotkania dziś ${l.spotkaniaDzis}; materiały po terminie ${l.materialyPoTerminie}; maile do obsłużenia ${l.poczta}; przeglądy po terminie ${l.przegladyPoTerminie}; gotowe w 7 dni ${l.doneTydzien}.`,
+    d.ksiegowania
+      ? `Widżet Księgowania — stan miesiąca: ${
+          (Object.keys(STAN) as StanKsiegowania[])
+            .filter((s) => d.ksiegowania!.stany[s] > 0)
+            .map((s) => `${STAN[s]} ${d.ksiegowania!.stany[s]}`)
+            .join(', ') || 'brak wspólnot'
+        }. Do zrobienia (${d.ksiegowania.lista.length}): ${
+          d.ksiegowania.lista
+            .map((k) => `${k.group.nazwa} (${k.group.ready > 0 ? `K — ${k.group.ready} do konwersji` : `Z — ${k.group.todo} do oznaczenia w DOM`}${
+              k.group.priorityRank ? `, priorytet ${k.group.priorityRank}` : ''
+            })`)
+            .join('; ') || 'nic'
+        }.`
+      : null,
     d.filtr ? `Lista „Wymaga uwagi” zawężona kafelkiem: ${d.filtr}.` : null,
     `Wymaga uwagi (${d.items.length}), od najpilniejszych:`,
   ]

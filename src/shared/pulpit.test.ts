@@ -15,6 +15,9 @@ import {
   sortKsiegowaniaPulpitu,
   wierszeWidzetow,
   wymagaUwagi,
+  doZrobieniaMiesiaca,
+  stanKsiegowania,
+  stanMiesiaca,
   type PulpitWejscie,
 } from './pulpit';
 import type { Spotkanie, Zadanie } from './types';
@@ -303,5 +306,48 @@ describe('wierszeWidzetow', () => {
   it('one empty side gives a single row', () => {
     expect(wierszeWidzetow([], ['kalendarz', 'poczta'], maly)).toEqual([[[], ['kalendarz', 'poczta']]]);
     expect(wierszeWidzetow([], [], maly)).toEqual([[[], []]]);
+  });
+});
+
+describe('month bar and blockers', () => {
+  const brak = (nazwa: string, extra: Partial<AddressBookingGroup> = {}) =>
+    group(nazwa, { generated: 0, todo: 0, state: 'missing', statements: [], ...extra });
+
+  it('puts each community in one state, in the order of the work', () => {
+    expect(stanKsiegowania(group('A', { errors: 1, ready: 1 }))).toBe('errors');
+    expect(stanKsiegowania(group('A', { ready: 1 }))).toBe('ready');
+    expect(stanKsiegowania(group('A'))).toBe('waiting');
+    expect(stanKsiegowania(group('A', { todo: 0, booked: 1, state: 'done' }))).toBe('dom');
+    // A statement ticked without a conversion is done too.
+    expect(stanKsiegowania(brak('A', { state: 'done' }))).toBe('dom');
+    expect(stanKsiegowania(brak('A'))).toBe('nofiles');
+    expect(stanKsiegowania(group('A', { errors: 1, nieksiegowalne: {} as AddressBookingGroup['nieksiegowalne'] }))).toBe('excluded');
+  });
+
+  it('counts the month without the bucket of rows with no community', () => {
+    expect(stanMiesiaca([group('A'), group('B'), brak('C'), group('?', { unassigned: true })])).toEqual({
+      errors: 0,
+      ready: 0,
+      waiting: 2,
+      dom: 0,
+      nofiles: 1,
+      excluded: 0,
+    });
+  });
+
+  it('lists what can be converted (K) or marked in DOM (Z) now', () => {
+    const grupy = [
+      group('Z zwykła'),
+      group('K zwykła', { ready: 1, todo: 0 }),
+      group('Z z priorytetem', { priorityRank: 1 }),
+      group('Zrobiona', { todo: 0, booked: 1, state: 'done' }),
+      group('Bez wyciągu', { generated: 0, todo: 0, state: 'missing', statements: [] }),
+      group('Tylko błąd', { errors: 1, todo: 0, generated: 0 }),
+      group('Nieksięgowalna', { ready: 1, nieksiegowalne: {} as AddressBookingGroup['nieksiegowalne'] }),
+      group('?', { unassigned: true }),
+    ];
+    const lista = doZrobieniaMiesiaca('2026-12', grupy, [{ monthKey: '2026-12', adresNazwa: 'k zwykła', email: 'Ania@biuro.pl' }] as never);
+    expect(lista.map((k) => k.group.nazwa)).toEqual(['Z z priorytetem', 'Z zwykła', 'K zwykła']);
+    expect(lista[2].osoba).toBe('ania@biuro.pl');
   });
 });

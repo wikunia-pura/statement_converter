@@ -1,12 +1,14 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { comparePeople, greetingName, personColor, personLabel } from '../../shared/app-users';
 import { opisDashboardu } from '../../shared/asystent/ekran-dashboardu';
-import { isBookingFinished, monthLabel } from '../../shared/bookings';
+import { isBookingFinished, monthLabel, type BookingFilter } from '../../shared/bookings';
 import { isTerminWstepny, toDayKey } from '../../shared/calendar';
 import { czyOsobista, type PocztaWiadomosc } from '../../shared/poczta';
 import { licznikiStatusow } from '../../shared/przeglady';
 import {
   PULPIT_DOM_MIESIECY_WSTECZ,
+  STANY_KSIEGOWANIA,
+  doZrobieniaMiesiaca,
   PULPIT_GRUPY,
   isZadanieUtkniete,
   itemyOsoby,
@@ -15,11 +17,14 @@ import {
   osobaKlucz,
   osobaPoczty,
   sortKsiegowaniaPulpitu,
+  stanKsiegowania,
+  stanMiesiaca,
   wymagaUwagi,
   type PulpitGrupa,
   type PulpitItem,
   type PulpitKsiegowanie,
   type PulpitLiczniki,
+  type StanKsiegowania,
   wierszeWidzetow,
 } from '../../shared/pulpit';
 import type { AppUser, NotificationTarget, Spotkanie, Zadanie, ZadaniePatch, ZadanieStatus } from '../../shared/types';
@@ -47,8 +52,8 @@ interface Props {
   userEmail: string;
   /** A notification that goes elsewhere (Poczta, Księgowania) — App's navigation. */
   onOpenTarget: (target: NotificationTarget) => void;
-  /** Konwerter → Księgowania on a month, searched for one community (or none). */
-  onShowKsiegowanie: (monthKey: string, nazwa: string | null) => void;
+  /** Konwerter → Księgowania on a month, searched for one community (or none), on a filter tile when given. */
+  onShowKsiegowanie: (monthKey: string, nazwa: string | null, filter?: BookingFilter) => void;
   onOpenZadania: () => void;
   onOpenKalendarz: () => void;
   onOpenPoczta: () => void;
@@ -234,6 +239,23 @@ const Pulpit: React.FC<Props> = ({
     () => (dane && filtr ? mojeItemy.filter((i) => pasujeDoFiltra(i, filtr, dane, dzis)) : mojeItemy),
     [mojeItemy, filtr, dane, dzis],
   );
+  // The Księgowania widget's month: the communities in view (Moje = the ones I post), their states and blockers.
+  const ksieg = useMemo(() => {
+    if (!dane) return null;
+    const miesiac = dane.miesiace.find((m) => m.monthKey === biezacy);
+    const kto = new Map(
+      dane.przypisania.filter((p) => p.monthKey === biezacy).map((p) => [p.adresNazwa.trim().toLowerCase(), osobaKlucz(p.email)]),
+    );
+    const grupy = (miesiac?.groups ?? []).filter((g) => !g.unassigned && (!moje || kto.get(g.nazwa.trim().toLowerCase()) === me));
+    const doKsiegowania = grupy.filter((g) => !g.nieksiegowalne);
+    return {
+      grupy,
+      wszystkie: doKsiegowania.length,
+      zrobione: doKsiegowania.filter(isBookingFinished).length,
+      stany: stanMiesiaca(grupy),
+      lista: doZrobieniaMiesiaca(biezacy, grupy, dane.przypisania, locale),
+    };
+  }, [dane, biezacy, moje, me, locale]);
   const users = useMemo(() => [...(dane?.users ?? [])].sort(comparePeople), [dane]);
   const nazwaOsoby = (email: string) => {
     const u = users.find((x) => osobaKlucz(x.email) === osobaKlucz(email));
@@ -262,6 +284,7 @@ const Pulpit: React.FC<Props> = ({
             items: widoczne,
             filtr: filtr ? FILTRY[filtr] : null,
             progi: dane.ustawienia,
+            ksiegowania: ksieg ? { stany: ksieg.stany, lista: ksieg.lista } : null,
             osoba: nazwaOsoby,
           }),
         }
@@ -519,6 +542,15 @@ const Pulpit: React.FC<Props> = ({
         </span>
       </span>
     );
+  };
+
+  const STAN_ETYKIETA: Record<StanKsiegowania, string> = {
+    dom: t.pulStanDom,
+    waiting: t.pulStanWaiting,
+    ready: t.pulStanReady,
+    errors: t.pulStanErrors,
+    nofiles: t.pulStanNofiles,
+    excluded: t.pulStanExcluded,
   };
 
   const ksiegowanieWiersz = (k: PulpitKsiegowanie) => {
@@ -1010,17 +1042,20 @@ const Pulpit: React.FC<Props> = ({
   );
 
   const widzetKsiegowania = () => {
-    const miesiac = dane.miesiace.find((m) => m.monthKey === biezacy);
-    const kto = new Map(dane.przypisania.filter((p) => p.monthKey === biezacy).map((p) => [p.adresNazwa.trim().toLowerCase(), osobaKlucz(p.email)]));
-    const wszystkie = (miesiac?.groups ?? []).filter(
-      (g) => !g.unassigned && !g.nieksiegowalne && (!moje || kto.get(g.nazwa.trim().toLowerCase()) === me),
-    );
-    const zrobione = wszystkie.filter(isBookingFinished).length;
-    const lista = sortKsiegowaniaPulpitu(
-      dane.ksiegowania.filter((k) => k.monthKey === biezacy && (!moje || k.osoba === me)),
-      locale,
-    );
-    const pct = wszystkie.length ? Math.round((zrobione / wszystkie.length) * 100) : 100;
+    if (!ksieg) return null;
+    const { grupy, wszystkie, zrobione, stany, lista } = ksieg;
+    const otworz = (s: StanKsiegowania) =>
+      setOkno({
+        rodzaj: 'ksiegowania',
+        monthKey: biezacy,
+        tytul: `${STAN_ETYKIETA[s]} · ${stany[s]}`,
+        // A segment's state is the Księgowania tile that lists it.
+        filtr: s,
+        nazwy: grupy
+          .filter((g) => stanKsiegowania(g) === s)
+          .sort((a, b) => (a.priorityRank ?? Infinity) - (b.priorityRank ?? Infinity) || a.nazwa.localeCompare(b.nazwa, locale))
+          .map((g) => g.nazwa),
+      });
     return (
       <section key="ksiegowania" ref={ksiegRef} className="pulpit-card">
         {glowa('book', fill(t.pulWidKsiegowania, { month: monthLabel(biezacy, locale) }), {
@@ -1029,16 +1064,40 @@ const Pulpit: React.FC<Props> = ({
         })}
         <div className="pulpit-pad">
           <div className="pulpit-main__m">
-            {fill(moje ? t.pulWidKsiegowaniaPostep : t.pulWidKsiegowaniaPostepZespol, { done: zrobione, all: wszystkie.length })}
+            {fill(moje ? t.pulWidKsiegowaniaPostep : t.pulWidKsiegowaniaPostepZespol, { done: zrobione, all: wszystkie })}
           </div>
-          <div className="pulpit-prog" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <i style={{ width: `${pct}%` }} />
-          </div>
+          {grupy.length > 0 && (
+            <>
+              <div className="pulpit-stan" role="group" aria-label={t.pulStanAria}>
+                {STANY_KSIEGOWANIA.filter((s) => stany[s] > 0).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    className={`pulpit-stan__seg pulpit-stan--${s}`}
+                    style={{ flexGrow: stany[s] }}
+                    data-tip={`${STAN_ETYKIETA[s]}: ${stany[s]}`}
+                    aria-label={`${STAN_ETYKIETA[s]}: ${stany[s]}`}
+                    onClick={() => otworz(s)}
+                  />
+                ))}
+              </div>
+              <div className="pulpit-stan__legend">
+                {STANY_KSIEGOWANIA.filter((s) => stany[s] > 0).map((s) => (
+                  <button key={s} type="button" className="pulpit-stan__item" onClick={() => otworz(s)}>
+                    <i className={`pulpit-stan__dot pulpit-stan--${s}`} />
+                    {STAN_ETYKIETA[s]}
+                    <b>{stany[s]}</b>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <h3 className="pulpit-sub">{t.pulDoZrobieniaTytul}</h3>
         </div>
         <ListaZLimitem
           t={t}
           lista={lista}
-          pusto={t.pulWidKsiegowaniaPusto}
+          pusto={t.pulDoZrobieniaPusto}
           render={(k) => ksiegowanieWiersz(k)}
         />
       </section>
@@ -1317,6 +1376,7 @@ const Pulpit: React.FC<Props> = ({
             onClose={() => setOkno(null)}
             onChanged={() => void reload()}
             onOtworz={setOkno}
+            onShowKsiegowanie={onShowKsiegowanie}
           />
         </Suspense>
       )}

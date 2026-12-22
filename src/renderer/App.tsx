@@ -1244,8 +1244,9 @@ const App: React.FC = () => {
             language={language}
             userEmail={session.email}
             onOpenTarget={openNotificationTarget}
-            onShowKsiegowanie={(monthKey, nazwa) => {
+            onShowKsiegowanie={(monthKey, nazwa, filter) => {
               changeKsiegMonth(monthKey);
+              setKsiegFilter(filter ?? 'all');
               if (nazwa) setKsiegSearchSeed({ query: nazwa, nonce: Date.now() });
               navigate('converter', 'bookings');
             }}

@@ -170,6 +170,12 @@ interface Props {
    * none of the month's chrome (banner, tiles, toolbar, selection bar).
    */
   focusNazwa?: string;
+  /**
+   * Several-communities mode (the Pulpit's window for a month-bar segment): the
+   * rows of these communities, in this order, each opening as in the full view,
+   * and none of the month's chrome.
+   */
+  focusNazwy?: string[];
 }
 
 /** Last path segment, both separators — what the user recognises as "the file". */
@@ -219,6 +225,7 @@ const Ksiegowania: React.FC<Props> = ({
   searchSeed = null,
   onSearchSeedUsed,
   focusNazwa,
+  focusNazwy,
 }) => {
   const t = translations[language];
   const notify = useNotify();
@@ -1298,7 +1305,7 @@ const Ksiegowania: React.FC<Props> = ({
       onDropStatement={allowDropStatement ? rowDropStatement : undefined}
       selected={selected.has(group.key)}
       onToggleSelected={rowToggleSelected}
-      hideSelect={focusNazwa !== undefined}
+      hideSelect={focusNazwa !== undefined || focusNazwy !== undefined}
       assignee={assigneeOf(group)}
       users={users}
       peopleOptions={peopleOptions}
@@ -1313,20 +1320,22 @@ const Ksiegowania: React.FC<Props> = ({
     />
   );
 
-  if (focusNazwa !== undefined) {
-    const wanted = focusNazwa.trim().toLowerCase();
-    const group = groups.find((g) => g.nazwa.trim().toLowerCase() === wanted);
+  if (focusNazwa !== undefined || focusNazwy !== undefined) {
+    const byName = new Map(groups.map((g) => [g.nazwa.trim().toLowerCase(), g]));
+    const focused = (focusNazwy ?? [focusNazwa ?? ''])
+      .map((n) => byName.get(n.trim().toLowerCase()))
+      .filter((g): g is AddressBookingGroup => !!g);
     return (
       <div className="ksieg-focus">
         {isLoading ? (
           <Loader label={t.loading} />
-        ) : !group ? (
+        ) : focused.length === 0 ? (
           <div className="ksieg-empty">
             <Icon name="search" size={34} />
             <span>{t.ksNoResults}</span>
           </div>
         ) : (
-          <div className="ksieg-rows">{renderRow(group, queueLength)}</div>
+          <div className="ksieg-rows">{focused.map((g) => renderRow(g, queueLength))}</div>
         )}
         {conversion && (
           <ConversionModal

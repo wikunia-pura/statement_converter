@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { PocztaWiadomosc } from '../../shared/poczta';
 import type { AppUser, Spotkanie, Zadanie, ZadanieInput } from '../../shared/types';
-import ModalDismiss, { ModalHeader } from '../components/Modal';
+import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import { NoteEditor } from '../components/PostingNotes';
 import { useNotify } from '../components/Notifications';
 import { ipcErrorMessage, isIpcError } from '../ipcError';
@@ -10,7 +10,7 @@ import { ZadanieFormModal, ZadaniePreviewModal } from '../views/Zadania';
 import { SpotkanieKartaModal } from '../views/Kalendarz';
 import Poczta from '../views/Poczta';
 import Ksiegowania from '../views/Ksiegowania';
-import { monthLabel } from '../../shared/bookings';
+import { monthLabel, type BookingFilter } from '../../shared/bookings';
 
 /**
  * The windows the Pulpit opens over itself — a task, a meeting, a mail, a
@@ -21,6 +21,8 @@ export type PulpitOkno =
   | { rodzaj: 'zadanie'; zadanie: Zadanie; edycja?: boolean }
   | { rodzaj: 'spotkanie'; spotkanieId: number }
   | { rodzaj: 'ksiegowanie'; monthKey: string; nazwa: string }
+  /** A month-bar segment: its communities, each row as in Księgowania. */
+  | { rodzaj: 'ksiegowania'; monthKey: string; tytul: string; nazwy: string[]; filtr: BookingFilter }
   | { rodzaj: 'mail'; wiadomosc: PocztaWiadomosc }
   | {
       rodzaj: 'notatka';
@@ -44,9 +46,21 @@ interface Props {
   onChanged: () => void;
   /** Swap this window for another one (a mail's task, a mail's community). */
   onOtworz: (okno: PulpitOkno) => void;
+  /** Konwerter → Księgowania on a month: one community searched, or a filter tile on. */
+  onShowKsiegowanie: (monthKey: string, nazwa: string | null, filter?: BookingFilter) => void;
 }
 
-const PulpitOkna: React.FC<Props> = ({ language, userEmail, users, spotkania, okno, onClose, onChanged, onOtworz }) => {
+const PulpitOkna: React.FC<Props> = ({
+  language,
+  userEmail,
+  users,
+  spotkania,
+  okno,
+  onClose,
+  onChanged,
+  onOtworz,
+  onShowKsiegowanie,
+}) => {
   if (okno.rodzaj === 'zadanie') {
     return (
       <ZadanieOkno
@@ -80,10 +94,34 @@ const PulpitOkna: React.FC<Props> = ({ language, userEmail, users, spotkania, ok
         language={language}
         userEmail={userEmail}
         monthKey={okno.monthKey}
-        nazwa={okno.nazwa}
+        tytul={okno.nazwa}
+        nazwy={okno.nazwa}
         onClose={() => {
           onClose();
           onChanged();
+        }}
+        onShow={() => {
+          onClose();
+          onShowKsiegowanie(okno.monthKey, okno.nazwa);
+        }}
+      />
+    );
+  }
+  if (okno.rodzaj === 'ksiegowania') {
+    return (
+      <KsiegowanieOkno
+        language={language}
+        userEmail={userEmail}
+        monthKey={okno.monthKey}
+        tytul={okno.tytul}
+        nazwy={okno.nazwy}
+        onClose={() => {
+          onClose();
+          onChanged();
+        }}
+        onShow={() => {
+          onClose();
+          onShowKsiegowanie(okno.monthKey, null, okno.filtr);
         }}
       />
     );
@@ -115,21 +153,27 @@ const PulpitOkna: React.FC<Props> = ({ language, userEmail, users, spotkania, ok
 
 /**
  * The Księgowania row of one community — notes, files, convert, assignee — in a
- * window, so the Pulpit's click does not leave the Pulpit.
+ * window, so the Pulpit's click does not leave the Pulpit; or the rows of
+ * several (a month-bar segment), each opening as in Księgowania.
  */
 const KsiegowanieOkno: React.FC<{
   language: Language;
   userEmail: string;
   monthKey: string;
-  nazwa: string;
+  tytul: string;
+  /** One name: that community, opened. A list: those rows. */
+  nazwy: string | string[];
   onClose: () => void;
-}> = ({ language, userEmail, monthKey, nazwa, onClose }) => {
+  /** "Pokaż w Księgowaniach": leave for the full view on the same place. */
+  onShow: () => void;
+}> = ({ language, userEmail, monthKey, tytul, nazwy, onClose, onShow }) => {
+  const t = translations[language];
   const locale = language === 'en' ? 'en-GB' : 'pl-PL';
   return (
     <div className="modal-overlay">
       <div className="modal modal--xl modal--ksieg-okno">
         <ModalDismiss onClose={onClose} />
-        <ModalHeader icon="book" title={nazwa} subtitle={monthLabel(monthKey, locale)} />
+        <ModalHeader icon="book" title={tytul} subtitle={monthLabel(monthKey, locale)} />
         <div className="modal-body">
           <Ksiegowania
             language={language}
@@ -138,9 +182,19 @@ const KsiegowanieOkno: React.FC<{
             filter="all"
             setFilter={() => undefined}
             userEmail={userEmail}
-            focusNazwa={nazwa}
+            focusNazwa={typeof nazwy === 'string' ? nazwy : undefined}
+            focusNazwy={typeof nazwy === 'string' ? undefined : nazwy}
           />
         </div>
+        <ModalFooter
+          onCancel={onClose}
+          cancelLabel={t.close}
+          secondaryAction={
+            <button type="button" className="button button-secondary" onClick={onShow}>
+              {t.pulPokazWKsiegowaniach}
+            </button>
+          }
+        />
       </div>
     </div>
   );

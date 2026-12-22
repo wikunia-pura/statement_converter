@@ -7,7 +7,7 @@ import { opisKalendarza } from './ekran-kalendarza';
 import { opisListy } from './ekran-listy';
 import type { AddressBookingGroup } from '../bookings';
 import { opisDashboardu } from './ekran-dashboardu';
-import type { PulpitItem } from '../pulpit';
+import type { PulpitItem, PulpitKsiegowanie } from '../pulpit';
 import type { Zadanie } from '../types';
 
 const grupa = (over: Partial<AddressBookingGroup>): AddressBookingGroup =>
@@ -226,8 +226,14 @@ describe('opisDashboardu', () => {
       ] as unknown as PulpitItem[],
       filtr: null,
       progi: { todoDni: 14, inProgressDni: 7 },
+      ksiegowania: {
+        stany: { dom: 5, waiting: 2, ready: 0, errors: 1, nofiles: 0, excluded: 0 },
+        lista: [{ group: { nazwa: 'Lipowa 3', ready: 2, todo: 0, priorityRank: 1 } }] as unknown as PulpitKsiegowanie[],
+      },
       osoba: () => 'Ania',
     });
+    expect(tekst).toContain('stan miesiąca: w DOM 5, do oznaczenia (Z) 2, błędy 1.');
+    expect(tekst).toContain('Do zrobienia (1): Lipowa 3 (K — 2 do konwersji, priorytet 1).');
     expect(tekst).toContain('Moje (Ania)');
     expect(tekst).toContain('nieoznaczone w DOM 3 (+2 zaległe');
     expect(tekst).toContain('Do zrobienia > 14 dni, W toku > 7 dni');
@@ -244,6 +250,7 @@ describe('opisDashboardu', () => {
       items: [],
       filtr: 'Zadania po terminie',
       progi: { todoDni: 14, inProgressDni: 7 },
+      ksiegowania: null,
       osoba: (e) => e,
     });
     expect(tekst).toContain('Zespół (wszyscy)');

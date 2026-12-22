@@ -127,6 +127,67 @@ export function ksiegowaniaDoOznaczenia(
 }
 
 /**
+ * Where a community of the month stands, one answer each — the segments of the
+ * widget's month bar. The order is the order of the work: a failed conversion
+ * first, then statements to convert (K), files to mark in DOM (Z), done, and
+ * no statement yet.
+ */
+export type StanKsiegowania = 'errors' | 'ready' | 'waiting' | 'dom' | 'nofiles' | 'excluded';
+
+export const STANY_KSIEGOWANIA: readonly StanKsiegowania[] = ['dom', 'waiting', 'ready', 'errors', 'nofiles', 'excluded'];
+
+export function stanKsiegowania(g: AddressBookingGroup): StanKsiegowania {
+  if (g.nieksiegowalne) return 'excluded';
+  if (g.errors > 0) return 'errors';
+  if (g.ready > 0) return 'ready';
+  if (g.todo > 0) return 'waiting';
+  // "Done" also covers a statement ticked without a conversion (nothing generated).
+  if (g.state === 'done') return 'dom';
+  return 'nofiles';
+}
+
+/** How many communities stand in each state; the bucket of rows with no community is left out. */
+export function stanMiesiaca(groups: AddressBookingGroup[]): Record<StanKsiegowania, number> {
+  const out: Record<StanKsiegowania, number> = { errors: 0, ready: 0, waiting: 0, dom: 0, nofiles: 0, excluded: 0 };
+  for (const g of groups) if (!g.unassigned) out[stanKsiegowania(g)] += 1;
+  return out;
+}
+
+/**
+ * The Księgowania widget's list: the communities with something to do now — a
+ * statement to convert (K) or a file to mark in DOM (Z). Z first (only the DOM
+ * tick is left), then K; within each, the month's priority queue, then by name.
+ */
+export function doZrobieniaMiesiaca(
+  monthKey: string,
+  groups: AddressBookingGroup[],
+  przypisania: KsiegowaniePrzypisanie[],
+  locale = 'pl-PL',
+): PulpitKsiegowanie[] {
+  const kto = new Map<string, string>();
+  for (const p of przypisania) {
+    if (p.monthKey === monthKey) kto.set(p.adresNazwa.trim().toLowerCase(), osobaKlucz(p.email));
+  }
+  return groups
+    .filter((g) => !g.unassigned && !g.nieksiegowalne && (g.ready > 0 || g.todo > 0))
+    .map((group) => ({
+      monthKey,
+      group,
+      osoba: kto.get(group.nazwa.trim().toLowerCase()) ?? '',
+      bezKonwersji: group.generated === 0,
+    }))
+    .sort((a, b) => {
+      // Z (only a DOM tick left) before K (still to convert).
+      const za = a.group.ready === 0;
+      if (za !== (b.group.ready === 0)) return za ? -1 : 1;
+      const pa = a.group.priorityRank ?? Infinity;
+      const pb = b.group.priorityRank ?? Infinity;
+      if (pa !== pb) return pa - pb;
+      return a.group.nazwa.localeCompare(b.group.nazwa, locale);
+    });
+}
+
+/**
  * The Księgowania widget's order: the month's priority queue first (1st, 2nd…),
  * then the ones with files to tick, then the rest by name.
  */

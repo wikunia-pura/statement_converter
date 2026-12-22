@@ -479,6 +479,12 @@ const PYTANIA: Pytanie[] = [
     fakty: [['Zaksięgowane', '„Z”', 'przycisk Z'], ['DOM']],
   },
   {
+    id: 'dashboard-lista-ksiegowan',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Czemu wspólnoty bez wyciągu nie ma na liście w widżecie Księgowania na Pulpicie?',
+    fakty: [['K', 'konwersj'], ['Z', 'DOM'], ['pasek', 'pasku', 'Brak wyciągu']],
+  },
+  {
     id: 'dashboard-zalatwione',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Jak z Pulpitu oznaczyć maila jako załatwiony, a zadanie jako gotowe?',

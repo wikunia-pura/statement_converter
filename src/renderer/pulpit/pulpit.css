@@ -391,6 +391,56 @@ button.pulpit-main__t--link:hover { color: var(--accent); text-decoration: under
 }
 .pulpit-prog i { display: block; height: 100%; background: var(--success); border-radius: inherit; transition: width var(--t-base); }
 
+/* The Księgowania widget's month bar: one segment per state, each opens its Księgowania filter. */
+.pulpit-stan {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 6px 0 var(--s-2);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.pulpit-stan__seg {
+  flex-basis: 0;
+  min-width: 6px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  transition: opacity var(--t-fast);
+}
+.pulpit-stan__seg:hover,
+.pulpit-stan__seg:focus-visible { opacity: 0.75; }
+.pulpit-stan__legend { display: flex; flex-wrap: wrap; gap: 2px var(--s-3); margin-bottom: var(--s-2); }
+.pulpit-stan__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.pulpit-stan__item:hover { color: var(--text-primary); }
+.pulpit-stan__item b { font-weight: 600; color: var(--text-primary); }
+.pulpit-stan__dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+.pulpit-stan--dom { background: var(--success); }
+.pulpit-stan--waiting { background: var(--warning); }
+.pulpit-stan--ready { background: var(--info); }
+.pulpit-stan--errors { background: var(--danger); }
+.pulpit-stan--nofiles { background: var(--border-strong); }
+.pulpit-stan--excluded { background: var(--bg-surface-sunken); box-shadow: inset 0 0 0 1px var(--border-default); }
+.pulpit-sub {
+  margin: var(--s-2) 0 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+
 .pulpit-kan {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

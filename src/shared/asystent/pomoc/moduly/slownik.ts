@@ -49,6 +49,7 @@ export const SLOWNIK: PomocModul = {
 - **Przegląd transakcji** — ekran, na którym akceptujesz lub poprawiasz wstrzymane wpłaty przed wygenerowaniem pliku. Strażniki (np. ucięte pole, sklejona nazwa) wstrzymują transakcję do przeglądu.
 - **Nieksięgowalna** — wspólnota oznaczona na jeden miesiąc jako „nic do księgowania” (np. bank nie przysłał wyciągu).
 - **Niepełny miesiąc** — pliki wspólnoty nie pokrywają wszystkich dni miesiąca.
+- **Nakładające się wyciągi** — dwa wyciągi tego samego konta obejmują te same dni (np. jeden do 18., drugi od 15.); operacje z tych dni mogą zostać zaksięgowane podwójnie.
 - **Priorytet** — kolejka wspólnot do zrobienia najpierw (z notatką). **Uwaga** — notatka przy wspólnocie w Księgowaniach, otwarta do rozwiązania; w uwagach i priorytetach można oznaczać osoby znakiem @.
 - **Kto księguje** — przypisanie osoby do wspólnoty na dany miesiąc.
 - **Reguła lokalu** — fraza z opisu przelewu przypisana do lokalu wspólnoty (Adresy).

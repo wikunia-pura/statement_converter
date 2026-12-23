@@ -304,6 +304,34 @@ export function linkConversions(
   return { byPlik, allByPlik, monthByHistoryId };
 }
 
+/**
+ * The pinned statements whose only conversions were discarded as duplicates —
+ * so the statement itself is one. A conversion is matched to its file the way
+ * `linkConversions` does it: by content, else by name (the original one too)
+ * and only when made after the file last changed, as banks reuse names.
+ */
+function discardedStatements(
+  pliki: KsiegowaniePlik[],
+  rows: BookingRow[],
+  allByPlik: Map<number, BookingRow[]>,
+): Set<number> {
+  const discarded = rows.filter((r) => r.discarded);
+  const out = new Set<number>();
+  if (discarded.length === 0) return out;
+  for (const p of pliki) {
+    if (p.kind !== 'statement' || p.status !== 'ok' || allByPlik.has(p.id)) continue;
+    const names = [p.fileName, p.originalName].map((n) => n?.toLowerCase());
+    const since = Date.parse(p.fileMtime) - CLOCK_SKEW_MS;
+    const isOfPlik = (r: BookingRow) =>
+      sameCommunity(r, p) &&
+      (r.entry.inputHash && p.fileHash
+        ? r.entry.inputHash === p.fileHash
+        : names.includes(r.entry.fileName.toLowerCase()) && Date.parse(r.entry.convertedAt) >= since);
+    if (discarded.some(isOfPlik)) out.add(p.id);
+  }
+  return out;
+}
+
 /** The account a conversion posted to: the account type it was converted as, and that type's bank account symbol. */
 export interface ConversionAccount {
   name: string;
@@ -526,6 +554,8 @@ export type CoverageNote =
 export interface StatementLink {
   to: string;
   closing: number | null;
+  /** Known only from conversions discarded as duplicates: its balance may confirm a start, never break the chain. */
+  discarded?: boolean;
 }
 
 function dayNumber(iso: string): number {
@@ -589,13 +619,15 @@ export function statementCoverage(
       const note: CoverageNote | null = endGuessed ? { kind: 'end-from-transactions' } : null;
       return { from: isoOfDay(dayNumber(chained.to) + 1), to, strict: false, note };
     }
-    const latest = candidates[0];
-    return {
-      from: transactions?.from ?? to,
-      to,
-      strict: false,
-      note: { kind: 'chain-broken', opening: facts.opening!, previousClosing: latest.closing!, previousTo: latest.to },
-    };
+    const latest = candidates.find((p) => !p.discarded);
+    if (latest) {
+      return {
+        from: transactions?.from ?? to,
+        to,
+        strict: false,
+        note: { kind: 'chain-broken', opening: facts.opening!, previousClosing: latest.closing!, previousTo: latest.to },
+      };
+    }
   }
   if ((facts.converter === 'ing' || facts.converter === 'alior') && facts.number && Number.parseInt(facts.number, 10) === m) {
     return { from: isoOfDay(monthStart), to, strict: false, note: null };
@@ -676,17 +708,21 @@ export function accountMonthState(
  * converted — by account, ordered by end: where the next statement of an
  * account looks for the balance it must open with.
  */
-export function statementLinks(pliki: KsiegowaniePlik[], rows: BookingRow[]): Map<string, StatementLink[]> {
+export function statementLinks(
+  pliki: KsiegowaniePlik[],
+  rows: BookingRow[],
+  discardedPliki: ReadonlySet<number> = new Set(),
+): Map<string, StatementLink[]> {
   const out = new Map<string, StatementLink[]>();
-  const add = (facts: StatementFacts | null | undefined) => {
+  const add = (facts: StatementFacts | null | undefined, discarded: boolean) => {
     if (!facts?.account || !facts.to) return;
     const list = out.get(facts.account);
-    const link = { to: facts.to, closing: facts.closing };
+    const link: StatementLink = { to: facts.to, closing: facts.closing, ...(discarded ? { discarded } : {}) };
     if (list) list.push(link);
     else out.set(facts.account, [link]);
   };
-  for (const p of pliki) if (p.kind === 'statement' && p.status === 'ok') add(p.statementFacts);
-  for (const r of rows) if (r.entry.status === 'success' && !r.manual) add(r.entry.statementFacts);
+  for (const p of pliki) if (p.kind === 'statement' && p.status === 'ok') add(p.statementFacts, discardedPliki.has(p.id));
+  for (const r of rows) if (r.entry.status === 'success' && !r.manual) add(r.entry.statementFacts, r.discarded);
   for (const list of out.values()) list.sort((a, b) => a.to.localeCompare(b.to));
   return out;
 }
@@ -719,6 +755,291 @@ export function factsFromSourceName(inputPath: string | null | undefined): State
 /** Facts that say anything — not the empty record of a file read without a header (`noStatementFacts`). */
 function informative(facts: StatementFacts | null | undefined): StatementFacts | null {
   return facts && (facts.to || facts.from || facts.opening != null || facts.closing != null) ? facts : null;
+}
+
+/* ------------------------ Statements that overlap ------------------------ */
+
+/** One of the two statements that share days, as the Pulpit names it. */
+export interface OverlapSide extends StatementDays {
+  fileName: string;
+  /** The month the statement stands in — an overlap may run across the edge of two. */
+  monthKey: string | null;
+  /** Its pinned file, when the scan has it — two, when the same statement is pinned twice. */
+  plikIds: number[];
+  /** Every conversion of it; empty for a statement still waiting for one. */
+  conversionIds: number[];
+  /** Marked as posted in DOM already (any of its conversions, or by hand). */
+  inDom: boolean;
+  /** Pinned, with its only conversions discarded (see `discardedStatements`). */
+  discarded: boolean;
+}
+
+/** Two statements of ONE account covering the same days — those operations would be posted twice. */
+export interface StatementOverlap extends StatementDays {
+  /** Same for every overlap of one account: its number, or `type:…` where only the type is known. */
+  accountKey: string;
+  /** The account's number, or null where only the account type is known. */
+  account: string | null;
+  /** The account type's name, when a pinned file or an output name says it. */
+  accountType: string | null;
+  /** The one that starts earlier. */
+  first: OverlapSide;
+  second: OverlapSide;
+}
+
+/**
+ * The community's overlaps that have one of these files on either side — what
+ * to warn about before booking them. A statement whose conversion was discarded
+ * no longer shows as overlapping, but it can still be converted again: booking
+ * that very statement warns all the same.
+ */
+export function overlapsOfFiles(
+  group: Pick<AddressBookingGroup, 'overlaps' | 'discardedOverlaps'>,
+  { plikIds = [], conversionIds = [] }: { plikIds?: number[]; conversionIds?: number[] },
+): StatementOverlap[] {
+  const has = (side: OverlapSide) =>
+    side.plikIds.some((id) => plikIds.includes(id)) || side.conversionIds.some((id) => conversionIds.includes(id));
+  return [
+    ...group.overlaps.filter((o) => has(o.first) || has(o.second)),
+    ...group.discardedOverlaps.filter((o) => (o.first.discarded && has(o.first)) || (o.second.discarded && has(o.second))),
+  ];
+}
+
+/** One statement with everything made of it: a pinned file and its conversions, or a conversion on its own. */
+interface StatementEntry {
+  key: string;
+  monthKey: string | null;
+  plik: KsiegowaniePlik | null;
+  rows: BookingRow[];
+  facts: StatementFacts | null;
+  discarded: boolean;
+  days: StatementDays;
+}
+
+const accountDigits = (raw: string | null | undefined): string | null => {
+  const digits = (raw ?? '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-26) : null;
+};
+
+const entryNames = (e: StatementEntry): string[] =>
+  [e.plik?.fileName, e.plik?.originalName, ...e.rows.map((r) => r.entry.fileName)]
+    .filter((n): n is string => !!n)
+    .map((n) => n.toLowerCase());
+
+const entryHashes = (e: StatementEntry): string[] =>
+  [e.plik?.fileHash, ...e.rows.map((r) => r.entry.inputHash)].filter((h): h is string => !!h);
+
+/** The account type's name as the output name carries it, after the address. */
+function typeNameOf(e: StatementEntry): string | null {
+  for (const r of e.rows) {
+    const name = fileNameOf(r.entry.outputPath).replace(/_\d{8}_\d{6}.*$/, '');
+    // The name the community had when the file was made comes first: it may have been renamed since.
+    for (const nazwa of [r.entry.adresNazwa, r.adresNazwa]) {
+      const prefix = nazwa ? `${sanitizeForFilename(nazwa)}_` : null;
+      if (prefix && name.length > prefix.length && name.toLowerCase().startsWith(prefix.toLowerCase())) {
+        return name.slice(prefix.length).replace(/_/g, ' ');
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether two entries are, or may well be, the SAME statement — converted
+ * again, or downloaded again — which is a repeat and not an overlap. Where the
+ * records cannot tell (an old conversion whose file was never read), the
+ * answer is yes: a warning must rest on evidence.
+ */
+function maybeSameStatement(a: StatementEntry, b: StatementEntry): boolean {
+  const hashesA = entryHashes(a);
+  const hashesB = entryHashes(b);
+  if (hashesA.some((h) => hashesB.includes(h))) return true;
+  if (hashesA.length === 0 || hashesB.length === 0) {
+    const names = entryNames(b);
+    if (entryNames(a).some((n) => names.includes(n))) return true;
+  }
+  const conflict = (x: number | null | undefined, y: number | null | undefined) => x != null && y != null && x !== y;
+  const balancesConflict = conflict(a.facts?.opening, b.facts?.opening) || conflict(a.facts?.closing, b.facts?.closing);
+  if (a.days.from === b.days.from && a.days.to === b.days.to && !balancesConflict) return true;
+  if (
+    a.facts?.to && a.facts.to === b.facts?.to &&
+    a.facts.opening != null && a.facts.opening === b.facts.opening &&
+    a.facts.closing != null && a.facts.closing === b.facts.closing
+  ) return true;
+  // Known only by its operations, all of them within the other's days: most
+  // likely that very statement, converted before its file was read.
+  const within = (x: StatementDays, y: StatementDays) => y.from <= x.from && x.to <= y.to;
+  return (!a.facts && !!b.facts && within(a.days, b.days)) || (!b.facts && !!a.facts && within(b.days, a.days));
+}
+
+/** The days two statements share, or null when they share none (or one merely carries on from the other). */
+function sharedDays(a: StatementEntry, b: StatementEntry): StatementDays | null {
+  const from = a.days.from > b.days.from ? a.days.from : b.days.from;
+  const to = a.days.to < b.days.to ? a.days.to : b.days.to;
+  if (from > to) return null;
+  // Some banks date the opening balance with the previous statement's last day:
+  // one shared day at the edge, and the balance carries on — no repeat.
+  if (from === to) {
+    const carriesOn = (x: StatementEntry, y: StatementEntry) =>
+      x.days.to === from && y.days.from === from && x.facts?.closing != null && x.facts.closing === y.facts?.opening;
+    if (carriesOn(a, b) || carriesOn(b, a)) return null;
+  }
+  return { from, to };
+}
+
+/**
+ * The statements of each community that overlap — one running to the 18th, the
+ * next starting on the 15th — keyed like the groups, for one month: at least
+ * one side stands in it, the other may belong to the month beside it.
+ *
+ * Each account is judged on its own: Eksploatacja and Remontowe are separate
+ * files with separate ranges, and both covering the 1st to the 30th is how it
+ * should be. The account is the number the statement carries (else the one the
+ * scan matched it to); an old record without a number takes the number its
+ * account type stands for in this community, and with no way to tell it is
+ * compared with nothing.
+ *
+ * Days come from `statementCoverage`. Where they are only the operations' they
+ * are a part of the real period, so days shared by them are shared indeed.
+ * A discarded duplicate is out — discarding one is how an overlap is resolved —
+ * so the overlaps of a pinned statement discarded that way come separately, for
+ * the warning before it is converted after all.
+ */
+function overlapsByCommunity(
+  monthKey: string,
+  pliki: KsiegowaniePlik[],
+  rows: BookingRow[],
+  linked: ReturnType<typeof linkConversions>,
+  discardedPliki: ReadonlySet<number>,
+  links: Map<string, StatementLink[]>,
+  keyOfRow: (row: BookingRow) => string,
+  keyOfPlik: (plik: KsiegowaniePlik) => string,
+): Map<string, { active: StatementOverlap[]; discarded: StatementOverlap[] }> {
+  const out = new Map<string, { active: StatementOverlap[]; discarded: StatementOverlap[] }>();
+  const entries = new Map<string, StatementEntry[]>();
+  const add = (e: Omit<StatementEntry, 'days'>, transactions: StatementDays | null) => {
+    const days = statementCoverage(e.facts, transactions, previousStatements(links, e.facts));
+    if (!days) return;
+    const entry = { ...e, days: { from: days.from, to: days.to } };
+    const bucket = entries.get(e.key);
+    if (bucket) bucket.push(entry);
+    else entries.set(e.key, [entry]);
+  };
+  const span = (from: string | null | undefined, to: string | null | undefined): StatementDays | null =>
+    from && to ? { from: from.slice(0, 10), to: to.slice(0, 10) } : null;
+
+  for (const p of pliki) {
+    if (p.kind !== 'statement' || p.status !== 'ok') continue;
+    const own = linked.allByPlik.get(p.id) ?? [];
+    const facts =
+      informative(p.statementFacts) ??
+      own.map((r) => informative(r.entry.statementFacts)).find((f) => f) ??
+      factsFromSourceName(p.originalName ?? p.fileName);
+    const converted = own.find((r) => r.entry.periodFrom && r.entry.periodTo)?.entry;
+    add(
+      { key: keyOfPlik(p), monthKey: p.monthKey, plik: p, rows: own, facts, discarded: discardedPliki.has(p.id) },
+      span(p.periodFrom, p.periodTo) ?? span(converted?.periodFrom, converted?.periodTo),
+    );
+  }
+  for (const r of rows) {
+    if (!r.isBooking || r.manual || linked.monthByHistoryId.has(r.entry.id)) continue;
+    const facts = informative(r.entry.statementFacts) ?? factsFromSourceName(r.entry.inputPath);
+    add(
+      { key: keyOfRow(r), monthKey: r.monthKey ?? null, plik: null, rows: [r], facts, discarded: false },
+      span(r.entry.periodFrom, r.entry.periodTo),
+    );
+  }
+
+  for (const [key, list] of entries) {
+    if (key === 'unassigned' || !list.some((e) => e.monthKey === monthKey)) continue;
+    const ownNumber = (e: StatementEntry) => accountDigits(e.facts?.account) ?? accountDigits(e.plik?.accountNumber);
+    // What an entry says about its account besides the number: the account
+    // type (the pinned file's, the output name's) and the whole output name.
+    // The type alone is a key; the whole name only leads to a number — with no
+    // type in it, it says nothing about the account.
+    const typesOf = (e: StatementEntry): string[] =>
+      [e.plik?.accountTypeName, typeNameOf(e)]
+        .filter((n): n is string => !!n)
+        .map((n) => `type:${sanitizeForFilename(n).toLowerCase()}`);
+    const hintsOf = (e: StatementEntry): string[] => {
+      const row = e.rows.find((r) => !r.manual && r.entry.outputPath);
+      return [...typesOf(e), ...(row ? [`name:${typeOfOutput(row)}`] : [])];
+    };
+    const numbersOfHint = new Map<string, Set<string>>();
+    for (const e of list) {
+      const number = ownNumber(e);
+      if (!number) continue;
+      for (const hint of hintsOf(e)) numbersOfHint.set(hint, (numbersOfHint.get(hint) ?? new Set()).add(number));
+    }
+    const byAccount = new Map<string, StatementEntry[]>();
+    for (const e of list) {
+      let account = ownNumber(e);
+      if (!account) {
+        const numbers = new Set(hintsOf(e).flatMap((hint) => [...(numbersOfHint.get(hint) ?? [])]));
+        // Several numbers: no telling which of them this is.
+        if (numbers.size > 1) continue;
+        account = [...numbers][0] ?? typesOf(e)[0] ?? null;
+        if (!account) continue;
+      }
+      const bucket = byAccount.get(account);
+      if (bucket) bucket.push(e);
+      else byAccount.set(account, [e]);
+    }
+    const found: StatementOverlap[] = [];
+    for (const [account, own] of byAccount) {
+      // One name for the account, whatever each output file was called at the time.
+      const accountType =
+        own.find((e) => e.plik?.accountTypeName)?.plik?.accountTypeName ?? own.map(typeNameOf).find((n) => n) ?? null;
+      own.sort((a, b) => a.days.from.localeCompare(b.days.from) || a.days.to.localeCompare(b.days.to));
+      for (let i = 0; i < own.length; i++) {
+        for (let j = i + 1; j < own.length && own[j].days.from <= own[i].days.to; j++) {
+          const [a, b] = [own[i], own[j]];
+          if (a.monthKey !== monthKey && b.monthKey !== monthKey) continue;
+          const days = sharedDays(a, b);
+          if (!days || maybeSameStatement(a, b)) continue;
+          const side = (e: StatementEntry): OverlapSide => ({
+            ...e.days,
+            fileName: e.plik?.fileName ?? e.rows[0].entry.fileName,
+            monthKey: e.monthKey,
+            plikIds: e.plik ? [e.plik.id] : [],
+            conversionIds: e.rows.map((r) => r.entry.id),
+            inDom: e.rows.some((r) => r.bookedInDom),
+            discarded: e.discarded,
+          });
+          const [first, second] = [side(a), side(b)];
+          // The same file converted twice makes two entries: one line for the
+          // reader, every conversion of it marked.
+          const sameSide = (x: OverlapSide, y: OverlapSide) =>
+            x.fileName === y.fileName && x.from === y.from && x.to === y.to && x.monthKey === y.monthKey &&
+            x.discarded === y.discarded;
+          const known = found.find(
+            (o) => o.accountKey === account && sameSide(o.first, first) && sameSide(o.second, second),
+          );
+          if (known) {
+            for (const [into, more] of [[known.first, first], [known.second, second]]) {
+              into.conversionIds = [...new Set([...into.conversionIds, ...more.conversionIds])];
+              into.plikIds = [...new Set([...into.plikIds, ...more.plikIds])];
+              into.inDom ||= more.inDom;
+            }
+            continue;
+          }
+          found.push({
+            ...days,
+            accountKey: account,
+            account: account.startsWith('type:') ? null : account,
+            accountType,
+            first,
+            second,
+          });
+        }
+      }
+    }
+    const isDiscarded = (o: StatementOverlap) => o.first.discarded || o.second.discarded;
+    if (found.length > 0) {
+      out.set(key, { active: found.filter((o) => !isDiscarded(o)), discarded: found.filter(isDiscarded) });
+    }
+  }
+  return out;
 }
 
 /* --------------------------- Per-address groups ------------------------- */
@@ -809,6 +1130,13 @@ export interface AddressBookingGroup {
   unconfirmed: boolean;
   /** The files of those accounts. */
   unconfirmedConversionIds: Set<number>;
+  /**
+   * Statements of one account that share days, at least one of them of this
+   * month (see `overlapsByCommunity`) — "Nakładające się wyciągi".
+   */
+  overlaps: StatementOverlap[];
+  /** …and those of a pinned statement whose conversion was discarded: not shown, only warned about before booking it (`overlapsOfFiles`). */
+  discardedOverlaps: StatementOverlap[];
 }
 
 /**
@@ -1128,10 +1456,15 @@ export function groupByAddress(
   };
   // Every pinned statement's conversion (any month), and the month's files
   // under the key of their community's row.
-  const { byPlik: conversions, allByPlik: allConversions } = linkConversions(pliki, rows);
+  const linkedConversions = linkConversions(pliki, rows);
+  const { byPlik: conversions, allByPlik: allConversions } = linkedConversions;
   // Every statement's end and closing balance, by account — the chain each
   // month's statements are checked against.
-  const links = statementLinks(pliki, rows);
+  const discardedPliki = discardedStatements(pliki, rows, allConversions);
+  const links = statementLinks(pliki, rows, discardedPliki);
+  const overlaps = overlapsByCommunity(monthKey, pliki, rows, linkedConversions, discardedPliki, links, keyOf, (p) =>
+    groupKeyOfAdresRef(p, refIndex),
+  );
   const plikiByKey = new Map<string, KsiegowaniePlik[]>();
   for (const p of pliki) {
     if (p.monthKey !== monthKey) continue;
@@ -1285,6 +1618,8 @@ export function groupByAddress(
       partialConversionIds,
       unconfirmed: unconfirmedConversionIds.size > 0,
       unconfirmedConversionIds,
+      overlaps: unassigned ? [] : overlaps.get(key)?.active ?? [],
+      discardedOverlaps: unassigned ? [] : overlaps.get(key)?.discarded ?? [],
     };
   };
 

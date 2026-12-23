@@ -15,7 +15,7 @@ const grupa = (over: Partial<AddressBookingGroup>): AddressBookingGroup =>
     nazwa: 'Wspólnota Testowa 1',
     unassigned: false,
     state: 'todo',
-    partial: false,
+    partial: false, overlaps: [], discardedOverlaps: [],
     generated: 2,
     booked: 1,
     errors: 0,

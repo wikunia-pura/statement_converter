@@ -1845,6 +1845,27 @@ export const translations = {
       'Okres policzony z dat operacji — nie ma pliku wyciągu (ani na tym komputerze, ani w chmurze) ani salda poprzedniego wyciągu, które potwierdziłyby, za jakie dni jest wyciąg.',
     ksPartialEndFromTransactions:
       'Koniec okresu to ostatni dzień z operacjami — raporty dzienne PKO BP pod nazwą inną niż nadana przez bank (Raporty_MT940_…) nie mówią, do kiedy był eksport.',
+    ksPartialChainOverlap:
+      'Saldo otwarcia {opening} zł nie zgadza się z saldem zamknięcia poprzedniego wyciągu ({closing} zł, do {date}), a ten wyciąg zaczyna się nie później niż w dniu, w którym kończy się tamten — wyciągi się nakładają.',
+    ksOverlapBadge: 'Nakładające się wyciągi',
+    ksOverlapFilterHint: 'Tylko wspólnoty, w których dwa wyciągi tego samego konta obejmują te same dni',
+    ksOverlapLine: '{account}: {first} i {second} — wspólne dni: {days}',
+    ksOverlapMore: '…i jeszcze {n}',
+    ksOverlapAdvice:
+      'Operacje z tych dni mogą zostać zaksięgowane podwójnie. Zbędną konwersję odrzuć (⋯ → „Odrzuć”), a zbędny wyciąg odepnij i pobierz z banku właściwy okres. Jeśli oba pliki są już w DOM, sprawdź te dni w DOM.',
+    ksOverlapWarnTitle: 'Sprawdź, zanim zaksięgujesz',
+    ksOverlapWarnIntro:
+      'Te same dni są w dwóch wyciągach jednego konta. Operacje z tych dni mogą zostać zaksięgowane podwójnie.',
+    ksOverlapWarnDays: 'Wspólne dni: {days}',
+    ksOverlapWarnInDom: 'już w DOM',
+    ksOverlapWarnAdvice:
+      'Porównaj operacje z tych dni w obu plikach. Jeśli jeden plik jest zbędny, anuluj i odrzuć jego konwersję albo odepnij wyciąg.',
+    ksOverlapWarnBook: 'Oznacz mimo to',
+    ksOverlapWarnConvert: 'Konwertuj mimo to',
+    ksOverlapWarnConvertRest: 'Bez nakładających się ({n})',
+    ksOverlapWarnConvertAll: 'Wszystkie ({n})',
+    ksOverlapChip: 'Nakłada się {days}',
+    ksOverlapChipHint: 'Wspólne dni z „{file}” ({period}): {days}',
     ksUnconfirmedBadge: 'Okres niepotwierdzony',
     ksUnconfirmedBadgeHint:
       'Wyciągi: {periods} — części dni nie da się potwierdzić plikiem wyciągu, znane są tylko z dat operacji. To może być okres bez operacji albo wyciąg pobrany za krótki — sprawdź w banku. Nie liczy się do „Niepełny miesiąc”.',
@@ -7370,6 +7391,27 @@ export const translations = {
       'Period taken from the operation dates — there is no statement file (neither on this computer nor in the cloud) and no balance of a previous statement to confirm the days the statement covers.',
     ksPartialEndFromTransactions:
       'The period ends on the last day with operations — PKO BP daily reports under a name other than the bank\'s (Raporty_MT940_…) do not say up to when they were exported.',
+    ksPartialChainOverlap:
+      'Opening balance {opening} zł does not match the closing balance of the previous statement ({closing} zł, up to {date}), and this statement starts no later than the day that one ends — the statements overlap.',
+    ksOverlapBadge: 'Overlapping statements',
+    ksOverlapFilterHint: 'Only communities where two statements of the same account cover the same days',
+    ksOverlapLine: '{account}: {first} and {second} — shared days: {days}',
+    ksOverlapMore: '…and {n} more',
+    ksOverlapAdvice:
+      'Operations from these days may be posted twice. Discard the conversion you do not need (⋯ → “Discard”), or unpin the statement and download the right period from the bank. If both files are already in DOM, check these days in DOM.',
+    ksOverlapWarnTitle: 'Check before you post it',
+    ksOverlapWarnIntro:
+      'Two statements of one account cover the same days. Operations from these days may be posted twice.',
+    ksOverlapWarnDays: 'Shared days: {days}',
+    ksOverlapWarnInDom: 'already in DOM',
+    ksOverlapWarnAdvice:
+      'Compare the operations from these days in both files. If you do not need one of them, cancel and discard its conversion or unpin the statement.',
+    ksOverlapWarnBook: 'Mark anyway',
+    ksOverlapWarnConvert: 'Convert anyway',
+    ksOverlapWarnConvertRest: 'Without overlapping ({n})',
+    ksOverlapWarnConvertAll: 'Convert all ({n})',
+    ksOverlapChip: 'Overlaps {days}',
+    ksOverlapChipHint: 'Days shared with “{file}” ({period}): {days}',
     ksUnconfirmedBadge: 'Period unconfirmed',
     ksUnconfirmedBadgeHint:
       'Statements: {periods} — some of the days cannot be confirmed by a statement file, they are known only from the operation dates. It may be a period without operations or a statement exported too short — check in the bank. Not counted as "Partial month".',

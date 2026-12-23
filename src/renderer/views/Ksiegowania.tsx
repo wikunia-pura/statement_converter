@@ -54,7 +54,7 @@ import {
   isBookingFinished,
   type StatementDays,
   type StatementCoverage,
-  type CoverageNote,
+  type OverlapSide,
   matchesBookingFilter,
   matchesBookingSearch,
   monthLabel,
@@ -71,6 +71,7 @@ import { opisPulpitu } from '../../shared/asystent/ekran-pulpitu';
 import { useRequestSeq } from '../hooks/useRequestSeq';
 import { useStableCallback } from '../hooks/useStableCallback';
 import { ipcErrorMessage } from '../ipcError';
+import { chooseWithoutOverlaps, confirmOverlaps, overlapAccount, overlapSideText } from '../overlapWarning';
 import { formatGr } from '../../shared/pozwy';
 
 /** The "Kto" filter: everyone, the signed-in person, nobody, or one person. */
@@ -82,6 +83,7 @@ const GROUPING_KEY = 'ksiegowania.grouping';
 const BANK_FILTER_KEY = 'ksiegowania.bankFilter';
 const NOTES_FILTER_KEY = 'ksiegowania.notesOnly';
 const PARTIAL_FILTER_KEY = 'ksiegowania.partialOnly';
+const OVERLAP_FILTER_KEY = 'ksiegowania.overlapOnly';
 const EXPANDED_SECTIONS_KEY = 'ksiegowania.expandedSections';
 
 function readLocal(key: string): string | null {
@@ -304,6 +306,12 @@ const Ksiegowania: React.FC<Props> = ({
     setPartialOnlyState(value);
     writeLocal(PARTIAL_FILTER_KEY, value ? '1' : '0');
   };
+  // Only communities with statements of one account that share days (`AddressBookingGroup.overlaps`).
+  const [overlapOnly, setOverlapOnlyState] = useState<boolean>(() => readLocal(OVERLAP_FILTER_KEY) === '1');
+  const setOverlapOnly = (value: boolean) => {
+    setOverlapOnlyState(value);
+    writeLocal(OVERLAP_FILTER_KEY, value ? '1' : '0');
+  };
   // Sections start folded — the grouped list is an overview, one line per bank
   // or status — so what is kept is the ones opened, by section key
   // (`bank:ing`, `status:done`…).
@@ -470,7 +478,7 @@ const Ksiegowania: React.FC<Props> = ({
     return sameMailbox(email, whoFilter.email);
   };
 
-  const orderKey = `${monthKey}|${filter}|${sort}|${search.trim().toLowerCase()}|${whoFilterValue(whoFilter)}|${grouping}|${bankFilter}|${notesOnly}|${partialOnly}|${settleId}`;
+  const orderKey = `${monthKey}|${filter}|${sort}|${search.trim().toLowerCase()}|${whoFilterValue(whoFilter)}|${grouping}|${bankFilter}|${notesOnly}|${partialOnly}|${overlapOnly}|${settleId}`;
   const settled = useRef<{ key: string; keys: string[] }>({ key: '', keys: [] });
 
   const { visible, orderStale } = useMemo(() => {
@@ -481,7 +489,8 @@ const Ksiegowania: React.FC<Props> = ({
         matchesWho(g) &&
         matchesBankFilter(g, bankFilter) &&
         (!notesOnly || hasCommunityNotes(g)) &&
-        (!partialOnly || g.partial),
+        (!partialOnly || g.partial) &&
+        (!overlapOnly || g.overlaps.length > 0),
     );
     // The chosen sort decides the order; the priority queue is stuck on top of it
     // afterwards (`pinPriorities`) rather than being a sort of its own.
@@ -543,6 +552,7 @@ const Ksiegowania: React.FC<Props> = ({
       bankFilter !== 'all' ? `bank: ${bankFilter}` : null,
       notesOnly ? 'tylko z notatkami' : null,
       partialOnly ? 'tylko niepełny miesiąc' : null,
+      overlapOnly ? 'tylko nakładające się wyciągi' : null,
     ].filter((f): f is string => f !== null);
     return {
       tytul: `Księgowania — ${monthLabel(monthKey, locale)}`,
@@ -588,6 +598,8 @@ const Ksiegowania: React.FC<Props> = ({
   const notesCount = useMemo(() => groups.filter(hasCommunityNotes).length, [groups]);
   /** The month's communities posted in part — the toggle's count. */
   const partialCount = useMemo(() => groups.filter((g) => g.partial).length, [groups]);
+  /** The month's communities with overlapping statements — the toggle's count. */
+  const overlapCount = useMemo(() => groups.filter((g) => g.overlaps.length > 0).length, [groups]);
   /** The bank filter's choices: the banks of the month's communities. */
   const bankChoices = useMemo(() => banksOnList(groups, locale), [groups, locale]);
   /** A lone result needs no second click; searching surfaces every hit. */
@@ -630,6 +642,7 @@ const Ksiegowania: React.FC<Props> = ({
 
   const setBooked = async (ids: number[], booked: boolean, announce: boolean) => {
     if (ids.length === 0) return;
+    if (booked && !(await confirmOverlaps(notify, t, groups, { conversionIds: ids }))) return;
     const idSet = new Set(ids);
     setSaving((prev) => new Set([...prev, ...ids]));
     // Optimistic: the tick is a user statement, not a computation — it should
@@ -940,6 +953,7 @@ const Ksiegowania: React.FC<Props> = ({
         confirmLabel: t.ksFileMarkBooked,
       });
       if (!ok) return;
+      if (!(await confirmOverlaps(notify, t, groups, { plikIds: [plik.id] }))) return;
       const result = await window.electronAPI.markKsiegowaniePlikBooked(plik.id);
       if (!result.success) notify.error(`${t.ksFileMarkBookedError}${result.error ? `\n${ipcErrorMessage(result.error, '')}` : ''}`);
       else notify.success(t.ksFileMarkBookedDone);
@@ -1011,13 +1025,16 @@ const Ksiegowania: React.FC<Props> = ({
   };
 
   /** Open the conversion dialog over the dashboard with these statements. */
-  const openConversion = (statuses: PlikStatus[], title: string) => {
+  const openConversion = async (statuses: PlikStatus[], titleOf: (converted: PlikStatus[]) => string) => {
     if (statuses.length === 0) return;
     if (!statementsFolder) {
       notify.warning(t.ksConvertNoFolder);
       return;
     }
-    setConversion({ title, entries: statuses.map(entryFor) });
+    const chosen = await chooseWithoutOverlaps(notify, t, groups, statuses.map((s) => s.plik.id));
+    const converted = statuses.filter((s) => chosen.includes(s.plik.id));
+    if (converted.length === 0) return;
+    setConversion({ title: titleOf(converted), entries: converted.map(entryFor) });
   };
 
   /**
@@ -1036,10 +1053,10 @@ const Ksiegowania: React.FC<Props> = ({
 
   const waitingOf = (group: AddressBookingGroup) => group.statements.filter((s) => !s.conversion);
 
-  const convertGroup = (group: AddressBookingGroup) => openConversion(waitingOf(group), group.nazwa);
+  const convertGroup = (group: AddressBookingGroup) => void openConversion(waitingOf(group), () => group.nazwa);
 
   const convertOne = (group: AddressBookingGroup, status: PlikStatus) =>
-    openConversion([status], `${group.nazwa} · ${status.plik.fileName}`);
+    void openConversion([status], () => `${group.nazwa} · ${status.plik.fileName}`);
 
   /** The ticked communities that still have something to convert. */
   /** Every ticked community — what "Przypisz" acts on. */
@@ -1094,12 +1111,10 @@ const Ksiegowania: React.FC<Props> = ({
 
   const convertSelected = () => {
     if (selectedGroups.length === 0) return;
-    openConversion(
-      selectedGroups.flatMap(waitingOf),
-      selectedGroups.length === 1
-        ? selectedGroups[0].nazwa
-        : t.ksConvModalTitleMany.replace('{n}', String(selectedGroups.length)),
-    );
+    void openConversion(selectedGroups.flatMap(waitingOf), (converted) => {
+      const from = selectedGroups.filter((g) => g.statements.some((s) => converted.includes(s)));
+      return from.length === 1 ? from[0].nazwa : t.ksConvModalTitleMany.replace('{n}', String(from.length));
+    });
   };
 
   /**
@@ -1626,7 +1641,21 @@ const Ksiegowania: React.FC<Props> = ({
               <span>{t.ksPartialFilter}</span>
               <span className="ksieg-toolbar__notes-count">{partialCount}</span>
             </button>
-            {(whoFilter.kind !== 'all' || bankFilter !== 'all' || notesOnly || partialOnly) && (
+            {/* Only communities with overlapping statements. Rare, so the toggle is there only when it has something to show. */}
+            {(overlapCount > 0 || overlapOnly) && (
+              <button
+                type="button"
+                className={`ksieg-toolbar__notes${overlapOnly ? ' is-active' : ''}`}
+                aria-pressed={overlapOnly}
+                onClick={() => setOverlapOnly(!overlapOnly)}
+                data-tip={t.ksOverlapFilterHint}
+              >
+                <Icon name="alert-triangle" size={14} />
+                <span>{t.ksOverlapBadge}</span>
+                <span className="ksieg-toolbar__notes-count">{overlapCount}</span>
+              </button>
+            )}
+            {(whoFilter.kind !== 'all' || bankFilter !== 'all' || notesOnly || partialOnly || overlapOnly) && (
               <button
                 type="button"
                 className="ksieg-toolbar__clear"
@@ -1635,6 +1664,7 @@ const Ksiegowania: React.FC<Props> = ({
                   setBankFilter('all');
                   setNotesOnly(false);
                   setPartialOnly(false);
+                  setOverlapOnly(false);
                 }}
               >
                 <Icon name="x" size={13} />
@@ -2269,6 +2299,10 @@ const CommunityRow = React.memo(function CommunityRow({
       pdf={group.pdfByConversionId.get(row.entry.id) ?? null}
       period={group.periodByConversionId.get(row.entry.id) ?? null}
       partial={group.partialConversionIds.has(row.entry.id)}
+      // Under its pinned file the chip is on the file's own card.
+      overlap={
+        rowsOfPlik.other.includes(row) ? overlapChip(group, t, (side) => side.conversionIds.includes(row.entry.id)) : null
+      }
       onOpenPlik={plikActions.open}
       language={language}
       saving={saving.has(row.entry.id)}
@@ -2405,6 +2439,13 @@ const CommunityRow = React.memo(function CommunityRow({
                 {partialRange(group, group.partialConversionIds) && (
                   <span className="ksieg-partial-badge__range">{partialRange(group, group.partialConversionIds)}</span>
                 )}
+              </span>
+            )}
+            {group.overlaps.length > 0 && (
+              <span className="ksieg-partial-badge ksieg-partial-badge--overlap" data-tip={overlapBadgeTip(group, t)}>
+                <Icon name="alert-triangle" size={11} />
+                {t.ksOverlapBadge}
+                <span className="ksieg-partial-badge__range">{firstAndMore(group.overlaps)}</span>
               </span>
             )}
             {/* Days missing only by the operations' dates — no statement file to tell: neutral, not "Niepełny miesiąc". */}
@@ -2880,10 +2921,13 @@ function formatDaysShort(days: StatementDays): string {
 }
 
 /** Why the days of a statement are what they are, when it is not the file's own word — one line of a tooltip. */
-function coverageNoteText(note: CoverageNote | null | undefined, t: Trans): string | null {
+function coverageNoteText(coverage: StatementCoverage, t: Trans): string | null {
+  const { note } = coverage;
   if (!note) return null;
   if (note.kind === 'chain-broken') {
-    return t.ksPartialChainBroken
+    // The previous statement ends after this one starts: the balances differ
+    // because the two overlap, not because operations are missing.
+    return (note.previousTo >= coverage.from ? t.ksPartialChainOverlap : t.ksPartialChainBroken)
       .replace('{opening}', formatGr(note.opening))
       .replace('{closing}', formatGr(note.previousClosing))
       .replace('{date}', formatPeriod(note.previousTo, note.previousTo));
@@ -2902,7 +2946,7 @@ function coveragesOf(group: AddressBookingGroup, ids: Set<number>): StatementCov
 function partialBadgeTip(group: AddressBookingGroup, t: Trans): string {
   const coverages = coveragesOf(group, group.partialConversionIds);
   const periods = uniqueTexts(coverages.map((p) => formatPeriod(p.from, p.to))).join(', ');
-  return [t.ksPartialBadgeHint.replace('{periods}', periods), ...uniqueTexts(coverages.map((p) => coverageNoteText(p.note, t)))].join(
+  return [t.ksPartialBadgeHint.replace('{periods}', periods), ...uniqueTexts(coverages.map((p) => coverageNoteText(p, t)))].join(
     '\n',
   );
 }
@@ -2911,7 +2955,7 @@ function partialBadgeTip(group: AddressBookingGroup, t: Trans): string {
 function unconfirmedBadgeTip(group: AddressBookingGroup, t: Trans): string {
   const coverages = coveragesOf(group, group.unconfirmedConversionIds);
   const periods = uniqueTexts(coverages.map((p) => formatPeriod(p.from, p.to))).join(', ');
-  return [t.ksUnconfirmedBadgeHint.replace('{periods}', periods), ...uniqueTexts(coverages.map((p) => coverageNoteText(p.note, t)))].join(
+  return [t.ksUnconfirmedBadgeHint.replace('{periods}', periods), ...uniqueTexts(coverages.map((p) => coverageNoteText(p, t)))].join(
     '\n',
   );
 }
@@ -2921,17 +2965,50 @@ function unconfirmedBadgeTip(group: AddressBookingGroup, t: Trans): string {
  * when several accounts differ — the first and how many more.
  */
 function partialRange(group: AddressBookingGroup, ids: Set<number>): string {
-  const texts = [
-    ...new Set(
-      [...ids]
-        .map((id) => group.periodByConversionId.get(id))
-        .filter((p): p is StatementCoverage => !!p)
-        .sort((a, b) => a.from.localeCompare(b.from))
-        .map(formatDaysShort),
-    ),
-  ];
+  return firstAndMore(coveragesOf(group, ids));
+}
+
+/** "02.11 – 03.11 +2": the earliest range, and how many other ones there are. */
+function firstAndMore(ranges: StatementDays[]): string {
+  const texts = uniqueTexts([...ranges].sort((a, b) => a.from.localeCompare(b.from)).map(formatDaysShort));
   if (texts.length === 0) return '';
   return texts.length === 1 ? texts[0] : `${texts[0]} +${texts.length - 1}`;
+}
+
+/** Overlaps named in a badge's hint before it says "and N more". */
+const OVERLAPS_IN_TIP = 4;
+
+/** The "Nakładające się wyciągi" badge's hint: which two files of which account share which days, then what to do. */
+function overlapBadgeTip(group: AddressBookingGroup, t: Trans): string {
+  const lines = group.overlaps.slice(0, OVERLAPS_IN_TIP).map((o) =>
+    t.ksOverlapLine
+      .replace('{account}', () => overlapAccount(o))
+      .replace('{first}', () => overlapSideText(o.first))
+      .replace('{second}', () => overlapSideText(o.second))
+      .replace('{days}', formatPeriod(o.from, o.to)),
+  );
+  const more = group.overlaps.length - lines.length;
+  return [...lines, more > 0 ? t.ksOverlapMore.replace('{n}', String(more)) : null, t.ksOverlapAdvice].filter(Boolean).join('\n');
+}
+
+/** "Nakłada się 15.11 – 18.11" on the file that is one side of an overlap, naming the other side; null when it is none. */
+function overlapChip(group: AddressBookingGroup, t: Trans, isSide: (side: OverlapSide) => boolean): React.ReactNode {
+  const own = group.overlaps.flatMap((o) => {
+    if (isSide(o.first)) return [{ days: o, other: o.second }];
+    return isSide(o.second) ? [{ days: o, other: o.first }] : [];
+  });
+  if (own.length === 0) return null;
+  const tip = own.map(({ days, other }) =>
+    t.ksOverlapChipHint
+      .replace('{file}', () => other.fileName)
+      .replace('{period}', formatPeriod(other.from, other.to))
+      .replace('{days}', formatPeriod(days.from, days.to)),
+  );
+  return (
+    <span className="ksieg-plik-chip ksieg-plik-chip--warn" data-tip={[...tip, t.ksOverlapAdvice].join('\n')}>
+      {t.ksOverlapChip.replace('{days}', firstAndMore(own.map((o) => o.days)))}
+    </span>
+  );
 }
 
 /**
@@ -3115,7 +3192,10 @@ const PlikiSection: React.FC<{
               )}
             </div>
             {/* What the file is and where it stands, under its name. */}
-            <div className="ksieg-plik__chips">{statusChips(s)}</div>
+            <div className="ksieg-plik__chips">
+              {statusChips(s)}
+              {overlapChip(group, t, (side) => side.plikIds.includes(s.plik.id))}
+            </div>
             <span className="ksieg-plik__meta">
               {s.plik.accountTypeName && <span>{s.plik.accountTypeName}</span>}
               <span>{formatPeriod(s.plik.periodFrom, s.plik.periodTo)}</span>
@@ -3220,6 +3300,8 @@ const FileRow: React.FC<{
   period: StatementCoverage | null;
   /** The month is posted in part and this file is one of the accounts that fall short. */
   partial: boolean;
+  /** The "nakłada się" chip, when this file shares days with another statement of its account. */
+  overlap: React.ReactNode;
   onOpenPlik: (plik: KsiegowaniePlik) => void;
   language: Language;
   saving: boolean;
@@ -3238,6 +3320,7 @@ const FileRow: React.FC<{
   pdf,
   period,
   partial,
+  overlap,
   onOpenPlik,
   language,
   saving,
@@ -3279,7 +3362,7 @@ const FileRow: React.FC<{
             data-tip={[
               t.ksFilePeriod.replace('{period}', formatPeriod(period.from, period.to)),
               partial ? t.ksFilePeriodPartialHint : null,
-              coverageNoteText(period.note, t),
+              coverageNoteText(period, t),
             ]
               .filter(Boolean)
               .join('\n')}
@@ -3341,6 +3424,7 @@ const FileRow: React.FC<{
           <div className="ksieg-file__chips">
             {/* The same facts the folder's file shows: when it was converted, and to which account. */}
             {row.isBooking && !row.manual && conversionChips(t, formatDateTime, row, account, true)}
+            {overlap}
             {row.discarded && (
               <>
                 <span className="ksieg-plik-chip ksieg-plik-chip--ok">

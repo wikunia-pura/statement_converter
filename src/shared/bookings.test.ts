@@ -5,6 +5,7 @@ import {
   banksOnList,
   communityBankOf,
   groupByAddress,
+  overlapsOfFiles,
   hasCommunityNotes,
   leavesMonthUncovered,
   accountMonthState,
@@ -681,5 +682,197 @@ describe('statementCoverage', () => {
   it('without facts, the transactions — noted as such; without either, nothing', () => {
     expect(statementCoverage(null, tx, [])).toEqual({ ...tx, strict: false, note: { kind: 'from-transactions' } });
     expect(statementCoverage(null, null, [])).toBeNull();
+  });
+});
+
+describe('overlapping statements of one account', () => {
+  const adresy = [adres(1, 'Alfa')];
+  const MAIN = '1'.repeat(26);
+  const REPAIR = '2'.repeat(26);
+  const factsOf = (from: string | null, to: string, over: Partial<StatementFacts> = {}): StatementFacts => ({
+    converter: 'pko_mt940',
+    account: MAIN,
+    from,
+    to,
+    opening: null,
+    closing: null,
+    number: null,
+    ...over,
+  });
+  const made = (statementFacts: StatementFacts | null, over: Partial<ConversionHistory> = {}): ConversionHistory => {
+    const entry = conversion(1, 'PKO BP');
+    return {
+      ...entry,
+      outputPath: '/out/Alfa_Eksploatacja_20261118_100000.txt',
+      inputHash: `hash-${entry.id}`,
+      statementFacts,
+      ...over,
+    };
+  };
+  const pinned = (statementFacts: StatementFacts, over: Partial<KsiegowaniePlik> = {}): KsiegowaniePlik => ({
+    ...statement(1, 'Alfa', 2, 'PKO BP'),
+    accountNumber: statementFacts.account,
+    periodFrom: statementFacts.from,
+    periodTo: statementFacts.to,
+    statementFacts,
+    ...over,
+  });
+  const overlapsOf = (history: ConversionHistory[], pliki: KsiegowaniePlik[] = [], month = MONTH) =>
+    groupByAddress(toBookingRows(history, adresy), adresy, month, [], [], pliki, banks).groups[0].overlaps;
+
+  it('finds the overlaps of the files about to be booked, and says which side is in DOM', () => {
+    const a = made(factsOf('2026-11-01', '2026-11-18'), { bookedInDom: true });
+    const b = made(factsOf('2026-11-15', '2026-11-30'));
+    const other = made(factsOf('2026-11-01', '2026-11-30', { account: REPAIR }));
+    const waiting = pinned(factsOf('2026-11-17', '2026-11-20'));
+    const overlaps = overlapsOf([b, a, other], [waiting]);
+    const of = (files: Parameters<typeof overlapsOfFiles>[1]) => overlapsOfFiles({ overlaps, discardedOverlaps: [] }, files);
+    expect(overlaps).toHaveLength(3);
+    expect(of({ conversionIds: [a.id] })).toHaveLength(2);
+    expect(of({ plikIds: [waiting.id] })).toHaveLength(2);
+    expect(of({ conversionIds: [other.id] })).toEqual([]);
+    expect(of({ plikIds: [a.id + 100000] })).toEqual([]);
+    const ab = of({ conversionIds: [b.id] }).find((o) => o.first.conversionIds.includes(a.id));
+    expect([ab?.first.inDom, ab?.second.inDom]).toEqual([true, false]);
+  });
+
+  it('one to the 18th and one from the 15th share 15–18', () => {
+    const [a, b] = [made(factsOf('2026-11-01', '2026-11-18')), made(factsOf('2026-11-15', '2026-11-30'))];
+    expect(overlapsOf([b, a])).toEqual([
+      expect.objectContaining({
+        from: '2026-11-15',
+        to: '2026-11-18',
+        account: MAIN,
+        accountType: 'Eksploatacja',
+        first: expect.objectContaining({ fileName: a.fileName, conversionIds: [a.id] }),
+        second: expect.objectContaining({ fileName: b.fileName, conversionIds: [b.id] }),
+      }),
+    ]);
+  });
+
+  it('statements one after the other do not overlap', () => {
+    expect(overlapsOf([made(factsOf('2026-11-01', '2026-11-14')), made(factsOf('2026-11-15', '2026-11-30'))])).toEqual([]);
+  });
+
+  it('two accounts are never compared, by number or by type', () => {
+    expect(
+      overlapsOf([made(factsOf('2026-11-01', '2026-11-30')), made(factsOf('2026-11-01', '2026-11-30', { account: REPAIR }))]),
+    ).toEqual([]);
+    const typed = (type: string, from: string, to: string) =>
+      made(factsOf(from, to, { account: null }), { outputPath: `/out/Alfa_${type}_20261118_100000.txt` });
+    expect(overlapsOf([typed('Eksploatacja', '2026-11-01', '2026-11-18'), typed('Remontowe', '2026-11-15', '2026-11-30')])).toEqual([]);
+    expect(overlapsOf([typed('Remontowe', '2026-11-01', '2026-11-18'), typed('Remontowe', '2026-11-15', '2026-11-30')])).toMatchObject([
+      { account: null, accountType: 'Remontowe' },
+    ]);
+  });
+
+  it('one account under two output names is one account', () => {
+    const second = made(factsOf('2026-11-15', '2026-11-30'), { outputPath: '/out/Alfa_Eksploatacja_2_20261201_100000.txt' });
+    expect(overlapsOf([made(factsOf('2026-11-01', '2026-11-18')), second])).toHaveLength(1);
+  });
+
+  it('the same statement converted or downloaded again is no overlap', () => {
+    const facts = factsOf('2026-11-01', '2026-11-18');
+    expect(overlapsOf([made(facts, { inputHash: 'x' }), made(facts, { inputHash: 'x' })])).toEqual([]);
+    expect(overlapsOf([made(facts), made(facts)])).toEqual([]);
+    // An old record known only by its operations, all of them within the statement.
+    expect(overlapsOf([made(facts), made(null, { periodFrom: '2026-11-03', periodTo: '2026-11-17' })])).toEqual([]);
+  });
+
+  it('a shared edge day is fine when the balance carries on, and an overlap when it does not', () => {
+    const first = made(factsOf('2026-11-01', '2026-11-15', { opening: 100, closing: 500 }));
+    expect(overlapsOf([first, made(factsOf('2026-11-15', '2026-11-30', { opening: 500, closing: 900 }))])).toEqual([]);
+    expect(overlapsOf([first, made(factsOf('2026-11-15', '2026-11-30', { opening: 450, closing: 900 }))])).toHaveLength(1);
+  });
+
+  it('a bank that writes no start: the operations of the shared days show it', () => {
+    const ing = (to: string, opening: number, closing: number, periodFrom: string) =>
+      made(factsOf(null, to, { converter: 'ing', opening, closing }), { periodFrom, periodTo: to });
+    expect(overlapsOf([ing('2026-11-18', 100, 500, '2026-11-02'), ing('2026-11-30', 300, 900, '2026-11-16')])).toMatchObject([
+      { from: '2026-11-16', to: '2026-11-18' },
+    ]);
+  });
+
+  it('a pinned statement counts before it is converted, and not once its conversion was discarded', () => {
+    const [p, q] = [pinned(factsOf('2026-11-01', '2026-11-18')), pinned(factsOf('2026-11-15', '2026-11-30'))];
+    expect(overlapsOf([], [p, q])).toMatchObject([
+      { first: { plikIds: [p.id], conversionIds: [] }, second: { plikIds: [q.id], conversionIds: [] } },
+    ]);
+    const thrown = made(null, { inputHash: q.fileHash, discardedAt: '2026-12-01T10:00:00Z' });
+    expect(overlapsOf([thrown], [p, q])).toEqual([]);
+    // Discarded by mistake, it still waits for a conversion: converting IT warns, converting the other does not.
+    const group = groupByAddress(toBookingRows([thrown], adresy), adresy, MONTH, [], [], [p, q], banks).groups[0];
+    expect(group.statements.filter((s) => !s.conversion).map((s) => s.plik.id)).toContain(q.id);
+    expect(overlapsOfFiles(group, { plikIds: [q.id] })).toMatchObject([{ from: '2026-11-15', to: '2026-11-18' }]);
+    expect(overlapsOfFiles(group, { plikIds: [p.id] })).toEqual([]);
+  });
+
+  it('a discarded conversion resolves the overlap', () => {
+    const a = made(factsOf('2026-11-01', '2026-11-18'));
+    const b = made(factsOf('2026-11-15', '2026-11-30'), { discardedAt: '2026-12-01T10:00:00Z' });
+    expect(overlapsOf([a, b])).toEqual([]);
+  });
+
+  it('runs across the edge of two months, and shows in both and in no other', () => {
+    const history = [
+      made(factsOf('2026-10-23', '2026-11-03'), { monthKey: '2026-10' }),
+      made(factsOf('2026-11-02', '2026-11-30')),
+    ];
+    expect(overlapsOf(history)).toMatchObject([{ from: '2026-11-02', to: '2026-11-03' }]);
+    expect(overlapsOf(history, [], '2026-10')).toHaveLength(1);
+    expect(overlapsOf(history, [], '2026-12')).toEqual([]);
+  });
+
+  it('a conversion discarded long ago under a reused file name does not hide a new pinned statement', () => {
+    const p = pinned(factsOf('2026-11-01', '2026-11-18'));
+    const q = pinned(factsOf('2026-11-15', '2026-11-30'), { fileName: 'operacje.xml', originalName: 'export.xml' });
+    const thrown = (convertedAt: string, fileName: string) =>
+      made(null, { fileName, inputHash: undefined, convertedAt, discardedAt: '2026-12-01T10:00:00Z' });
+    expect(overlapsOf([thrown('2026-06-10T10:00:00Z', 'operacje.xml')], [p, q])).toHaveLength(1);
+    // Made after the file last changed, under the name it came with: that very statement.
+    expect(overlapsOf([thrown('2026-11-20T10:00:00Z', 'export.xml')], [p, q])).toEqual([]);
+  });
+
+  it('a pinned statement is compared with an old conversion of its account type', () => {
+    const old = made(null, { periodFrom: '2026-11-02', periodTo: '2026-11-18' });
+    const p = pinned(factsOf('2026-11-15', '2026-11-30'), { accountTypeName: 'Eksploatacja' });
+    expect(overlapsOf([old], [p])).toMatchObject([{ account: MAIN, from: '2026-11-15', to: '2026-11-18' }]);
+    expect(overlapsOf([old], [{ ...p, accountTypeName: 'Remontowe' }])).toEqual([]);
+  });
+
+  it('a community renamed since: its old name is no account type', () => {
+    const old = (name: string, from: string, to: string) =>
+      made(factsOf(from, to, { account: null }), { adresNazwa: 'Dawna Alfa', outputPath: `/out/${name}_20261118_100000.txt` });
+    expect(overlapsOf([old('Dawna_Alfa', '2026-11-01', '2026-11-18'), old('Dawna_Alfa', '2026-11-15', '2026-11-30')])).toEqual([]);
+    const renamed = made(factsOf('2026-11-15', '2026-11-30', { account: null }), { adresNazwa: 'Alfa' });
+    expect(overlapsOf([old('Dawna_Alfa_Eksploatacja', '2026-11-01', '2026-11-18'), renamed])).toHaveLength(1);
+  });
+
+  it('one statement pinned twice: both files are marked', () => {
+    const p = pinned(factsOf('2026-11-01', '2026-11-18'), { fileName: 'a.xml' });
+    const again = pinned(factsOf('2026-11-01', '2026-11-18'), { fileName: 'a.xml' });
+    const found = overlapsOf([], [p, again, pinned(factsOf('2026-11-15', '2026-11-30'))]);
+    expect(found).toHaveLength(1);
+    expect([...found[0].first.plikIds].sort()).toEqual([p.id, again.id].sort());
+  });
+
+  it('once the shorter part is discarded, its balance no longer makes the month partial', () => {
+    const ing = (to: string, opening: number, closing: number, over: Partial<ConversionHistory> = {}) =>
+      made(factsOf(null, to, { converter: 'ing', number: '11', opening, closing }), { periodFrom: '2026-11-02', periodTo: to, ...over });
+    const groupOf = (history: ConversionHistory[]) =>
+      groupByAddress(toBookingRows(history, adresy), adresy, MONTH, [], [], [], banks).groups[0];
+    const whole = ing('2026-11-30', 100, 900);
+    expect(groupOf([ing('2026-11-12', 100, 500), whole]).partial).toBe(true);
+    const resolved = groupOf([ing('2026-11-12', 100, 500, { discardedAt: '2026-12-01T10:00:00Z' }), whole]);
+    expect(resolved.overlaps).toEqual([]);
+    expect(resolved.partial).toBe(false);
+  });
+
+  it('the same file converted twice is one overlap naming both conversions', () => {
+    const facts = factsOf('2026-11-01', '2026-11-18');
+    const [a, b] = [made(facts, { fileName: 'a.zip', inputHash: 'x' }), made(facts, { fileName: 'a.zip', inputHash: 'x' })];
+    const found = overlapsOf([a, b, made(factsOf('2026-11-15', '2026-11-30'))]);
+    expect(found).toHaveLength(1);
+    expect([...found[0].first.conversionIds].sort()).toEqual([a.id, b.id].sort());
   });
 });

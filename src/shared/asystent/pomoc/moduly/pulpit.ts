@@ -38,6 +38,20 @@ Wspólnota może wyglądać na zaksięgowaną, choć wyciąg obejmuje tylko czę
 - Starsze konwersje (sprzed tej funkcji) nie mają zapisanego okresu ani sald — aplikacja uzupełnia je sama przy otwarciu Księgowań z pliku źródłowego, o ile plik się od konwersji nie zmienił; gdy pliku nie ma na tym komputerze, pobiera w tle jego kopię z chmury (archiwum plików z Historii) i sprawdza, że to ten sam plik. Do tego czasu bierze okres przypiętego wyciągu, a w ostateczności daty operacji („Okres niepotwierdzony”).`,
     },
     {
+      id: 'nakladajace-sie-wyciagi',
+      tytul: 'Nakładające się wyciągi (te same dni w dwóch plikach)',
+      tresc: `
+Dwa wyciągi mogą objąć te same dni — np. jeden kończy się 18., a drugi zaczyna 15. Operacje z 15–18 są wtedy w obu plikach i mogą zostać zaksięgowane **podwójnie**:
+- Wspólnota dostaje pomarańczowy znaczek **„Nakładające się wyciągi”** ze wspólnymi dniami; po najechaniu widać oba pliki, ich okresy, konto i wspólne dni.
+- W rozwiniętym wierszu oba pliki (wyciąg z folderu albo konwersja) mają znaczek **„Nakłada się …”** z nazwą drugiego pliku w podpowiedzi. Wyciąg z folderu jest sprawdzany **już przed konwersją**.
+- W pasku FILTRY pojawia się przełącznik **„Nakładające się wyciągi”**.
+- **Każde konto osobno**: porównywane są tylko wyciągi tego samego rachunku (po numerze rachunku z wyciągu, a gdy go brak — po typie konta). Eksploatacja i Remontowe, oba za 1–30, się **nie** nakładają.
+- Sprawdzane są też sąsiednie miesiące: wyciąg 23.10–03.11 nakłada się na wyciąg od 02.11 i znaczek jest w obu miesiącach.
+- **Nie** jest nakładaniem ten sam wyciąg skonwertowany lub pobrany ponownie ani wyciąg, który zaczyna się tego dnia, w którym poprzedni się skończył, jeśli saldo się zgadza. Bez ustalonego okresu albo konta znaczka nie ma.
+- Co zrobić: zbędną konwersję, której nie ma jeszcze w DOM, odrzuć („⋯” → „Odrzuć”), a zbędny wyciąg odepnij i pobierz z banku właściwy okres. Gdy oba są już w DOM, sprawdź tam, czy operacje z tych dni nie są podwójne.
+- Przed konwersją i oznaczeniem w DOM takiego pliku program pokazuje okno **„Sprawdź, zanim zaksięgujesz”** (oba pliki, wspólne dni, co już jest w DOM). To nie blokada: „… mimo to” kontynuuje, a przy konwersji kilku plików „Bez nakładających się” pomija te podejrzane. Plik wrzucony ręcznie ostrzega dopiero przy DOM.`,
+    },
+    {
       id: 'kafelki',
       tytul: 'Kafelki (filtry) i lista wspólnot',
       tresc: `

@@ -34,6 +34,7 @@ import {
   toBookingRows,
   type AddressBookingGroup,
 } from '../../shared/bookings';
+import { opisNakladania } from '../../shared/asystent/ekran-pulpitu';
 import { mappingPhrases, mappingTargets } from '../../shared/apartment-mapping';
 import { dzienIGodzinaLokalna, dzienLokalny, pasuje, s } from './narzedziaWspolne';
 import { NARZEDZIA_MODULOW, wykonajNarzedzieModulu, type ZrodlaModulow } from './narzedziaModuly';
@@ -282,6 +283,9 @@ function opisGrupy(g: AddressBookingGroup, przypisani: string[], szczegoly: bool
   const czesci = [
     g.nieksiegowalne ? 'oznaczona jako nieksięgowalna w tym miesiącu' : STAN[g.state] ?? g.state,
     g.partial ? 'NIEPEŁNY MIESIĄC (pliki nie pokrywają całego miesiąca)' : null,
+    g.overlaps.length
+      ? `NAKŁADAJĄCE SIĘ WYCIĄGI jednego konta (możliwe podwójne księgowanie): ${opisNakladania(g.overlaps)}`
+      : null,
     g.generated ? `plików księgowych: ${g.generated}, zaksięgowanych w DOM: ${g.booked}` : null,
     g.errors ? `błędów: ${g.errors}` : null,
     g.ready ? `wyciągów gotowych do konwersji: ${g.ready}` : null,
@@ -321,11 +325,12 @@ async function pulpit(input: Record<string, unknown>, z: ZrodlaDanych): Promise<
   let wybrane = fraza ? groups.filter((g) => pasuje(fraza, g.nazwa)) : groups;
   if (ksiegujacy) wybrane = wybrane.filter((g) => kto(g).some((e) => pasuje(ksiegujacy, e)));
   const niepelne = groups.filter((g) => g.partial).length;
+  const nakladajace = groups.filter((g) => g.overlaps.length > 0).length;
   const naglowek = [
     `Miesiąc ${miesiac}. Wspólnot na liście: ${totals.addresses} (zaksięgowane w DOM: ${totals.dom}, ${totals.domPercent}%)`,
     `czekają na zaksięgowanie w DOM: ${totals.waiting}; bez żadnego pliku księgowego: ${totals.unbooked}`,
     `z błędem konwersji: ${totals.withErrors}; z wyciągiem gotowym do konwersji: ${totals.ready}; bez plików: ${totals.noFiles}`,
-    `bez PDF: ${totals.noPdf}; nieksięgowalne w tym miesiącu: ${totals.excluded}; niepełny miesiąc: ${niepelne}`,
+    `bez PDF: ${totals.noPdf}; nieksięgowalne w tym miesiącu: ${totals.excluded}; niepełny miesiąc: ${niepelne}; nakładające się wyciągi: ${nakladajace}`,
     `Plików księgowych: ${totals.generated} (zaksięgowanych: ${totals.booked}, czeka: ${totals.todo}); nieudanych konwersji: ${totals.errors}`,
     `Przypisań „kto księguje” w tym miesiącu: ${przypisaniaMiesiaca.length}`,
   ].join('\n');

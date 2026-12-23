@@ -4,7 +4,7 @@
  * community that is actually listed — so "this list", "the grey ones here" or
  * "why is X missing" can be answered about what the person sees, not the whole month.
  */
-import type { AddressBookingGroup } from '../bookings';
+import type { AddressBookingGroup, OverlapSide, StatementOverlap } from '../bookings';
 
 export interface PulpitDoOpisu {
   /** "grudzień 2026". */
@@ -31,10 +31,23 @@ const STAN: Record<string, string> = {
   done: 'wszystko zaksięgowane w DOM',
 };
 
+/** "Eksploatacja: „a.zip” 2026-11-02–2026-11-12 i „b.zip” 2026-11-02–2026-11-30, wspólne dni 2026-11-02–2026-11-12". */
+export function opisNakladania(overlaps: StatementOverlap[]): string {
+  const strona = (x: OverlapSide) => `„${x.fileName}” ${x.from}–${x.to}`;
+  const opisy = overlaps
+    .slice(0, 3)
+    .map((o) => `${o.accountType ?? 'konto'}: ${strona(o.first)} i ${strona(o.second)}, wspólne dni ${o.from}–${o.to}`);
+  if (overlaps.length > 3) opisy.push(`i jeszcze ${overlaps.length - 3}`);
+  return opisy.join(' | ');
+}
+
 function linia(g: AddressBookingGroup, kto: string | null): string {
   const czesci = [
     g.nieksiegowalne ? 'nieksięgowalna w tym miesiącu' : (STAN[g.state] ?? g.state),
     g.partial ? 'NIEPEŁNY MIESIĄC' : null,
+    g.overlaps.length
+      ? `NAKŁADAJĄCE SIĘ WYCIĄGI jednego konta (możliwe podwójne księgowanie): ${opisNakladania(g.overlaps)}`
+      : null,
     g.unconfirmed ? 'okres niepotwierdzony (brak pliku wyciągu, okres tylko z dat operacji)' : null,
     g.generated ? `plików księgowych: ${g.generated}, w DOM: ${g.booked}` : null,
     g.errors ? `błędów: ${g.errors}` : null,

@@ -36,6 +36,7 @@ import { useNotify } from '../components/Notifications';
 import OverflowMenu, { type OverflowMenuItem } from '../components/OverflowMenu';
 import SearchableSelect from '../components/SearchableSelect';
 import { ipcErrorMessage } from '../ipcError';
+import { confirmOverlaps } from '../overlapWarning';
 import { translations, type Language } from '../translations';
 import type { PulpitOkno } from './PulpitOkna';
 import PulpitPowiadomienia from './PulpitPowiadomienia';
@@ -319,9 +320,10 @@ const Pulpit: React.FC<Props> = ({
         () => window.electronAPI.setKsiegowaniePrzypisanie(k.monthKey, k.group.adresId, k.group.nazwa.trim(), email || null),
         t.ksAssignError,
       ),
-    zaksieguj: (k: PulpitKsiegowanie) => {
+    zaksieguj: async (k: PulpitKsiegowanie) => {
       const ids = k.group.rows.filter((r) => r.isBooking && !r.bookedInDom && !r.discarded).map((r) => r.entry.id);
       if (ids.length === 0) return;
+      if (!(await confirmOverlaps(notify, t, [k.group], { conversionIds: ids }))) return;
       void run(
         `k${k.monthKey}${k.group.key}`,
         async () => {
@@ -338,6 +340,7 @@ const Pulpit: React.FC<Props> = ({
         confirmLabel: t.ksFileMarkBooked,
       });
       if (!ok) return;
+      if (!(await confirmOverlaps(notify, t, [k.group], { plikIds: [plikId] }))) return;
       void run(
         `k${k.monthKey}${k.group.key}`,
         async () => {

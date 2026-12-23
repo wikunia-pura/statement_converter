@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import Icon from './Icon';
+import Icon, { type IconName } from './Icon';
 import { shownText } from '../ipcError';
 import { ModalCloseLabelContext, ModalFooter, ModalHeader } from './Modal';
 import RestartAppButton from './RestartAppButton';
@@ -67,6 +67,8 @@ export interface UnsavedOptions {
   title?: string;
   /** "Zapisz i wyjdź". */
   saveLabel: string;
+  /** Icon of that button, when it does something else than save. */
+  saveIcon?: IconName;
   /** "Wyjdź bez zapisywania". */
   discardLabel: string;
   /** "Wróć do edycji" — defaults to the provider's cancel label. */
@@ -361,7 +363,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
                 }
                 onSubmit={currentConfirm.unsaved.canSave === false ? undefined : () => resolveConfirm('save')}
                 submitLabel={currentConfirm.unsaved.saveLabel}
-                submitIcon="save"
+                submitIcon={currentConfirm.unsaved.saveIcon ?? 'save'}
                 autoFocus={currentConfirm.unsaved.canSave === false ? 'cancel' : 'submit'}
               />
             ) : (

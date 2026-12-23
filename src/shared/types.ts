@@ -3765,6 +3765,8 @@ export const IPC_CHANNELS = {
   POZWY_DOCX: 'pozwy:docx',
   POZWY_PDF: 'pozwy:pdf',
   POZWY_STATUS: 'pozwy:status',
+  POZWY_HISTORIA: 'pozwy:historia',
+  POZWY_HISTORIA_POSTEP: 'pozwy:historia-postep',
   PRZEGLADY_STAN: 'przeglady:stan',
   PRZEGLADY_TYP_DODAJ: 'przeglady:typ-dodaj',
   PRZEGLADY_TYP_ZAPISZ: 'przeglady:typ-zapisz',

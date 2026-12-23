@@ -6,12 +6,15 @@ import {
   POZEW_TRYBY,
   Pozew,
   PozewDane,
+  PozewHistoria,
+  PozewHistoriaUzycie,
   PozewPlik,
   PozewRoznicaRodzaj,
   PozewStatus,
   PozewTryb,
   PozewWierzyciel,
   PozewWycofane,
+  PozwyHistoriaPostep,
   PozwyXlsPlik,
   dataLabel,
   domyslnyTerminMediow,
@@ -28,6 +31,7 @@ import {
   pustyPozew,
   roznicePlikow,
   uporzadkujDecyzje,
+  uzycieHistorii,
   wejscieZPozwu,
 } from '../../../shared/pozwy';
 import { kartaPozwu, nazwaPozycji as nazwaPozycjiKarty, TRYB_ETYKIETA } from '../../../shared/pozwy-karta';
@@ -48,6 +52,7 @@ import Select from '../Select';
 import SearchableSelect from '../SearchableSelect';
 import Tip from '../Tip';
 import { KartaPodgladModal } from './KartaPodglad';
+import { HistoriaPostepModal } from './HistoriaPostep';
 import { CelWyboru, WplatyMiesiac } from './Wplaty';
 import { STATUS_WIDOK, StawkiStan, T, kwota, miesiac, problemText, tabelaStawek, trybLabel, zrodloStawek } from './pozwyShared';
 import TableScroll from '../TableScroll';
@@ -91,7 +96,7 @@ function wierzycielZAdresu(a: Adres | undefined): PozewWierzyciel {
 const Powod: React.FC<{ tresc: string | null; children: React.ReactNode }> = ({ tresc, children }) =>
   tresc ? <Tip content={tresc}>{children}</Tip> : <>{children}</>;
 
-type Busy = null | 'save' | 'docx' | 'pdf' | 'status' | 'delete' | 'dup' | 'xls' | 'ks';
+type Busy = null | 'save' | 'docx' | 'pdf' | 'status' | 'delete' | 'dup' | 'xls' | 'ks' | 'historia';
 
 /**
  * A file whose year is not settled: its name carries none, or several files chosen
@@ -140,6 +145,7 @@ export const PozewScreen: React.FC<{
   const [bezRoku, setBezRoku] = useState<BezRoku[]>([]);
   const [wycofane, setWycofane] = useState<PozewWycofane | null>(null);
   const [dragOver, setDragOver] = useState(false);
+  const [dragOverHist, setDragOverHist] = useState(false);
   // The latest state, for handlers that finish after an await (an edit made meanwhile is kept).
   const daneRef = useRef(dane);
   daneRef.current = dane;
@@ -176,7 +182,7 @@ export const PozewScreen: React.FC<{
   const wynik = useMemo(
     () => (tabela ? obliczPozew(wejscieZPozwu(dane, tabela.stawki)) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dane.pliki, dane.dzienPlatnosci, dane.odsetkiNaDzien, dane.odMiesiaca, dane.terminyMediow, dane.roznice, dane.przypisania, dane.ksiegowania, tabela],
+    [dane.pliki, dane.dzienPlatnosci, dane.odsetkiNaDzien, dane.odMiesiaca, dane.terminyMediow, dane.roznice, dane.przypisania, dane.ksiegowania, dane.historie, tabela],
   );
   const pozycje = useMemo(() => new Map((wynik?.pozycje ?? []).map((p) => [p.id, p] as const)), [wynik]);
   /** Months the claim may start from: every month with a charge, plus the chosen one if the files no longer hold it. */
@@ -461,6 +467,54 @@ export const PozewScreen: React.FC<{
   };
   const ks = dane.ksiegowania;
   const ksBrakLat = ks ? lata.filter((r) => !ks.lata.includes(r)) : [];
+
+  /* ------------------------------- The bank's history ------------------------------- */
+
+  // Where reading histories has got to — the progress window shows from the first step (after the file dialog).
+  const [historiaPostep, setHistoriaPostep] = useState<PozwyHistoriaPostep | null>(null);
+  useEffect(() => window.electronAPI.onPozwyHistoriaPostep(setHistoriaPostep), []);
+
+  /** Reads bank history PDFs; one of the same name already attached is replaced. */
+  const dodajHistorie = async (sciezki?: string[]) => {
+    setBusy('historia');
+    setHistoriaPostep(null);
+    try {
+      const res = await window.electronAPI.pozwyHistoria(sciezki);
+      if (!res) return;
+      if (res.bledy.length > 0) notify.error(res.bledy.join('\n'), t.pozHistErrorTitle);
+      if (res.historie.length === 0) return;
+      zmienZKontrola((d) => {
+        const nowe = new Set(res.historie.map((h) => h.plik));
+        return { ...d, historie: [...d.historie.filter((h) => !nowe.has(h.plik)), ...res.historie] };
+      });
+      const n = res.historie.reduce((s, h) => s + h.przelewy.length, 0);
+      const pominiete = res.historie.reduce((s, h) => s + h.pominiete, 0);
+      notify.success(
+        (pominiete > 0 ? t.pozHistDoneSkipped.replace('{m}', String(pominiete)) : t.pozHistDone).replace('{n}', String(n)),
+      );
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.pozHistError));
+    } finally {
+      setHistoriaPostep(null);
+      setBusy(null);
+    }
+  };
+
+  const onDropHistorie = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOverHist(false);
+    if (busy !== null) return;
+    const sciezki = Array.from(e.dataTransfer.files)
+      .filter((f) => /\.pdf$/i.test(f.name))
+      .map((f) => window.electronAPI.getPathForFile(f))
+      .filter(Boolean);
+    if (sciezki.length > 0) void dodajHistorie(sciezki);
+  };
+
+  const usunHistorie = async (h: PozewHistoria) => {
+    if (!(await notify.confirm(t.pozHistRemoveConfirm.replace('{file}', h.plik), { danger: true, confirmLabel: t.remove }))) return;
+    zmienZKontrola((d) => ({ ...d, historie: d.historie.filter((x) => x.plik !== h.plik) }));
+  };
 
   /* ---------------------------------- Decisions ---------------------------------- */
 
@@ -1236,16 +1290,18 @@ export const PozewScreen: React.FC<{
             title={t.pozSecPayments}
             description={t.pozSecPaymentsDesc}
             aside={
-              <Powod tresc={ksBlocked}>
-                <button
-                  type="button"
-                  className="button button-small button-secondary"
-                  onClick={() => void sprawdzKsiegowania()}
-                  disabled={!!ksBlocked || busy !== null}
-                >
-                  <Icon name={busy === 'ks' ? 'loader' : 'book'} size={13} /> {ks ? t.pozKsRecheck : t.pozKsCheck}
-                </button>
-              </Powod>
+              <div className="form-section__actions">
+                <Powod tresc={ksBlocked}>
+                  <button
+                    type="button"
+                    className="button button-small button-secondary"
+                    onClick={() => void sprawdzKsiegowania()}
+                    disabled={!!ksBlocked || busy !== null}
+                  >
+                    <Icon name={busy === 'ks' ? 'loader' : 'book'} size={13} /> {ks ? t.pozKsRecheck : t.pozKsCheck}
+                  </button>
+                </Powod>
+              </div>
             }
           >
             {!ks ? (
@@ -1277,6 +1333,82 @@ export const PozewScreen: React.FC<{
                   </div>
                 )}
               </>
+            )}
+            <div
+              className={`drop-zone drop-zone--compact${dragOverHist ? ' drag-over' : ''}`}
+              onDrop={onDropHistorie}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOverHist(true);
+              }}
+              onDragLeave={() => setDragOverHist(false)}
+              onClick={() => busy === null && void dodajHistorie()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  if (busy === null) void dodajHistorie();
+                }
+              }}
+              data-tip={t.pozHistAddTip}
+            >
+              <span className="drop-zone-icon">
+                <Icon name={busy === 'historia' ? 'loader' : 'paperclip'} size={20} />
+              </span>
+              <span className="drop-zone-text">{t.pozHistDrop}</span>
+            </div>
+            {dane.historie.length > 0 && (
+              <TableScroll className="form-table-frame">
+                <table className="form-table">
+                  <thead>
+                    <tr>
+                      <th>{t.pozHistTitle}</th>
+                      <th>{t.pozHistColTransfers}</th>
+                      <th>{t.pozHistColUse}</th>
+                      <th>{t.pozColLoaded}</th>
+                      <th className="data-table__actions" aria-label={t.actions} />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dane.historie.map((h) => (
+                      <tr key={h.plik}>
+                        <td className="poz-file-name">{h.plik}</td>
+                        <td>
+                          {t.pozHistRow.replace('{n}', String(h.przelewy.length))}
+                          {h.pominiete > 0 && (
+                            <>
+                              {' '}
+                              <span className="status-badge status-pending" data-tip={t.pozHistSkippedTip}>
+                                {t.pozHistSkipped.replace('{n}', String(h.pominiete))}
+                              </span>
+                            </>
+                          )}
+                        </td>
+                        <td>
+                          <UzycieHistorii t={t} uzycie={wynik ? uzycieHistorii(wynik, h) : null} />
+                        </td>
+                        <td className="form-table__sub">
+                          {h.wczytano ? formatStamp(h.wczytano, locale) : '—'}
+                          {h.wczytal && ` · ${h.wczytal}`}
+                        </td>
+                        <td className="data-table__actions">
+                          <button
+                            type="button"
+                            className="button button-ghost button-icon icon-danger"
+                            onClick={() => void usunHistorie(h)}
+                            disabled={busy !== null}
+                            data-tip={t.remove}
+                            aria-label={`${t.remove}: ${h.plik}`}
+                          >
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableScroll>
             )}
             {wynik && wynik.miesiace.length > 0 ? (
               <WplatyMiesiac
@@ -1474,6 +1606,8 @@ export const PozewScreen: React.FC<{
         </div>
       </div>
 
+      {busy === 'historia' && historiaPostep && <HistoriaPostepModal t={t} postep={historiaPostep} />}
+
       {podglad && model && (
         <KartaPodgladModal
           t={t}
@@ -1485,6 +1619,43 @@ export const PozewScreen: React.FC<{
         />
       )}
     </>
+  );
+};
+
+/**
+ * What became of an attached history: the months its transfers stand for, the months
+ * Księgowania already explained, and the months where they did not add up to the
+ * flat's payments (left out — most likely a whole account's statement).
+ */
+const UzycieHistorii: React.FC<{ t: T; uzycie: PozewHistoriaUzycie | null }> = ({ t, uzycie }) => {
+  if (!uzycie) return <span className="cell-empty">—</span>;
+  const lista = (m: string[]) => m.map(miesiacLabel).join(', ');
+  const { uzyte, zKsiegowan, niepasujace } = uzycie;
+  if (uzyte.length + zKsiegowan.length + niepasujace.length === 0) {
+    return (
+      <span className="status-badge status-neutral" data-tip={t.pozHistOutsideTip}>
+        {t.pozHistOutside}
+      </span>
+    );
+  }
+  return (
+    <span className="poz-hist-use">
+      {uzyte.length > 0 && (
+        <span className="status-badge status-success" data-tip={t.pozHistUsedTip.replace('{miesiace}', lista(uzyte))}>
+          {t.pozHistUsed.replace('{n}', String(uzyte.length))}
+        </span>
+      )}
+      {niepasujace.length > 0 && (
+        <span className="status-badge status-pending" data-tip={t.pozHistMismatchTip.replace('{miesiace}', lista(niepasujace))}>
+          {t.pozHistMismatch.replace('{n}', String(niepasujace.length))}
+        </span>
+      )}
+      {zKsiegowan.length > 0 && (
+        <span className="status-badge status-neutral" data-tip={t.pozHistNotNeededTip.replace('{miesiace}', lista(zKsiegowan))}>
+          {t.pozHistNotNeeded.replace('{n}', String(zKsiegowan.length))}
+        </span>
+      )}
+    </span>
   );
 };
 

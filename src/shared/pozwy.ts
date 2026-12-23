@@ -25,6 +25,11 @@
  * for the next charges. Interest booked by the system is never part of the
  * principal, and no interest runs on interest (art. 482 KC).
  *
+ * THE TRANSFERS. A month's payments split into one part per transfer only when
+ * the transfers add up to its `ma` exactly — Księgowania's first, else those of a
+ * bank account history the user attached (a PDF, for months whose statements are
+ * not in Księgowania), else both together; otherwise the month stays one part.
+ *
  * THE INTEREST (art. 481 § 2 KC). The statutory rate for delay: NBP's reference
  * rate + 5.5 p.p., changing on the day the reference rate changes. It runs on what
  * is still unpaid, from the day after the due date to the chosen day inclusive,
@@ -171,6 +176,21 @@ export interface PozwyXlsWynik {
   kto: string;
 }
 
+/** What reading bank histories (PDF) gave: the histories read, and a reason for each file that failed. */
+export interface PozwyHistoriaWynik {
+  historie: PozewHistoria[];
+  bledy: string[];
+}
+
+/** Where reading bank histories has got to: file `nr` of `z`, and its step. */
+export interface PozwyHistoriaPostep {
+  plik: string;
+  nr: number;
+  z: number;
+  /** Reading the PDF's text, the model listing the transfers, checking them against the text. */
+  etap: 'tekst' | 'ai' | 'sprawdzanie';
+}
+
 /** One year's export of the flat's account. */
 export interface PozewPlik {
   nazwa: string;
@@ -208,8 +228,26 @@ export interface PozewPrzelew {
   tytul: string;
   /** The account it was booked to ("204-000022"). */
   konto: string;
-  /** The accounting file it came from (file name only). */
+  /** The accounting file it came from (file name only) — or the bank history PDF, for one read from there. */
   plik: string;
+  /** Read from a bank account history (PDF) the user attached, not from Księgowania; absent otherwise. */
+  zHistorii?: true;
+}
+
+/**
+ * A bank account history the user attached (a PDF from online banking) — the
+ * transfers' titles for months Księgowania has no statements of. Only incoming
+ * transfers, each one confirmed in the PDF's own text: date, amount and title.
+ */
+export interface PozewHistoria {
+  /** The PDF's file name. */
+  plik: string;
+  wczytano: string;
+  wczytal: string;
+  /** Its incoming transfers (`zHistorii`, `konto` blank). */
+  przelewy: PozewPrzelew[];
+  /** Transfers the reading found that the PDF's text did not confirm — left out. */
+  pominiete: number;
 }
 
 /** What a look into Księgowania found, kept with the entry (the files live on one computer's disk). */
@@ -312,6 +350,8 @@ export interface PozewDane {
   /** The resolution behind each rent, by `uchwalaKlucz` (the rent in grosze). */
   uchwaly: Record<string, string>;
   ksiegowania: PozewKsiegowania | null;
+  /** Bank account histories attached for the transfers' titles (see `PozewHistoria`). */
+  historie: PozewHistoria[];
   postepowanie: PozewPostepowanie;
   wynik: PozewWynikZapis | null;
   pobrania: { at: string; by: string; plik: string }[];
@@ -373,6 +413,7 @@ export function pustyPozew(dzisiaj: string): PozewDane {
     przypisania: {},
     uchwaly: {},
     ksiegowania: null,
+    historie: [],
     postepowanie: { sadSygnatura: '', dataPozwu: '', wystawienieNoty: '', nakazZaplaty: '', wowe: '', notatki: '' },
     wynik: null,
     pobrania: [],
@@ -404,6 +445,11 @@ function stringMap(v: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, val] of Object.entries(obj(v))) if (typeof val === 'string') out[k] = val;
   return out;
+}
+
+function normalizePrzelew(v: unknown): PozewPrzelew {
+  const t = obj(v);
+  return { data: str(t.data), kwota: num(t.kwota), tytul: str(t.tytul), konto: str(t.konto), plik: str(t.plik) };
 }
 
 /** Whatever a stored row or a backup holds, as a complete `PozewDane` — a missing field gets its default. */
@@ -466,16 +512,25 @@ export function normalizePozewDane(raw: unknown, dzisiaj = toDayKey(new Date()))
             adresNazwa: str(ks.adresNazwa),
             lokal: str(ks.lokal),
             lata: Array.isArray(ks.lata) ? ks.lata.filter((r): r is number => Number.isInteger(r)) : [],
-            przelewy: Array.isArray(ks.przelewy)
-              ? ks.przelewy.map((p) => {
-                  const t = obj(p);
-                  return { data: str(t.data), kwota: num(t.kwota), tytul: str(t.tytul), konto: str(t.konto), plik: str(t.plik) };
-                })
-              : [],
+            przelewy: Array.isArray(ks.przelewy) ? ks.przelewy.map(normalizePrzelew) : [],
             nieczytelne: Array.isArray(ks.nieczytelne) ? ks.nieczytelne.filter((m): m is string => typeof m === 'string') : [],
             miesiace: Array.isArray(ks.miesiace) ? ks.miesiace.filter((m): m is string => typeof m === 'string') : [],
           }
         : null,
+    historie: Array.isArray(o.historie)
+      ? o.historie.map((h) => {
+          const x = obj(h);
+          return {
+            plik: str(x.plik),
+            wczytano: str(x.wczytano),
+            wczytal: str(x.wczytal),
+            przelewy: Array.isArray(x.przelewy)
+              ? x.przelewy.map((p): PozewPrzelew => ({ ...normalizePrzelew(p), konto: '', zHistorii: true }))
+              : [],
+            pominiete: num(x.pominiete),
+          };
+        })
+      : [],
     postepowanie: {
       sadSygnatura: str(po.sadSygnatura),
       dataPozwu: str(po.dataPozwu),
@@ -932,6 +987,8 @@ export interface PozewWejscie {
   roznice: Record<string, PozewRoznicaDecyzja>;
   przypisania: Record<string, 'najstarsze' | MiesiacKey>;
   ksiegowania: PozewKsiegowania | null;
+  /** Attached bank histories (`PozewDane.historie`); absent = none. */
+  historie?: PozewHistoria[];
   stawki: PozwyStawka[];
   /** The first month claimed (`PozewDane.odMiesiaca`); absent or null = all unpaid months. */
   odMiesiaca?: MiesiacKey | null;
@@ -985,6 +1042,113 @@ export function odsetkiOd(
   return { okresy, suma: okresy.reduce((s, o) => s + o.kwota, 0) };
 }
 
+/* ================================ Transfers ================================ */
+
+/** Valid transfers (a day, a positive amount) by the month they were booked in, each month in a fixed order. */
+function przelewyWgMiesiecy(przelewy: PozewPrzelew[]): Map<MiesiacKey, PozewPrzelew[]> {
+  const out = new Map<MiesiacKey, PozewPrzelew[]>();
+  for (const p of przelewy) {
+    if (!poprawnaData(p.data) || !(p.kwota > 0)) continue;
+    const k = p.data.slice(0, 7);
+    const lista = out.get(k) ?? [];
+    lista.push(p);
+    out.set(k, lista);
+  }
+  for (const lista of out.values()) {
+    lista.sort((a, b) => a.data.localeCompare(b.data) || a.kwota - b.kwota || a.tytul.localeCompare(b.tytul));
+  }
+  return out;
+}
+
+const tytulKlucz = (tytul: string) => tytul.toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Every attached history's transfers. Two histories of overlapping periods show the
+ * same transfers: a transfer is counted as many times as the one history that shows
+ * it most often has it — never once per history.
+ */
+export function przelewyHistorii(historie: PozewHistoria[]): PozewPrzelew[] {
+  const najwiecej = new Map<string, PozewPrzelew[]>();
+  for (const h of historie) {
+    const tu = new Map<string, PozewPrzelew[]>();
+    for (const p of h.przelewy) {
+      const k = `${p.data}~${gr(p.kwota)}~${tytulKlucz(p.tytul)}`;
+      tu.set(k, [...(tu.get(k) ?? []), p]);
+    }
+    for (const [k, lista] of tu) if (lista.length > (najwiecej.get(k)?.length ?? 0)) najwiecej.set(k, lista);
+  }
+  return [...najwiecej.values()].flat();
+}
+
+/** How far apart (days) Księgowania and a bank history may date one transfer. */
+const TEN_SAM_PRZELEW_DNI = 3;
+
+/**
+ * The transfers that stand for one month's payments (`ma`, grosze), from Księgowania
+ * and the attached bank histories — whichever adds up to `ma`, the month's payments
+ * then going one part per transfer:
+ *
+ * 1. Księgowania's, when they add up (a history never overrides what the books show);
+ * 2. else the histories', when they add up (the month's statement is not in Księgowania);
+ * 3. else both together, a history transfer Księgowania also has (the same amount,
+ *    at most 3 days apart) counted once, when that adds up.
+ *
+ * When nothing adds up, Księgowania's (shown for information when there are any). A
+ * history that does not add up is left out of the month altogether: it is most
+ * likely not the flat's alone (a whole account's statement), and its transfers
+ * would only bury the month under other payers' rows (see `uzycieHistorii`).
+ */
+export function przelewyMiesiaca(ma: number, ksiegowane: PozewPrzelew[], zHistorii: PozewPrzelew[]): PozewPrzelew[] {
+  if (zHistorii.length === 0) return ksiegowane;
+  const suma = (lista: PozewPrzelew[]) => lista.reduce((s, p) => s + gr(p.kwota), 0);
+  if (ksiegowane.length > 0 && suma(ksiegowane) === ma) return ksiegowane;
+  if (suma(zHistorii) === ma) return zHistorii;
+  if (ksiegowane.length > 0) {
+    const wolne = [...ksiegowane];
+    const nowe = zHistorii.filter((h) => {
+      const i = wolne.findIndex(
+        (k) => gr(k.kwota) === gr(h.kwota) && Math.abs(dzien(k.data) - dzien(h.data)) <= TEN_SAM_PRZELEW_DNI,
+      );
+      if (i < 0) return true;
+      wolne.splice(i, 1);
+      return false;
+    });
+    const razem = [...ksiegowane, ...nowe];
+    if (nowe.length > 0 && suma(razem) === ma) {
+      return razem.sort((a, b) => a.data.localeCompare(b.data) || a.kwota - b.kwota || a.tytul.localeCompare(b.tytul));
+    }
+  }
+  return ksiegowane;
+}
+
+/** How the pozew used one attached history, month by month (months with payments only). */
+export interface PozewHistoriaUzycie {
+  /** Months its transfers stand for. */
+  uzyte: MiesiacKey[];
+  /** Months it covers that Księgowania already explains — it was not needed there. */
+  zKsiegowan: MiesiacKey[];
+  /** Months it covers where its transfers do not add up to the month's payments — left out. */
+  niepasujace: MiesiacKey[];
+}
+
+/**
+ * What became of a history's transfers in the result: for every month with payments
+ * that the history has a transfer in, whether the history's transfers stand for it,
+ * Księgowania's already did, or neither added up. Month by month: when two histories
+ * cover one month, both count as used there.
+ */
+export function uzycieHistorii(wynik: PozewWynik, historia: PozewHistoria): PozewHistoriaUzycie {
+  const objete = new Set(historia.przelewy.filter((p) => poprawnaData(p.data)).map((p) => p.data.slice(0, 7)));
+  const out: PozewHistoriaUzycie = { uzyte: [], zKsiegowan: [], niepasujace: [] };
+  for (const m of wynik.miesiace) {
+    if (m.mies === 0 || m.ma <= 0 || !objete.has(m.klucz)) continue;
+    if (!m.przelewyNiezgodne && m.przelewy.some((p) => p.zHistorii)) out.uzyte.push(m.klucz);
+    else if (!m.przelewyNiezgodne && m.przelewy.length > 0) out.zKsiegowan.push(m.klucz);
+    else out.niepasujace.push(m.klucz);
+  }
+  return out;
+}
+
 /** Parts of each month's payments: one per transfer when Księgowania's transfers add up to `ma`, else the month as a whole. */
 function czesciMiesiaca(
   klucz: MiesiacKey,
@@ -1023,17 +1187,8 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
   }
   if (pliki.length === 0) problemy.push({ kod: 'brakPlikow', blokuje: true });
 
-  const przelewyWMiesiacu = new Map<MiesiacKey, PozewPrzelew[]>();
-  for (const p of we.ksiegowania?.przelewy ?? []) {
-    if (!poprawnaData(p.data) || !(p.kwota > 0)) continue;
-    const k = p.data.slice(0, 7);
-    const lista = przelewyWMiesiacu.get(k) ?? [];
-    lista.push(p);
-    przelewyWMiesiacu.set(k, lista);
-  }
-  for (const lista of przelewyWMiesiacu.values()) {
-    lista.sort((a, b) => a.data.localeCompare(b.data) || a.kwota - b.kwota || a.tytul.localeCompare(b.tytul));
-  }
+  const ksiegowaneWMiesiacu = przelewyWgMiesiecy(we.ksiegowania?.przelewy ?? []);
+  const zHistoriiWMiesiacu = przelewyWgMiesiecy(przelewyHistorii(we.historie ?? []));
   const miesiaceKsiegowan = new Set(we.ksiegowania?.miesiace ?? []);
 
   // ---- Allocation ----
@@ -1137,7 +1292,8 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
         }
       }
 
-      const przelewy = w.mies === 0 ? [] : przelewyWMiesiacu.get(klucz) ?? [];
+      const przelewy =
+        w.mies === 0 ? [] : przelewyMiesiaca(ma, ksiegowaneWMiesiacu.get(klucz) ?? [], zHistoriiWMiesiacu.get(klucz) ?? []);
       const wiersz: PozewMiesiac = {
         klucz,
         rok: plik.rok,
@@ -1416,6 +1572,7 @@ export function wejscieZPozwu(dane: PozewDane, stawki: PozwyStawka[]): PozewWejs
     roznice: dane.roznice,
     przypisania: dane.przypisania,
     ksiegowania: dane.ksiegowania,
+    historie: dane.historie,
     stawki,
     odMiesiaca: dane.odMiesiaca || null,
   };
@@ -1458,21 +1615,17 @@ export interface PozewWycofane {
 
 export const nicNieWycofano = (w: PozewWycofane) => w.przypisania.length === 0 && w.roznice.length === 0 && !w.ksiegowania;
 
-/** Each month's payments as they stand — `ma` and the transfers booked in it — to tell when they changed. */
+/** Each month's payments as they stand — `ma` and the transfers that stand for it — to tell when they changed. */
 function podpisyWplat(dane: PozewDane): Map<MiesiacKey, string> {
-  const przelewy = new Map<MiesiacKey, string[]>();
-  for (const p of dane.ksiegowania?.przelewy ?? []) {
-    const k = p.data.slice(0, 7);
-    const lista = przelewy.get(k) ?? [];
-    lista.push(`${p.data}~${gr(p.kwota)}~${p.tytul}`);
-    przelewy.set(k, lista);
-  }
+  const ksiegowane = przelewyWgMiesiecy(dane.ksiegowania?.przelewy ?? []);
+  const zHistorii = przelewyWgMiesiecy(przelewyHistorii(dane.historie));
   const out = new Map<MiesiacKey, string>();
   for (const plik of dane.pliki) {
     for (const w of plik.wiersze) {
       if (w.mies === 0) continue;
       const k = miesiacKey(plik.rok, w.mies);
-      out.set(k, `${gr(w.ma)}|${(przelewy.get(k) ?? []).sort().join('|')}`);
+      const przelewy = przelewyMiesiaca(gr(w.ma), ksiegowane.get(k) ?? [], zHistorii.get(k) ?? []);
+      out.set(k, `${gr(w.ma)}|${przelewy.map((p) => `${p.data}~${gr(p.kwota)}~${p.tytul}`).sort().join('|')}`);
     }
   }
   return out;
@@ -1480,7 +1633,8 @@ function podpisyWplat(dane: PozewDane): Map<MiesiacKey, string> {
 
 /**
  * The user's decisions after a change of what they were made on — a file added
- * or replaced, Księgowania checked again, another community or flat:
+ * or replaced, Księgowania checked again, a bank history attached or removed,
+ * another community or flat:
  *
  * - the Księgowania check goes when it was for another community or flat (its
  *   transfers would allocate, and print, another flat's payments);

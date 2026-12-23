@@ -281,6 +281,8 @@ const IPC_CHANNELS = {
   POZWY_DOCX: 'pozwy:docx',
   POZWY_PDF: 'pozwy:pdf',
   POZWY_STATUS: 'pozwy:status',
+  POZWY_HISTORIA: 'pozwy:historia',
+  POZWY_HISTORIA_POSTEP: 'pozwy:historia-postep',
   PRZEGLADY_STAN: 'przeglady:stan',
   PRZEGLADY_TYP_DODAJ: 'przeglady:typ-dodaj',
   PRZEGLADY_TYP_ZAPISZ: 'przeglady:typ-zapisz',
@@ -1047,6 +1049,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.POZWY_ZAPISZ, id, adresNazwa, dane, wczytano),
   pozwyUsun: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_USUN, id),
   pozwyXls: (sciezki?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_XLS, sciezki),
+  pozwyHistoria: (sciezki?: string[]) => ipcRenderer.invoke(IPC_CHANNELS.POZWY_HISTORIA, sciezki),
+  onPozwyHistoriaPostep: (callback: (postep: unknown) => void) => {
+    const listener = (_event: unknown, postep: unknown) => callback(postep);
+    ipcRenderer.on(IPC_CHANNELS.POZWY_HISTORIA_POSTEP, listener);
+    return () => ipcRenderer.off(IPC_CHANNELS.POZWY_HISTORIA_POSTEP, listener);
+  },
   pozwyStawkiNbp: () => ipcRenderer.invoke(IPC_CHANNELS.POZWY_STAWKI_NBP),
   pozwyStawkiZapisane: () => ipcRenderer.invoke(IPC_CHANNELS.POZWY_STAWKI_ZAPISANE),
   pozwyKsiegowania: (adresNazwa: string, lokal: string, lata: number[]) =>

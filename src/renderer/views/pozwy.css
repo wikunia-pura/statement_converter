@@ -124,6 +124,8 @@
 .poz-mies__transfer { font-size: var(--fs-sm); color: var(--text-tertiary); }
 .poz-mies__transfer-day { margin-right: var(--s-2); white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .poz-mies__transfer-title { margin-right: var(--s-2); }
+/* A transfer read off an attached bank history: said before the title, which may be cut short. */
+.poz-mies__transfer-src { margin-right: var(--s-2); vertical-align: 1px; }
 .poz-mies__transfer-title:last-child { margin-right: 0; }
 .poz-mies__note { font-style: italic; color: var(--text-tertiary); white-space: nowrap; }
 .poz-mies__empty { padding: var(--s-4); text-align: center; color: var(--text-tertiary); }
@@ -234,3 +236,15 @@
 .poz-karta__break { margin: 28px 0 16px; border: none; border-top: 1px dashed #9aa5b1; }
 .poz-karta__remarks { margin: 0; padding-left: 18px; font-size: 11.5px; color: #1f2933; }
 .poz-karta__footer { margin-top: 20px; padding-top: 8px; border-top: 1px solid #d9e2ec; font-size: 11px; color: #7b8794; }
+
+/* Reading a bank history: its three steps, the current one spinning with its time. */
+.poz-hist-steps { list-style: none; margin: var(--s-4) 0 0; padding: 0; display: grid; gap: var(--s-2); }
+.poz-hist-steps li { display: flex; align-items: center; gap: var(--s-2); color: var(--text-tertiary); font-size: var(--fs-sm); }
+.poz-hist-steps li.is-done { color: var(--text-secondary); }
+.poz-hist-steps li.is-done svg { color: var(--success, var(--accent)); }
+.poz-hist-steps li.is-current { color: var(--text-primary); font-weight: 600; }
+.poz-hist-steps .loader-spinner { width: 14px; height: 14px; border-width: 2px; }
+.poz-hist-steps__dot { width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; }
+.poz-hist-steps__dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--border-default); }
+.poz-hist-steps__time { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 400; color: var(--text-tertiary); }
+.poz-hist-use { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }

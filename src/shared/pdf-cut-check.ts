@@ -50,7 +50,7 @@ const NAME_REACH = 80;
  * Upper case without diacritics, one character for one, so an index into the
  * folded text is an index into the original.
  */
-function fold(text: string): string {
+export function fold(text: string): string {
   let out = '';
   for (const ch of text) {
     if (ch === 'ł' || ch === 'Ł') out += 'L';
@@ -69,7 +69,7 @@ function escapeRegex(text: string): string {
 }
 
 /** A line carrying the amount, however the PDF writes it. */
-function amountPattern(amount: number): RegExp {
+export function amountPattern(amount: number): RegExp {
   const [whole, cents] = Math.abs(amount).toFixed(2).split('.');
   const grouped = (sep: string) => whole.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
   const variants = new Set([

@@ -15,6 +15,9 @@ import {
   PozewDane,
   PozewKsiegowania,
   PozewStatus,
+  PozewHistoria,
+  PozwyHistoriaPostep,
+  PozwyHistoriaWynik,
   PozwyStawkiStan,
   PozwyXlsPlik,
   PozwyXlsWynik,
@@ -31,6 +34,7 @@ import { archiwum } from '../archiwum';
 import { czytajTekst, CzytajZChmury, DOMYSLNE_KONTA_LOKALI, przelewyLokalu } from './ksiegowania';
 import { kartaDocx } from './docx';
 import { kartaPdf } from './pdf';
+import { czytajHistorie } from './historia';
 
 export interface PozwyDeps {
   getMainWindow: () => BrowserWindow | null;
@@ -39,9 +43,12 @@ export interface PozwyDeps {
   /** A path from the database or the renderer as safe to read, or null. */
   sprawdzSciezke: (sciezka: string) => string | null;
   downloads: string;
+  /** The Anthropic key, '' when AI is not set up. */
+  apiKey: () => string;
 }
 
 const XLS = /\.(xls|xlsx)$/i;
+const PDF = /\.pdf$/i;
 
 /**
  * The cloud copy of an accounting file this computer does not have — downloaded
@@ -64,13 +71,14 @@ const zChmury: CzytajZChmury = async (plikKsiegowy) => {
  */
 function zKim(dane: PozewDane, kto: string): PozewDane {
   const pliki = dane.pliki.map((p) => (p.wczytal ? p : { ...p, wczytal: kto }));
+  const historie = dane.historie.map((h) => (h.wczytal ? h : { ...h, wczytal: kto }));
   const statusy = dane.statusy.map((z) => (z.by ? z : { ...z, by: kto }));
   const zr = dane.wynik?.stawkiZrodlo;
   const wynik =
     dane.wynik && zr && zr.rodzaj === 'zapisane' && !zr.zatwierdzil
       ? { ...dane.wynik, stawkiZrodlo: { ...zr, zatwierdzil: kto } }
       : dane.wynik;
-  return { ...dane, pliki, statusy, wynik };
+  return { ...dane, pliki, historie, statusy, wynik };
 }
 
 export function registerPozwyHandlers(deps: PozwyDeps): void {
@@ -135,6 +143,45 @@ export function registerPozwyHandlers(deps: PozwyDeps): void {
       }
     }
     return { pliki, bledy, kto: await deps.who() };
+  });
+
+  /**
+   * Bank account histories (PDF) for the transfers' titles: the given paths (dropped
+   * on the form) or, with none, the ones picked in a dialog. Each is read by the AI
+   * and checked against its own text; a file that fails is named with the reason.
+   */
+  ipcMain.handle(IPC_CHANNELS.POZWY_HISTORIA, async (_, sciezki?: string[]): Promise<PozwyHistoriaWynik | null> => {
+    const apiKey = deps.apiKey();
+    if (!apiKey) throw new AppError('aiNotConfigured');
+    let lista: string[];
+    if (Array.isArray(sciezki) && sciezki.length > 0) {
+      lista = sciezki.map((s) => deps.sprawdzSciezke(s)).filter((s): s is string => !!s && PDF.test(s));
+    } else {
+      const win = deps.getMainWindow();
+      if (!win) return null;
+      const res = await showOpenDialog(win, {
+        title: 'Historia rachunku z banku (PDF)',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+      if (res.canceled) return null;
+      lista = res.filePaths;
+    }
+    const kto = await deps.who();
+    const historie: PozewHistoria[] = [];
+    const bledy: string[] = [];
+    for (const [i, s] of lista.entries()) {
+      // The renderer shows a progress window while the model reads; it closes when this call returns.
+      const postep = (etap: PozwyHistoriaPostep['etap']) =>
+        deps.getMainWindow()?.webContents.send(IPC_CHANNELS.POZWY_HISTORIA_POSTEP, { plik: path.basename(s), nr: i + 1, z: lista.length, etap });
+      try {
+        historie.push(await czytajHistorie(s, apiKey, database.getAiModel(), kto, postep));
+      } catch (error: unknown) {
+        log.warn(`[POZWY] History ${path.basename(s)}: ${error instanceof Error ? error.message : String(error)}`);
+        bledy.push(`${path.basename(s)}: ${errorTextIn(database, error)}`);
+      }
+    }
+    return { historie, bledy };
   });
 
   /** NBP's rates now, stored as the table; throws when NBP does not answer (the renderer then asks). */

@@ -6,7 +6,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  PozewHistoria,
   PozewPlik,
+  PozewPrzelew,
   PozewWejscie,
   PozewWierszXls,
   PozwyStawka,
@@ -21,6 +23,9 @@ import {
   parsujStopyNbp,
   peseleWpisane,
   poprawnyPesel,
+  przelewyHistorii,
+  przelewyMiesiaca,
+  uzycieHistorii,
   pustyPozew,
   rokZNazwyPliku,
   roznicePlikow,
@@ -279,6 +284,134 @@ describe('obliczPozew — allocation', () => {
     expect(wplata.celNiedostepny).toBe(true);
     expect(w.problemy).toContainEqual({ kod: 'celNiedostepny', wplataId: '2026-04', cel: '2026-05', blokuje: false });
     expect(wplata.zaliczono.reduce((s, z) => s + z.kwota, 0)).toBe(47000);
+  });
+});
+
+describe('obliczPozew — a bank history', () => {
+  const zBanku = (data: string, kwota: number, tytul: string): PozewPrzelew => ({
+    data,
+    kwota,
+    tytul,
+    konto: '',
+    plik: 'historia.pdf',
+    zHistorii: true,
+  });
+  const historia = (przelewy: PozewPrzelew[], plik = 'historia.pdf'): PozewHistoria => ({
+    plik,
+    wczytano: '2026-12-23T10:00:00.000Z',
+    wczytal: 'test',
+    przelewy,
+    pominiete: 0,
+  });
+  const ks = (przelewy: PozewPrzelew[]) => ({
+    sprawdzono: 'x',
+    sprawdzil: 'test',
+    adresNazwa: 'Wspólnota Testowa 1',
+    lokal: '7',
+    lata: [2026],
+    miesiace: ['2026-03'],
+    nieczytelne: [],
+    przelewy,
+  });
+  const zKsiegowan = (data: string, kwota: number, tytul: string): PozewPrzelew => ({ data, kwota, tytul, konto: '204-000007', plik: 'a.txt' });
+
+  it('gives the titles of a month Księgowania has no statement of', () => {
+    const w = obliczPozew(
+      wejscie({
+        ksiegowania: ks([]),
+        historie: [historia([zBanku('2026-03-12', 450, 'CZYNSZ ZA LUTY 2026'), zBanku('2026-03-20', 150, 'wplata')])],
+      }),
+    );
+    expect(w.gotowy).toBe(true);
+    const marzec = w.wplaty.filter((x) => x.miesiac === '2026-03');
+    expect(marzec.map((x) => [x.id, x.kwota, x.cel, x.przelew?.zHistorii])).toEqual([
+      ['2026-03#1', 45000, '2026-02', true],
+      ['2026-03#2', 15000, 'najstarsze', true],
+    ]);
+    expect(poz(w, 'czynsz:2026-02').pozostalo).toBe(0);
+    expect(w.naleznoscGlowna).toBe(619875 - 27065);
+  });
+
+  it('works without any Księgowania check at all', () => {
+    const w = obliczPozew(wejscie({ historie: [historia([zBanku('2026-03-12', 600, 'czynsz za luty')])] }));
+    expect(w.wplaty.find((x) => x.miesiac === '2026-03')).toMatchObject({ id: '2026-03#1', cel: '2026-02', zrodlo: 'przelew' });
+    expect(w.miesiace.find((m) => m.klucz === '2026-03')?.bezKsiegowania).toBe(false);
+  });
+
+  it('never overrides Księgowania\'s transfers when they add up', () => {
+    const k = [zKsiegowan('2026-03-12', 600, 'wplata')];
+    const w = obliczPozew(wejscie({ ksiegowania: ks(k), historie: [historia([zBanku('2026-03-12', 600, 'czynsz za luty')])] }));
+    expect(w.miesiace.find((m) => m.klucz === '2026-03')?.przelewy).toEqual(k);
+    expect(w.wplaty.find((x) => x.miesiac === '2026-03')?.cel).toBe('najstarsze');
+  });
+
+  it('completes Księgowania with what only the history has, counting a transfer both show once', () => {
+    const k = [zKsiegowan('2026-03-12', 450, 'czynsz za luty'), zKsiegowan('2026-03-25', 100, 'odsetki')];
+    const h = [zBanku('2026-03-13', 450, 'CZYNSZ ZA LUTY'), zBanku('2026-03-20', 150, 'wplata')];
+    expect(przelewyMiesiaca(70000, k, h)).toEqual([k[0], h[1], k[1]]);
+    // The history alone adds up: it stands for the month.
+    expect(przelewyMiesiaca(60000, k, h)).toEqual(h);
+    // Nothing adds up: Księgowania's are shown.
+    expect(przelewyMiesiaca(80000, k, h)).toEqual(k);
+    // Nothing in Księgowania and nothing adds up: the history stays out.
+    expect(przelewyMiesiaca(80000, [], h)).toEqual([]);
+  });
+
+  it('a history that does not add up stays out of the month, which is left as it was', () => {
+    const h = historia([zBanku('2026-03-12', 450, 'czynsz za luty'), zBanku('2026-03-14', 9999, 'other flat')]);
+    const w = obliczPozew(wejscie({ ksiegowania: ks([]), historie: [h] }));
+    const bez = obliczPozew(wejscie({ ksiegowania: ks([]) }));
+    expect(w).toEqual(bez);
+    expect(w.problemy.some((p) => p.kod === 'przelewyNiezgodne')).toBe(false);
+  });
+
+  it('tells where a history was used, not needed, or did not fit', () => {
+    const h = historia([
+      zBanku('2026-01-12', 1, 'other flat'),
+      zBanku('2026-02-12', 50, 'a month without payments'),
+      zBanku('2026-03-12', 600, 'czynsz za luty'),
+      zBanku('2026-04-03', 470, 'wplata'),
+      zBanku('2031-01-01', 5, 'out of the period'),
+    ]);
+    // The fixture pays 380 in January, 600 in March and 470 in April; Księgowania has April.
+    const k = { ...ks([zKsiegowan('2026-04-03', 470, 'wplata')]), miesiace: ['2026-04'] };
+    const w = obliczPozew(wejscie({ ksiegowania: k, historie: [h] }));
+    expect(uzycieHistorii(w, h)).toEqual({ uzyte: ['2026-03'], zKsiegowan: ['2026-04'], niepasujace: ['2026-01'] });
+  });
+
+  it('two histories of overlapping periods count a transfer once, yet keep two equal transfers of one history', () => {
+    const a = zBanku('2026-03-12', 300, 'czynsz');
+    const b = zBanku('2026-04-02', 470, 'czynsz kwiecien');
+    expect(przelewyHistorii([historia([a, a]), historia([{ ...a, tytul: ' CZYNSZ ' }, b], 'druga.pdf')])).toEqual([a, a, b]);
+  });
+
+  it('attaching or removing a history sends the targets of the months it changes back to automatic', () => {
+    const d = {
+      ...pustyPozew('2026-12-01'),
+      dluznik: { imieNazwisko: 'Jan Testowy', pesele: [''], lokal: '7', adres: '' },
+      pliki: [plik(2026)],
+      roznice: wejscie().roznice,
+      przypisania: { '2026-03': '2026-02', '2026-04': '2026-05' } as Record<string, string>,
+    };
+    const z = { ...d, historie: [historia([zBanku('2026-03-12', 600, 'czynsz za luty')])] };
+    const dodana = uporzadkujDecyzje(d, z, 'Wspólnota Testowa 1');
+    expect(dodana.wycofane.przypisania).toEqual(['2026-03']);
+    expect(dodana.dane.przypisania).toEqual({ '2026-04': '2026-05' });
+    // A history of a month Księgowania already explains changes nothing there.
+    const zKs = { ...d, ksiegowania: ks([zKsiegowan('2026-03-12', 600, 'wplata')]) };
+    const obie = { ...zKs, historie: [historia([zBanku('2026-03-12', 600, 'czynsz za luty')])] };
+    expect(uporzadkujDecyzje(zKs, obie, 'Wspólnota Testowa 1').wycofane.przypisania).toEqual([]);
+  });
+
+  it('is kept by the record, its transfers marked as the history\'s', () => {
+    const d = normalizePozewDane(
+      { historie: [{ plik: 'h.pdf', wczytano: 'x', wczytal: 'y', pominiete: 2, przelewy: [{ data: '2026-03-12', kwota: 600, tytul: 't', konto: '1' }] }] },
+      '2026-12-01',
+    );
+    expect(d.historie).toEqual([
+      { plik: 'h.pdf', wczytano: 'x', wczytal: 'y', pominiete: 2, przelewy: [{ data: '2026-03-12', kwota: 600, tytul: 't', konto: '', plik: '', zHistorii: true }] },
+    ]);
+    expect(normalizePozewDane({}, '2026-12-01').historie).toEqual([]);
   });
 });
 

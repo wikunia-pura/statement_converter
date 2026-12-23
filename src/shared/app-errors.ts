@@ -1134,6 +1134,22 @@ export const APP_ERRORS = {
     pl: 'W pliku „{file}” wiersz {row}, kolumna {column} nie jest liczbą.',
     en: 'In the file “{file}”, row {row}, column {column} is not a number.',
   },
+  pozwyHistoriaBezTekstu: {
+    pl: 'Ten PDF nie ma tekstu do odczytania (to skan albo zdjęcie) — przelewów nie da się w nim sprawdzić. Pobierz historię z bankowości internetowej jako PDF.',
+    en: 'This PDF has no readable text (a scan or a photo) — its transfers cannot be checked. Download the history from online banking as a PDF.',
+  },
+  pozwyHistoriaZaDuza: {
+    pl: 'Ten PDF ma {pages} stron — najwyżej {max}. Zawęź historię w bankowości do tego lokalu (rachunek albo nadawca) albo do krótszego okresu.',
+    en: 'This PDF has {pages} pages — at most {max}. Narrow the history in online banking to this flat (account or sender) or to a shorter period.',
+  },
+  pozwyHistoriaUcieta: {
+    pl: 'Ta historia ma więcej przelewów, niż da się odczytać za jednym razem. Podziel ją w bankowości na krótsze okresy.',
+    en: 'This history holds more transfers than can be read at once. Split it in online banking into shorter periods.',
+  },
+  pozwyHistoriaPusta: {
+    pl: 'W tym PDF-ie nie znaleziono żadnego przelewu przychodzącego.',
+    en: 'No incoming transfer was found in this PDF.',
+  },
 } satisfies Record<string, ErrorText>;
 
 export type AppErrorCode = keyof typeof APP_ERRORS;

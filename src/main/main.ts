@@ -4586,6 +4586,7 @@ function setupIpcHandlers() {
     // local, or under a folder configured here — never a network host nobody set up.
     sprawdzSciezke: (sciezka) => checkLocalPathString(sciezka, { networkRoots: configuredFolders() }),
     downloads: app.getPath('downloads'),
+    apiKey: () => converterRegistry.getAnthropicApiKey(),
   });
 
   // ---- Asystent AI ----

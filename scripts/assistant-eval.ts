@@ -542,6 +542,18 @@ const PYTANIA: Pytanie[] = [
     fakty: [['Licz zadłużenie od'], ['poza tym pozwem', 'poza pozwem', 'bez odsetek', 'nie wchodz']],
   },
   {
+    id: 'pozew-historia-z-banku',
+    kontekst: { widok: 'pozwy' },
+    pytanie: 'Za 2019 nie mamy wyciągów w Księgowaniach. Skąd pozew weźmie tytuły przelewów lokalu?',
+    fakty: [['Dołącz historię z banku', 'historię z banku', 'historia z banku', 'historii rachunku'], ['PDF']],
+  },
+  {
+    id: 'pozew-historia-nie-pasuje',
+    kontekst: { widok: 'pozwy' },
+    pytanie: 'Dołączyłam do pozwu PDF z historii banku, pokazuje 44 przelewy i „nie pasuje”. Dlaczego tabela wpłat się nie zmieniła?',
+    fakty: [['całego rachunku', 'wszystkich lokali'], ['przefiltrowan']],
+  },
+  {
     id: 'pozew-kilka-peseli',
     kontekst: { widok: 'pozwy' },
     pytanie: 'Lokal ma dwóch właścicieli. Jak wpisać w pozwie dwa numery PESEL?',

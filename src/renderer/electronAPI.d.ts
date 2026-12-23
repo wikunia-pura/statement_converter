@@ -42,7 +42,8 @@ import type {
   AsystentWiadomosc,
   AsystentZdarzenie,
 } from '../shared/asystent/typy';
-import type { Pozew, PozewDane, PozewKsiegowania, PozewSkrot, PozewStatus, PozwyStawkiStan, PozwyXlsWynik } from '../shared/pozwy';
+import type { Pozew, PozewDane, PozewKsiegowania, PozewSkrot, PozewStatus, PozwyHistoriaPostep,
+  PozwyHistoriaWynik, PozwyStawkiStan, PozwyXlsWynik } from '../shared/pozwy';
 import type { AdresDokument, AdresDokumentOdmowa, AdresDokumentOpis, AdresDokumentyStan } from '../shared/adres-dokumenty';
 import type {
   Przeglad,
@@ -814,6 +815,9 @@ interface ElectronAPI {
   pozwyUsun: (id: number) => Promise<boolean>;
   /** The given paths, or (none given) the ones picked in a dialog; null when the dialog is cancelled. */
   pozwyXls: (sciezki?: string[]) => Promise<PozwyXlsWynik | null>;
+  /** Bank account histories (PDF) for the transfers' titles: dropped paths, or picked in a dialog. */
+  pozwyHistoria: (sciezki?: string[]) => Promise<PozwyHistoriaWynik | null>;
+  onPozwyHistoriaPostep: (callback: (postep: PozwyHistoriaPostep) => void) => () => void;
   /** NBP's rates now, stored; rejects (`nbpUnavailable` / `nbpNotRecognized`) when NBP does not answer. */
   pozwyStawkiNbp: () => Promise<PozwyStawkiStan>;
   pozwyStawkiZapisane: () => Promise<PozwyStawkiStan>;

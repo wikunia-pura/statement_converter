@@ -57,6 +57,11 @@ const Przelew: React.FC<{ t: T; p: PozewPrzelew; kwota?: number }> = ({ t, p, kw
   return (
     <span className="poz-mies__transfer" data-tip={p.tytul ? `${dataLabel(p.data)} ${tytul}` : undefined}>
       <span className="poz-mies__transfer-day">{dataLabel(p.data)}</span>
+      {p.zHistorii && (
+        <span className="status-badge status-neutral poz-mies__transfer-src" data-tip={t.pozZPdfTip.replace('{file}', p.plik)}>
+          {t.pozZPdf}
+        </span>
+      )}
       <span className="poz-mies__transfer-title">{tytul}</span>
       {gr !== undefined && <span className="poz-mies__transfer-day">{kwota(gr)}</span>}
     </span>
@@ -193,10 +198,14 @@ export const WplatyMiesiac: React.FC<{
   }
   const roznicaOtwarta = new Set(wynik.problemy.flatMap((p) => (p.kod === 'roznicaBezDecyzji' ? [p.miesiac] : [])));
   const lata = [...new Set(wynik.miesiace.map((m) => m.rok))];
+  // A month without a booked statement whose transfers the bank's history gave, adding up to its payments:
+  // its titles are known after all.
+  const zHistorii = (m: PozewMiesiac) => !m.przelewyNiezgodne && m.przelewy.some((p) => p.zHistorii);
+  const tytulNieznany = (m: PozewMiesiac) => m.bezKsiegowania && !zHistorii(m);
   // A year none of whose statements is booked says so once, above the table, instead of on every month.
   const lataBezKsiegowan = lata.filter((rok) => {
     const mies = wynik.miesiace.filter((m) => m.rok === rok && m.mies > 0);
-    return mies.length > 0 && mies.every((m) => m.bezKsiegowania);
+    return mies.length > 0 && mies.every(tytulNieznany);
   });
 
   const wiersze: Wiersz[] = wynik.miesiace.map((m) => {
@@ -205,7 +214,7 @@ export const WplatyMiesiac: React.FC<{
     // or Księgowania has transfers the file shows no payment for.
     const brakPrzelewu = m.mies > 0 && sprawdzono && !m.bezKsiegowania && m.ma > 0 && m.przelewy.length === 0;
     const przelewyBezWplat = m.mies > 0 && m.ma <= 0 && m.przelewy.length > 0;
-    const bezKsiegowania = m.bezKsiegowania && m.ma > 0;
+    const bezKsiegowania = tytulNieznany(m) && m.ma > 0;
     const flagi: Flaga[] = [];
     if (m.roznica !== 0) flagi.push({ tekst: t.pozRoznicaBadge.replace('{kwota}', kwota(m.roznica)), tip: t.pozRoznicaTip });
     if (m.przelewyNiezgodne) flagi.push({ tekst: t.pozPrzelewyNiezgodne, tip: t.pozPrzelewyNiezgodneTip });
@@ -278,6 +287,12 @@ export const WplatyMiesiac: React.FC<{
     // One table row a payment, the month's own cells spanning them: the target, its description and the transfer are
     // columns of the table, so they line up row to row by themselves.
     const rzedy: (PozewWplata | null)[] = w.wplaty.length > 0 ? w.wplaty : [null];
+    // The transfers the month's payments stand on — where they came from is said once, beside the month.
+    const pokazane = [
+      ...w.wplaty.flatMap((x) => (x.przelew ? [x.przelew] : [])),
+      ...(w.przelewyInfo ? [] : m.przelewy),
+    ];
+    const zPdf = [...new Set(pokazane.filter((p) => p.zHistorii).map((p) => p.plik))];
     const miesiacCells = (
       <>
         <td className="poz-mies__month" rowSpan={rzedy.length}>
@@ -293,9 +308,17 @@ export const WplatyMiesiac: React.FC<{
               {f.tekst}
             </span>
           ))}
-          {(w.wplaty.some((x) => x.przelew) || (m.przelewy.length > 0 && !w.przelewyInfo)) && (
+          {pokazane.some((p) => !p.zHistorii) && (
             <span className="status-badge status-success poz-mies__flag" data-tip={t.pozZnalezionoWKsiegowaniachTip}>
               {t.pozZnalezionoWKsiegowaniach}
+            </span>
+          )}
+          {zPdf.length > 0 && (
+            <span
+              className="status-badge status-success poz-mies__flag"
+              data-tip={t.pozZHistoriiTip.replace('{file}', zPdf.join(', '))}
+            >
+              {t.pozZHistorii}
             </span>
           )}
         </td>

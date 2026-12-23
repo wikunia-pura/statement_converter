@@ -131,6 +131,9 @@
 /* A payment's target, its confirmation and where it went — one line; what does not fit is cut, whole on hover. */
 /* A fixed grid, the same in every row, so the selects, the ticks, the descriptions and the transfers each start at
    one x down the whole table — nothing waves from row to row. */
+.poz-pesele { display: flex; flex-direction: column; gap: var(--s-1); }
+.poz-pesele__row { display: flex; align-items: center; gap: var(--s-1); }
+.poz-pesele__row .input { flex: 1; min-width: 0; }
 .poz-zal { display: flex; align-items: center; gap: var(--s-2); }
 .poz-zal__slot { display: flex; align-items: center; gap: var(--s-1); width: 52px; flex: none; }
 .poz-zal + .poz-zal { margin-top: var(--s-1); }

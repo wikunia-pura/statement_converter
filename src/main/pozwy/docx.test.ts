@@ -23,7 +23,7 @@ function dane() {
     return { mies, wn, wnR, ma, saldo, saldoNar: nar };
   });
   d.pliki = [{ nazwa: 'lokinfo_001_20261208_000000.xls', rok: 2026, wiersze, podsumowanie: null, wczytano: '', wczytal: '' }];
-  d.dluznik = { imieNazwisko: 'Jan Testowy & <Syn>', pesel: '90010112349', lokal: '7', adres: 'ul. Przykładowa 1/7\n00-001 Warszawa' };
+  d.dluznik = { imieNazwisko: 'Jan Testowy & <Syn>', pesele: ['90010112349'], lokal: '7', adres: 'ul. Przykładowa 1/7\n00-001 Warszawa' };
   d.wierzyciel = { nazwa: 'Wspólnota Mieszkaniowa Przykładowa 1', adres: 'ul. Przykładowa 1, 00-001 Warszawa', nip: '1234567890', regon: '' };
   d.uchwaly = { 'czynsz:30000': 'Uchwała nr 1/2026' };
   d.postepowanie.notatki = 'Wezwanie wysłane.\nBrak odpowiedzi.';

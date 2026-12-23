@@ -291,7 +291,7 @@ describe('planRestore', () => {
     );
     const pozwy = rows(plan, 'pozwy_sadowe')!;
     expect(pozwy.map((r) => [r.id, r.adres_nazwa])).toEqual([[3, 'Lipowa 1']]);
-    expect((pozwy[0].dane as { dluznik: { imieNazwisko: string; pesel: string } }).dluznik).toMatchObject({ imieNazwisko: 'Jan Testowy', pesel: '' });
+    expect((pozwy[0].dane as { dluznik: { imieNazwisko: string; pesele: string[] } }).dluznik).toMatchObject({ imieNazwisko: 'Jan Testowy', pesele: [''] });
     expect(rows(plan, 'pozwy_stawki')!.map((r) => [r.id, r.obowiazuje_od])).toEqual([[2, '2016-01-01']]);
   });
 

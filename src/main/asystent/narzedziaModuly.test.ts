@@ -31,7 +31,7 @@ const pozew = (over: Partial<PozewSkrot>): PozewSkrot =>
   ({
     id: 1,
     adresNazwa: 'Wspólnota Testowa 1',
-    dluznik: { imieNazwisko: 'Jan Przykładowy', lokal: '12', pesel: '', adres: '' },
+    dluznik: { imieNazwisko: 'Jan Przykładowy', lokal: '12', pesele: [''], adres: '' },
     tryb: 'epu',
     status: 'wyslane',
     sadSygnatura: 'I Nc 1/26',
@@ -68,7 +68,7 @@ const modulowe = (): ZrodlaModulow => ({
     { id: 1, nrWsp: 12, nazwa: 'Wspólnota Testowa 1', okresOd: '2025-01-01', okresDo: '2025-12-31', plikNazwa: 'a.xlsx', importedAt: '2026-02-01T10:00:00Z', importedBy: 'ania@biuro.pl' },
   ],
   plany: async () => [{ id: 1, nrWsp: 12, nazwa: 'Wspólnota Testowa 1', rok: 2026, createdAt: '2026-01-05T10:00:00Z', createdBy: 'ania@biuro.pl' } as never],
-  pozwy: async () => [pozew({}), pozew({ id: 2, status: 'splacone', dluznik: { imieNazwisko: 'Ewa Inna', lokal: '3', pesel: '', adres: '' }, sadSygnatura: '' })],
+  pozwy: async () => [pozew({}), pozew({ id: 2, status: 'splacone', dluznik: { imieNazwisko: 'Ewa Inna', lokal: '3', pesele: [''], adres: '' }, sadSygnatura: '' })],
   podatki: async () => ({
     nieruchomosci: [{ nip: '1234567890', rok: 2026, updatedAt: '2026-11-01T10:00:00Z', updatedBy: 'ania@biuro.pl' }],
     cit: [{ adresNazwa: 'Wspólnota Testowa 1', rok: 2025, updatedAt: '2026-03-01T10:00:00Z', updatedBy: 'ania@biuro.pl' }],

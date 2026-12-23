@@ -11,10 +11,12 @@ import {
   PozewStawkiZrodlo,
   PozewTryb,
   PozewWynik,
+  celLabel,
   dataLabel,
   formatGr,
   miesiacLabel,
   miesiacParts,
+  peseleWpisane,
 } from './pozwy';
 import { toDayKey } from './calendar';
 
@@ -203,7 +205,7 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
     const cel =
       w.cel === 'najstarsze'
         ? 'najstarsze zaległości'
-        : `${w.celZ === 'tytul' ? 'wskazany w tytule' : 'wybrany'}: ${miesiacLabel(w.cel)}${w.celNiedostepny ? ' (brak zaległości — na najstarsze)' : ''}`;
+        : `${w.celZ === 'tytul' ? 'wskazany w tytule' : 'wybrany'}: ${celLabel(w.cel)}${w.celNiedostepny ? ' (brak zaległości — na najstarsze)' : ''}`;
     const naCo = w.zaliczono
       .map((z) => {
         const p = pozycja.get(z.pozycjaId);
@@ -273,7 +275,7 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
     ],
     dluznik: [
       ['Imię i nazwisko', pusty(dl.imieNazwisko)],
-      ['PESEL', pusty(dl.pesel)],
+      ['PESEL', pusty(peseleWpisane(dl).join(', '))],
       ['Adres', pusty(dl.adres)],
       ['Lokal', pusty(dl.lokal)],
     ],
@@ -284,6 +286,9 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
     ],
     fakty: [
       ['Zaległość za okres', okres],
+      ...(wynik.odMiesiaca && wynik.pominieto
+        ? [[`Zaległość sprzed ${miesiacLabel(wynik.odMiesiaca)} r. (poza tym pozwem)`, formatGr(wynik.pominieto)] as [string, string]]
+        : []),
       ['Wezwanie do zapłaty z dnia', dane.wezwanieData ? dataLabel(dane.wezwanieData) : '—'],
       ['Tryb postępowania', tryb],
     ],

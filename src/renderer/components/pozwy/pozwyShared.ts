@@ -11,6 +11,7 @@ import {
   PozwyStawkiStan,
   dataLabel,
   formatGr,
+  celLabel,
   miesiacLabel,
 } from '../../../shared/pozwy';
 import { translations } from '../../translations';
@@ -112,7 +113,7 @@ export function problemText(t: T, p: PozewProblem, nazwaPozycji: (id: string) =>
     case 'kontrola':
       return t.pozProbKontrola.replace('{jest}', kwota(p.jest)).replace('{oczekiwane}', kwota(p.oczekiwane));
     case 'celNiedostepny':
-      return t.pozProbCelNiedostepny.replace('{cel}', miesiacLabel(p.cel));
+      return t.pozProbCelNiedostepny.replace('{cel}', celLabel(p.cel));
     case 'przelewyNiezgodne':
       return t.pozProbPrzelewyNiezgodne
         .replace('{miesiac}', miesiacLabel(p.miesiac))

@@ -19,6 +19,7 @@ import {
   odsetkiOd,
   parsujArkusz,
   parsujStopyNbp,
+  peseleWpisane,
   poprawnyPesel,
   pustyPozew,
   rokZNazwyPliku,
@@ -281,6 +282,65 @@ describe('obliczPozew — allocation', () => {
   });
 });
 
+describe('obliczPozew — several months in one title', () => {
+  const ks = (tytul: string) => ({
+    sprawdzono: '2026-12-08T12:00:00.000Z',
+    sprawdzil: 'test',
+    adresNazwa: 'Wspólnota Testowa 1',
+    lokal: '7',
+    lata: [2026],
+    miesiace: ['2026-01', '2026-03', '2026-04'],
+    nieczytelne: [],
+    przelewy: [{ data: '2026-03-12', kwota: 600, tytul, konto: '204-000007', plik: 'a.txt' }],
+  });
+
+  it('pays the months in turn, oldest first, instead of the oldest debt', () => {
+    const w = obliczPozew(wejscie({ ksiegowania: ks('CZYNSZ 01-02.2026 LOK. 7') }));
+    expect(w.gotowy).toBe(true);
+    const [wplata] = w.wplaty.filter((x) => x.miesiac === '2026-03');
+    expect([wplata.cel, wplata.celZ, wplata.celNiedostepny ?? false]).toEqual(['2026-01,2026-02', 'tytul', false]);
+    expect(poz(w, 'czynsz:2026-01').pozostalo).toBe(0);
+    expect(poz(w, 'czynsz:2026-02').pozostalo).toBe(45000 - 20000);
+    expect(w.naleznoscGlowna).toBe(619875 - 27065);
+  });
+
+  it('months still to come are held for them, and what they do not take goes to the oldest', () => {
+    const w = obliczPozew(wejscie({ ksiegowania: ks('czynsz 04-05.2026') }));
+    expect(w.gotowy).toBe(true);
+    // April's 455,50 takes the first part, May the remaining 144,50.
+    expect(poz(w, 'czynsz:2026-05').pozostalo).toBe(45550 - 14450);
+    expect(w.naleznoscGlowna).toBe(619875 - 27065);
+  });
+});
+
+describe('obliczPozew — counting from a month', () => {
+  it('leaves earlier arrears out of the claim, with no interest, and still passes the check', () => {
+    const caly = obliczPozew(wejscie());
+    const w = obliczPozew(wejscie({ odMiesiaca: '2026-01' }));
+    expect(w.gotowy).toBe(true);
+    expect(w.odMiesiaca).toBe('2026-01');
+    expect(w.pominieto).toBe(5000);
+    expect(w.naleznoscGlowna).toBe(caly.naleznoscGlowna - 5000);
+    expect(w.odKiedy).toBe('2026-01');
+    expect(poz(w, 'saldo:2025-12').odsetki).toBe(0);
+    expect(w.odsetki).toBe(caly.odsetki - poz(caly, 'saldo:2025-12').odsetki);
+    expect(w.grupy[0].od).toBe('2026-01');
+  });
+
+  it('without a month set the result has no trace of it, so a result saved before the option still matches', () => {
+    const w = obliczPozew(wejscie());
+    expect('odMiesiaca' in w).toBe(false);
+    expect('pominieto' in w).toBe(false);
+    expect(obliczPozew(wejscie({ odMiesiaca: null }))).toEqual(w);
+  });
+
+  it('a month before every debt changes nothing', () => {
+    const w = obliczPozew(wejscie({ odMiesiaca: '2020-01' }));
+    expect(w.pominieto).toBe(0);
+    expect(w.naleznoscGlowna).toBe(obliczPozew(wejscie()).naleznoscGlowna);
+  });
+});
+
 describe('obliczPozew — the card', () => {
   it('groups consecutive months of one rent and one unpaid amount; a part-paid month stands alone', () => {
     const w = obliczPozew(wejscie());
@@ -370,7 +430,7 @@ describe('stale decisions', () => {
   };
   const dane = () => ({
     ...pustyPozew('2026-12-01'),
-    dluznik: { imieNazwisko: 'Jan Testowy', pesel: '', lokal: '7', adres: '' },
+    dluznik: { imieNazwisko: 'Jan Testowy', pesele: [''], lokal: '7', adres: '' },
     pliki: [plik(2026)],
     ksiegowania: KS,
     roznice: wejscie().roznice,
@@ -467,6 +527,10 @@ describe('miesiaceZTytulu', () => {
   });
   it('gives every month of a title that names several', () => {
     expect(t('za styczeń i luty')).toEqual(['2026-01', '2026-02']);
+    expect(t('Czynsz 08-09.2026 lok. 7')).toEqual(['2026-08', '2026-09']);
+    expect(t('za 11–12/2025')).toEqual(['2025-11', '2025-12']);
+    expect(t('za 10-12.2025')).toEqual(['2025-10', '2025-11', '2025-12']);
+    expect(t('wpłata 10-02.2026')).toEqual([]);
     expect(t('czynsz lok 7 i media')).toEqual([]);
   });
 });
@@ -540,9 +604,21 @@ describe('the record', () => {
     expect(d.tryb).toBe('');
     expect(d.dzienPlatnosci).toBe(10);
     expect(d.odsetkiNaDzien).toBe('2026-12-01');
-    expect(d.dluznik).toEqual({ imieNazwisko: 'Jan Testowy', pesel: '', lokal: '', adres: '' });
+    expect(d.dluznik).toEqual({ imieNazwisko: 'Jan Testowy', pesele: [''], lokal: '', adres: '' });
     expect(d.status).toBe('przygotowanie');
     expect(d.statusy).toEqual([]);
+  });
+
+  it('reads an old single PESEL as the list, keeps several, and checks the month to count from', () => {
+    expect(normalizePozewDane({ dluznik: { pesel: '90010112349' } }, '2026-12-01').dluznik.pesele).toEqual(['90010112349']);
+    const d = normalizePozewDane({ dluznik: { pesele: ['90010112349', ' 85020212345 ', ''] }, odMiesiaca: '2026-03' }, '2026-12-01');
+    expect(d.dluznik.pesele).toEqual(['90010112349', ' 85020212345 ', '']);
+    expect(peseleWpisane(d.dluznik)).toEqual(['90010112349', '85020212345']);
+    expect(d.odMiesiaca).toBe('2026-03');
+    expect(normalizePozewDane({ dluznik: { pesele: [] }, odMiesiaca: '2026-13' }, '2026-12-01')).toMatchObject({
+      dluznik: { pesele: [''] },
+      odMiesiaca: '',
+    });
   });
 
   it('keeps a known status and its history, and drops an unknown one', () => {
@@ -568,8 +644,10 @@ describe('the record', () => {
     d.status = 'splacone';
     d.statusy = [{ status: 'splacone', at: 'x', by: 'y' }];
     d.wezwanieData = '2026-11-02';
+    d.odMiesiaca = '2026-03';
     const k = duplikatPozwu(d);
     expect(k.wezwanieData).toBe('');
+    expect(k.odMiesiaca).toBe('');
     expect(k.postepowanie.sadSygnatura).toBe('');
     expect(k.pobrania).toEqual([]);
     expect(k.status).toBe('przygotowanie');

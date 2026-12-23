@@ -6,6 +6,7 @@ import {
   PozewWplata,
   PozewWynik,
   dataLabel,
+  celLabel,
   miesiacLabel,
   miesiaceDoWyboru,
 } from '../../../shared/pozwy';
@@ -80,8 +81,8 @@ const Zaliczenie: React.FC<{
   disabled: boolean;
 }> = ({ t, w, miesiace, wybor, nazwaPozycji, onWybor, onPotwierdz, pokazKwote, disabled }) => {
   const auto =
-    w.wykryte.length === 1
-      ? t.pozCelAutoTytul.replace('{miesiac}', miesiacLabel(w.wykryte[0]))
+    w.wykryte.length > 0
+      ? t.pozCelAutoTytul.replace('{miesiac}', celLabel(w.wykryte.join(',')))
       : t.pozCelAutoNajstarsze;
   // A month the user picked once stays on the list even when the files no longer have rent for it.
   const lista = wybor !== 'auto' && wybor !== 'najstarsze' && !miesiace.includes(wybor) ? [...miesiace, wybor].sort() : miesiace;
@@ -93,12 +94,8 @@ const Zaliczenie: React.FC<{
     ...(nadplata > 0 ? [{ nazwa: t.pozNadplataPozycja, kwota: nadplata }] : []),
   ];
   const poszlo = czesci.map((c) => (czesci.length > 1 ? `${c.nazwa} ${kwota(c.kwota)}` : c.nazwa)).join(' · ');
-  const ostrzezenia = [
-    ...(w.wykryte.length > 1 && w.celZ !== 'uzytkownik'
-      ? [t.pozWykryteKilka.replace('{miesiace}', w.wykryte.map(miesiacLabel).join(', '))]
-      : []),
-    ...(w.celNiedostepny && w.cel !== 'najstarsze' ? [t.pozProbCelNiedostepny.replace('{cel}', miesiacLabel(w.cel))] : []),
-  ];
+  // A title naming several months needs no warning: the payment goes to them in turn, as the automatic label says.
+  const ostrzezenia = w.celNiedostepny && w.cel !== 'najstarsze' ? [t.pozProbCelNiedostepny.replace('{cel}', celLabel(w.cel))] : [];
   return (
     <>
       <td className="poz-mies__target">
@@ -114,7 +111,7 @@ const Zaliczenie: React.FC<{
         options={[
           { value: 'auto', label: auto },
           { value: 'najstarsze', label: t.pozCelNajstarsze },
-          ...lista.map((m) => ({ value: m, label: t.pozCelMiesiac.replace('{miesiac}', miesiacLabel(m)) })),
+          ...lista.map((m) => ({ value: m, label: t.pozCelMiesiac.replace('{miesiac}', celLabel(m)) })),
         ]}
       />
       <span className="poz-zal__slot">
@@ -217,13 +214,13 @@ export const WplatyMiesiac: React.FC<{
     if (bezKsiegowania && !lataBezKsiegowan.includes(m.rok)) {
       flagi.push({ tekst: t.pozBezKsiegowania, tip: t.pozBezKsiegowaniaTip });
     }
-    // A payment whose title is unknown (or names several months) waits for the user: a target picked, or the
+    // A payment whose title is unknown waits for the user: a target picked, or the
     // automatic one confirmed. A gap is settled in "Różnice w saldzie"; a transfer without a payment only by the files;
     // a target the files no longer have rent for only by a pick — confirming it would keep what cannot be.
     const tytulNiepewny = m.przelewyNiezgodne || brakPrzelewu || bezKsiegowania;
     const niedostepny = (w: PozewWplata) => w.celNiedostepny && w.cel !== 'najstarsze';
     const doPotwierdzenia = wplaty.filter(
-      (w) => w.celZ !== 'uzytkownik' && !niedostepny(w) && (tytulNiepewny || w.wykryte.length > 1),
+      (w) => w.celZ !== 'uzytkownik' && !niedostepny(w) && tytulNiepewny,
     );
     const doSprawdzenia =
       roznicaOtwarta.has(m.klucz) ||

@@ -20,6 +20,7 @@ import {
   kluczRoku,
   miesiacKey,
   miesiacLabel,
+  MiesiacKey,
   nicNieWycofano,
   obliczPozew,
   poprawnaData,
@@ -175,9 +176,15 @@ export const PozewScreen: React.FC<{
   const wynik = useMemo(
     () => (tabela ? obliczPozew(wejscieZPozwu(dane, tabela.stawki)) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dane.pliki, dane.dzienPlatnosci, dane.odsetkiNaDzien, dane.terminyMediow, dane.roznice, dane.przypisania, dane.ksiegowania, tabela],
+    [dane.pliki, dane.dzienPlatnosci, dane.odsetkiNaDzien, dane.odMiesiaca, dane.terminyMediow, dane.roznice, dane.przypisania, dane.ksiegowania, tabela],
   );
   const pozycje = useMemo(() => new Map((wynik?.pozycje ?? []).map((p) => [p.id, p] as const)), [wynik]);
+  /** Months the claim may start from: every month with a charge, plus the chosen one if the files no longer hold it. */
+  const miesiaceOd = useMemo(() => {
+    const set = new Set((wynik?.pozycje ?? []).filter((p) => p.naliczenie > 0).map((p) => p.miesiac));
+    if (dane.odMiesiaca) set.add(dane.odMiesiaca);
+    return [...set].sort();
+  }, [wynik, dane.odMiesiaca]);
   const nazwaPozycji = (pid: string) => {
     const p = pozycje.get(pid);
     return p ? nazwaPozycjiKarty(p) : pid;
@@ -188,7 +195,13 @@ export const PozewScreen: React.FC<{
   /** The result now differs from the saved one with the inputs unchanged — new NBP rates, typically. */
   const wynikNieaktualny = !!rekord && !!wynik && !structuralEqual(zapisanyWynik?.wynik ?? null, wynik);
   const canSave = !!adresNazwa && !!dane.dluznik.imieNazwisko.trim();
-  const peselBlad = dane.dluznik.pesel && !poprawnyPesel(dane.dluznik.pesel) ? t.pozPeselInvalid : null;
+  const peselZly = (p: string) => !!p && !poprawnyPesel(p);
+  const peselBlad = dane.dluznik.pesele.some(peselZly) ? t.pozPeselInvalid : null;
+  const ustawPesele = (zmiana: (pesele: string[]) => string[]) =>
+    ustaw((d) => {
+      const pesele = zmiana(d.dluznik.pesele);
+      return { ...d, dluznik: { ...d.dluznik, pesele: pesele.length > 0 ? pesele : [''] } };
+    });
 
   /** An edit after which the decisions resting on the old state are checked (files, Księgowania, flat, community). */
   const zmienZKontrola = (zmiana: (d: PozewDane) => PozewDane, nowyAdres = adresRef.current) => {
@@ -555,6 +568,8 @@ export const PozewScreen: React.FC<{
               odsetki: formatGr(wynik.odsetki),
               razem: formatGr(wynik.razem),
               odKiedy: wynik.odKiedy ? miesiacLabel(wynik.odKiedy) : null,
+              odMiesiaca: wynik.odMiesiaca ? miesiacLabel(wynik.odMiesiaca) : null,
+              pominieto: wynik.pominieto ? formatGr(wynik.pominieto) : null,
               doKiedy: wynik.doKiedy ? miesiacLabel(wynik.doKiedy) : null,
               nadplata: wynik.nadplata > 0 ? formatGr(wynik.nadplata) : null,
               gotowy: wynik.gotowy,
@@ -812,17 +827,48 @@ export const PozewScreen: React.FC<{
                   onChange={(e) => ustaw((d) => ({ ...d, dluznik: { ...d.dluznik, imieNazwisko: e.target.value } }))}
                 />
               </FormField>
-              <FormField label="PESEL" htmlFor="poz-dl-pesel" error={peselBlad} hint={t.pozPeselHint}>
-                <input
-                  id="poz-dl-pesel"
-                  type="text"
-                  className="input-mono"
-                  inputMode="numeric"
-                  maxLength={11}
-                  value={dane.dluznik.pesel}
-                  aria-invalid={peselBlad ? true : undefined}
-                  onChange={(e) => ustaw((d) => ({ ...d, dluznik: { ...d.dluznik, pesel: cyfry(e.target.value) } }))}
-                />
+              <FormField
+                label="PESEL"
+                htmlFor="poz-dl-pesel-0"
+                error={peselBlad}
+                hint={t.pozPeselHint}
+                action={
+                  <button type="button" className="button button-small button-ghost" onClick={() => ustawPesele((l) => [...l, ''])}>
+                    <Icon name="plus" size={13} /> {t.pozPeselDodaj}
+                  </button>
+                }
+              >
+                <div className="poz-pesele">
+                  {dane.dluznik.pesele.map((pesel, i) => (
+                    <div key={i} className="poz-pesele__row">
+                      <input
+                        id={`poz-dl-pesel-${i}`}
+                        type="text"
+                        className="input-mono"
+                        inputMode="numeric"
+                        maxLength={11}
+                        value={pesel}
+                        aria-label={i > 0 ? `PESEL ${i + 1}` : undefined}
+                        aria-invalid={peselZly(pesel) ? true : undefined}
+                        onChange={(e) => {
+                          const v = cyfry(e.target.value);
+                          ustawPesele((l) => l.map((x, j) => (j === i ? v : x)));
+                        }}
+                      />
+                      {dane.dluznik.pesele.length > 1 && (
+                        <button
+                          type="button"
+                          className="button button-small button-ghost button-icon icon-danger"
+                          onClick={() => ustawPesele((l) => l.filter((_, j) => j !== i))}
+                          aria-label={`${t.pozPeselUsun}: ${pesel || `PESEL ${i + 1}`}`}
+                          data-tip={t.pozPeselUsun}
+                        >
+                          <Icon name="x" size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </FormField>
             </FormRow>
             <FormRow>
@@ -1025,7 +1071,8 @@ export const PozewScreen: React.FC<{
             defaultCollapsed={zapisany}
             collapsedSummary={t.pozSettingsSummary
               .replace('{dzien}', String(dane.dzienPlatnosci))
-              .replace('{data}', poprawnaData(dane.odsetkiNaDzien) ? dataLabel(dane.odsetkiNaDzien) : '—')}
+              .replace('{data}', poprawnaData(dane.odsetkiNaDzien) ? dataLabel(dane.odsetkiNaDzien) : '—')
+              .concat(dane.odMiesiaca ? t.pozSettingsSummaryOd.replace('{miesiac}', miesiacLabel(dane.odMiesiaca)) : '')}
           >
             <FormRow>
               <FormField label={t.pozPaymentDay} htmlFor="poz-dzien" hint={t.pozPaymentDayHint}>
@@ -1049,7 +1096,23 @@ export const PozewScreen: React.FC<{
                   onChange={(e) => poprawnaData(e.target.value) && ustaw((d) => ({ ...d, odsetkiNaDzien: e.target.value }))}
                 />
               </FormField>
+              <FormField label={t.pozFromMonth} hint={t.pozFromMonthHint}>
+                <Select
+                  value={dane.odMiesiaca}
+                  options={[
+                    { value: '', label: t.pozFromMonthAuto },
+                    ...miesiaceOd.map((m) => ({ value: m, label: miesiacLabel(m) })),
+                  ]}
+                  onChange={(v) => ustaw((d) => ({ ...d, odMiesiaca: v as MiesiacKey | '' }))}
+                  ariaLabel={t.pozFromMonth}
+                />
+              </FormField>
             </FormRow>
+            {wynik?.odMiesiaca && !!wynik.pominieto && (
+              <p className="form-table__sub">
+                {t.pozFromMonthSkipped.replace('{kwota}', kwota(wynik.pominieto)).replace('{miesiac}', miesiacLabel(wynik.odMiesiaca))}
+              </p>
+            )}
             {media.length > 0 && (
               <>
                 <h4 className="poz-sub">{t.pozMediaDue}</h4>
@@ -1557,6 +1620,12 @@ const Rozliczenie: React.FC<{
         <dd>{miesiac(wynik.odKiedy)}</dd>
         <dt>{t.pozCountedTo}</dt>
         <dd>{miesiac(wynik.doKiedy)}</dd>
+        {wynik.odMiesiaca && !!wynik.pominieto && (
+          <>
+            <dt>{t.pozSkipped.replace('{miesiac}', miesiacLabel(wynik.odMiesiaca))}</dt>
+            <dd>{kwota(wynik.pominieto)}</dd>
+          </>
+        )}
         <dt>{t.pozClosingBalance}</dt>
         <dd>{kwota(wynik.saldoKoncowe)}</dd>
         {wynik.odsetkiZaksiegowane !== 0 && (

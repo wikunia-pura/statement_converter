@@ -24,6 +24,10 @@ export interface PozewDoOpisu {
     razem: string;
     odKiedy: string | null;
     doKiedy: string | null;
+    /** The month the user chose to count the debt from (month label), null = all unpaid months. */
+    odMiesiaca?: string | null;
+    /** Unpaid principal before `odMiesiaca`, left out of the claim; preformatted. */
+    pominieto?: string | null;
     nadplata: string | null;
     gotowy: boolean;
     blokujace: string[];
@@ -51,6 +55,9 @@ export function opisPozwu(d: PozewDoOpisu): string {
     const w = d.wynik;
     linie.push(
       `Wyliczenie: należność główna ${w.naleznoscGlowna} zł, odsetki ${w.odsetki} zł, razem ${w.razem} zł${w.odKiedy ? `; zaległość od ${w.odKiedy}` : ''}${w.doKiedy ? ` do ${w.doKiedy}` : ''}.`,
+      w.odMiesiaca
+        ? `Zadłużenie liczone od ${w.odMiesiaca} (ustawione ręcznie)${w.pominieto ? `; zaległość sprzed tego miesiąca (${w.pominieto} zł) jest poza tym pozwem — bez należności i bez odsetek` : ''}.`
+        : null,
       w.nadplata ? `Nadpłata, której nie było na co zaliczyć: ${w.nadplata} zł.` : null,
       w.gotowy ? 'Dokument: GOTOWY do pobrania (nic nie blokuje).' : 'Dokument: DO UZUPEŁNIENIA — wersja robocza, pobranie zablokowane.',
       w.blokujace.length ? `Co blokuje pobranie:\n${w.blokujace.map((b) => `  - ${b}`).join('\n')}` : null,

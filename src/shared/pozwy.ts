@@ -127,8 +127,8 @@ export interface PozewStatusZmiana {
 
 export interface PozewDluznik {
   imieNazwisko: string;
-  /** Digits only. */
-  pesel: string;
+  /** Digits only, one per owner sued (a flat owned jointly has several); never empty — `['']` when none was typed. */
+  pesele: string[];
   /** The flat's number as the books have it ("22", "17A") — finds its transfers in Księgowania. */
   lokal: string;
   /** Where the debtor is served; filled from the community's seat and the flat, editable. */
@@ -295,11 +295,19 @@ export interface PozewDane {
   dzienPlatnosci: number;
   /** The day interest is counted to, inclusive. */
   odsetkiNaDzien: string;
+  /**
+   * The first month the claim covers, set by hand ('' = from the oldest unpaid month). Debts of
+   * earlier months stay in the allocation (payments still go to them) but are not claimed.
+   */
+  odMiesiaca: MiesiacKey | '';
   /** Due dates of the utilities settlements, by `${rok}-${mies}` — default: payment day of the next month. */
   terminyMediow: Record<string, string>;
   /** The user's reading of each gap, by `${rok}-${mies}`. */
   roznice: Record<string, PozewRoznicaDecyzja>;
-  /** Where each payment goes, by part id: 'najstarsze' or a month. Absent = the title's month, else the oldest. */
+  /**
+   * Where each payment goes, by part id: 'najstarsze', a month, or several months joined by ','
+   * (see `celMiesiace`). Absent = the title's months, else the oldest.
+   */
   przypisania: Record<string, 'najstarsze' | MiesiacKey>;
   /** The resolution behind each rent, by `uchwalaKlucz` (the rent in grosze). */
   uchwaly: Record<string, string>;
@@ -350,7 +358,7 @@ export const DZIEN_PLATNOSCI_DOMYSLNY = 10;
 
 export function pustyPozew(dzisiaj: string): PozewDane {
   return {
-    dluznik: { imieNazwisko: '', pesel: '', lokal: '', adres: '' },
+    dluznik: { imieNazwisko: '', pesele: [''], lokal: '', adres: '' },
     wierzyciel: { nazwa: '', adres: '', nip: '', regon: '' },
     tryb: '',
     status: 'przygotowanie',
@@ -359,6 +367,7 @@ export function pustyPozew(dzisiaj: string): PozewDane {
     pliki: [],
     dzienPlatnosci: DZIEN_PLATNOSCI_DOMYSLNY,
     odsetkiNaDzien: dzisiaj,
+    odMiesiaca: '',
     terminyMediow: {},
     roznice: {},
     przypisania: {},
@@ -417,7 +426,7 @@ export function normalizePozewDane(raw: unknown, dzisiaj = toDayKey(new Date()))
   return {
     dluznik: {
       imieNazwisko: str(dl.imieNazwisko),
-      pesel: str(dl.pesel),
+      pesele: normalizePesele(dl),
       lokal: str(dl.lokal),
       adres: str(dl.adres),
     },
@@ -444,6 +453,7 @@ export function normalizePozewDane(raw: unknown, dzisiaj = toDayKey(new Date()))
         ? (o.dzienPlatnosci as number)
         : base.dzienPlatnosci,
     odsetkiNaDzien: poprawnaData(str(o.odsetkiNaDzien)) ? str(o.odsetkiNaDzien) : base.odsetkiNaDzien,
+    odMiesiaca: /^\d{4}-(0[1-9]|1[0-2])$/.test(str(o.odMiesiaca)) ? str(o.odMiesiaca) : '',
     terminyMediow: stringMap(o.terminyMediow),
     roznice,
     przypisania: stringMap(o.przypisania),
@@ -497,6 +507,8 @@ export function duplikatPozwu(dane: PozewDane): PozewDane {
     statusy: [],
     // The demand for payment is the case's own; the card prints its date.
     wezwanieData: '',
+    // So is the month the claim starts from.
+    odMiesiaca: '',
     postepowanie: { sadSygnatura: '', dataPozwu: '', wystawienieNoty: '', nakazZaplaty: '', wowe: '', notatki: '' },
     wynik: null,
     pobrania: [],
@@ -504,6 +516,15 @@ export function duplikatPozwu(dane: PozewDane): PozewDane {
 }
 
 /* ================================ PESEL ================================ */
+
+/** The stored PESEL numbers: `pesele`, or the single `pesel` an entry saved before owners could be several had. */
+function normalizePesele(dl: Record<string, unknown>): string[] {
+  const lista = Array.isArray(dl.pesele) ? dl.pesele.filter((x): x is string => typeof x === 'string') : [str(dl.pesel)];
+  return lista.length > 0 ? lista : [''];
+}
+
+/** The PESEL numbers typed in, empty ones left out. */
+export const peseleWpisane = (dl: PozewDluznik): string[] => dl.pesele.map((p) => p.trim()).filter(Boolean);
 
 /** True for 11 digits with a valid check digit. */
 export function poprawnyPesel(pesel: string): boolean {
@@ -613,9 +634,9 @@ const ROK_RE = '(20\\d{2}|\\d{2})';
  * The month a transfer was earmarked for, if its title names exactly one: "czynsz
  * za luty", "OPŁATA ZA M-C 01/2026", "za m-c VII/2026r.", "czynsz 03.2026". A year
  * the title leaves out is the one that puts the month within the twelve months
- * from ten before the payment to one after it. Dates ("10.02.2026") do not count. More than
- * one month ("za styczeń i luty") is no earmark — the caller gets them all and
- * decides nothing on its own.
+ * from ten before the payment to one after it. Dates ("10.02.2026") do not count. A title
+ * naming several months ("za styczeń i luty", "08-09.2026") earmarks the payment for all
+ * of them, oldest first.
  */
 export function miesiaceZTytulu(tytul: string, miesiacWplaty: MiesiacKey): MiesiacKey[] {
   const t = tytul.toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => BEZ_OGONKOW[c] ?? c);
@@ -671,6 +692,11 @@ export function miesiaceZTytulu(tytul: string, miesiacWplaty: MiesiacKey): Miesi
   // A bare Roman month with a 4-digit year: "VII/2026".
   for (const m of t.matchAll(new RegExp(`(?:^|[^a-z0-9])${RZYMSKIE_RE}\\s*[/.-]\\s*(20\\d{2})(?!\\d)`, 'g'))) {
     zRokiem(RZYMSKIE.indexOf(m[1]) + 1, m[2]);
+  }
+  // "08-09.2026", "01–03/2026": a span of months with one year — every month in it.
+  for (const m of t.matchAll(/(?<![\d./-])(0?[1-9]|1[0-2])\s*[-–]\s*(0?[1-9]|1[0-2])\s*[./]\s*(20\d{2})(?![\d./-])/g)) {
+    const [od, doM] = [Number(m[1]), Number(m[2])];
+    if (od < doM) for (let k = od; k <= doM; k++) zRokiem(k, m[3]);
   }
   // "02/2026", "2.2026", "02-2026" — not the tail of a date ("10.02.2026").
   for (const m of t.matchAll(/(?<![\d./-])(0?[1-9]|1[0-2])\s*[/.-]\s*(20\d{2})(?![\d./-])/g)) {
@@ -777,6 +803,15 @@ export interface PozewPozycja {
   nazwa?: string;
 }
 
+/**
+ * The months a payment's target names, in order: one ("2026-08"), or several a title
+ * earmarked it for ("2026-08,2026-09" — paid in that order, the rest to the oldest).
+ */
+export const celMiesiace = (cel: MiesiacKey): MiesiacKey[] => cel.split(',').filter(Boolean);
+
+/** A target's months for people: "sierpień 2026, wrzesień 2026". */
+export const celLabel = (cel: MiesiacKey): string => celMiesiace(cel).map(miesiacLabel).join(', ');
+
 export type CzescZrodlo = 'xls' | 'przelew';
 export type CelZ = 'domyslny' | 'tytul' | 'uzytkownik';
 
@@ -791,12 +826,12 @@ export interface PozewWplata {
   przelew?: PozewPrzelew;
   /** Months the title names. */
   wykryte: MiesiacKey[];
-  /** Where it was meant to go. */
+  /** Where it was meant to go: the oldest debts, or a month or months (see `celMiesiace`). */
   cel: 'najstarsze' | MiesiacKey;
   celZ: CelZ;
   /** Where it went: items and amounts (grosze). Whatever is missing stayed as credit. */
   zaliczono: { pozycjaId: string; kwota: number }[];
-  /** The target month had no rent to pay (paid already, or not in the files): it went to the oldest instead. */
+  /** The target months had no rent to pay (paid already, or not in the files): it went to the oldest instead. */
   celNiedostepny?: boolean;
 }
 
@@ -860,8 +895,15 @@ export interface PozewWynik {
   naleznoscGlowna: number;
   odsetki: number;
   razem: number;
-  /** The oldest unpaid month. */
+  /** The oldest unpaid month claimed. */
   odKiedy: MiesiacKey | null;
+  /**
+   * The first month claimed as the user set it. Absent when the claim runs from the oldest unpaid
+   * month — so a result saved before the month could be set still equals the one computed now.
+   */
+  odMiesiaca?: MiesiacKey;
+  /** Unpaid principal of months before `odMiesiaca`, grosze — left out of the claim, no interest on it. Set with `odMiesiaca`. */
+  pominieto?: number;
   /**
    * The last month the files charge anything for — what the claim is counted to.
    * A later claim for the arrears that follow starts the month after.
@@ -891,6 +933,8 @@ export interface PozewWejscie {
   przypisania: Record<string, 'najstarsze' | MiesiacKey>;
   ksiegowania: PozewKsiegowania | null;
   stawki: PozwyStawka[];
+  /** The first month claimed (`PozewDane.odMiesiaca`); absent or null = all unpaid months. */
+  odMiesiaca?: MiesiacKey | null;
 }
 
 /** Key of a month in `terminyMediow` / `roznice`. */
@@ -996,7 +1040,8 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
   const pozycje: PozewPozycja[] = [];
   const otwarte: PozewPozycja[] = [];
   const czynszMiesiaca = new Map<MiesiacKey, PozewPozycja>();
-  const zarezerwowane = new Map<MiesiacKey, { wplata: PozewWplata; kwota: number }[]>();
+  /** Payments held for a month still to come, with the target months after it. */
+  const zarezerwowane = new Map<MiesiacKey, { wplata: PozewWplata; kwota: number; dalej: MiesiacKey[] }[]>();
   const kredyt: { wplata: PozewWplata | null; kwota: number }[] = [];
   const wplaty: PozewWplata[] = [];
   const miesiace: PozewMiesiac[] = [];
@@ -1021,6 +1066,35 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
       else wplata.zaliczono.push({ pozycjaId: poz.id, kwota: ile });
     }
     return ile;
+  };
+  /** What no target month took goes to the oldest debts; when none took anything, the card says so. */
+  const doNajstarszych = (wplata: PozewWplata, kwota: number) => {
+    if (wplata.zaliczono.length === 0) {
+      wplata.celNiedostepny = true;
+      problemy.push({ kod: 'celNiedostepny', wplataId: wplata.id, cel: wplata.cel as MiesiacKey, blokuje: false });
+    }
+    kredyt.push({ wplata, kwota });
+  };
+  /**
+   * Sends a payment (or what is left of it) to its target months in order, as of month `biezacy`:
+   * each month's rent takes what it still owes; a month still to come holds the rest until the
+   * allocation reaches it.
+   */
+  const skieruj = (wplata: PozewWplata, kwota: number, cele: MiesiacKey[], biezacy: MiesiacKey) => {
+    let reszta = kwota;
+    for (let i = 0; i < cele.length && reszta > 0; i++) {
+      const m = cele[i];
+      if (m > biezacy) {
+        // Paid in advance for a month still to come: held for it.
+        const lista = zarezerwowane.get(m) ?? [];
+        lista.push({ wplata, kwota: reszta, dalej: cele.slice(i + 1) });
+        zarezerwowane.set(m, lista);
+        return;
+      }
+      const poz = czynszMiesiaca.get(m);
+      if (poz) reszta -= zalicz(wplata, poz, reszta);
+    }
+    if (reszta > 0) doNajstarszych(wplata, reszta);
   };
   const rozliczKredyt = () => {
     const kolej = otwarte
@@ -1165,16 +1239,7 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
       const rez = zarezerwowane.get(klucz);
       if (rez) {
         zarezerwowane.delete(klucz);
-        const cel = czynszMiesiaca.get(klucz);
-        for (const r of rez) {
-          const ile = cel ? zalicz(r.wplata, cel, r.kwota) : 0;
-          if (ile === 0 && r.kwota > 0) {
-            // The month it was earmarked for has no rent: it goes to the oldest debts, and the card says so.
-            r.wplata.celNiedostepny = true;
-            problemy.push({ kod: 'celNiedostepny', wplataId: r.wplata.id, cel: r.wplata.cel as MiesiacKey, blokuje: false });
-          }
-          if (r.kwota - ile > 0) kredyt.push({ wplata: r.wplata, kwota: r.kwota - ile });
-        }
+        for (const r of rez) skieruj(r.wplata, r.kwota, [klucz, ...r.dalej], klucz);
       }
 
       // ---- Payments of the month ----
@@ -1194,29 +1259,13 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
           const decyzjaCelu = we.przypisania[c.id];
           const [cel, celZ]: ['najstarsze' | MiesiacKey, CelZ] = decyzjaCelu
             ? [decyzjaCelu, 'uzytkownik']
-            : c.wykryte.length === 1
-              ? [c.wykryte[0], 'tytul']
+            : c.wykryte.length > 0
+              ? [c.wykryte.join(','), 'tytul']
               : ['najstarsze', 'domyslny'];
           const wplata: PozewWplata = { ...c, cel, celZ, zaliczono: [] };
           wplaty.push(wplata);
-          if (cel === 'najstarsze') {
-            kredyt.push({ wplata, kwota: c.kwota });
-          } else if (cel > klucz) {
-            // Paid in advance for a month still to come: held for it.
-            const lista = zarezerwowane.get(cel) ?? [];
-            lista.push({ wplata, kwota: c.kwota });
-            zarezerwowane.set(cel, lista);
-          } else {
-            const poz = czynszMiesiaca.get(cel);
-            const ile = poz ? zalicz(wplata, poz, c.kwota) : 0;
-            if (ile < c.kwota) {
-              if (ile === 0) {
-                wplata.celNiedostepny = true;
-                problemy.push({ kod: 'celNiedostepny', wplataId: wplata.id, cel, blokuje: false });
-              }
-              kredyt.push({ wplata, kwota: c.kwota - ile });
-            }
-          }
+          if (cel === 'najstarsze') kredyt.push({ wplata, kwota: c.kwota });
+          else skieruj(wplata, c.kwota, celMiesiace(cel), klucz);
         }
       }
 
@@ -1240,26 +1289,25 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
 
   // Advance payments for months the files never reached: they are payments all the same.
   for (const rez of zarezerwowane.values()) {
-    for (const r of rez) {
-      r.wplata.celNiedostepny = true;
-      problemy.push({ kod: 'celNiedostepny', wplataId: r.wplata.id, cel: r.wplata.cel as MiesiacKey, blokuje: false });
-      kredyt.push({ wplata: r.wplata, kwota: r.kwota });
-    }
+    for (const r of rez) doNajstarszych(r.wplata, r.kwota);
   }
   zarezerwowane.clear();
   rozliczKredyt();
   const nadplata = kredyt.reduce((s, k) => s + k.kwota, 0);
 
   // ---- Interest ----
+  const odMiesiaca = we.odMiesiaca && /^\d{4}-(0[1-9]|1[0-2])$/.test(we.odMiesiaca) ? we.odMiesiaca : null;
+  const pominieta = (p: PozewPozycja) => odMiesiaca !== null && p.miesiac < odMiesiaca;
   const naDzien = we.odsetkiNaDzien;
   const uzyte = new Map<string, PozwyStawka>();
   for (const poz of pozycje) {
     if (!poprawnaData(poz.termin)) {
-      problemy.push({ kod: 'zlyTermin', pozycjaId: poz.id, blokuje: true });
+      // A debt left out of the claim does not block it.
+      if (!pominieta(poz)) problemy.push({ kod: 'zlyTermin', pozycjaId: poz.id, blokuje: true });
       continue;
     }
     poz.wymagalna = poz.termin < naDzien;
-    if (poz.pozostalo <= 0 || !poz.wymagalna) continue;
+    if (poz.pozostalo <= 0 || !poz.wymagalna || pominieta(poz)) continue;
     const r = odsetkiOd(poz.pozostalo, poz.termin, naDzien, we.stawki);
     if ('brakStawki' in r) {
       if (!problemy.some((p) => p.kod === 'brakStawki')) problemy.push({ kod: 'brakStawki', data: r.brakStawki, blokuje: true });
@@ -1274,7 +1322,9 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
   }
 
   // ---- What the card shows ----
-  const niezaplacone = pozycje.filter((p) => p.pozostalo > 0);
+  const wszystkieNiezaplacone = pozycje.filter((p) => p.pozostalo > 0);
+  const niezaplacone = wszystkieNiezaplacone.filter((p) => !pominieta(p));
+  const pominieto = wszystkieNiezaplacone.filter(pominieta).reduce((s, p) => s + p.pozostalo, 0);
   const czynszowe = niezaplacone
     .filter((p) => p.rodzaj === 'saldo' || p.rodzaj === 'czynsz')
     .sort((a, b) => a.miesiac.localeCompare(b.miesiac));
@@ -1324,8 +1374,10 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
     .filter((p): p is Extract<PozewProblem, { kod: 'roznicaBezDecyzji' }> => p.kod === 'roznicaBezDecyzji')
     .reduce((s, p) => s + p.kwota, 0);
   const oczekiwane = saldoKoncowe - odsetkiZaksiegowane - bezDecyzji;
-  if (pliki.length > 0 && !problemy.some((p) => p.blokuje) && oczekiwane !== naleznoscGlowna - nadplata) {
-    problemy.push({ kod: 'kontrola', oczekiwane, jest: naleznoscGlowna - nadplata, blokuje: true });
+  // Months left out of the claim are still the books' debt.
+  const zadluzenie = naleznoscGlowna + pominieto;
+  if (pliki.length > 0 && !problemy.some((p) => p.blokuje) && oczekiwane !== zadluzenie - nadplata) {
+    problemy.push({ kod: 'kontrola', oczekiwane, jest: zadluzenie - nadplata, blokuje: true });
   }
 
   const odKiedy = niezaplacone.length > 0 ? niezaplacone.map((p) => p.miesiac).sort()[0] : null;
@@ -1341,6 +1393,7 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
     odsetki,
     razem: naleznoscGlowna + odsetki,
     odKiedy,
+    ...(odMiesiaca ? { odMiesiaca, pominieto } : {}),
     doKiedy,
     odsetkiZaksiegowane,
     nadplata,
@@ -1364,6 +1417,7 @@ export function wejscieZPozwu(dane: PozewDane, stawki: PozwyStawka[]): PozewWejs
     przypisania: dane.przypisania,
     ksiegowania: dane.ksiegowania,
     stawki,
+    odMiesiaca: dane.odMiesiaca || null,
   };
 }
 

@@ -121,7 +121,7 @@ const PozwySadowe: React.FC<{ language: Language }> = ({ language }) => {
           foldText(p.adresNazwa).includes(q) ||
           foldText(p.dluznik.lokal).includes(q) ||
           foldText(p.sadSygnatura).includes(q) ||
-          p.dluznik.pesel.includes(q),
+          p.dluznik.pesele.some((pesel) => pesel.includes(q)),
       )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }, [lista, filtr, search]);

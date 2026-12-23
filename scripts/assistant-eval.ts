@@ -523,6 +523,24 @@ const PYTANIA: Pytanie[] = [
     narzedzie: 'biezacy_ekran',
   },
   {
+    id: 'pozew-tytul-kilka-miesiecy',
+    kontekst: { widok: 'pozwy' },
+    pytanie: 'Wpłata w pozwie ma tytuł „czynsz 08-09.2026”. Na co program ją zaliczy?',
+    fakty: [['sierp', '08'], ['wrze', '09'], ['po kolei', 'od najstarsz', 'najpierw']],
+  },
+  {
+    id: 'pozew-od-kiedy',
+    kontekst: { widok: 'pozwy' },
+    pytanie: 'Część zaległości jest przedawniona — jak ustawić w pozwie, od którego miesiąca liczyć zadłużenie?',
+    fakty: [['Licz zadłużenie od'], ['poza tym pozwem', 'poza pozwem', 'bez odsetek', 'nie wchodz']],
+  },
+  {
+    id: 'pozew-kilka-peseli',
+    kontekst: { widok: 'pozwy' },
+    pytanie: 'Lokal ma dwóch właścicieli. Jak wpisać w pozwie dwa numery PESEL?',
+    fakty: [['Dodaj PESEL']],
+  },
+  {
     id: 'ekran-pozwu',
     kontekst: { widok: 'pozwy', ekran: EKRAN_POZWU },
     pytanie: 'Dlaczego nie mogę pobrać dokumentu do sądu z tego pozwu?',

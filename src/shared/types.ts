@@ -3519,6 +3519,7 @@ export const IPC_CHANNELS = {
   DETECT_ACCOUNT_NUMBERS: 'files:detect-account-numbers',
   FILE_HASH: 'files:hash',
   STATEMENT_MONTH: 'files:statement-month',
+  STATEMENT_DROP_PROBLEM: 'files:statement-drop-problem',
   
   // Settings
   GET_SETTINGS: 'settings:get',

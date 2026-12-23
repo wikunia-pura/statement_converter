@@ -25,6 +25,7 @@ import { matchExpensesWithAI } from '../shared/expense-ai-matcher';
 import DatabaseService from './database';
 import { conversionCache } from './conversionCache';
 import { AppError } from '../shared/app-errors';
+import { statementFormatProblem } from '../shared/statement-format';
 
 export interface ConvertResult {
   success: boolean;
@@ -108,6 +109,8 @@ function accountingOutputPath(outputPath: string): string {
  */
 interface StatementConverter {
   convert(content: any, options?: ConvertOptions): Promise<BaseImportResult<any>>;
+  /** Throws `statementNoTransactions` when the parser reads nothing from the content. */
+  assertHasTransactions(content: any): Promise<void>;
   exportToCsv(
     transactions: BaseProcessedTransaction<any>[],
     accountConfig?: { bankAccountSymbol?: string; apartmentPrefix?: string },
@@ -326,6 +329,18 @@ function bankOf(converterId: string): BankConversion {
   const bank = BANKS[converterId];
   if (!bank) throw new Error(`Unknown converter: ${converterId}`);
   return bank;
+}
+
+/**
+ * The statement as the bank's converter reads it — refused when it is plainly
+ * not that bank's format (an ELIXIR report for PKO BP, an MT942 for PKO SA, a
+ * .docx), before the lenient parser turns it into an empty "statement".
+ */
+function readStatement(converterId: string, inputPath: string): string | Buffer {
+  const content = bankOf(converterId).read(inputPath);
+  const problem = statementFormatProblem(content, converterId);
+  if (problem) throw problem;
+  return content;
 }
 
 /**
@@ -710,6 +725,29 @@ class ConverterRegistry {
     return this.converters.get(id);
   }
 
+  /**
+   * Why a file dropped for a bank cannot be converted — not its statement
+   * format, or not one transaction in it — as the error message to show (code
+   * marker included); null when it can, or when it cannot be judged here (the
+   * conversion then has the last word). The parse only: no matching, no AI.
+   */
+  async statementProblemOf(converterId: string, inputPath: string): Promise<string | null> {
+    try {
+      const content = readStatement(converterId, inputPath);
+      const converter = bankOf(converterId).create({
+        aiProvider: 'none',
+        apiKey: '',
+        contractors: [],
+        addresses: [],
+        language: (dbInstance?.getSetting('language') || 'pl') as 'pl' | 'en',
+      });
+      await converter.assertHasTransactions(content);
+      return null;
+    } catch (err) {
+      return err instanceof AppError ? err.message : null;
+    }
+  }
+
   async analyzeWithoutAI(
     converterId: string,
     inputPath: string,
@@ -739,7 +777,7 @@ class ConverterRegistry {
       language,
     });
 
-    const content = bank.read(inputPath);
+    const content = readStatement(converterId, inputPath);
     const result = await this.runNonAiMemoized(memoKey, () => converter.convert(content));
 
     // Count all transactions that will need AI (both income and expenses < 70%)
@@ -1296,7 +1334,7 @@ class ConverterRegistry {
           cachePath,
         });
 
-        const content = bank.read(source);
+        const content = readStatement(converterId, source);
         const result = await this.convertReusingMemo(memoKey, () => converter.convert(content, { onProgress, signal }));
 
         let output = conversionPreview(bank, result, language);

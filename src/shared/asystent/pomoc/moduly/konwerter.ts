@@ -22,7 +22,8 @@ Konwertery: Santander (XML), PKO BP (MT940, także paczki ZIP z dziennymi raport
       id: 'krok-po-kroku',
       tytul: 'Konwersja krok po kroku',
       tresc: `
-1. Wejdź w Księgowania → Księgowania i przy wspólnocie, po prawej od przycisku uwagi, kliknij ikonę wrzucania wyciągu („Wrzuć wyciąg i skonwertuj go dla tej wspólnoty”). Otwiera się okno konwersji z pustym polem.
+1. Wejdź w Księgowania → Księgowania i przy wspólnocie, po prawej od przycisku uwagi, kliknij ikonę wrzucania wyciągu („Wrzuć wyciąg i skonwertuj go dla tej wspólnoty”).
+   Najpierw rusza skan folderu wyciągów. Niezaksięgowane pliki wspólnoty okno wymienia („Konwertuj znalezione”); bez nich ostrzega dwa razy (drugi na czerwono) — sprawdź folder skanowania. Potem okno konwersji z pustym polem.
    Okno przyjmuje **tylko wyciąg za miesiąc otwarty w Księgowaniach** (mówi to podpowiedź pod polem). Miesiąc wyciągu to miesiąc większości jego transakcji (przy remisie późniejszy) — ten sam, który zapisze konwersja. Wyciąg z innego miesiąca (np. październik na grudniu) nie jest dodawany: w polu pojawia się powód z jego miesiącem, odpada też jego PDF. Przełącz Księgowania na miesiąc wyciągu i wrzuć go tam. Plik, z którego nie da się odczytać miesiąca, przechodzi bez sprawdzania.
 2. Upuść plik wyciągu (opcjonalnie z jego PDF-em o tej samej nazwie) na pole albo kliknij i wybierz. Jeśli wspólnota nie ma przypisanego banku, najpierw wybierz bank w oknie. Plik dostaje wiersz w tabeli — **wspólnota jest już ustawiona** (zablokowana), a typ konta uzupełnia się z numeru rachunku z pliku. Plik, którego numer rachunku należy do innej wspólnoty, aplikacja pomija z komunikatem.
 3. Sprawdź **Typ konta** (np. „Eksploatacja (131-1)”) — od niego zależy, na które konto pójdzie plik. Bez wyboru aplikacja bierze typ domyślny.
@@ -44,7 +45,8 @@ Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → F
 - **Wyciąg już przetworzony**: Konwerter rozpoznaje wyciąg po treści (nie po nazwie) i pisze pod nazwą pliku, gdzie już poszedł — na czerwono „Ten wyciąg jest już w DOM na …”, na żółto „…nie jest jeszcze w DOM”, a także gdy w Księgowaniach oznaczono go jako zaksięgowany ręcznie. Konwersji nie blokuje — ponowna konwersja może być celową poprawką na inne konto.
 - **„To najprawdopodobniej zły plik”**: czerwona ramka pod nazwą pliku, gdy coś się nie zgadza z wspólnotą, dla której plik wczytano — numer rachunku z pliku należy do innej wspólnoty albo nie jest przypisany do tej, ten sam wyciąg był już konwertowany dla innej wspólnoty, albo bank wspólnoty z Adresów różni się od banku pliku. Ramka tylko ostrzega, konwersji nie blokuje; zwykle trzeba zamknąć okno i wrzucić właściwy plik.
 - **Uwaga do księgowania**: gdy wspólnota ma otwartą uwagę w Księgowaniach, pojawia się komunikat z jej treścią (raz na sesję), a pod adresem w tabeli — wyróżniona uwaga.
-- **Linie, których nie udało się odczytać**: ekran akceptacji otwiera się zawsze, z czerwoną ramką i listą linii (nieczytelna kwota, data, układ). Trzeba zaznaczyć „Rozumiem — tych pozycji nie będzie w pliku księgowym” i zaksięgować je ręcznie. Plik z kilkoma rachunkami (np. BNP) księguje tylko rachunek wspólnoty.`,
+- **Linie, których nie udało się odczytać**: ekran akceptacji otwiera się zawsze, z czerwoną ramką i listą linii (nieczytelna kwota, data, układ). Trzeba zaznaczyć „Rozumiem — tych pozycji nie będzie w pliku księgowym” i zaksięgować je ręcznie. Plik z kilkoma rachunkami (np. BNP) księguje tylko rachunek wspólnoty.
+- **„To nie jest wyciąg, który czyta ten bank”, „W pliku nie ma żadnej operacji”**: zły plik (np. ELIXIR zamiast MT940), nic się nie zapisuje. Bez operacji: **nieksięgowalna** na Pulpicie.`,
     },
     {
       id: 'jak-rozpoznaje',

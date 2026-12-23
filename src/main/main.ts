@@ -155,7 +155,7 @@ import { planWZebraniach, planyZZebran } from '../shared/plany';
 import { eksportujPakiet } from './zebrania/pakiet';
 import { wersjaLabel } from '../shared/zebrania';
 import { imageMimeType } from '../shared/zadania';
-import { AppError, localizeErrorMessage } from '../shared/app-errors';
+import { AppError, hasAppErrorCode, localizeErrorMessage } from '../shared/app-errors';
 import { ADMIN_PASSWORD_KEY, checkAdminPassword, isAdminUnlockedFor, isServerUnreachable, markAdminUnlocked } from './adminPassword';
 import { isTransientUpdateError, type UpdateErrorEvent } from '../shared/update-errors';
 import { errorTextIn } from './errorText';
@@ -2330,6 +2330,25 @@ function setupIpcHandlers() {
     },
   );
 
+  // Why a dropped file cannot be converted — not its bank's statement format (an
+  // ELIXIR report for PKO BP, an MT942 for PKO SA, a .docx) or not one
+  // transaction in it — so the Converter refuses it on drop; null when it can.
+  // The conversion itself refuses it again (converterRegistry, BaseConverter).
+  ipcMain.handle(
+    IPC_CHANNELS.STATEMENT_DROP_PROBLEM,
+    async (_, inputPath: string, bankId: number): Promise<string | null> => {
+      try {
+        if (typeof inputPath !== 'string' || !inputPath || !bankId) return null;
+        const converterId = (await database.getBankById(bankId))?.converterId;
+        if (!converterId) return null;
+        return await converterRegistry.statementProblemOf(converterId, inputPath);
+      } catch (error) {
+        log.warn('[statement-format] failed:', error);
+        return null;
+      }
+    },
+  );
+
   // The SHA-1 a conversion of this file would record, so the Converter can tell
   // a statement already converted (or posted) by its content, not its name.
   ipcMain.handle(IPC_CHANNELS.FILE_HASH, async (_, inputPath: string): Promise<string | null> => {
@@ -2472,6 +2491,16 @@ function setupIpcHandlers() {
         } catch (aiError: unknown) {
           // Cancelled — never "fall back" into a second, non-AI conversion.
           if (isConversionCancelled(aiError)) throw aiError;
+          // A file with no transactions, or not this bank's format, fails the
+          // same way without AI.
+          if (
+            hasAppErrorCode(aiError, 'statementNoTransactions') ||
+            hasAppErrorCode(aiError, 'statementWrongFormat') ||
+            hasAppErrorCode(aiError, 'statementUnknownFormat') ||
+            hasAppErrorCode(aiError, 'fileEmpty')
+          ) {
+            throw aiError;
+          }
           const aiErrorMessage = getErrorMessage(aiError);
           
           // Check if this is a billing/quota error - if so, don't fallback, just fail

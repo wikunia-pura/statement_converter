@@ -14011,6 +14011,38 @@ input[type='text'].zplan-input--rate { width: 84px; }
 }
 .ks-scan-loading b { font-size: var(--fs-lg); }
 .ks-scan-loading__step { font-size: var(--fs-sm); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.ks-scan-loading__why { max-width: 420px; font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.45; }
+
+/* Before a hand-dropped statement: what the scan found for the community, or the warning that it found nothing. */
+.modal.ks-drop-gate { width: min(520px, 94vw); min-width: 0; }
+.ks-drop-gate__text { margin: 0; line-height: 1.5; color: var(--text-primary); }
+.ks-drop-gate__text + .ks-drop-gate__text { margin-top: var(--s-2); }
+.ks-drop-gate__hint { margin: var(--s-3) 0 0; font-size: var(--fs-sm); line-height: 1.45; color: var(--text-secondary); }
+.ks-drop-gate__group { margin-top: var(--s-3); }
+.ks-drop-gate__label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-secondary); }
+.ks-drop-gate__files { margin: var(--s-1) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.ks-drop-gate__files li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+}
+.ks-drop-gate__files li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ks-drop-gate__files li svg { flex: none; color: var(--text-tertiary); }
+.ks-drop-gate__danger {
+  display: flex;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--danger-border);
+  border-radius: var(--r-md);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.ks-drop-gate__danger > svg { flex: none; margin-top: 2px; }
+.ks-drop-gate__danger p { margin: 0; line-height: 1.5; }
+.ks-drop-gate__danger p + p { margin-top: var(--s-2); }
 .ks-scan-bar {
   width: min(360px, 100%);
   height: 6px;

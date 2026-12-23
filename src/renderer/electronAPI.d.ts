@@ -318,6 +318,8 @@ interface ElectronAPI {
    * Never rejects.
    */
   statementMonth: (inputPath: string, bankId: number) => Promise<string | null>;
+  /** Why a dropped file cannot be converted (wrong format, no transaction) as an error message, or null. */
+  statementDropProblem: (inputPath: string, bankId: number) => Promise<string | null>;
   convertFileWithAI: (inputPath: string, bankId: number, fileName: string, adresId?: number | null, accountTypeId?: number | null) => Promise<ConversionResult>;
   /** Stop the conversion of this input file; it resolves with `cancelled: true`. */
   cancelConversion: (inputPath: string) => Promise<boolean>;

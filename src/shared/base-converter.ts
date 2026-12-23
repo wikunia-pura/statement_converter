@@ -15,6 +15,7 @@
  */
 
 import { ConversionCancelledError, throwIfCancelled } from './conversion-cancel';
+import { AppError } from './app-errors';
 import * as path from 'path';
 import { AIExtractor } from './ai-extractor';
 import { ExtractionCache, extractionCacheScope } from './extraction-cache';
@@ -514,6 +515,21 @@ export abstract class BaseConverter<TRaw> {
     }
   }
 
+  /**
+   * The parse alone, refused as `runConversion` refuses it when nothing is read —
+   * so the Converter can turn such a file away on drop, before it is listed.
+   */
+  async assertHasTransactions(content: string): Promise<void> {
+    const { transactions, dropped = [] } = await this.doParse(content);
+    this.refuseIfNothingRead(transactions.length, dropped.length);
+  }
+
+  private refuseIfNothingRead(transactions: number, dropped: number): void {
+    if (transactions === 0 && dropped === 0) {
+      throw new AppError('statementNoTransactions', { converter: this.getConverterName() });
+    }
+  }
+
   private async runConversion(content: string): Promise<BaseImportResult<TRaw>> {
     const name = this.getConverterName();
     console.log(`🔄 Starting ${name} conversion...`);
@@ -523,6 +539,13 @@ export abstract class BaseConverter<TRaw> {
     const { transactions, logExtra, dropped = [] } = await this.doParse(content);
     console.log(`📄 Parsed ${transactions.length} transactions`);
     if (logExtra) console.log(`   ${logExtra}`);
+    // Nothing read at all: the parsers are lenient, so an empty file, a damaged
+    // one, or another format (an ELIXIR report fed to the MT940 converter, a
+    // .docx) parses to zero rows instead of failing — and used to come out as a
+    // "converted" statement with a header-only accounting file, ready to be
+    // ticked "W DOM". Refused here, before anything is written or recorded. A
+    // month with genuinely no movement is marked "nieksięgowalna" on the Pulpit.
+    this.refuseIfNothingRead(transactions.length, dropped.length);
     if (dropped.length > 0) {
       console.warn(`⚠️  ${dropped.length} statement line(s) could not be read - they go to review`);
     }

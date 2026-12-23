@@ -13,6 +13,7 @@ import { FormSection } from '../components/FormSection';
 import SearchableSelect from '../components/SearchableSelect';
 import { findAdresByAccountNumbers, normalizeAccount } from '../../shared/account-extractor';
 import { statementMismatches, StatementMismatch } from '../../shared/statement-mismatch';
+import { localizeErrorMessage } from '../../shared/app-errors';
 import { resolveOutputFilePath } from '../../shared/outputPaths';
 import ConversionHistoryTimeline from '../components/ConversionHistoryTimeline';
 import { PostingNoteNotice, PostingNoteNoticeItem, uwagaMeta } from '../components/PostingNotes';
@@ -462,13 +463,38 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
         reason: t.ksDropWrongMonthReason.replace('{month}', label(month)).replace('{current}', label(dropForMonthKey)),
       });
     });
+    // After `keepStatementFormat`, which starts the drop's list afresh.
+    if (reasons.length > 0) setDropRefusals((prev) => [...prev, ...reasons]);
+    return newFiles.filter((f) => !refused.has(f.fileName.replace(/\.[^.]+$/, '').toLowerCase()));
+  };
+
+  /**
+   * A file that is plainly not the bank's statement format — an ELIXIR report
+   * for PKO BP, an MT942 for PKO SA, a .docx, an empty file — is refused on
+   * drop, and so is a statement with not one transaction in it — each with a
+   * word why, shown in the drop zone itself — and so is the PDF that came with
+   * it. (The conversion refuses it again, whatever way it gets there.)
+   */
+  const keepStatementFormat = async (newFiles: { fileName: string; filePath: string }[], bankId: number) => {
+    const statements = newFiles.filter((f) => !f.fileName.toLowerCase().endsWith('.pdf'));
+    const problems = await Promise.all(
+      statements.map((f) => window.electronAPI.statementDropProblem(f.filePath, bankId).catch(() => null)),
+    );
+    const refused = new Set<string>();
+    const reasons: DropRefusal[] = [];
+    statements.forEach((file, idx) => {
+      const problem = problems[idx];
+      if (!problem) return;
+      refused.add(file.fileName.replace(/\.[^.]+$/, '').toLowerCase());
+      reasons.push({ fileName: file.fileName, reason: localizeErrorMessage(problem, language) });
+    });
     setDropRefusals(reasons);
     return newFiles.filter((f) => !refused.has(f.fileName.replace(/\.[^.]+$/, '').toLowerCase()));
   };
 
   const addFiles = async (droppedFiles: { fileName: string; filePath: string }[], bankId: number) => {
     const bank = banks.find((b) => b.id === bankId);
-    const newFiles = await keepDropMonth(droppedFiles, bankId);
+    const newFiles = await keepDropMonth(await keepStatementFormat(droppedFiles, bankId), bankId);
     if (newFiles.length === 0) return;
 
     // Separate PDFs from conversion files

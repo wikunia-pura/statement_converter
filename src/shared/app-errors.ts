@@ -150,6 +150,32 @@ export const APP_ERRORS = {
     pl: 'Plik jest pusty.',
     en: 'The file is empty.',
   },
+  statementNoTransactions: {
+    pl:
+      'W pliku nie ma żadnej operacji — plik jest pusty, uszkodzony albo to nie jest wyciąg w formacie „{converter}” ' +
+      '(np. raport ELIXIR zamiast MT940). Nic nie zostało zapisane. Wybierz właściwy plik wyciągu; jeśli wspólnota ' +
+      'naprawdę nie miała w tym miesiącu operacji, oznacz ją na Pulpicie jako nieksięgowalną.',
+    en:
+      'The file holds no transactions — it is empty, damaged, or not a "{converter}" statement (e.g. an ELIXIR ' +
+      'report instead of MT940). Nothing was written. Pick the right statement file; if the community really had ' +
+      'no transactions this month, mark it on the Dashboard as nothing to book.',
+  },
+  statementWrongFormat: {
+    pl:
+      'To nie jest wyciąg, który czyta ten bank: bank wspólnoty ma wyciągi w formacie „{expected}”, a ten plik jest ' +
+      'w formacie „{found}”. Pobierz z banku wyciąg w formacie „{expected}”.',
+    en:
+      'This is not a statement this bank reads: the community\'s bank uses "{expected}" statements, and this file is ' +
+      '"{found}". Download the "{expected}" statement from the bank.',
+  },
+  statementUnknownFormat: {
+    pl:
+      'Ten plik nie jest wyciągiem w formacie „{expected}”, którego używa bank wspólnoty — to inny dokument albo plik ' +
+      'jest uszkodzony. Pobierz z banku wyciąg w formacie „{expected}”.',
+    en:
+      'This file is not a "{expected}" statement, the format the community\'s bank uses — it is another document or ' +
+      'the file is damaged. Download the "{expected}" statement from the bank.',
+  },
   outputDirNotPicked: {
     pl: 'Folder docelowy nie został wybrany w oknie wyboru — wybierz go ponownie.',
     en: 'The destination folder was not chosen in the folder dialog — choose it again.',

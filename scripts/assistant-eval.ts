@@ -266,6 +266,13 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem'],
   },
   {
+    id: 'konwersja-plik-bez-operacji',
+    kontekst: { widok: 'converter', zakladka: 'bookings' },
+    pytanie: 'Wrzuciłem plik ELIXIR dla wspólnoty z PKO BP i wyskoczyło, że w pliku nie ma żadnej operacji. Co mam zrobić?',
+    fakty: [['MT940'], ['nic nie', 'nie zapis', 'nie powsta'], ['nieksięgowal']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'banki-konwerter-opcjonalny',
     kontekst: { widok: 'banki' },
     pytanie: 'Czy dodając bank muszę wybrać konwerter? Mój bank jest tylko w plikach Homebanking.',
@@ -299,6 +306,13 @@ const PYTANIA: Pytanie[] = [
     kontekst: { widok: 'converter' },
     pytanie: 'Mam wyciąg, którego nie ma w folderze. Jak go przekonwertować dla wspólnoty?',
     fakty: [['ikon', 'przycisk'], ['wrzuć', 'wrzuc', 'upuść', 'upusc'], ['przy wspólnocie', 'w wierszu', 'przy adresie']],
+  },
+  {
+    id: 'reczna-konwersja-skan-najpierw',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Kliknąłem wrzucanie wyciągu przy wspólnocie i zamiast okna konwersji aplikacja coś skanuje, a potem pyta, czy na pewno wrzucić niezależny plik. Czemu?',
+    fakty: [['skan', 'folder'], ['niezaksięgowan', 'niezaksiegowan', 'nie znalazł', 'nie znalazl'], ['sprawdź', 'sprawdz']],
+    zakazane: ['nie wiem'],
   },
   {
     id: 'wyciag-z-innego-miesiaca',

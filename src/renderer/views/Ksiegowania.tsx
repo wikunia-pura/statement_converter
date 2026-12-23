@@ -27,6 +27,7 @@ import { resolveOutputFilePath } from '../../shared/outputPaths';
 import { joinScanPath } from '../../shared/statement-scan';
 import { generateId } from '../../shared/utils';
 import StatementScanModal, { formatPeriod } from '../components/StatementScanModal';
+import DropStatementGate from '../components/DropStatementGate';
 import ConversionModal from '../components/ConversionModal';
 import {
   AddressBookingGroup,
@@ -180,6 +181,13 @@ interface Props {
   focusNazwy?: string[];
 }
 
+/** The community a hand-dropped statement is for ("wrzuć wyciąg"). */
+interface DropTarget {
+  key: string;
+  adresId: number;
+  nazwa: string;
+}
+
 /** Last path segment, both separators — what the user recognises as "the file". */
 function baseName(filePath: string): string {
   const cut = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
@@ -246,9 +254,18 @@ const Ksiegowania: React.FC<Props> = ({
   const [banks, setBanks] = useState<Bank[]>([]);
   const [statementsFolder, setStatementsFolder] = useState('');
   const [showScan, setShowScan] = useState(false);
+  // "Wrzuć wyciąg" runs the folder scan first (`dropScan`), then says what it
+  // left for the community (`dropGate`) before the drop opens — see `dropStatementFor`.
+  const [dropScan, setDropScan] = useState<DropTarget | null>(null);
+  const [dropGate, setDropGate] = useState<{
+    target: DropTarget;
+    skipped: boolean;
+    unrecognized: number;
+  } | null>(null);
   // The conversion dialog's files, and the communities ticked for converting together.
   // `dropFor`: the list starts empty, with a drop zone, and whatever is dropped
-  // is converted for this community (and its bank, when it has one).
+  // is converted for this community (and its bank, when it has one) — only a
+  // statement of the month on screen; one of another month is refused.
   const [conversion, setConversion] = useState<{
     title: string;
     entries: FileEntry[];
@@ -1038,16 +1055,23 @@ const Ksiegowania: React.FC<Props> = ({
   };
 
   /**
-   * The row's "wrzuć wyciąg": the dialog opens empty, for a statement the folder
-   * scan has not found — and takes only a statement of the month on screen.
+   * The row's "wrzuć wyciąg": the folder scan runs first — the statement is
+   * likely in the folder already — and `DropStatementGate` then shows what the
+   * community still has to book, or warns that nothing was found, before the
+   * empty conversion dialog opens.
    */
   const dropStatementFor = (group: AddressBookingGroup) => {
     if (group.adresId == null) return;
-    const adres = adresy.find((a) => a.id === group.adresId);
+    setDropScan({ key: group.key, adresId: group.adresId, nazwa: group.nazwa });
+  };
+
+  /** The conversion dialog on an empty list, for a statement the folder scan has not found. */
+  const openDropFor = (target: DropTarget) => {
+    const adres = adresy.find((a) => a.id === target.adresId);
     setConversion({
-      title: group.nazwa,
+      title: target.nazwa,
       entries: [],
-      dropFor: { adresId: group.adresId, bankId: adres?.bankId ?? null, monthKey },
+      dropFor: { adresId: target.adresId, bankId: adres?.bankId ?? null, monthKey },
     });
   };
 
@@ -1848,6 +1872,50 @@ const Ksiegowania: React.FC<Props> = ({
           }}
         />
       )}
+
+      {dropScan && (
+        <StatementScanModal
+          language={language}
+          monthKey={monthKey}
+          monthLabel={monthLabel(monthKey, locale)}
+          locale={locale}
+          beforeDrop={{ nazwa: dropScan.nazwa }}
+          onClose={(changed, outcome) => {
+            const target = dropScan;
+            setDropScan(null);
+            void (async () => {
+              // The gate reads the community's row from the reloaded files.
+              if (changed) await loadPliki();
+              if (outcome) setDropGate({ target, skipped: outcome.skipped, unrecognized: outcome.skipped ? 0 : outcome.unrecognized });
+            })();
+          }}
+        />
+      )}
+
+      {dropGate &&
+        (() => {
+          const group = groups.find((g) => g.key === dropGate.target.key);
+          return (
+            <DropStatementGate
+              language={language}
+              nazwa={dropGate.target.nazwa}
+              monthLabel={monthLabel(monthKey, locale)}
+              group={group}
+              skipped={dropGate.skipped}
+              unrecognized={dropGate.unrecognized}
+              statementsFolder={statementsFolder}
+              onCancel={() => setDropGate(null)}
+              onConvert={() => {
+                setDropGate(null);
+                if (group) convertGroup(group);
+              }}
+              onDrop={() => {
+                setDropGate(null);
+                openDropFor(dropGate.target);
+              }}
+            />
+          );
+        })()}
 
       {showScan && (
         <StatementScanModal

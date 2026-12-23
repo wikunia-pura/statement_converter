@@ -108,6 +108,15 @@ type Step = 'loading' | 'setup' | 'running' | 'conflicts' | 'report';
 
 /** How long the "Szukam plików…" state stays up at the least, so it reads as a step rather than a flicker. */
 const MIN_LOADER_MS = 700;
+/** …and before a hand-dropped statement, long enough to read why the scan runs first. */
+const MIN_DROP_LOADER_MS = 1600;
+
+/**
+ * How a scan run before a hand-dropped statement ended (`beforeDrop`): it ran —
+ * with how many files of the folder it could not attribute — or the user
+ * skipped it (no folder, or the scan failed). Closing without either = cancel.
+ */
+export type DropScanOutcome = { skipped: false; unrecognized: number } | { skipped: true };
 
 /**
  * "Znajdź pliki księgowe": runs the folder scan for the month on screen, asks
@@ -120,9 +129,16 @@ const StatementScanModal: React.FC<{
   monthKey: string;
   monthLabel: string;
   locale: string;
-  /** `changed` — something may have been pinned or replaced; reload. */
-  onClose: (changed: boolean) => void;
-}> = ({ language, monthKey, monthLabel, locale, onClose }) => {
+  /** `changed` — something may have been pinned or replaced; reload. `outcome` — see `beforeDrop`. */
+  onClose: (changed: boolean, outcome?: DropScanOutcome) => void;
+  /**
+   * The scan runs because the user is about to drop a statement of this
+   * community by hand: the loader says so, and instead of the report the dialog
+   * closes with an outcome (after any newer-copy decisions), so the dashboard
+   * can tell what the scan found for the community before the drop opens.
+   */
+  beforeDrop?: { nazwa: string };
+}> = ({ language, monthKey, monthLabel, locale, onClose, beforeDrop }) => {
   const t = translations[language];
   const notify = useNotify();
   const [step, setStep] = useState<Step>('loading');
@@ -171,7 +187,8 @@ const StatementScanModal: React.FC<{
       const result = await window.electronAPI.scanKsiegowaniaPliki(monthKey);
       // A scan of a small folder takes a moment; the loader should not just flash.
       const shownFor = Date.now() - startedAt;
-      if (shownFor < MIN_LOADER_MS) await new Promise((resolve) => setTimeout(resolve, MIN_LOADER_MS - shownFor));
+      const minShown = beforeDrop ? MIN_DROP_LOADER_MS : MIN_LOADER_MS;
+      if (shownFor < minShown) await new Promise((resolve) => setTimeout(resolve, minShown - shownFor));
       if (id !== runId.current) return;
       if (!result.success) {
         setError(
@@ -199,7 +216,9 @@ const StatementScanModal: React.FC<{
           ]),
         ),
       );
-      setStep(result.report.conflicts.length > 0 ? 'conflicts' : 'report');
+      if (result.report.conflicts.length > 0) setStep('conflicts');
+      else if (beforeDrop) onClose(true, { skipped: false, unrecognized: result.report.unrecognized.length });
+      else setStep('report');
     } catch (e) {
       if (id !== runId.current) return;
       setError(`${t.ksScanErrGeneric}: ${ipcErrorMessage(e, t.errorUnexpected)}`);
@@ -223,7 +242,8 @@ const StatementScanModal: React.FC<{
         report.conflicts.map((c) => ({ id: c.id, decision: decisions[c.id] ?? 'keep' })),
       );
       setApplied(result);
-      setStep('report');
+      if (beforeDrop) onClose(true, { skipped: false, unrecognized: report.unrecognized.length });
+      else setStep('report');
     } finally {
       setApplying(false);
     }
@@ -438,7 +458,8 @@ const StatementScanModal: React.FC<{
     body = (
       <div className="ks-scan-loading" role="status" aria-live="polite">
         <Spinner />
-        <b>{t.ksScanLoading.replace('{month}', monthLabel)}</b>
+        <b>{(beforeDrop ? t.ksDropScanLoading : t.ksScanLoading).replace('{month}', monthLabel)}</b>
+        {beforeDrop && <span className="ks-scan-loading__why">{t.ksDropScanWhy.replace('{name}', beforeDrop.nazwa)}</span>}
         <span className="ks-scan-loading__step">
           {reading
             ? t.ksScanReading.replace('{done}', String(progress!.done)).replace('{total}', String(progress!.total))
@@ -475,6 +496,15 @@ const StatementScanModal: React.FC<{
       <ModalFooter
         onCancel={close}
         cancelLabel={t.cancel}
+        // Before a hand-dropped statement, a folder that cannot be searched does
+        // not block the drop: the warning that follows says the scan did not run.
+        secondaryAction={
+          beforeDrop ? (
+            <button type="button" className="button button-secondary" onClick={() => onClose(changed.current, { skipped: true })}>
+              {t.ksDropScanSkip}
+            </button>
+          ) : undefined
+        }
         onSubmit={() => void run()}
         submitLabel={t.ksScanStart}
         submitIcon="search"
@@ -723,7 +753,7 @@ const StatementScanModal: React.FC<{
       ? t.ksScanReportTitle.replace('{month}', monthLabel)
       : step === 'conflicts'
         ? t.ksScanConflictsTitle
-        : `${t.ksScanTitle} · ${monthLabel}`;
+        : `${beforeDrop ? t.ksDropScanTitle : t.ksScanTitle} · ${monthLabel}`;
 
   const busy = step === 'running' || step === 'loading' || applying;
 

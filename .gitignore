@@ -19,3 +19,6 @@ config/backup-config.yml
 # Wyciągi bankowe, wpłaty i plany kont użyte do testów — repo jest publiczne, a te
 # pliki niosą prawdziwe nazwiska i numery kont. Cały katalog zostaje tylko lokalnie.
 test-data/
+
+# Supabase CLI cache
+supabase/.temp/

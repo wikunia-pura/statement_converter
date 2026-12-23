@@ -347,6 +347,13 @@ const PYTANIA: Pytanie[] = [
     fakty: [['reguł'], ['konto lokalu'], ['wymagane', 'musisz podać', 'trzeba podać', 'konieczne']],
   },
   {
+    id: 'regula-zmiana-sprawdzonej',
+    kontekst: { widok: 'adresy' },
+    pytanie: 'Zmieniam frazę w regule lokalu i wyskoczyło „Zmienić sprawdzoną regułę?”. Co się stanie, jak potwierdzę?',
+    fakty: [['pewność', 'pewna'], ['od zera', 'potwierdzone miesiące', 'zeruje', 'potwierdzonych miesięcy'], ['akceptacj', 'przegląd']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'regula-pewna',
     kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
     pytanie: 'Co miesiąc ręcznie akceptuję te same wpłaty z reguł lokali. Jak to ograniczyć?',

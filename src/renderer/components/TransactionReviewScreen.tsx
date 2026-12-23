@@ -6,6 +6,7 @@ import {
   canBeCertain,
   conflictingRule,
   isRuleCertain,
+  losesRuleTrust,
   mappingPhrases,
   mappingTargets,
   normalizeRecognizedApartment,
@@ -15,7 +16,7 @@ import {
   shouldSuggestCertain,
 } from '../../shared/apartment-mapping';
 import { answerAgreesWithRule } from '../../shared/rule-trust';
-import { fill, monthsLabel, ruleHistoryText, ruleTargetText } from '../ruleTrustText';
+import { fill, monthsLabel, ruleChangeQuestion, ruleHistoryText, ruleTargetText } from '../ruleTrustText';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
   apartmentTargetDrafts,
@@ -491,14 +492,15 @@ interface TransactionCardProps {
   /** Current apartment-mapping rules of that address (for detecting existing matches). */
   addressMappings: ApartmentMapping[];
   /** Persist an apartment-mapping rule under the current address and mark the
-   *  given transaction as matched by it. Pass editId to update an existing rule. */
+   *  given transaction as matched by it. Pass editId to update an existing rule.
+   *  False when the user backed out of changing a proven rule: nothing was saved. */
   onSaveApartmentMapping: (
     index: number,
     phrases: string[],
     targets: ApartmentMappingTarget[],
     recognizedApartment: string | null,
     editId?: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   /** Ask whether to mark the matched rule certain (confirmation, then saved). */
   onMarkRuleCertain: (rule: ApartmentMapping) => void;
   /** Which of a multi-apartment rule's apartments the user picked for this row. */
@@ -761,13 +763,14 @@ const TransactionCard = React.memo(function TransactionCard({
     setRuleSaving(true);
     setRuleError(null);
     try {
-      await onSaveApartmentMapping(
+      const saved = await onSaveApartmentMapping(
         trn.index,
         phrases,
         apartmentTargetsFromDrafts(ruleTargetDrafts),
         recognizedApartment,
         editId || undefined,
       );
+      if (!saved) return;
       setRuleSaved(true);
       setRuleFormOpen(false);
     } catch (e: unknown) {
@@ -2167,7 +2170,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     targets: ApartmentMappingTarget[],
     recognizedApartment: string | null,
     editId?: string,
-  ) => {
+  ): Promise<boolean> => {
     if (reviewData.adresId == null) throw new Error(t.apartmentMappingNeedsAddress);
     const adresy = await window.electronAPI.getAdresy();
     const adres = adresy.find(a => a.id === reviewData.adresId);
@@ -2203,6 +2206,14 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
       targets,
     );
     if (!mapping) throw new Error(t.fillAllFields);
+    if (edited && losesRuleTrust(edited, mapping)) {
+      const confirmed = await notify.confirm(ruleChangeQuestion(edited, mapping, t, language), {
+        title: t.ruleChangeTitle,
+        confirmLabel: t.ruleChangeConfirm,
+        cancelLabel: t.cancel,
+      });
+      if (!confirmed) return false;
+    }
     const nextMappings = editId
       ? current.map(m => (m.id === editId ? mapping : m))
       : [...current, mapping];
@@ -2273,7 +2284,8 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         : { index, action: 'manual', manualApartmentNumber: single.apartmentNumber });
       return m;
     });
-  }, [reviewData.adresId, t, clearMappingChoice]);
+    return true;
+  }, [reviewData.adresId, t, language, notify, clearMappingChoice]);
 
   /**
    * Vouch for the rule that decided this row: its payments stop coming to

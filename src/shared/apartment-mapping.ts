@@ -313,6 +313,17 @@ export function shouldAskBeforeDeviating(mapping: ApartmentMapping): boolean {
   return isRuleCertain(mapping) || ruleTrustStats(mapping).confirmed >= RULE_TRUST_MONTHS;
 }
 
+/**
+ * True when saving `after` in place of `before` throws away something the rule had
+ * earned: its certainty, or the months it was confirmed in. Both belong to the
+ * phrases, apartments and accounts they were given for, so any change of those
+ * starts the rule from zero — a changed note does not.
+ */
+export function losesRuleTrust(before: ApartmentMapping, after: ApartmentMapping): boolean {
+  if (ruleFingerprint(before) === ruleFingerprint(after)) return false;
+  return isRuleCertain(before) || ruleTrustStats(before).confirmed > 0;
+}
+
 /** A mark of certainty as storage may hand it over — or null when it is not one. */
 function cleanCertainty(raw: ApartmentMappingCertainty | null | undefined): ApartmentMappingCertainty | null {
   if (!raw || typeof raw !== 'object') return null;

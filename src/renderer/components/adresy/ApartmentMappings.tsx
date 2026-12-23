@@ -8,12 +8,13 @@ import {
   canBeCertain,
   conflictingRule,
   isRuleCertain,
+  losesRuleTrust,
   mappingPhrases,
   mappingTargets,
   normalizeRecognizedApartment,
   ruleTrustStats,
 } from '../../../shared/apartment-mapping';
-import { fill, ruleHistoryText, ruleTargetText } from '../../ruleTrustText';
+import { fill, ruleChangeQuestion, ruleHistoryText, ruleTargetText } from '../../ruleTrustText';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
   apartmentTargetDrafts,
@@ -110,8 +111,9 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
     onSubmit(mapping);
   };
 
+  // Over the rules modal (1000), under the app's own questions (--notice, 1060): saving may ask one.
   return (
-    <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); onCancel(); }} style={{ zIndex: 1100 }}>
+    <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); onCancel(); }} style={{ zIndex: 1040 }}>
       <div className="modal modal--lg" onClick={(e) => e.stopPropagation()}>
         <ModalDismiss onClose={onCancel} />
         <ModalHeader
@@ -242,8 +244,16 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
   }, [mappings, search]);
 
   const handleFormSubmit = async (entry: ApartmentMapping) => {
-    const exists = mappings.some(m => m.id === entry.id);
-    const next = exists
+    const before = mappings.find(m => m.id === entry.id);
+    if (before && losesRuleTrust(before, entry)) {
+      const confirmed = await notify.confirm(ruleChangeQuestion(before, entry, t, language), {
+        title: t.ruleChangeTitle,
+        confirmLabel: t.ruleChangeConfirm,
+        cancelLabel: t.cancel,
+      });
+      if (!confirmed) return;
+    }
+    const next = before
       ? mappings.map(m => (m.id === entry.id ? entry : m))
       : [...mappings, entry];
     if (await onChange(next)) setFormState(null);

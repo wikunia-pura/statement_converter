@@ -11,6 +11,7 @@ import {
   ruleFingerprint,
   ruleTrustStats,
   sanitizeApartmentMappings,
+  losesRuleTrust,
   shouldAskBeforeDeviating,
   shouldSuggestCertain,
   takeCertaintyBack,
@@ -389,5 +390,21 @@ describe('withStoredTrust', () => {
     const incoming = rule({ note: 'a note', additionalMatchTexts: ['J. TESTOWY'] });
     const [out] = withStoredTrust([incoming], []);
     expect(out).toEqual(incoming);
+  });
+});
+
+describe('losesRuleTrust', () => {
+  const plain = { id: 'a', matchText: 'JAN TESTOWY', apartmentNumber: '14' };
+  const certain = { ...plain, certain: certaintyFor(plain) };
+  const confirmed = { ...plain, stats: { fingerprint: ruleFingerprint(plain), months: ['2026-11'], deviated: 0 } };
+
+  it('is true when a certain or confirmed rule gets another apartment or phrase', () => {
+    expect(losesRuleTrust(certain, { ...certain, apartmentNumber: '15' })).toBe(true);
+    expect(losesRuleTrust(confirmed, { ...confirmed, additionalMatchTexts: ['TESTOWY JAN'] })).toBe(true);
+  });
+
+  it('is false when only the note changes, or there is nothing to lose', () => {
+    expect(losesRuleTrust(certain, { ...certain, note: 'x' })).toBe(false);
+    expect(losesRuleTrust(plain, { ...plain, apartmentNumber: '15' })).toBe(false);
   });
 });

@@ -5,7 +5,7 @@
  */
 
 import { ApartmentMapping } from '../shared/types';
-import { mappingTargets, ruleTrustStats } from '../shared/apartment-mapping';
+import { isRuleCertain, mappingPhrases, mappingTargets, ruleTrustStats } from '../shared/apartment-mapping';
 import { translations, Language } from './translations';
 import { plural } from './plural';
 
@@ -44,3 +44,26 @@ export const ruleHistoryText = (rule: ApartmentMapping, t: Strings, language: La
   if (deviated > 0) parts.push(fill(t.ruleHistoryDeviated, { times: timesLabel(deviated, language) }));
   return parts.join(' ');
 };
+
+/** A rule on one line: "phrase; phrase → apartment 14, apartment 15 (account …)". */
+const ruleLine = (rule: ApartmentMapping, t: Strings): string => {
+  const phrases = mappingPhrases(rule).map((phrase) => `„${phrase}”`).join('; ');
+  const targets = mappingTargets(rule)
+    .map((target) => ruleTargetText({ ...rule, ...target, additionalApartments: undefined }, t))
+    .join(', ');
+  const reading = rule.recognizedApartment ? ` (${fill(t.ruleChangeReading, { apartment: rule.recognizedApartment })})` : '';
+  return `${phrases}${reading} → ${targets}`;
+};
+
+/** The question before a save that costs a rule its certainty or its confirmed months. */
+export const ruleChangeQuestion = (
+  before: ApartmentMapping,
+  after: ApartmentMapping,
+  t: Strings,
+  language: Language,
+): string =>
+  [
+    `${isRuleCertain(before) ? `${t.ruleChangeCertain} ` : ''}${ruleHistoryText(before, t, language)}`,
+    `${t.ruleChangeBefore} ${ruleLine(before, t)}\n${t.ruleChangeAfter} ${ruleLine(after, t)}`,
+    t.ruleChangeOutro,
+  ].join('\n\n');

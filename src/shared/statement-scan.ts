@@ -132,15 +132,17 @@ export interface StatementPeriod {
  * The period a statement covers, read from its transaction dates: first and
  * last day, and the month most of them fall in. The majority — not the last
  * date — because a value date can spill a day into the next month, and that
- * must not move an August statement to September. A tie goes to the earlier
- * month.
+ * must not move an August statement to September. A tie goes to the later
+ * month — the same rule as the accounting file's document number (BNK/MM, see
+ * `bankDocNumber`), so the Pulpit never files a statement under another month
+ * than the one it was booked under in DOM.
  */
 export function periodOfDates(isoDates: (string | null)[]): StatementPeriod | null {
   const dates = isoDates.filter((d): d is string => !!d).sort();
   if (dates.length === 0) return null;
   const perMonth = new Map<string, number>();
   for (const d of dates) perMonth.set(monthOfIso(d), (perMonth.get(monthOfIso(d)) ?? 0) + 1);
-  const monthKey = [...perMonth.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0][0];
+  const monthKey = [...perMonth.entries()].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0][0];
   return { from: dates[0], to: dates[dates.length - 1], monthKey };
 }
 

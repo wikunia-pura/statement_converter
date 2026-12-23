@@ -61,6 +61,7 @@ const IPC_CHANNELS = {
   CONVERT_FILE: 'files:convert',
   DETECT_ACCOUNT_NUMBERS: 'files:detect-account-numbers',
   FILE_HASH: 'files:hash',
+  STATEMENT_MONTH: 'files:statement-month',
   CONVERT_FILE_WITH_AI: 'files:convert-with-ai',
   CANCEL_CONVERSION: 'files:cancel-conversion',
   FINALIZE_CONVERSION: 'files:finalize-conversion',
@@ -536,6 +537,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   detectAccountNumbers: (inputPath: string, bankId?: number | null) =>
     ipcRenderer.invoke(IPC_CHANNELS.DETECT_ACCOUNT_NUMBERS, inputPath, bankId),
   fileHash: (inputPath: string) => ipcRenderer.invoke(IPC_CHANNELS.FILE_HASH, inputPath),
+  statementMonth: (inputPath: string, bankId: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.STATEMENT_MONTH, inputPath, bankId),
   convertFileWithAI: (inputPath: string, bankId: number, fileName: string, adresId?: number | null, accountTypeId?: number | null) =>
     ipcRenderer.invoke(IPC_CHANNELS.CONVERT_FILE_WITH_AI, inputPath, bankId, fileName, adresId, accountTypeId),
   cancelConversion: (inputPath: string) => ipcRenderer.invoke(IPC_CHANNELS.CANCEL_CONVERSION, inputPath),

@@ -2298,6 +2298,26 @@ function setupIpcHandlers() {
     },
   );
 
+  // The month a statement belongs to, read as its conversion will record it —
+  // Księgowania refuses a statement dropped for another month than the one on
+  // screen. Null when the file does not say; the drop is then not judged.
+  ipcMain.handle(
+    IPC_CHANNELS.STATEMENT_MONTH,
+    async (_, inputPath: string, bankId: number): Promise<string | null> => {
+      try {
+        if (typeof inputPath !== 'string' || !inputPath || !bankId) return null;
+        const converterId = (await database.getBankById(bankId))?.converterId;
+        if (!converterId) return null;
+        // Exactly the month `recordConversion` will record for it; a statement
+        // without a transaction is refused on drop before it gets here.
+        return (await statementPeriodOf(converterId, inputPath))?.monthKey ?? null;
+      } catch (error) {
+        log.warn('[statement-month] failed:', error);
+        return null;
+      }
+    },
+  );
+
   // The SHA-1 a conversion of this file would record, so the Converter can tell
   // a statement already converted (or posted) by its content, not its name.
   ipcMain.handle(IPC_CHANNELS.FILE_HASH, async (_, inputPath: string): Promise<string | null> => {

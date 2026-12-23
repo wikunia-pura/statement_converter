@@ -312,6 +312,12 @@ interface ElectronAPI {
   detectAccountNumbers: (inputPath: string, bankId?: number | null) => Promise<string[]>;
   /** SHA-1 of a statement file — the `inputHash` its conversion records — or null when it cannot be read. */
   fileHash: (inputPath: string) => Promise<string | null>;
+  /**
+   * The month (`YYYY-MM`) a statement file belongs to, read as its conversion
+   * record it, or null when it cannot be read (no transactions, unreadable).
+   * Never rejects.
+   */
+  statementMonth: (inputPath: string, bankId: number) => Promise<string | null>;
   convertFileWithAI: (inputPath: string, bankId: number, fileName: string, adresId?: number | null, accountTypeId?: number | null) => Promise<ConversionResult>;
   /** Stop the conversion of this input file; it resolves with `cancelled: true`. */
   cancelConversion: (inputPath: string) => Promise<boolean>;

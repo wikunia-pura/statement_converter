@@ -250,7 +250,7 @@ const Ksiegowania: React.FC<Props> = ({
   const [conversion, setConversion] = useState<{
     title: string;
     entries: FileEntry[];
-    dropFor?: { adresId: number; bankId: number | null };
+    dropFor?: { adresId: number; bankId: number | null; monthKey: string };
   } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** The queue row being dragged, and the one it is over (group keys). */
@@ -1020,14 +1020,17 @@ const Ksiegowania: React.FC<Props> = ({
     setConversion({ title, entries: statuses.map(entryFor) });
   };
 
-  /** The row's "wrzuć wyciąg": the dialog opens empty, for a statement the folder scan has not found. */
+  /**
+   * The row's "wrzuć wyciąg": the dialog opens empty, for a statement the folder
+   * scan has not found — and takes only a statement of the month on screen.
+   */
   const dropStatementFor = (group: AddressBookingGroup) => {
     if (group.adresId == null) return;
     const adres = adresy.find((a) => a.id === group.adresId);
     setConversion({
       title: group.nazwa,
       entries: [],
-      dropFor: { adresId: group.adresId, bankId: adres?.bankId ?? null },
+      dropFor: { adresId: group.adresId, bankId: adres?.bankId ?? null, monthKey },
     });
   };
 

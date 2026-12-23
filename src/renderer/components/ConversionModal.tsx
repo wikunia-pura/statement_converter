@@ -25,9 +25,10 @@ const ConversionModal: React.FC<{
   /**
    * The list starts empty, with a drop zone: whatever the user drops is
    * converted for this community (and bank, when it has one — otherwise the
-   * dialog asks for it). Without it the files arrive already recognised.
+   * dialog asks for it), and only a statement of `monthKey`, the month
+   * Księgowania is open on. Without it the files arrive already recognised.
    */
-  dropFor?: { adresId: number; bankId: number | null };
+  dropFor?: { adresId: number; bankId: number | null; monthKey: string };
   /** `converted` — at least one file finished; the dashboard reloads. */
   onClose: (converted: boolean) => void;
 }> = ({ language, title, entries, dropFor, onClose }) => {
@@ -70,6 +71,7 @@ const ConversionModal: React.FC<{
               setSelectedBank={setSelectedBank}
               embedded
               dropForAdresId={dropFor?.adresId}
+              dropForMonthKey={dropFor?.monthKey}
             />
           </ConversionSessionProvider>
         </div>

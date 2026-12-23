@@ -23,6 +23,7 @@ Konwertery: Santander (XML), PKO BP (MT940, także paczki ZIP z dziennymi raport
       tytul: 'Konwersja krok po kroku',
       tresc: `
 1. Wejdź w Księgowania → Księgowania i przy wspólnocie, po prawej od przycisku uwagi, kliknij ikonę wrzucania wyciągu („Wrzuć wyciąg i skonwertuj go dla tej wspólnoty”). Otwiera się okno konwersji z pustym polem.
+   Okno przyjmuje **tylko wyciąg za miesiąc otwarty w Księgowaniach** (mówi to podpowiedź pod polem). Miesiąc wyciągu to miesiąc większości jego transakcji (przy remisie późniejszy) — ten sam, który zapisze konwersja. Wyciąg z innego miesiąca (np. październik na grudniu) nie jest dodawany: w polu pojawia się powód z jego miesiącem, odpada też jego PDF. Przełącz Księgowania na miesiąc wyciągu i wrzuć go tam. Plik, z którego nie da się odczytać miesiąca, przechodzi bez sprawdzania.
 2. Upuść plik wyciągu (opcjonalnie z jego PDF-em o tej samej nazwie) na pole albo kliknij i wybierz. Jeśli wspólnota nie ma przypisanego banku, najpierw wybierz bank w oknie. Plik dostaje wiersz w tabeli — **wspólnota jest już ustawiona** (zablokowana), a typ konta uzupełnia się z numeru rachunku z pliku. Plik, którego numer rachunku należy do innej wspólnoty, aplikacja pomija z komunikatem.
 3. Sprawdź **Typ konta** (np. „Eksploatacja (131-1)”) — od niego zależy, na które konto pójdzie plik. Bez wyboru aplikacja bierze typ domyślny.
 4. W kolumnie PDF kliknij „Dodaj PDF”, żeby dołączyć PDF wyciągu (pomaga w Przeglądzie transakcji — wyszukiwanie wpisu w PDF, pełne pole ucięte przez bank).

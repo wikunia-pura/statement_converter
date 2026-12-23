@@ -3489,6 +3489,27 @@ body.dark-mode .loading-overlay {
 .drop-zone--compact .drop-zone-icon { display: inline-flex; margin: 0 var(--s-2) 0 0; vertical-align: middle; }
 .drop-zone--compact .drop-zone-icon svg { width: 20px; height: 20px; }
 .drop-zone--compact .drop-zone-text { display: inline; font-size: var(--fs-md); vertical-align: middle; }
+/* Why the last drop was turned away — inside the zone, where the eye already is. */
+.drop-zone-refusal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--s-3) auto 0;
+  padding: 8px 12px;
+  max-width: 640px;
+  text-align: left;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--r-sm);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  cursor: default;
+}
+.drop-zone-refusal__title { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.drop-zone-refusal__title > svg { flex-shrink: 0; }
+.drop-zone-refusal__line { padding-left: 20px; color: var(--text-secondary); }
+.drop-zone-refusal__line strong { color: var(--text-primary); font-weight: 600; word-break: break-all; }
 
 /* --------------------------- Converter: file cards --------------------------
    One card per file: the head says what it is, where it stands and what to do

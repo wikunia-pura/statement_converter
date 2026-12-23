@@ -20,6 +20,7 @@ import {
   conversionAccountLabel,
   conversionsByAccount,
   manualMarkOf,
+  monthLabel,
   openUwagiByAdresId,
   priorConversionsOf,
   toBookingRows,
@@ -106,11 +107,41 @@ interface ConverterProps {
    * bank is not known); what is dropped is converted for this community.
    */
   dropForAdresId?: number;
+  /**
+   * With `dropForAdresId`: the month (`YYYY-MM`) Księgowania is open on. A
+   * statement dropped for another month is refused — it would be posted under
+   * the wrong month. A file that does not say its month is let through.
+   */
+  dropForMonthKey?: string;
 }
 
-const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, selectedBank, setSelectedBank, onAddAdresWithAccount, onNavigateToHistory, embedded = false, dropForAdresId }) => {
+/** A dropped file the Converter did not take, with the reason in the app's language. */
+interface DropRefusal {
+  fileName: string;
+  reason: string;
+}
+
+/** Why the last drop was turned away, inside the drop zone (a click there does not open the file picker). */
+const DropRefusals: React.FC<{ refusals: DropRefusal[]; title: string }> = ({ refusals, title }) =>
+  refusals.length === 0 ? null : (
+    <div className="drop-zone-refusal" role="alert" onClick={(e) => e.stopPropagation()}>
+      <span className="drop-zone-refusal__title">
+        <Icon name="alert-triangle" size={14} />
+        {title}
+      </span>
+      {refusals.map((r) => (
+        <span key={r.fileName} className="drop-zone-refusal__line">
+          <strong>{r.fileName}</strong> — {r.reason}
+        </span>
+      ))}
+    </div>
+  );
+
+const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, selectedBank, setSelectedBank, onAddAdresWithAccount, onNavigateToHistory, embedded = false, dropForAdresId, dropForMonthKey }) => {
   const t = translations[language];
   const notify = useNotify();
+  /** The files the last drop turned away, and why — shown in the drop zone. */
+  const [dropRefusals, setDropRefusals] = useState<DropRefusal[]>([]);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [adresy, setAdresy] = useState<Adres[]>([]);
   const [kontoTypy, setKontoTypy] = useState<KontoTyp[]>([]);
@@ -407,8 +438,38 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
     }
   };
 
-  const addFiles = async (newFiles: { fileName: string; filePath: string }[], bankId: number) => {
+  /**
+   * Księgowania's hand-dropped statement must be the month on screen: the files
+   * of any other month are refused, each with a word why in the drop zone, and
+   * so is the PDF that came with one. A file whose month cannot be read is let through.
+   */
+  const keepDropMonth = async (newFiles: { fileName: string; filePath: string }[], bankId: number) => {
+    if (!dropForMonthKey) return newFiles;
+    const statements = newFiles.filter((f) => !f.fileName.toLowerCase().endsWith('.pdf'));
+    const months = await Promise.all(
+      statements.map((f) => window.electronAPI.statementMonth(f.filePath, bankId).catch(() => null)),
+    );
+    const locale = language === 'en' ? 'en-GB' : 'pl-PL';
+    const label = (key: string) => (language === 'en' ? monthLabel(key, locale) : monthLabel(key, locale).toLowerCase());
+    const refused = new Set<string>();
+    const reasons: DropRefusal[] = [];
+    statements.forEach((file, idx) => {
+      const month = months[idx];
+      if (!month || month === dropForMonthKey) return;
+      refused.add(file.fileName.replace(/\.[^.]+$/, '').toLowerCase());
+      reasons.push({
+        fileName: file.fileName,
+        reason: t.ksDropWrongMonthReason.replace('{month}', label(month)).replace('{current}', label(dropForMonthKey)),
+      });
+    });
+    setDropRefusals(reasons);
+    return newFiles.filter((f) => !refused.has(f.fileName.replace(/\.[^.]+$/, '').toLowerCase()));
+  };
+
+  const addFiles = async (droppedFiles: { fileName: string; filePath: string }[], bankId: number) => {
     const bank = banks.find((b) => b.id === bankId);
+    const newFiles = await keepDropMonth(droppedFiles, bankId);
+    if (newFiles.length === 0) return;
 
     // Separate PDFs from conversion files
     const pdfFiles: { fileName: string; filePath: string }[] = [];
@@ -706,6 +767,7 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
             <div className="drop-zone-text">
               {t.dragDropFiles}
             </div>
+            <DropRefusals refusals={dropRefusals} title={t.convDropRefusedTitle} />
           </div>
           </>
           )}
@@ -740,6 +802,17 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
                 <div className="drop-zone-icon"><Icon name="upload" size={40} /></div>
                 <div className="drop-zone-text">{t.dragDropFiles}</div>
                 <div className="drop-zone-hint">{t.convDropPdfHint}</div>
+                {dropForMonthKey && (
+                  <div className="drop-zone-hint">
+                    {t.ksDropMonthHint.replace(
+                      '{month}',
+                      language === 'en'
+                        ? monthLabel(dropForMonthKey, 'en-GB')
+                        : monthLabel(dropForMonthKey, 'pl-PL').toLowerCase(),
+                    )}
+                  </div>
+                )}
+                <DropRefusals refusals={dropRefusals} title={t.convDropRefusedTitle} />
               </div>
             </>
           )}

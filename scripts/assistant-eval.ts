@@ -301,6 +301,13 @@ const PYTANIA: Pytanie[] = [
     fakty: [['ikon', 'przycisk'], ['wrzuć', 'wrzuc', 'upuść', 'upusc'], ['przy wspólnocie', 'w wierszu', 'przy adresie']],
   },
   {
+    id: 'wyciag-z-innego-miesiaca',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Jestem w Księgowaniach na grudniu i chcę wrzucić wyciąg za październik, a aplikacja go nie dodaje. Dlaczego?',
+    fakty: [['miesiąc', 'miesiac'], ['przełącz', 'przelacz', 'zmień miesiąc', 'październik', 'pazdziernik']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'zly-plik',
     kontekst: { widok: 'converter' },
     pytanie: 'W oknie konwersji pojawiło się czerwone ostrzeżenie „To najprawdopodobniej zły plik”. Co to znaczy?',

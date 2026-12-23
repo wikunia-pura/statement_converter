@@ -205,7 +205,8 @@ const Pulpit: React.FC<Props> = ({
   const { dane, odswiezanie, reload, podmienZadanie, podmienMail } = usePulpitDane((err) =>
     notify.error(ipcErrorMessage(err, t.pulBladWczytania)),
   );
-  const [tryb, setTrybState] = useState<Tryb>(() => (localStorage.getItem(TRYB_KEY) === 'zespol' ? 'zespol' : 'moje'));
+  // Zespół is the default; the last choice is kept on this computer.
+  const [tryb, setTrybState] = useState<Tryb>(() => (localStorage.getItem(TRYB_KEY) === 'moje' ? 'moje' : 'zespol'));
   const setTryb = (v: Tryb) => {
     setTrybState(v);
     localStorage.setItem(TRYB_KEY, v);
@@ -1304,7 +1305,7 @@ const Pulpit: React.FC<Props> = ({
           </div>
         </div>
         <div className="pulpit-seg" role="tablist" data-tip={t.pulTrybTip}>
-          {(['moje', 'zespol'] as const).map((v) => (
+          {(['zespol', 'moje'] as const).map((v) => (
             <button
               key={v}
               type="button"

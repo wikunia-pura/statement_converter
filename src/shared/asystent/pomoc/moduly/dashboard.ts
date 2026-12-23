@@ -4,7 +4,7 @@ import type { PomocModul } from '../index';
 export const DASHBOARD: PomocModul = {
   id: 'dashboard',
   tytul: 'Pulpit — dashboard',
-  opis: 'Pierwszy ekran: liczniki, lista „Wymaga uwagi”, powiadomienia i widżety (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy) z akcjami na miejscu; tryb Moje i Zespół.',
+  opis: 'Pierwszy ekran: liczniki, lista „Wymaga uwagi”, powiadomienia i widżety (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy) z akcjami na miejscu; tryb Zespół (domyślny) i Moje.',
   widoki: ['pulpit'],
   sekcje: [
     {
@@ -12,7 +12,7 @@ export const DASHBOARD: PomocModul = {
       tytul: 'Układ Pulpitu',
       tresc: `
 Pulpit to pierwszy ekran po uruchomieniu (także klik w logo FF). Pokazuje, co wymaga Twojej uwagi we wszystkich modułach naraz — nie jest jedynym miejscem pracy, ale najczęstsze akcje zrobisz bez wychodzenia z niego. Od góry:
-- powitanie, dzisiejsza data, przełącznik **Moje / Zespół**, przycisk **„Widżety”** i kółeczko odświeżania (dane odświeżają się też same co 5 minut);
+- powitanie, dzisiejsza data, przełącznik **Zespół / Moje**, przycisk **„Widżety”** i kółeczko odświeżania (dane odświeżają się też same co 5 minut);
 - rząd **liczników**;
 - w trybie Zespół — tabela **„Zespół — podział na osoby”**;
 - dwie kolumny: **„Wymaga uwagi”** (lewa) i **„Powiadomienia”** (prawa);
@@ -66,9 +66,9 @@ Kolumna „Powiadomienia” to ta sama lista co pod dzwonkiem, tylko większa: n
       id: 'tryby-widzety',
       tytul: 'Moje / Zespół i widżety',
       tresc: `
+- **Zespół** (pierwszy i domyślny) — wszystko, z osobą przy pozycji, i tabela z licznikami na każdą osobę (wiersz „Bez osoby” dla nieprzypisanych; osoby bez niczego do zrobienia się nie pokazują).
 - **Moje** — tylko Twoje rzeczy: wspólnoty, które księgujesz w danym miesiącu (przypisanie „Kto księguje”), Twoje zadania, spotkania, w których jesteś uczestnikiem (i te bez uczestników), maile przypisane do Ciebie; przeglądy są wspólne, więc widać je w obu trybach. Widżet Księgowania liczy pasek i listę do konwersji / oznaczenia tylko z Twoich wspólnot („Moje wspólnoty: X z Y oznaczonych w DOM”); w trybie Zespół — ze wszystkich.
-- **Zespół** — wszystko, z osobą przy pozycji, i tabela z licznikami na każdą osobę (wiersz „Bez osoby” dla nieprzypisanych; osoby bez niczego do zrobienia się nie pokazują).
-- Wybór trybu i widżetów jest zapamiętany na tym komputerze. „Widżety” → zaznacz, które pokazać, strzałkami ustaw kolejność.
+- Wybór trybu i widżetów jest zapamiętany na tym komputerze: po powrocie na Pulpit (i po ponownym uruchomieniu aplikacji) widzisz ten tryb, który ostatnio wybrałeś. „Widżety” → zaznacz, które pokazać, strzałkami ustaw kolejność.
 - Widżety: **Księgowania** (bieżący miesiąc: pasek stanu i lista do konwersji / oznaczenia w DOM), **Zadania** (liczby w kolumnach, ile długo wisi, Gotowe z 7 dni, otwarte zadania według terminu), **Kalendarz** (dziś i jutro), **Poczta**, **Przeglądy** (typy z czymś po terminie albo wkrótce). Każdy ma link do pełnego modułu; długie listy rozwija „Pokaż wszystkie”.`,
     },
   ],

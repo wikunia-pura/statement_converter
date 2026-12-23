@@ -1,5 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Icon from '../components/Icon';
+import { ImageLightbox } from '../components/ZadanieImages';
 import { useNotify } from '../components/Notifications';
 import { ipcErrorMessage, shownText } from '../ipcError';
 import { translations, Language } from '../translations';
@@ -32,6 +33,21 @@ interface Props {
 interface Zdjecie extends AsystentZdjecie {
   id: string;
   url: string;
+  /** The file's name, for the preview's caption. */
+  nazwa: string;
+  /** Bytes as sent (the JPEG, not the original file). */
+  rozmiar: number;
+}
+
+/** The enlarged panel, remembered on this computer. */
+const KLUCZ_POWIEKSZENIA = 'asystent.powiekszony';
+
+function wczytajPowiekszenie(): boolean {
+  try {
+    return window.localStorage.getItem(KLUCZ_POWIEKSZENIA) === '1';
+  } catch {
+    return false;
+  }
 }
 
 /** Longest side of a photo as sent — a screenshot stays readable, the upload stays small. */
@@ -51,11 +67,14 @@ async function wczytajZdjecie(plik: File): Promise<Zdjecie> {
   ctx.drawImage(bitmapa, 0, 0, plotno.width, plotno.height);
   bitmapa.close();
   const url = plotno.toDataURL('image/jpeg', 0.85);
+  const dane = url.slice(url.indexOf(',') + 1);
   return {
     id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
     mime: 'image/jpeg',
-    dane: url.slice(url.indexOf(',') + 1),
+    dane,
     url,
+    nazwa: plik.name || 'zdjecie.jpg',
+    rozmiar: Math.floor((dane.length * 3) / 4) - (dane.endsWith('==') ? 2 : dane.endsWith('=') ? 1 : 0),
   };
 }
 
@@ -249,11 +268,25 @@ const Ocena: React.FC<{
   );
 };
 
-const Miniatury: React.FC<{ lista?: Zdjecie[] }> = ({ lista }) =>
+/** The photos of a sent question; a click opens the photo full size. */
+const Miniatury: React.FC<{ lista?: Zdjecie[]; etykieta: string; onOtworz: (lista: Zdjecie[], i: number) => void }> = ({
+  lista,
+  etykieta,
+  onOtworz,
+}) =>
   lista && lista.length > 0 ? (
     <span className="asy-thumbs">
-      {lista.map((z) => (
-        <img key={z.id} src={z.url} alt="" />
+      {lista.map((z, i) => (
+        <button
+          key={z.id}
+          type="button"
+          className="asy-thumbs__btn"
+          data-tip={etykieta.replace('{name}', z.nazwa)}
+          aria-label={etykieta.replace('{name}', z.nazwa)}
+          onClick={() => onOtworz(lista, i)}
+        >
+          <img src={z.url} alt="" draggable={false} />
+        </button>
       ))}
     </span>
   ) : null;
@@ -292,6 +325,16 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
   const otwarty = stan?.otwarty ?? false;
 
   const [tryb, setTryb] = useState<'czat' | 'rozmowy'>('czat');
+  const [powiekszony, setPowiekszony] = useState(wczytajPowiekszenie);
+  const przelaczPowiekszenie = () => {
+    const nowy = !powiekszony;
+    setPowiekszony(nowy);
+    try {
+      window.localStorage.setItem(KLUCZ_POWIEKSZENIA, nowy ? '1' : '0');
+    } catch {
+      // the choice then lasts until the app closes
+    }
+  };
   const [rozmowaId, setRozmowaId] = useState<number | null>(null);
   const [wiadomosci, setWiadomosci] = useState<AsystentWiadomosc[]>([]);
   const [rozmowy, setRozmowy] = useState<AsystentRozmowa[] | null>(null);
@@ -301,6 +344,9 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
   /** Thumbnails of photos sent in this session, by the saved message — the photos themselves are not stored. */
   const [zdjeciaWiadomosci, setZdjeciaWiadomosci] = useState<Record<number, Zdjecie[]>>({});
   const [przeciaganie, setPrzeciaganie] = useState(false);
+  /** A sent photo open full size. */
+  const [podglad, setPodglad] = useState<{ lista: Zdjecie[]; start: number } | null>(null);
+  const otworzPodglad = useCallback((lista: Zdjecie[], start: number) => setPodglad({ lista, start }), []);
   const plikRef = useRef<HTMLInputElement | null>(null);
   const [limit, setLimit] = useState<AsystentLimitStan | null>(null);
   /** The month's limit is used up — the friendly notice. */
@@ -568,10 +614,12 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
 
   return (
     <aside
-      className={`asy-panel${otwarty ? ' is-open' : ''}`}
+      className={`asy-panel${otwarty ? ' is-open' : ''}${powiekszony ? ' is-large' : ''}`}
       aria-label={t.asyTytul}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') stan?.ustawOtwarty(false);
+        // The photo preview is drawn on the page body but is still a React child
+        // of the panel: its Escape closes the preview only.
+        if (e.key === 'Escape' && e.currentTarget.contains(e.target as Node)) stan?.ustawOtwarty(false);
       }}
       onDragOver={(e) => {
         if (tryb === 'czat' && Array.from(e.dataTransfer.types).includes('Files')) {
@@ -601,6 +649,16 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
         <div className="asy-panel__actions">
           <button
             type="button"
+            className="asy-new-btn"
+            onClick={nowaRozmowa}
+            disabled={!!szkic}
+            aria-label={t.asyNowaRozmowa}
+          >
+            <Icon name="plus" size={15} />
+            <span>{t.asyNowaRozmowa}</span>
+          </button>
+          <button
+            type="button"
             className={`asy-icon-btn${tryb === 'rozmowy' ? ' is-on' : ''}`}
             onClick={() => (tryb === 'rozmowy' ? setTryb('czat') : void pokazRozmowy())}
             disabled={!!szkic}
@@ -612,12 +670,11 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
           <button
             type="button"
             className="asy-icon-btn"
-            onClick={nowaRozmowa}
-            disabled={!!szkic}
-            data-tip={t.asyNowaRozmowa}
-            aria-label={t.asyNowaRozmowa}
+            onClick={przelaczPowiekszenie}
+            data-tip={powiekszony ? t.asyPomniejsz : t.asyPowieksz}
+            aria-label={powiekszony ? t.asyPomniejsz : t.asyPowieksz}
           >
-            <Icon name="plus" size={17} />
+            <Icon name={powiekszony ? 'minimize' : 'maximize'} size={17} />
           </button>
           <button
             type="button"
@@ -705,7 +762,7 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
             w.rola === 'user' ? (
               <div key={w.id} className="asy-msg asy-msg--user">
                 <div className="asy-bubble">
-                  <Miniatury lista={zdjeciaWiadomosci[w.id]} />
+                  <Miniatury lista={zdjeciaWiadomosci[w.id]} etykieta={t.zadImgOpen} onOtworz={otworzPodglad} />
                   {w.tresc}
                 </div>
               </div>
@@ -731,7 +788,7 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
               {!szkic.zapisane && (
                 <div className="asy-msg asy-msg--user">
                   <div className="asy-bubble">
-                    <Miniatury lista={szkic.zdjecia} />
+                    <Miniatury lista={szkic.zdjecia} etykieta={t.zadImgOpen} onOtworz={otworzPodglad} />
                     {szkic.pytanie}
                   </div>
                 </div>
@@ -876,6 +933,9 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
             </div>
           )}
         </footer>
+      )}
+      {podglad && (
+        <ImageLightbox images={podglad.lista} startIndex={podglad.start} t={t} onClose={() => setPodglad(null)} />
       )}
     </aside>
   );

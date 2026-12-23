@@ -162,6 +162,24 @@ const EKRAN_PRZEGLADU: AsystentEkran = {
 
 const PYTANIA: Pytanie[] = [
   {
+    id: 'pulpit-tryb-domyslny',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Który tryb Pulpitu jest domyślny i czy aplikacja pamięta, że przełączyłem na Moje?',
+    fakty: [['zespół', 'zespol'], ['zapamięt', 'zapamiet', 'pamięta', 'pamieta']],
+  },
+  {
+    id: 'asystent-podglad-zdjecia',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Wysłałem Ci zrzut ekranu. Jak go teraz zobaczyć w większym rozmiarze?',
+    fakty: [['miniatur'], ['klik', 'kliknij'], ['cały ekran', 'całym ekranie', 'pełny ekran']],
+  },
+  {
+    id: 'asystent-powieksz-okno',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Okno czatu z Tobą jest za małe. Da się je powiększyć?',
+    fakty: [['tak'], ['powiększ okno czatu', 'powiększ'], ['zapamięt', 'zapamiet']],
+  },
+  {
     id: 'konwersja-wyciag-z-innego-komputera',
     kontekst: { widok: 'converter', zakladka: 'bookings' },
     pytanie: 'Wyciąg skanował kolega na swoim komputerze. Czy przekonwertuję go u siebie z Księgowań?',

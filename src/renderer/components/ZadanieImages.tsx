@@ -144,14 +144,29 @@ export const ImageStrip: React.FC<{
   );
 };
 
-interface LightboxProps {
-  images: ZadanieZalacznik[];
+/**
+ * A picture the viewer can show: a task attachment (fetched by its storage
+ * path) or one already in memory (`url`, e.g. a photo sent to Pan Funky).
+ */
+export interface LightboxImage {
+  id: string;
+  nazwa: string;
+  rozmiar: number;
+  /** Storage path, fetched through the task picture cache. */
+  sciezka?: string;
+  /** A picture already at hand (data or blob URL) — shown as is, nothing is fetched. */
+  url?: string;
+}
+
+interface LightboxProps<I extends LightboxImage> {
+  images: I[];
   startIndex: number;
   t: T;
   onClose: () => void;
-  onDownload: (z: ZadanieZalacznik) => void;
+  /** Without it the viewer has no download button. */
+  onDownload?: (z: I) => void;
   /** A download is under way — the button waits. */
-  downloading: boolean;
+  downloading?: boolean;
 }
 
 /**
@@ -160,14 +175,14 @@ interface LightboxProps {
  * double click toggles "fit" and "actual size", ←/→ go through the task's
  * pictures; Escape, the X or a click beside the picture close it.
  */
-export const ImageLightbox: React.FC<LightboxProps> = ({
+export function ImageLightbox<I extends LightboxImage>({
   images,
   startIndex,
   t,
   onClose,
   onDownload,
-  downloading,
-}) => {
+  downloading = false,
+}: LightboxProps<I>): React.ReactElement | null {
   // The open picture is remembered by its id, so a list that changes under the
   // viewer (a reload, a file removed elsewhere) keeps showing — and downloading —
   // the same picture. Its last position is the fallback once it is gone.
@@ -178,7 +193,7 @@ export const ImageLightbox: React.FC<LightboxProps> = ({
   const found = images.findIndex((z) => z.id === openId);
   const index = found >= 0 ? found : Math.min(lastIndex.current, images.length - 1);
   lastIndex.current = Math.max(0, index);
-  const current: ZadanieZalacznik | undefined = index >= 0 ? images[index] : undefined;
+  const current: I | undefined = index >= 0 ? images[index] : undefined;
   /** undefined = loading, null = could not be had. */
   const [src, setSrc] = useState<string | null | undefined>(undefined);
   const [natural, setNatural] = useState<Size | null>(null);
@@ -225,12 +240,18 @@ export const ImageLightbox: React.FC<LightboxProps> = ({
   }, [images.length, current, openId]);
 
   const sciezka = current?.sciezka;
+  const gotowy = current?.url;
   useEffect(() => {
+    if (!sciezka && !gotowy) return;
+    setNatural(null);
+    setZoom({ fitted: true, view: { scale: 1, x: 0, y: 0 } });
+    if (gotowy) {
+      setSrc(gotowy);
+      return;
+    }
     if (!sciezka) return;
     let alive = true;
     setSrc(undefined);
-    setNatural(null);
-    setZoom({ fitted: true, view: { scale: 1, x: 0, y: 0 } });
     const release = pinFullImage(sciezka);
     void loadFullImage(sciezka).then((url) => {
       if (alive) setSrc(url);
@@ -239,7 +260,7 @@ export const ImageLightbox: React.FC<LightboxProps> = ({
       alive = false;
       release();
     };
-  }, [sciezka]);
+  }, [sciezka, gotowy]);
 
   // Animate zooms again once the first placement has been painted.
   // Two frames: the first one may run before the placed picture is styled at all.
@@ -257,7 +278,7 @@ export const ImageLightbox: React.FC<LightboxProps> = ({
     if (images.length < 2 || src === undefined || index < 0) return;
     const next = images[(index + 1) % images.length];
     const prev = images[(index - 1 + images.length) % images.length];
-    for (const z of [next, prev]) if (z.sciezka !== sciezka) void loadFullImage(z.sciezka, false);
+    for (const z of [next, prev]) if (z.sciezka && z.sciezka !== sciezka) void loadFullImage(z.sciezka, false);
   }, [images, index, sciezka, src]);
 
   useEffect(() => {
@@ -447,15 +468,17 @@ export const ImageLightbox: React.FC<LightboxProps> = ({
           <div className="img-lightbox__status">
             <Icon name="image" size={28} />
             <span>{t.zadImgLoadError}</span>
-            <button
-              type="button"
-              className="button button-small button-primary"
-              disabled={downloading}
-              onClick={() => onDownload(current)}
-            >
-              <Icon name={downloading ? 'loader' : 'download'} size={13} className={downloading ? 'icon-spin' : undefined} />
-              {t.zadAttachDownload}
-            </button>
+            {onDownload && (
+              <button
+                type="button"
+                className="button button-small button-primary"
+                disabled={downloading}
+                onClick={() => onDownload(current)}
+              >
+                <Icon name={downloading ? 'loader' : 'download'} size={13} className={downloading ? 'icon-spin' : undefined} />
+                {t.zadAttachDownload}
+              </button>
+            )}
           </div>
         )}
         {src && (
@@ -560,20 +583,24 @@ export const ImageLightbox: React.FC<LightboxProps> = ({
           >
             1:1
           </button>
-          <span className="img-lightbox__sep" />
-          <button
-            type="button"
-            className="img-lightbox__tool"
-            data-tip={t.zadAttachDownload}
-            aria-label={`${t.zadAttachDownload}: ${current.nazwa}`}
-            disabled={downloading}
-            onClick={() => onDownload(current)}
-          >
-            <Icon name={downloading ? 'loader' : 'download'} size={16} className={downloading ? 'icon-spin' : undefined} />
-          </button>
+          {onDownload && (
+            <>
+              <span className="img-lightbox__sep" />
+              <button
+                type="button"
+                className="img-lightbox__tool"
+                data-tip={t.zadAttachDownload}
+                aria-label={`${t.zadAttachDownload}: ${current.nazwa}`}
+                disabled={downloading}
+                onClick={() => onDownload(current)}
+              >
+                <Icon name={downloading ? 'loader' : 'download'} size={16} className={downloading ? 'icon-spin' : undefined} />
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>,
     document.body,
   );
-};
+}

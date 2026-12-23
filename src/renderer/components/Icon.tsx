@@ -75,6 +75,7 @@ export type IconName =
   | 'ban'
   | 'image'
   | 'maximize'
+  | 'minimize'
   | 'send'
   | 'square'
   | 'thumbs-up'
@@ -221,6 +222,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   ),
   // Four corners pointing out: "fit the whole picture in the window".
   maximize: <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />,
+  minimize: <path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3" />,
   more: (
     <>
       <circle cx="5" cy="12" r="1.2" />

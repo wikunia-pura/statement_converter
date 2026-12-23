@@ -559,6 +559,13 @@ const PYTANIA: Pytanie[] = [
     fakty: [['K', 'konwersj'], ['Z', 'DOM'], ['pasek', 'pasku', 'Brak wyciągu']],
   },
   {
+    id: 'dashboard-kafelki-wylaczony-widzet',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Wyłączyłem widżet Poczta na Pulpicie i zniknął kafelek z liczbą maili. Jak go przywrócić?',
+    fakty: [['Widżety'], ['Poczt'], ['zaznacz', 'włącz', 'włączenie']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'dashboard-zalatwione',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Jak z Pulpitu oznaczyć maila jako załatwiony, a zadanie jako gotowe?',

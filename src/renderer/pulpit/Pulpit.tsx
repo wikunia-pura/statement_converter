@@ -91,6 +91,17 @@ function czytajWidzety(): WidzetyUstawienia {
 
 type FiltrId = 'dom_zalegle' | 'zadania_po_terminie' | 'utkniete' | 'spotkania' | 'materialy' | 'poczta' | 'przeglady';
 
+/** The widget each filter tile belongs to: a widget turned off takes its tiles off the row too. */
+const WIDZET_FILTRA: Record<FiltrId, WidzetId> = {
+  dom_zalegle: 'ksiegowania',
+  zadania_po_terminie: 'zadania',
+  utkniete: 'zadania',
+  spotkania: 'kalendarz',
+  materialy: 'kalendarz',
+  poczta: 'poczta',
+  przeglady: 'przeglady',
+};
+
 function pasujeDoFiltra(i: PulpitItem, f: FiltrId, d: PulpitDane, dzis: string): boolean {
   switch (f) {
     case 'dom_zalegle':
@@ -216,6 +227,8 @@ const Pulpit: React.FC<Props> = ({
   const setWidzety = (v: WidzetyUstawienia) => {
     setWidzetyState(v);
     localStorage.setItem(WIDZETY_KEY, JSON.stringify(v));
+    // A tile that goes away with its widget must not leave the list narrowed by it.
+    setFiltr((f) => (f && v.ukryte.includes(WIDZET_FILTRA[f]) ? null : f));
   };
   const [filtr, setFiltr] = useState<FiltrId | null>(null);
   const [okno, setOkno] = useState<PulpitOkno | null>(null);
@@ -890,21 +903,25 @@ const Pulpit: React.FC<Props> = ({
   );
   const przelaczFiltr = (f: FiltrId) => setFiltr((prev) => (prev === f ? null : f));
 
+  /** A widget turned off takes its counter tiles and its columns of the team table with it. */
+  const wlaczony = (w: WidzetId) => !widzety.ukryte.includes(w);
   const kafle = (l: PulpitLiczniki) => (
     <div className="pulpit-kpis">
-      {kafel(
-        null,
-        l.domBiezacy,
-        t.pulKpiDom,
-        '',
-        fill(t.pulKpiDomTip, { month: monthLabel(biezacy, locale) }),
-        () => {
-          if (ksiegRef.current) ksiegRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          else onShowKsiegowanie(biezacy, null);
-        },
-        'book',
-      )}
-      {l.domZalegle > 0 &&
+      {wlaczony('ksiegowania') &&
+        kafel(
+          null,
+          l.domBiezacy,
+          t.pulKpiDom,
+          '',
+          fill(t.pulKpiDomTip, { month: monthLabel(biezacy, locale) }),
+          () => {
+            if (ksiegRef.current) ksiegRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            else onShowKsiegowanie(biezacy, null);
+          },
+          'book',
+        )}
+      {wlaczony('ksiegowania') &&
+        l.domZalegle > 0 &&
         kafel(
           'dom_zalegle',
           l.domZalegle,
@@ -914,23 +931,28 @@ const Pulpit: React.FC<Props> = ({
           () => przelaczFiltr('dom_zalegle'),
           'book',
         )}
-      {kafel('zadania_po_terminie', l.zadaniaPoTerminie, t.pulKpiZadaniaPoTerminie, 'dg', t.pulKpiFiltrTip, () => przelaczFiltr('zadania_po_terminie'), 'clipboard')}
-      {kafel(
-        'utkniete',
-        l.zadaniaUtkniete,
-        t.pulKpiUtkniete,
-        'wn',
-        fill(t.pulKpiUtknieteTip, { todo: dane.ustawienia.todoDni, inProgress: dane.ustawienia.inProgressDni }),
-        () => przelaczFiltr('utkniete'),
-        'clock',
-      )}
-      {kafel('spotkania', l.spotkaniaDzis, t.pulKpiSpotkania, '', t.pulKpiFiltrTip, () => przelaczFiltr('spotkania'), 'calendar')}
-      {l.materialyPoTerminie > 0 &&
+      {wlaczony('zadania') &&
+        kafel('zadania_po_terminie', l.zadaniaPoTerminie, t.pulKpiZadaniaPoTerminie, 'dg', t.pulKpiFiltrTip, () => przelaczFiltr('zadania_po_terminie'), 'clipboard')}
+      {wlaczony('zadania') &&
+        kafel(
+          'utkniete',
+          l.zadaniaUtkniete,
+          t.pulKpiUtkniete,
+          'wn',
+          fill(t.pulKpiUtknieteTip, { todo: dane.ustawienia.todoDni, inProgress: dane.ustawienia.inProgressDni }),
+          () => przelaczFiltr('utkniete'),
+          'clock',
+        )}
+      {wlaczony('kalendarz') &&
+        kafel('spotkania', l.spotkaniaDzis, t.pulKpiSpotkania, '', t.pulKpiFiltrTip, () => przelaczFiltr('spotkania'), 'calendar')}
+      {wlaczony('kalendarz') &&
+        l.materialyPoTerminie > 0 &&
         kafel('materialy', l.materialyPoTerminie, t.pulKpiMaterialy, 'dg', t.pulKpiFiltrTip, () => przelaczFiltr('materialy'), 'calendar')}
-      {kafel('poczta', l.poczta, t.pulKpiPoczta, '', t.pulKpiFiltrTip, () => przelaczFiltr('poczta'), 'mail')}
-      {dane.przegladyDostepne &&
+      {wlaczony('poczta') && kafel('poczta', l.poczta, t.pulKpiPoczta, '', t.pulKpiFiltrTip, () => przelaczFiltr('poczta'), 'mail')}
+      {wlaczony('przeglady') &&
+        dane.przegladyDostepne &&
         kafel('przeglady', l.przegladyPoTerminie, t.pulKpiPrzeglady, 'dg', t.pulKpiFiltrTip, () => przelaczFiltr('przeglady'), 'check-circle')}
-      {kafel(null, l.doneTydzien, t.pulKpiDone, '', t.pulKpiDoneTip, onOpenZadania, 'check')}
+      {wlaczony('zadania') && kafel(null, l.doneTydzien, t.pulKpiDone, '', t.pulKpiDoneTip, onOpenZadania, 'check')}
     </div>
   );
 
@@ -992,13 +1014,13 @@ const Pulpit: React.FC<Props> = ({
           <thead>
             <tr>
               <th>{t.pulKolOsoba}</th>
-              <th>{t.pulKolDom}</th>
-              <th>{t.pulKolZalegle}</th>
-              <th>{t.pulKolPoTerminie}</th>
-              <th>{t.pulKolUtkniete}</th>
-              <th>{t.pulKolSpotkania}</th>
-              <th>{t.pulKolPoczta}</th>
-              {dane.przegladyDostepne && <th>{t.pulKolPrzeglady}</th>}
+              {wlaczony('ksiegowania') && <th>{t.pulKolDom}</th>}
+              {wlaczony('ksiegowania') && <th>{t.pulKolZalegle}</th>}
+              {wlaczony('zadania') && <th>{t.pulKolPoTerminie}</th>}
+              {wlaczony('zadania') && <th>{t.pulKolUtkniete}</th>}
+              {wlaczony('kalendarz') && <th>{t.pulKolSpotkania}</th>}
+              {wlaczony('poczta') && <th>{t.pulKolPoczta}</th>}
+              {wlaczony('przeglady') && dane.przegladyDostepne && <th>{t.pulKolPrzeglady}</th>}
             </tr>
           </thead>
           <tbody>
@@ -1013,13 +1035,13 @@ const Pulpit: React.FC<Props> = ({
                   <td>
                     <OsobaChip email={r.email} users={users} t={t} />
                   </td>
-                  {n(r.liczniki.domBiezacy)}
-                  {n(r.liczniki.domZalegle, 'dg')}
-                  {n(r.liczniki.zadaniaPoTerminie, 'dg')}
-                  {n(r.liczniki.zadaniaUtkniete, 'wn')}
-                  {n(r.liczniki.spotkaniaDzis)}
-                  {n(r.liczniki.poczta)}
-                  {dane.przegladyDostepne && n(r.liczniki.przegladyPoTerminie, 'dg')}
+                  {wlaczony('ksiegowania') && n(r.liczniki.domBiezacy)}
+                  {wlaczony('ksiegowania') && n(r.liczniki.domZalegle, 'dg')}
+                  {wlaczony('zadania') && n(r.liczniki.zadaniaPoTerminie, 'dg')}
+                  {wlaczony('zadania') && n(r.liczniki.zadaniaUtkniete, 'wn')}
+                  {wlaczony('kalendarz') && n(r.liczniki.spotkaniaDzis)}
+                  {wlaczony('poczta') && n(r.liczniki.poczta)}
+                  {wlaczony('przeglady') && dane.przegladyDostepne && n(r.liczniki.przegladyPoTerminie, 'dg')}
                 </tr>
               );
             })}

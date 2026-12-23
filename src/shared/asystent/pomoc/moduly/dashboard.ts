@@ -28,7 +28,7 @@ Pełna lista wspólnot miesiąca (kafelki, filtry, K / Z / ✓) jest w menu Ksi�
       tresc: `
 - **Nieoznaczone w DOM** — wspólnoty bieżącego miesiąca z plikiem księgowym, który nie jest jeszcze oznaczony w DOM (w trybie Moje — tylko te, które księgujesz Ty). Klik w ten kafel przewija do widżetu Księgowania (pasek stanu miesiąca). Osobny czerwony kafel **„Zaległe w DOM”** (widoczny, gdy są takie wspólnoty) liczy je z **3 poprzednich miesięcy**; klik w niego filtruje „Wymaga uwagi”, ponowny klik pokazuje wszystko.
 - **Zadania po terminie**, **Zadania długo wiszą**, **Spotkania dziś**, **Materiały po terminie** (pokazywany tylko, gdy jest coś po terminie), **Maile do obsłużenia**, **Przeglądy po terminie** — klik filtruje listę „Wymaga uwagi” do tej rzeczy, ponowny klik (albo krzyżyk przy nazwie filtra) pokazuje wszystko.
-- **Gotowe (7 dni)** — zadania przeniesione do „Gotowe” w ostatnich 7 dniach; klik otwiera tablicę Zadania.`,
+- **Gotowe zadania (7 dni)** — zadania przeniesione do „Gotowe” w ostatnich 7 dniach; klik otwiera tablicę Zadania.`,
     },
     {
       id: 'wymaga-uwagi',
@@ -68,7 +68,7 @@ Kolumna „Powiadomienia” to ta sama lista co pod dzwonkiem, tylko większa: n
       tresc: `
 - **Zespół** (pierwszy i domyślny) — wszystko, z osobą przy pozycji, i tabela z licznikami na każdą osobę (wiersz „Bez osoby” dla nieprzypisanych; osoby bez niczego do zrobienia się nie pokazują).
 - **Moje** — tylko Twoje rzeczy: wspólnoty, które księgujesz w danym miesiącu (przypisanie „Kto księguje”), Twoje zadania, spotkania, w których jesteś uczestnikiem (i te bez uczestników), maile przypisane do Ciebie; przeglądy są wspólne, więc widać je w obu trybach. Widżet Księgowania liczy pasek i listę do konwersji / oznaczenia tylko z Twoich wspólnot („Moje wspólnoty: X z Y oznaczonych w DOM”); w trybie Zespół — ze wszystkich.
-- Wybór trybu i widżetów jest zapamiętany na tym komputerze: po powrocie na Pulpit (i po ponownym uruchomieniu aplikacji) widzisz ten tryb, który ostatnio wybrałeś. „Widżety” → zaznacz, które pokazać, strzałkami ustaw kolejność.
+- Wybór trybu i widżetów jest zapamiętany na tym komputerze: po powrocie na Pulpit (i po ponownym uruchomieniu aplikacji) widzisz ten tryb, który ostatnio wybrałeś. „Widżety” → zaznacz, które pokazać, strzałkami ustaw kolejność. Wyłączony widżet zabiera ze sobą swoje kafelki-liczniki (filtry): bez Księgowań znikają „Nieoznaczone w DOM” i „Zaległe w DOM”, bez Zadań — „Zadania po terminie”, „Zadania długo wiszą” i „Gotowe zadania (7 dni)”, bez Kalendarza — „Spotkania dziś” i „Materiały po terminie”, bez Poczty — „Maile do obsłużenia”, bez Przeglądów — „Przeglądy po terminie”. W trybie Zespół tak samo znikają odpowiadające im kolumny tabeli zespołu. Lista „Wymaga uwagi” zostaje bez zmian — pokazuje wszystko, co pilne, także przy wyłączonym widżecie; włączenie widżetu z powrotem przywraca kafelki i kolumny.
 - Widżety: **Księgowania** (bieżący miesiąc: pasek stanu i lista do konwersji / oznaczenia w DOM), **Zadania** (liczby w kolumnach, ile długo wisi, Gotowe z 7 dni, otwarte zadania według terminu), **Kalendarz** (dziś i jutro), **Poczta**, **Przeglądy** (typy z czymś po terminie albo wkrótce). Każdy ma link do pełnego modułu; długie listy rozwija „Pokaż wszystkie”.`,
     },
   ],

@@ -7,7 +7,7 @@ import {
   mappingPhrases,
   mappingTargets,
   normalizeRecognizedApartment,
-  phraseNeedle,
+  phraseOccursIn,
 } from '../../shared/apartment-mapping';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
@@ -29,6 +29,12 @@ import { ipcErrorMessage } from '../ipcError';
 import { Spinner } from './Loader';
 import { useAsystent, useAsystentEkran } from '../asystent/AsystentContext';
 import { opisPrzegladu } from '../../shared/asystent/ekran-przegladu';
+import {
+  RECOGNITION_REPORT_COMMENT_MAX,
+  RecognitionReportRequest,
+  RecognitionReportResult,
+  rulesMatchingRow,
+} from '../../shared/recognition-report';
 
 /** Card text for a row held for review whatever it matched. */
 const HOLD_REASON_KEYS = {
@@ -51,23 +57,6 @@ const DROPPED_REASON_KEYS = {
   date: 'revDroppedReasonDate',
   error: 'revDroppedReasonError',
 } as const satisfies Record<DroppedStatementLine['reason'], string>;
-
-/**
- * Whether one of these phrases occurs in the row's text, as the matcher looks for
- * it. Some converters glue MT940 continuation lines together without a separator
- * and others join them with a space, so a phrase straddling a line break can
- * differ from this text by whitespace alone: it is retried without whitespace
- * before giving up.
- */
-const phraseOccursIn = (trn: TransactionForReview, phrases: string[]): boolean => {
-  // Normalized as the matcher normalizes, so the answer is the matcher's.
-  const hay = phraseNeedle(`${trn.original.description} ${trn.original.counterparty}`);
-  const squeezed = hay.replace(/\s+/g, '');
-  return phrases.some((phrase) => {
-    const needle = phraseNeedle(phrase);
-    return !!needle && (hay.includes(needle) || squeezed.includes(needle.replace(/\s+/g, '')));
-  });
-};
 
 /**
  * The apartment number this row was read as before any rule took part — what a
@@ -495,7 +484,24 @@ interface TransactionCardProps {
   onSaveAlternativeName: (index: number, contractorId: number, alternativeName: string) => Promise<void>;
   /** "Zapytaj asystenta o tę transakcję"; absent outside the app's assistant. */
   onAskAssistant?: (trn: TransactionForReview, position: number) => void;
+  /** "Zgłoś problem": a task about how this row was recognised. The form's state
+   *  is the screen's, so it outlives a card a filter takes off the list. */
+  report: ReportState | undefined;
+  onReportChange: (index: number, patch: Partial<ReportState>) => void;
+  onReportProblem: (report: CardReport) => Promise<RecognitionReportResult>;
 }
+
+interface ReportState {
+  open: boolean;
+  comment: string;
+  sending: boolean;
+  result: RecognitionReportResult | null;
+}
+
+const NO_REPORT: ReportState = { open: false, comment: '', sending: false, result: null };
+
+/** What a card knows of a report; the screen adds what only it holds. */
+type CardReport = Omit<RecognitionReportRequest, 'tempConversionId' | 'pdfName' | 'recognised'>;
 
 /**
  * One transaction. Memoized, and fed only stable handlers and per-row values by
@@ -533,6 +539,9 @@ const TransactionCard = React.memo(function TransactionCard({
   onChooseMappingTarget,
   onSaveAlternativeName,
   onAskAssistant,
+  report,
+  onReportChange,
+  onReportProblem,
 }: TransactionCardProps) {
   const [pdfResult, setPdfResult] = useState<PdfSearchMatch | null>(null);
   const [pdfSearching, setPdfSearching] = useState(false);
@@ -573,7 +582,15 @@ const TransactionCard = React.memo(function TransactionCard({
   const [altSaved, setAltSaved] = useState(false);
   const [altError, setAltError] = useState<string | null>(null);
 
+  const {
+    open: reportOpen,
+    comment: reportComment,
+    sending: reportSending,
+    result: reportResult,
+  } = report ?? NO_REPORT;
+
   const t = translations[language];
+  const notify = useNotify();
 
   // The rule (if any) that this transaction already matches — used to switch the
   // "link apartment" button into edit mode instead of adding a duplicate.
@@ -582,7 +599,7 @@ const TransactionCard = React.memo(function TransactionCard({
     if (!trn.extracted.matchedByManualMapping) return null;
     // Failing to recognize the rule here would cost the user the apartment picker,
     // so every phrase of every rule is tried, whitespace aside (phraseOccursIn).
-    const byPhrase = addressMappings.filter(m => phraseOccursIn(trn, mappingPhrases(m)));
+    const byPhrase = rulesMatchingRow(trn, addressMappings);
     // One phrase may have several rules, each correcting another reading: the one
     // that fired is the one for the number this row was read as (none, for a
     // rule on its phrase alone).
@@ -779,6 +796,36 @@ const TransactionCard = React.memo(function TransactionCard({
     }
   };
 
+  const submitReport = async () => {
+    const comment = reportComment.trim();
+    if (!comment) return;
+    onReportChange(trn.index, { sending: true });
+    try {
+      const fragment = pdfLines?.length
+        ? searchTransactionInPdf(pdfLines, {
+          amount: trn.original.amount,
+          description: trn.original.description,
+          counterparty: trn.original.counterparty,
+          date: trn.original.date,
+        })
+        : null;
+      const result = await onReportProblem({
+        position: idx + 1,
+        comment,
+        transaction: trn,
+        decision: currentDecision ?? null,
+        manualInput: manualInput?.trim() || null,
+        manualAccount: manualAccount?.trim() || null,
+        mappingChoice: mappingChoice ?? null,
+        pdfFragment: fragment?.matchedText ?? null,
+      });
+      onReportChange(trn.index, { sending: false, result, comment: '', open: false });
+    } catch (e: unknown) {
+      onReportChange(trn.index, { sending: false });
+      notify.error(ipcErrorMessage(e, t.errorUnexpected));
+    }
+  };
+
   const handlePdfLookup = (field: 'opis' | 'kontrahent', extraTokens: string[] = []) => {
     if (!pdfLines || pdfLines.length === 0) return;
     
@@ -899,17 +946,69 @@ const TransactionCard = React.memo(function TransactionCard({
       <span className={`review-badge conf ${confTone}`}>
         {trn.transactionType === 'income' ? t.revConfidence : t.revMatch}: {conf}%
       </span>
-      {onAskAssistant && (
+      <div className="review-card__head-actions">
         <button
           type="button"
-          className="review-card__ask button button-small button-subtle"
-          onClick={() => onAskAssistant(trn, idx)}
-          data-tip={t.asyZapytajOTransakcjeTip}
+          className="button button-small button-subtle"
+          onClick={() => onReportChange(trn.index, { open: !reportOpen, result: null })}
+          aria-expanded={reportOpen}
+          data-tip={t.revReportTip}
         >
-          <Icon name="bot" size={13} /> {t.asyZapytajOTransakcje}
+          <Icon name="alert-triangle" size={13} /> {t.revReport}
         </button>
-      )}
+        {onAskAssistant && (
+          <button
+            type="button"
+            className="review-card__ask button button-small button-subtle"
+            onClick={() => onAskAssistant(trn, idx)}
+            data-tip={t.asyZapytajOTransakcjeTip}
+          >
+            <Icon name="bot" size={13} /> {t.asyZapytajOTransakcje}
+          </button>
+        )}
+      </div>
     </header>
+
+    {reportOpen && (
+      <div className="inline-form review-card__report">
+        <FormField label={t.revReportComment} hint={t.revReportHint}>
+          <textarea
+            rows={3}
+            autoFocus
+            value={reportComment}
+            maxLength={RECOGNITION_REPORT_COMMENT_MAX}
+            onChange={(e) => onReportChange(trn.index, { comment: (e.target as HTMLTextAreaElement).value })}
+            placeholder={t.revReportPlaceholder}
+          />
+        </FormField>
+        <div className="inline-form__actions">
+          <button
+            type="button"
+            className="button button-small button-secondary"
+            onClick={() => onReportChange(trn.index, { open: false })}
+            disabled={reportSending}
+          >
+            {t.cancel}
+          </button>
+          <button
+            type="button"
+            className="button button-small button-success"
+            onClick={submitReport}
+            disabled={reportSending || !reportComment.trim()}
+          >
+            <Icon name={reportSending ? 'loader' : 'check'} size={13} className={reportSending ? 'icon-spin' : undefined} />{' '}
+            {t.revReportSend}
+          </button>
+        </div>
+      </div>
+    )}
+    {reportResult && !reportOpen && (
+      <div className="inline-status is-success review-card__report-status" role="status">
+        <Icon name="check-circle" size={14} />{' '}
+        {(reportResult.assigned ? t.revReportSent : t.revReportSentUnassigned)
+          .replace('{id}', String(reportResult.zadanieId))}
+      </div>
+    )}
 
     <div className="review-card__grid">
       {/* Original Data */}
@@ -2057,6 +2156,22 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     [zapytajAsystenta, t],
   );
 
+  const [reports, setReports] = useState<Map<number, ReportState>>(new Map());
+  const changeReport = useCallback((index: number, patch: Partial<ReportState>) => {
+    setReports((prev) => new Map(prev).set(index, { ...(prev.get(index) ?? NO_REPORT), ...patch }));
+  }, []);
+  const reportProblem = useCallback(
+    (report: CardReport) =>
+      window.electronAPI.reportRecognitionProblem({
+        ...report,
+        recognised: reviewData.transactions.find((r) => r.index === report.transaction.index)
+          ?? report.transaction,
+        tempConversionId: reviewData.tempConversionId,
+        pdfName: reviewData.pdfPath?.split(/[\\/]/).pop() ?? null,
+      }),
+    [reviewData],
+  );
+
   // Save a new apartment-mapping rule under the address this acceptance concerns.
   // The rule is auto-attached to reviewData.adresId (no address picker needed).
   // Afterwards the current transaction is treated as a confirmed match (same as
@@ -2299,6 +2414,9 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         onChooseMappingTarget={handleMappingChoice}
         onSaveAlternativeName={handleSaveAlternativeName}
         onAskAssistant={asystent ? askAssistant : undefined}
+        report={reports.get(trn.index)}
+        onReportChange={changeReport}
+        onReportProblem={reportProblem}
       />
     );
   };

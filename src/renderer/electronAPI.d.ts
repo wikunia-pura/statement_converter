@@ -1093,6 +1093,10 @@ interface ElectronAPI {
 
   // Zadania — tablica Kanban
   getZadania: () => Promise<Zadanie[]>;
+  /** A task about how a reviewed row was recognised, its case collected by main. */
+  reportRecognitionProblem: (
+    request: import('../shared/recognition-report').RecognitionReportRequest,
+  ) => Promise<import('../shared/recognition-report').RecognitionReportResult>;
   /** `createdBy` is filled in by the main process from the session. */
   addZadanie: (input: ZadanieInput) => Promise<Zadanie>;
   /**

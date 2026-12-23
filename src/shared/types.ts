@@ -3843,6 +3843,7 @@ export const IPC_CHANNELS = {
   // Zadania (Kanban)
   GET_ZADANIA: 'zadania:get',
   ADD_ZADANIE: 'zadania:add',
+  REPORT_RECOGNITION_PROBLEM: 'zadania:report-recognition',
   UPDATE_ZADANIE: 'zadania:update',
   PATCH_ZADANIE: 'zadania:patch',
   MOVE_ZADANIE: 'zadania:move',

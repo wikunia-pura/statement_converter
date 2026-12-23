@@ -389,6 +389,12 @@ const PYTANIA: Pytanie[] = [
     fakty: [['reguł'], ['konto lokalu'], ['wymagane', 'musisz podać', 'trzeba podać', 'konieczne']],
   },
   {
+    id: 'zglos-problem-rozpoznania',
+    kontekst: { widok: 'converter' },
+    pytanie: 'W przeglądzie aplikacja przypisała wpłatę do złego lokalu. Jak to zgłosić i czy muszę dołączyć wyciąg?',
+    fakty: [['Zgłoś problem'], ['Zadania', 'zadanie'], ['same', 'sam się', 'automatycznie', 'nie musisz']],
+  },
+  {
     id: 'prowizje',
     kontekst: { widok: 'converter' },
     pytanie: 'Prowizje bankowe wpadają mi do przeglądu. Jak zrobić, żeby księgowały się same?',

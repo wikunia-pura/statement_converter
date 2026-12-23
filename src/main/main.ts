@@ -185,6 +185,7 @@ import { registerPitHandlers } from './podatki/pitHandlers';
 import { registerZusHandlers } from './podatki/zusHandlers';
 import { registerPozwyHandlers } from './pozwy/handlers';
 import { registerPrzegladyHandlers } from './przeglady/handlers';
+import { registerRecognitionReportHandlers } from './recognitionReport';
 import { removeZalaczniki as removePrzegladyZalaczniki } from './przeglady/storage';
 import { registerAsystentHandlers } from './asystent/handlers';
 import { archiwum } from './archiwum';
@@ -6186,6 +6187,14 @@ function setupIpcHandlers() {
     if (result.canceled || !result.filePath) return null;
     await fs.promises.writeFile(result.filePath, await downloadDokument(dokument.obiekt));
     return result.filePath;
+  });
+
+  // "Zgłoś problem" on the review screen → a task with the case collected.
+  registerRecognitionReportHandlers({
+    database,
+    who: async () => (await authService.getSession())?.email ?? '',
+    statementPath: (inputPath) =>
+      fs.existsSync(inputPath) ? inputPath : cloudStatementCopies.get(inputPath) ?? inputPath,
   });
 
   /* ------------------------------ Przeglądy ------------------------------ */

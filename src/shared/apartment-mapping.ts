@@ -77,6 +77,26 @@ export function mappingPhrases(mapping: Pick<ApartmentMapping, 'matchText' | 'ad
   return cleanPhrases([mapping.matchText, ...(mapping.additionalMatchTexts ?? [])]);
 }
 
+/**
+ * Whether one of these phrases occurs in the row's text, as the matcher looks for
+ * it. Some converters glue MT940 continuation lines together without a separator
+ * and others join them with a space, so a phrase straddling a line break can
+ * differ from this text by whitespace alone: it is retried without whitespace
+ * before giving up.
+ */
+export function phraseOccursIn(
+  row: { original: { description: string; counterparty: string } },
+  phrases: string[],
+): boolean {
+  // Normalized as the matcher normalizes, so the answer is the matcher's.
+  const hay = phraseNeedle(`${row.original.description} ${row.original.counterparty}`);
+  const squeezed = hay.replace(/\s+/g, '');
+  return phrases.some((phrase) => {
+    const needle = phraseNeedle(phrase);
+    return !!needle && (hay.includes(needle) || squeezed.includes(needle.replace(/\s+/g, '')));
+  });
+}
+
 type RuleIdentity = Pick<ApartmentMapping, 'matchText' | 'additionalMatchTexts' | 'recognizedApartment'>;
 
 /**

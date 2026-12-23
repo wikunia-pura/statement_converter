@@ -328,6 +328,14 @@ export const APP_ERRORS = {
     pl: 'Tego zadania już nie ma — mogło zostać usunięte.',
     en: 'This task no longer exists — it may have been deleted.',
   },
+  conversionExpired: {
+    pl: 'Ta konwersja wygasła — skonwertuj plik ponownie.',
+    en: 'This conversion has expired — convert the file again.',
+  },
+  recognitionReportNoComment: {
+    pl: 'Napisz, co jest nie tak z rozpoznaniem.',
+    en: 'Say what is wrong with the recognition.',
+  },
   zadanieTitleRequired: {
     pl: 'Zadanie musi mieć tytuł.',
     en: 'The task needs a title.',

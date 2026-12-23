@@ -15879,7 +15879,9 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 .asy-meter.is-out { color: var(--warning); }
 
 /* The review screen's card */
-.review-card__ask { margin-left: auto; }
+.review-card__head-actions { margin-left: auto; display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.review-card__report { margin: 0 0 var(--s-3); }
+.review-card__report-status { margin: 0 0 var(--s-3); }
 .review-card__ask svg { color: var(--asy-neon-violet); }
 
 /* Administracja */

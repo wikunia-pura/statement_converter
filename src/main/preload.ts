@@ -361,6 +361,7 @@ const IPC_CHANNELS = {
   GET_SPOTKANIA_MAILINGI: 'kalendarz:get-mailingi',
   GET_ZADANIA: 'zadania:get',
   ADD_ZADANIE: 'zadania:add',
+  REPORT_RECOGNITION_PROBLEM: 'zadania:report-recognition',
   UPDATE_ZADANIE: 'zadania:update',
   PATCH_ZADANIE: 'zadania:patch',
   MOVE_ZADANIE: 'zadania:move',
@@ -1142,6 +1143,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.SET_SPOTKANIE_MATERIALY, id, status),
   getSpotkaniaMailingi: () => ipcRenderer.invoke(IPC_CHANNELS.GET_SPOTKANIA_MAILINGI),
   getZadania: () => ipcRenderer.invoke(IPC_CHANNELS.GET_ZADANIA),
+  reportRecognitionProblem: (request: import('../shared/recognition-report').RecognitionReportRequest) =>
+    ipcRenderer.invoke(IPC_CHANNELS.REPORT_RECOGNITION_PROBLEM, request),
   addZadanie: (input: import('../shared/types').ZadanieInput) =>
     ipcRenderer.invoke(IPC_CHANNELS.ADD_ZADANIE, input),
   updateZadanie: (id: number, input: import('../shared/types').ZadanieInput) =>

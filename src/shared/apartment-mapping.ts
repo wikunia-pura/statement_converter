@@ -291,12 +291,20 @@ export function formatApartmentMappingLine(mapping: ApartmentMapping): string {
   return `MAP: ${first ?? mapping.matchText} => ${apartments}${suffix}`;
 }
 
+/** What a `MAP:` line says, exactly as written — accounts that are not symbols included. */
+export interface MappingLineContent {
+  phrases: string[];
+  note: string;
+  recognizedApartment: string | undefined;
+  targets: ApartmentMappingTarget[];
+}
+
 /**
- * Read a `MAP:` line back into a rule, or null when the line is not one (or names
- * no usable apartment). `id` is left empty — the database layer assigns a stable
- * one when the address is saved.
+ * The raw content of a `MAP:` line, or null when it does not have the shape of one.
+ * Building the rule quietly drops an account that is not a symbol; the import check
+ * (apartment-mapping-import.ts) reads the line here to see it before it is lost.
  */
-export function parseApartmentMappingLine(line: string): ApartmentMapping | null {
+export function readMappingLine(line: string): MappingLineContent | null {
   const match = line.match(MAPPING_LINE);
   if (!match) return null;
 
@@ -329,8 +337,17 @@ export function parseApartmentMappingLine(line: string): ApartmentMapping | null
     targets[0] = { ...targets[0], kontoLokalu };
   }
 
-  return buildApartmentMapping(
-    { id: '', phrases: [match[1].trim(), ...morePhrases], note, recognizedApartment },
-    targets,
-  );
+  return { phrases: [match[1].trim(), ...morePhrases], note, recognizedApartment, targets };
+}
+
+/**
+ * Read a `MAP:` line back into a rule, or null when the line is not one (or names
+ * no usable apartment). `id` is left empty — the database layer assigns a stable
+ * one when the address is saved.
+ */
+export function parseApartmentMappingLine(line: string): ApartmentMapping | null {
+  const content = readMappingLine(line);
+  if (!content) return null;
+  const { phrases, note, recognizedApartment, targets } = content;
+  return buildApartmentMapping({ id: '', phrases, note, recognizedApartment }, targets);
 }

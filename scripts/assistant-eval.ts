@@ -347,6 +347,41 @@ const PYTANIA: Pytanie[] = [
     fakty: [['reguł'], ['konto lokalu'], ['wymagane', 'musisz podać', 'trzeba podać', 'konieczne']],
   },
   {
+    id: 'regula-zapisz-mimo-to',
+    kontekst: { widok: 'adresy' },
+    pytanie: 'Przy zapisie reguły lokalu wyskoczyło ostrzeżenie i przycisk zmienił się na „Zapisz mimo to”. O co chodzi?',
+    fakty: [
+      ['krótk', 'jednym znakiem', 'inny lokal', 'liczbę znaków', 'zero za dużo'],
+      ['drugi klik', 'kliknij „Zapisz mimo to”', 'zapisze', 'zapisuje'],
+    ],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'regula-autopay',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Chcę zapisać regułę lokalu na „AUTOPAY SPÓŁKA AKCYJNA”, ale aplikacja nie pozwala. Dlaczego?',
+    fakty: [['pośrednik', 'różne osoby', 'różnych osób'], ['nazwisk', 'numer lokalu']],
+    zakazane: ['nie wiem', 'zapisz mimo to'],
+  },
+  {
+    id: 'import-adresow-reguly-odrzucone',
+    kontekst: { widok: 'adresy' },
+    pytanie: 'Po imporcie adresów z pliku TXT dostałem komunikat, że reguły lokali jednej wspólnoty nie zostały wczytane. Czy straciłem jej reguły i co mam zrobić?',
+    fakty: [
+      ['dotychczasowe', 'nie straci', 'zostają', 'zostały bez zmian'],
+      ['numer wiersza', 'numery wierszy', 'wiersz'],
+      ['ponownie', 'jeszcze raz'],
+    ],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'konto-lokalu-szerokosc',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Wpisałem konto lokalu w przeglądzie, a pod polem jest ostrzeżenie i decyzja się nie zapisała. Co robić?',
+    fakty: [['liczbę znaków', 'zero za dużo', 'o jedno zero', 'znaków po prefiksie'], ['Konto jest poprawne']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'prowizje',
     kontekst: { widok: 'converter' },
     pytanie: 'Prowizje bankowe wpadają mi do przeglądu. Jak zrobić, żeby księgowały się same?',

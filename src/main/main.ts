@@ -98,7 +98,14 @@ import {
   onSessionLost,
   SESSION_EXPIRED_MESSAGE,
 } from './supabaseClient';
-import { formatApartmentMappingLine, parseApartmentMappingLine } from '../shared/apartment-mapping';
+import { formatApartmentMappingLine } from '../shared/apartment-mapping';
+import {
+  checkImportedMappings,
+  describeMappingImportDoubt,
+  describeMappingImportProblem,
+  isMappingLine,
+  type MappingImportLine,
+} from '../shared/apartment-mapping-import';
 import { extractPdfText } from '../shared/pdf-utils';
 import { sanitizeForFilename } from '../shared/outputPaths';
 import { extractAccountNumbersFromFile } from '../shared/account-extractor-node';
@@ -1272,19 +1279,20 @@ function setupIpcHandlers() {
       // One adres failing (e.g. account-number conflict) must not abort the rest
       // of the file — errors are collected and reported per adres.
       const errors: string[] = [];
+      // Imported, but worth a look (an account of an unusual width).
+      const warnings: string[] = [];
       let lastAdres: any = null;
       let accumulatedAltNames: string[] = [];
       let accumulatedSwrk: string[] = [];
       let accumulatedAccounts: string[] = [];
       let accumulatedBankId: number | null = null;
       let accumulatedBankSet = false;
-      let accumulatedMappings: import('../shared/types').ApartmentMapping[] = [];
+      let accumulatedMappingLines: MappingImportLine[] = [];
       let accumulatedAccountTypes: Record<string, number> = {};
       let accumulatedZgnId: number | null = null;
       let accumulatedBezZgn = false;
       // Only overwrite mappings/types/units when the file actually carries them,
       // so pre-MAP/TYP/ZGN exports don't wipe existing data on import.
-      let sawMappings = false;
       let sawAccountTypes = false;
       let sawZgn = false;
 
@@ -1295,10 +1303,21 @@ function setupIpcHandlers() {
             accumulatedSwrk.length > 0 ||
             accumulatedAccounts.length > 0 ||
             accumulatedBankSet ||
-            sawMappings ||
+            accumulatedMappingLines.length > 0 ||
             sawAccountTypes ||
             sawZgn)
         ) {
+          // The file's rules replace the stored ones, so a single bad line holds all
+          // of them back — skipping it would delete the rule it stands for.
+          const storedMappings = lastAdres.apartmentMappings ?? [];
+          const mappingCheck =
+            accumulatedMappingLines.length > 0 ? checkImportedMappings(accumulatedMappingLines, storedMappings) : null;
+          const importedMappings = mappingCheck?.mappings ?? undefined;
+          if (mappingCheck && mappingCheck.problems.length > 0) {
+            errors.push(
+              `${lastAdres.nazwa}: reguły lokali nie zostały wczytane (w aplikacji zostają dotychczasowe: ${storedMappings.length}). Popraw w pliku i zaimportuj ponownie — ${mappingCheck.problems.map(describeMappingImportProblem).join('; ')}`,
+            );
+          }
           try {
             await database.updateAdres(
               lastAdres.id,
@@ -1307,7 +1326,7 @@ function setupIpcHandlers() {
               accumulatedSwrk,
               accumulatedBankSet ? accumulatedBankId : undefined,
               accumulatedAccounts.length > 0 ? accumulatedAccounts : undefined,
-              sawMappings ? accumulatedMappings : undefined,
+              importedMappings,
               sawAccountTypes ? accumulatedAccountTypes : undefined,
               sawZgn ? accumulatedZgnId : undefined,
               sawZgn ? accumulatedBezZgn : undefined,
@@ -1316,7 +1335,10 @@ function setupIpcHandlers() {
             lastAdres.swrkIdentifiers = accumulatedSwrk;
             if (accumulatedAccounts.length > 0) lastAdres.accountNumbers = accumulatedAccounts;
             if (accumulatedBankSet) lastAdres.bankId = accumulatedBankId;
-            if (sawMappings) lastAdres.apartmentMappings = accumulatedMappings;
+            if (importedMappings) lastAdres.apartmentMappings = importedMappings;
+            for (const doubt of mappingCheck?.doubts ?? []) {
+              warnings.push(`${lastAdres.nazwa}: ${describeMappingImportDoubt(doubt)}`);
+            }
             if (sawAccountTypes) lastAdres.accountTypes = accumulatedAccountTypes;
             if (sawZgn) {
               lastAdres.zgnJednostkaId = accumulatedZgnId;
@@ -1328,7 +1350,16 @@ function setupIpcHandlers() {
         }
       };
 
-      for (const line of lines) {
+      for (const [index, line] of lines.entries()) {
+        // Check if it's a MAP: line (user-defined apartment-number rule). The
+        // format — one apartment or several, each with an optional account — lives
+        // next to its writer in shared/apartment-mapping.ts. Collected before the
+        // header check below, which would drop a rule whose phrase holds "---".
+        if (lastAdres && isMappingLine(line)) {
+          accumulatedMappingLines.push({ lineNumber: index + 1, text: line });
+          continue;
+        }
+
         // Skip header lines and empty lines
         if (line.trim().length === 0 || line.includes('Adresy') || line.includes('---')) {
           continue;
@@ -1376,20 +1407,6 @@ function setupIpcHandlers() {
           continue;
         }
 
-        // Check if it's a MAP: line (user-defined apartment-number rule). The
-        // format — one apartment or several, each with an optional account — lives
-        // next to its writer in shared/apartment-mapping.ts.
-        if (/^\s*MAP:/.test(line) && lastAdres) {
-          const mapping = parseApartmentMappingLine(line);
-          // Only a readable rule counts as "this file carries rules" — otherwise a
-          // garbled line would make the import wipe the address's existing rules.
-          if (mapping) {
-            sawMappings = true;
-            accumulatedMappings.push(mapping);
-          }
-          continue;
-        }
-
         // Check if it's a ZGN: <unit name> | <email> line (Mailing recipient);
         // `ZGN: -` marks a community that has no unit.
         const zgnMatch = line.match(/^\s*ZGN:\s*([^|]+?)(?:\s*\|\s*(.+))?$/);
@@ -1426,7 +1443,7 @@ function setupIpcHandlers() {
           !nazwa.startsWith('SWRK:') &&
           !nazwa.startsWith('ACCT:') &&
           !nazwa.startsWith('BANK:') &&
-          !nazwa.startsWith('MAP:') &&
+          !isMappingLine(nazwa) &&
           !nazwa.startsWith('ZGN:')
         ) {
           // Finalize previous adres with accumulated alt names + SWRK + accounts + bank + mappings
@@ -1436,11 +1453,10 @@ function setupIpcHandlers() {
           accumulatedAccounts = [];
           accumulatedBankId = null;
           accumulatedBankSet = false;
-          accumulatedMappings = [];
+          accumulatedMappingLines = [];
           accumulatedAccountTypes = {};
           accumulatedZgnId = null;
           accumulatedBezZgn = false;
-          sawMappings = false;
           sawAccountTypes = false;
           sawZgn = false;
 
@@ -1463,7 +1479,7 @@ function setupIpcHandlers() {
       if (errors.length > 0) {
         log.warn(`[IMPORT] Adresy import finished with ${errors.length} error(s): ${errors.join('; ')}`);
       }
-      return { success: true, count, errors };
+      return { success: true, count, errors, warnings };
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       return { success: false, error: errorMessage };

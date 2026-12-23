@@ -22,6 +22,9 @@ import TagInput from '../TagInput';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { ipcErrorMessage } from '../../ipcError';
 import { foldText } from '../../../shared/text';
+import { RuleWarning, ruleWarnings, ruleWarningsKey } from '../../../shared/rule-quality';
+import { paymentIntermediary } from '../../../shared/rule-phrase';
+import RuleWarningsCallout from '../RuleWarnings';
 
 const newMappingId = () =>
   (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
@@ -34,6 +37,8 @@ interface ApartmentMappingFormModalProps {
   editing: ApartmentMapping | null;
   /** Existing mappings — used to block a phrase another rule already answers. */
   existing: ApartmentMapping[];
+  /** The community the rules belong to, so a phrase that is only its address is noticed. */
+  communityName?: string;
   isSaving: boolean;
   onSubmit: (entry: ApartmentMapping) => void;
   onCancel: () => void;
@@ -47,6 +52,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
   language,
   editing,
   existing,
+  communityName,
   isSaving,
   onSubmit,
   onCancel,
@@ -60,12 +66,24 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
   const [recognized, setRecognized] = useState(editing?.recognizedApartment || '');
   const [note, setNote] = useState(editing?.note || '');
   const [error, setError] = useState<string | null>(null);
+  /** Warnings shown on the first click; the same warnings again on the next click save. */
+  const [warnings, setWarnings] = useState<RuleWarning[]>([]);
+  /** Any change to the rule makes the user look at its warnings afresh. */
+  const touched = () => {
+    if (error) setError(null);
+    if (warnings.length) setWarnings([]);
+  };
 
   const handleSubmit = () => {
     // The phrase list commits a typed-in phrase when the field loses focus, which
     // happens before this click, so `phrases` already holds it.
     if (phrases.every(phrase => !phrase.trim())) {
       setError(t.fillAllFields);
+      return;
+    }
+    const intermediary = phrases.map(paymentIntermediary).find(Boolean);
+    if (intermediary) {
+      setError(t.ruleIntermediary.replace('{name}', intermediary));
       return;
     }
     const recognizedApartment = normalizeRecognizedApartment(recognized);
@@ -85,6 +103,16 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
     const targetsError = validateApartmentTargets(targets, language);
     if (targetsError) {
       setError(targetsError);
+      return;
+    }
+    const found = ruleWarnings(
+      existing,
+      { phrases, recognizedApartment, targets: apartmentTargetsFromDrafts(targets) },
+      editing?.id,
+      { communityName },
+    );
+    if (found.length && ruleWarningsKey(found) !== ruleWarningsKey(warnings)) {
+      setWarnings(found);
       return;
     }
     const mapping = buildApartmentMapping(
@@ -113,7 +141,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
               <TagInput
                 id="apt-rule-match"
                 values={phrases}
-                onChange={(next) => { setPhrases(next); if (error) setError(null); }}
+                onChange={(next) => { setPhrases(next); touched(); }}
                 placeholder={t.apartmentMappingMatchTextPlaceholder}
                 addLabel={t.add}
                 removeLabel={t.remove}
@@ -128,7 +156,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
                 id="apt-rule-recognized"
                 type="text"
                 value={recognized}
-                onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setRecognized(e.target.value); if (error) setError(null); }}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setRecognized(e.target.value); touched(); }}
                 placeholder={t.apartmentMappingRecognizedPlaceholder}
               />
             </FormField>
@@ -146,7 +174,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
             <ApartmentTargetsEditor
               language={language}
               drafts={targets}
-              onChange={(next) => { setTargets(next); if (error) setError(null); }}
+              onChange={(next) => { setTargets(next); touched(); }}
               accountPlaceholder={t.apartmentMappingAccountPlaceholder}
             />
             <div className="form-field__hint">{t.apartmentMappingApartmentsHint}</div>
@@ -158,13 +186,20 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
               <div className="callout__body">{error}</div>
             </div>
           )}
+          {!error && (
+            <RuleWarningsCallout
+              language={language}
+              warnings={warnings}
+              onReplacePhrase={(from, to) => { setPhrases(phrases.map((phrase) => (phrase === from ? to : phrase))); touched(); }}
+            />
+          )}
         </div>
         <ModalFooter
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}
           onSubmit={handleSubmit}
-          submitLabel={editing ? t.save : t.addApartmentMapping}
+          submitLabel={warnings.length ? t.ruleWarnSaveAnyway : editing ? t.save : t.addApartmentMapping}
           submitIcon={editing ? 'save' : 'plus'}
           submitDisabled={apartmentTargetsFromDrafts(targets).length === 0}
           submitTitle={t.fillAllFields}
@@ -178,6 +213,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
 interface ApartmentMappingsEditorProps {
   language: Language;
   mappings: ApartmentMapping[];
+  communityName?: string;
   /** Takes the whole new list — saved at once by the rules modal, kept until "Zapisz" by the address form. */
   onChange: (next: ApartmentMapping[]) => boolean | Promise<boolean>;
   isSaving?: boolean;
@@ -194,6 +230,7 @@ interface ApartmentMappingsEditorProps {
 export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = ({
   language,
   mappings,
+  communityName,
   onChange,
   isSaving = false,
   error,
@@ -351,6 +388,7 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
         createPortal(
           <ApartmentMappingFormModal
             language={language}
+            communityName={communityName}
             editing={formState.editing}
             existing={mappings}
             isSaving={isSaving}
@@ -418,6 +456,7 @@ export const ApartmentMappingsModal: React.FC<ApartmentMappingsModalProps> = ({
           <ApartmentMappingsEditor
             language={language}
             mappings={mappings}
+            communityName={adres.nazwa}
             onChange={persist}
             isSaving={isSaving}
             error={error}

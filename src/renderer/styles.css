@@ -15432,6 +15432,11 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 /* A view's dialog goes over the assistant, not under it. */
 .app:has(.modal-overlay) .asy-fab,
 .app:has(.modal-overlay) .asy-panel { z-index: 990; }
+/* Except the review screen: opened from Księgowania it lives inside the
+   conversion dialog, and its "Zapytaj Pana Funky" must open the panel over it.
+   A notice (1060) or the archive download (1050) still goes over the assistant. */
+.app:has(.review-screen) .asy-fab,
+.app:has(.review-screen) .asy-panel { z-index: 1010; }
 
 /* --- The panel ----------------------------------------------------------- */
 

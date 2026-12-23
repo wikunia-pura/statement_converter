@@ -88,6 +88,17 @@ Wpłata trafia na konto lokalu albo do pozostałych przychodów. Możliwości:
 - **Powiąż lokal** — zapisuje regułę lokalu z tej wpłaty, żeby kolejne rozpoznały się same.`,
     },
     {
+      id: 'reguly-pewne',
+      tytul: 'Reguły pewne, „Akceptuj wszystkie z reguł” i pytanie „Na pewno inaczej?”',
+      tresc: `
+Wpłata dopasowana regułą lokalu z jednym lokalem normalnie czeka na Twoje „Akceptuj”. Cztery rzeczy ograniczają ten ręczny klik:
+- **Akceptuj wszystkie z reguł** — przycisk przy wpłatach; po potwierdzeniu (z liczbą wpłat) akceptuje naraz wszystkie wpłaty, których **jedynym** powodem przeglądu jest trafienie reguły z jednym lokalem. Wpłaty z kilkoma lokalami do wyboru, z ucięciem pola, bez konta, bez lokalu albo wstrzymane zostają do Twojej decyzji. Każda taka akceptacja liczy się jako potwierdzenie reguły.
+- **Reguła pewna** — przy wpłacie z reguły jest przycisk „Oznacz regułę jako pewną” (z potwierdzeniem, które pokazuje frazę, lokal i historię). Gdy reguła została potwierdzona w co najmniej 3 różnych miesiącach wyciągów i ani razu nie wybrano czegoś innego, aplikacja sama to podpowiada pod wpłatą. Od tej chwili wpłaty z tej reguły księgują się bez akceptacji. Pewność można też nadać i cofnąć w Adresach (Reguły lokali). Reguła pewna **nie** omija innych powodów wstrzymania (ucięte pole, brak konta lokalu, wstrzymanie do przeglądu) — te nadal kierują wpłatę do akceptacji.
+- **Zatwierdzone automatycznie z reguł pewnych** — zwinięta sekcja na ekranie przeglądu z listą takich wpłat (płatnik, kwota, fraza → lokal). Przy każdej jest „Wróć do akceptacji”, które cofa ją do ręcznej decyzji. Lista trafia też do pliku podglądu (-podglad), a po konwersji pojawia się krótka informacja z liczbą takich wpłat. Przy konwersji bez nadzoru (automatyczne zatwierdzanie) wpłaty nie są liczone jako potwierdzenie reguł.
+- **„Na pewno inaczej niż reguła?”** — gdy przy wpłacie z reguły, która się dotąd sprawdzała (potwierdzona w co najmniej 3 miesiącach albo pewna), wybierzesz inny lokal lub konto, odrzucisz ją albo oznaczysz jako do wyjaśnienia, aplikacja przed zakończeniem przeglądu pyta jednorazowo o wszystkie takie wpłaty. „Wróć do poprawy” wraca do ekranu; jeśli płatnik naprawdę zmienił lokal, popraw regułę przyciskiem „Edytuj powiązanie”.
+Liczniki potwierdzeń reguł wymagają jednorazowego zapisu w bazie przez administratora; bez niego wszystko działa, tylko podpowiedzi o pewności i pytania „Na pewno inaczej?” nie mają skąd brać historii.`,
+    },
+    {
       id: 'wybierz-lokal',
       tytul: 'Ramka „Wybierz lokal” (reguła z kilkoma lokalami)',
       tresc: `

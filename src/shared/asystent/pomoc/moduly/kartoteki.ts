@@ -49,7 +49,8 @@ Reguła rozpoznaje płatnika po **frazie** z opisu przelewu (najczęściej nazwi
 - **Konto lokalu (opcjonalnie)** — własne konto zamiast prefiks + numer. Dla lokalu z literą (17A) jest wymagane.
 - **Rozpoznany lokal (opcjonalnie)** — reguła zadziała tylko wtedy, gdy z przelewu odczytano właśnie ten numer (przydatne przy polu uciętym przez bank: odczytano 4, a lokal to 43).
 - Kolejność ważności: Twój ręczny wpis w przeglądzie > konto z reguły > konto domyślne. Zmiana reguły działa od najbliższej konwersji.
-- Lista reguł ma wyszukiwarkę (fraza, numer lokalu, rozpoznany lokal).`,
+- Lista reguł ma wyszukiwarkę (fraza, numer lokalu, rozpoznany lokal).
+- **Reguła pewna** — przełącznik „Oznacz jako pewną” na liście reguł (znaczek „Pewna”, „Cofnij pewność” cofa). Wpłaty z takiej reguły nie idą do Przeglądu transakcji, tylko księgują się same; trafiają na listę „Zatwierdzone automatycznie z reguł pewnych”. Pewną może być tylko reguła z jednym lokalem (lokal z literą wymaga konta lokalu); zmiana frazy, lokalu albo konta odbiera pewność. Przy regule widać też, w ilu miesiącach wyciągów została potwierdzona, a ile razy wybrano coś innego. Szczegóły działania w Przeglądzie: moduł „Przegląd transakcji”, sekcja o regułach pewnych.`,
     },
     {
       id: 'zarzad',

@@ -347,6 +347,13 @@ const PYTANIA: Pytanie[] = [
     fakty: [['reguł'], ['konto lokalu'], ['wymagane', 'musisz podać', 'trzeba podać', 'konieczne']],
   },
   {
+    id: 'regula-pewna',
+    kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
+    pytanie: 'Co miesiąc ręcznie akceptuję te same wpłaty z reguł lokali. Jak to ograniczyć?',
+    fakty: [['reguła pewna', 'regułę jako pewną', 'reguły pewne', 'reguła jest pewna'], ['akceptuj wszystkie z reguł']],
+    zakazane: ['wyłącz przegląd', 'pomiń przegląd'],
+  },
+  {
     id: 'prowizje',
     kontekst: { widok: 'converter' },
     pytanie: 'Prowizje bankowe wpadają mi do przeglądu. Jak zrobić, żeby księgowały się same?',

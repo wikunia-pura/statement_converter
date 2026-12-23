@@ -200,7 +200,8 @@ import { ZADANIE_ATTACHMENT_MAX_BYTES, ZADANIE_STORAGE_KEY, isValidDayKey } from
 import { NOTIFICATION_DEFS } from '../shared/notifications';
 import type { NotificationId, NotificationPrefs } from '../shared/notifications';
 import { normalizeAccount } from '../shared/account-extractor';
-import { sanitizeApartmentMappings } from '../shared/apartment-mapping';
+import { canBeCertain, certaintyFor, sanitizeApartmentMappings, withStoredTrust } from '../shared/apartment-mapping';
+import type { RuleEvent } from '../shared/rule-trust';
 import { DEFAULT_AI_MODEL, resolveAiModel } from '../shared/ai-models';
 import { EDeklaracjeSrodowisko, EDeklaracjeWysylka, normalizeSrodowisko } from '../shared/e-deklaracje';
 import { WysylkaRozstrzygniecie, czekaNaUpo, niepewnaOtwarta } from '../shared/e-deklaracje';
@@ -1655,7 +1656,10 @@ class DatabaseService {
       patch.account_types = await this.sanitizeAccountTypes(accountTypes, accounts);
     }
     if (apartmentMappings !== undefined) {
-      patch.apartment_mappings = this.sanitizeApartmentMappings(apartmentMappings);
+      // The caller's list may be minutes old: the trust of each rule (its mark of
+      // certainty and its counts) is taken from what is stored now, not from it.
+      const stored = (await this.getAdresById(id))?.apartmentMappings ?? [];
+      patch.apartment_mappings = this.sanitizeApartmentMappings(withStoredTrust(apartmentMappings, stored));
     }
     const { error } = await getSupabase().from('adresy').update(patch).eq('id', id);
     if ((error as { code?: string } | null)?.code === '23505') throw new AppError('adresTaken');
@@ -1673,6 +1677,54 @@ class DatabaseService {
     const { error } = await getSupabase().from('adresy').delete().gt('id', 0);
     if (error) throw new Error(`deleteAllAdresy: ${error.message}`);
     this.invalidateCache('adresy');
+  }
+
+  /**
+   * Marks one of an address's rules certain (or takes the mark back), leaving the
+   * rest of the address and the other rules as they are. Reads the address afresh —
+   * the caller's copy may be stale — and returns what it stored: the rule as it is
+   * now, or null when the rule is gone or cannot be certain (several apartments,
+   * a lettered one without its account).
+   */
+  async setRuleCertain(adresId: number, ruleId: string, certain: boolean, by?: string): Promise<ApartmentMapping | null> {
+    const adres = await this.getAdresById(adresId);
+    const rules = adres?.apartmentMappings ?? [];
+    const rule = rules.find(r => r.id === ruleId);
+    if (!rule) return null;
+    if (certain && !canBeCertain(rule)) return null;
+    const { certain: _dropped, ...rest } = rule;
+    const next: ApartmentMapping = certain ? { ...rest, certain: certaintyFor(rule, by) } : rest;
+    const stored = this.sanitizeApartmentMappings(rules.map(r => (r.id === ruleId ? next : r)));
+    const { error } = await getSupabase().from('adresy').update({ apartment_mappings: stored }).eq('id', adresId);
+    if (error) throw new Error(`setRuleCertain: ${error.message}`);
+    this.invalidateCache('adresy');
+    return stored.find(r => r.id === ruleId) ?? null;
+  }
+
+  /**
+   * Hands the user's answers on rule hits to the database function that keeps each
+   * rule's record (supabase/reguly-lokali-licznik.sql): one call per address, the
+   * merge atomic under the address row's lock so two people converting at once
+   * cannot overwrite each other's counts. Throws when the function is missing or the
+   * call fails — the caller treats that as a note, never as a failed conversion.
+   */
+  async recordRuleEvents(events: RuleEvent[]): Promise<void> {
+    const byAdres = new Map<number, RuleEvent[]>();
+    for (const e of events) byAdres.set(e.adresId, [...(byAdres.get(e.adresId) ?? []), e]);
+    for (const [adresId, list] of byAdres) {
+      const { error } = await getSupabase().rpc('reguly_lokali_zdarzenia', {
+        p_adres_id: adresId,
+        p_zdarzenia: list.map(e => ({
+          rule_id: e.ruleId,
+          fp: e.fingerprint,
+          month: e.month,
+          confirmed: e.confirmed,
+          deviated: e.deviated,
+        })),
+      });
+      if (error) throw new Error(`recordRuleEvents: ${error.message}`);
+    }
+    if (byAdres.size > 0) this.invalidateCache('adresy');
   }
 
   async getAdresById(id: number): Promise<Adres | undefined> {

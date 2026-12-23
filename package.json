@@ -25,7 +25,8 @@
     "eval:lokal-cases": "tsx scripts/lokal-litera-eval.ts --cases-only",
     "cit:eval": "tsx scripts/cit-ai-eval.ts",
     "assistant:eval": "tsx scripts/assistant-eval.ts",
-    "assistant:feedback": "tsx scripts/assistant-feedback.ts"
+    "assistant:feedback": "tsx scripts/assistant-feedback.ts",
+    "rules:seed": "tsx scripts/seed-rule-counters.ts"
   },
   "build": {
     "appId": "com.filefunky.app",

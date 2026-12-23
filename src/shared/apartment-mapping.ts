@@ -18,8 +18,13 @@
  * `additionalMatchTexts` — and read the same way, through `mappingPhrases`.
  */
 
-import { ApartmentMapping, ApartmentMappingTarget } from './types';
-import { isAccountSymbol } from './apartment-account';
+import {
+  ApartmentMapping,
+  ApartmentMappingCertainty,
+  ApartmentMappingStats,
+  ApartmentMappingTarget,
+} from './types';
+import { isAccountSymbol, needsExplicitAccount } from './apartment-account';
 
 /** Case-insensitive identity of an apartment number, for dedupe. */
 const key = (apartmentNumber: string): string => apartmentNumber.trim().toUpperCase();
@@ -116,7 +121,9 @@ export function conflictingRule(
  * carrying only account symbols that really are symbols (a bare "17A" in that
  * field would name the apartment while claiming to be its account).
  */
-export function mappingTargets(mapping: ApartmentMapping): ApartmentMappingTarget[] {
+export function mappingTargets(
+  mapping: Pick<ApartmentMapping, 'apartmentNumber' | 'kontoLokalu' | 'additionalApartments'>,
+): ApartmentMappingTarget[] {
   const raw: ApartmentMappingTarget[] = [
     { apartmentNumber: mapping.apartmentNumber, kontoLokalu: mapping.kontoLokalu },
     ...(mapping.additionalApartments ?? []),
@@ -147,6 +154,198 @@ export function hasApartmentChoice(mapping: ApartmentMapping): boolean {
   return mappingTargets(mapping).length > 1;
 }
 
+// ── Trust: a rule the user vouched for ─────────────────────────────────────
+
+/**
+ * How many different statement months a rule has to be confirmed in, without a
+ * single overruling, before the app proposes to mark it certain — and from which
+ * on it asks "are you sure?" before the user answers differently. Months, not
+ * rows: six payments in one file are one confirmation, and converting the same
+ * month twice does not count twice.
+ */
+export const RULE_TRUST_MONTHS = 3;
+
+/** How many confirmed months a rule's record keeps — the newest; far more than the threshold. */
+const MAX_STATS_MONTHS = 24;
+
+/** 53-bit string hash (cyrb53) as hex — deterministic and plenty for telling two rules apart. */
+function hashText(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, '0');
+}
+
+/**
+ * What a rule answers, as one short string: its phrases (as the matcher reads them,
+ * order aside), the reading it corrects, and the apartments it books with their
+ * accounts. Everything that changes the answer changes it; the note and the id do
+ * not. A mark of certainty and a record of confirmations are valid only for the
+ * fingerprint they were made for.
+ */
+export function ruleFingerprint(
+  mapping: Pick<
+    ApartmentMapping,
+    'matchText' | 'additionalMatchTexts' | 'recognizedApartment' | 'apartmentNumber' | 'kontoLokalu' | 'additionalApartments'
+  >,
+): string {
+  const phrases = mappingPhrases(mapping).map(phraseNeedle).sort();
+  const reading = normalizeRecognizedApartment(mapping.recognizedApartment) ?? '';
+  const targets = mappingTargets(mapping)
+    .map((target) => `${key(target.apartmentNumber)}=${(target.kontoLokalu ?? '').trim()}`)
+    .sort();
+  return hashText(JSON.stringify([phrases, reading, targets]));
+}
+
+/**
+ * True when the rule is clear enough to be vouched for: it names exactly one
+ * apartment (a rule with several leaves the choice to the user, whatever they
+ * think of the phrase), and that apartment's account is settled — a lettered
+ * apartment without a stated account still needs the user's answer.
+ */
+export function canBeCertain(mapping: ApartmentMapping): boolean {
+  const targets = mappingTargets(mapping);
+  if (targets.length !== 1) return false;
+  return !needsExplicitAccount(targets[0].apartmentNumber, targets[0].kontoLokalu, '');
+}
+
+/** True when the rule carries a mark of certainty that still belongs to it. */
+export function isRuleCertain(mapping: ApartmentMapping): boolean {
+  return (
+    !!mapping.certain &&
+    mapping.certain.fingerprint === ruleFingerprint(mapping) &&
+    canBeCertain(mapping)
+  );
+}
+
+/** The mark of certainty to store for a rule as it is now. */
+export function certaintyFor(mapping: ApartmentMapping, by?: string, now: Date = new Date()): ApartmentMappingCertainty {
+  const who = (by ?? '').trim();
+  return { fingerprint: ruleFingerprint(mapping), at: now.toISOString(), ...(who ? { by: who } : {}) };
+}
+
+/**
+ * How often the rule was confirmed (different statement months) and overruled
+ * since it last changed. A record made for another fingerprint counts as nothing.
+ */
+export function ruleTrustStats(mapping: ApartmentMapping): { confirmed: number; deviated: number } {
+  const stats = mapping.stats;
+  if (!stats || stats.fingerprint !== ruleFingerprint(mapping)) return { confirmed: 0, deviated: 0 };
+  return { confirmed: stats.months.length, deviated: stats.deviated };
+}
+
+/**
+ * True when the app should offer to mark the rule certain: single apartment, not
+ * yet certain, confirmed in enough months and never overruled since it last
+ * changed.
+ */
+export function shouldSuggestCertain(mapping: ApartmentMapping): boolean {
+  if (!canBeCertain(mapping) || isRuleCertain(mapping)) return false;
+  const { confirmed, deviated } = ruleTrustStats(mapping);
+  return confirmed >= RULE_TRUST_MONTHS && deviated === 0;
+}
+
+/**
+ * True when answering against the rule deserves a "sure?": the rule is certain, or
+ * it was confirmed in enough months to have earned the user's trust. Asked
+ * whatever the overrulings so far — a rule that was overruled once is no less a
+ * rule the user relied on.
+ */
+export function shouldAskBeforeDeviating(mapping: ApartmentMapping): boolean {
+  return isRuleCertain(mapping) || ruleTrustStats(mapping).confirmed >= RULE_TRUST_MONTHS;
+}
+
+/** A mark of certainty as storage may hand it over — or null when it is not one. */
+function cleanCertainty(raw: ApartmentMappingCertainty | null | undefined): ApartmentMappingCertainty | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const fingerprint = typeof raw.fingerprint === 'string' ? raw.fingerprint.trim() : '';
+  const at = typeof raw.at === 'string' ? raw.at.trim() : '';
+  if (!fingerprint || !at) return null;
+  const by = typeof raw.by === 'string' ? raw.by.trim() : '';
+  return { fingerprint, at, ...(by ? { by } : {}) };
+}
+
+/** A confirmation record as storage may hand it over: valid months only, each once, oldest first, capped. */
+function cleanStats(raw: ApartmentMappingStats | null | undefined): ApartmentMappingStats | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const fingerprint = typeof raw.fingerprint === 'string' ? raw.fingerprint.trim() : '';
+  if (!fingerprint) return null;
+  const months = Array.from(
+    new Set((Array.isArray(raw.months) ? raw.months : []).filter((m): m is string => typeof m === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(m))),
+  )
+    .sort()
+    .slice(-MAX_STATS_MONTHS);
+  const deviated = Number.isFinite(raw.deviated) ? Math.max(0, Math.floor(raw.deviated)) : 0;
+  if (months.length === 0 && deviated === 0) return null;
+  return { fingerprint, months, deviated };
+}
+
+/**
+ * Carry the trust of the rules already stored over to rules that were read from a
+ * file. The address-book TXT holds no mark of certainty (a file must not be able
+ * to vouch for a rule), but a rule in it that is the same rule — same phrases,
+ * reading, apartments and accounts — as one the user already vouched for is not a
+ * new rule, and replacing it must not take the mark or the counts away.
+ */
+export function inheritRuleTrust(
+  incoming: ReadonlyArray<ApartmentMapping>,
+  existing: ReadonlyArray<ApartmentMapping>,
+): ApartmentMapping[] {
+  const byFingerprint = new Map<string, ApartmentMapping>();
+  for (const rule of existing) byFingerprint.set(ruleFingerprint(rule), rule);
+  return incoming.map((rule) => {
+    const same = byFingerprint.get(ruleFingerprint(rule));
+    if (!same) return rule;
+    return buildApartmentMapping(
+      {
+        id: rule.id,
+        phrases: mappingPhrases(rule),
+        note: rule.note,
+        recognizedApartment: rule.recognizedApartment,
+        certain: same.certain,
+        stats: same.stats,
+      },
+      mappingTargets(rule),
+    ) ?? rule;
+  });
+}
+
+/**
+ * The rules an editor hands back, with their trust taken from what is stored — never
+ * from the editor's own copy. An editor holds the list it loaded when it opened, and
+ * a colleague may have un-marked a rule or finished a conversion (new confirmations)
+ * since; writing the whole list back must not undo that. The mark and the counts
+ * are written only by `setRuleCertain` and the database function, so the copy that
+ * arrives is read for the rules themselves and its `certain` / `stats` are ignored:
+ * a rule keeps the trust of the stored rule with the same fingerprint, and a rule
+ * with no such twin (new, or edited into a different rule) starts with none.
+ */
+export function withStoredTrust(
+  incoming: ReadonlyArray<ApartmentMapping>,
+  stored: ReadonlyArray<ApartmentMapping>,
+): ApartmentMapping[] {
+  const byFingerprint = new Map<string, ApartmentMapping>();
+  for (const rule of stored) {
+    const fingerprint = ruleFingerprint(rule);
+    if (!byFingerprint.has(fingerprint)) byFingerprint.set(fingerprint, rule);
+  }
+  return incoming.map((rule) => {
+    const { certain: _certain, stats: _stats, ...rest } = rule;
+    const same = byFingerprint.get(ruleFingerprint(rule));
+    return {
+      ...rest,
+      ...(same?.certain ? { certain: same.certain } : {}),
+      ...(same?.stats ? { stats: same.stats } : {}),
+    };
+  });
+}
+
 /**
  * Assemble a storable rule from its phrases and a list of apartments, or null
  * when there is no phrase or no usable apartment (then there is no rule to save).
@@ -159,15 +358,21 @@ export function hasApartmentChoice(mapping: ApartmentMapping): boolean {
  * usable number.
  */
 export function buildApartmentMapping(
-  base: { id: string; phrases: ReadonlyArray<string>; note?: string; recognizedApartment?: string | null },
+  base: {
+    id: string;
+    phrases: ReadonlyArray<string>;
+    note?: string;
+    recognizedApartment?: string | null;
+    /** Passed through when it still belongs to the rule built here (see `ruleFingerprint`). */
+    certain?: ApartmentMappingCertainty | null;
+    stats?: ApartmentMappingStats | null;
+  },
   targets: ApartmentMappingTarget[],
 ): ApartmentMapping | null {
   const [matchText, ...morePhrases] = cleanPhrases(base.phrases);
   if (!matchText) return null;
 
   const cleaned = mappingTargets({
-    id: base.id,
-    matchText,
     apartmentNumber: targets[0]?.apartmentNumber ?? '',
     kontoLokalu: targets[0]?.kontoLokalu,
     additionalApartments: targets.slice(1),
@@ -177,7 +382,7 @@ export function buildApartmentMapping(
 
   const note = (base.note ?? '').trim();
   const recognizedApartment = normalizeRecognizedApartment(base.recognizedApartment);
-  return {
+  const rule: ApartmentMapping = {
     id: base.id,
     matchText,
     ...(morePhrases.length > 0 ? { additionalMatchTexts: morePhrases } : {}),
@@ -187,6 +392,17 @@ export function buildApartmentMapping(
     ...(extras.length > 0 ? { additionalApartments: extras } : {}),
     ...(note ? { note } : {}),
   };
+
+  // Trust follows the rule only while the rule is still what it was vouched for
+  // as: a mark or a count made for other phrases or another apartment is dropped
+  // here, so no save path — the editors, the review form, an import — can keep
+  // it alive by passing it through.
+  const fingerprint = ruleFingerprint(rule);
+  const certain = cleanCertainty(base.certain);
+  if (certain && certain.fingerprint === fingerprint && canBeCertain(rule)) rule.certain = certain;
+  const stats = cleanStats(base.stats);
+  if (stats && stats.fingerprint === fingerprint) rule.stats = stats;
+  return rule;
 }
 
 /**
@@ -209,6 +425,8 @@ export function sanitizeApartmentMappings(raw: ReadonlyArray<ApartmentMapping> |
       id: m.id || `${Date.now()}-${out.length}`,
       note: m.note,
       recognizedApartment: m.recognizedApartment,
+      certain: m.certain,
+      stats: m.stats,
     };
     const built = buildApartmentMapping(
       {

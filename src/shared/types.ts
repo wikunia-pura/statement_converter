@@ -134,6 +134,49 @@ export interface ApartmentMapping {
   additionalApartments?: ApartmentMappingTarget[];
   /** Optional human-readable note. */
   note?: string;
+  /**
+   * The user vouched for this rule: a payment it matches is booked without the
+   * acceptance screen. Bound to the rule's fingerprint (`ruleFingerprint` in
+   * shared/apartment-mapping.ts) — a change to a phrase, the apartment or the
+   * account makes it stop counting, wherever the change was made, so a rule that
+   * was edited has to be vouched for again. Read through `isRuleCertain`, never
+   * directly. Only a single-apartment rule can carry it.
+   */
+  certain?: ApartmentMappingCertainty;
+  /**
+   * How often the user confirmed this rule on the acceptance screen, for the
+   * "mark as certain" proposal and the "are you sure?" question. Written by the
+   * `reguly_lokali_zdarzenia` database function (supabase/reguly-lokali-licznik.sql),
+   * never by the editors, which only pass it through. Bound to the fingerprint the
+   * same way as `certain`.
+   */
+  stats?: ApartmentMappingStats;
+}
+
+/** Which rule decided a transaction: the address it belongs to and its id there (ids are only unique per address). */
+export interface MatchedRuleRef {
+  adresId: number;
+  ruleId: string;
+}
+
+/** The mark of a rule the user vouched for — see ApartmentMapping.certain. */
+export interface ApartmentMappingCertainty {
+  /** The rule's fingerprint when it was marked; the mark counts only while it still matches. */
+  fingerprint: string;
+  /** When it was marked, ISO timestamp. */
+  at: string;
+  /** Who marked it, when the app knew. */
+  by?: string;
+}
+
+/** The confirmation record of a rule — see ApartmentMapping.stats. */
+export interface ApartmentMappingStats {
+  /** The rule's fingerprint these numbers were counted for; other fingerprint = stale, counts as nothing. */
+  fingerprint: string;
+  /** Statement months (YYYY-MM) in which the rule was confirmed on the acceptance screen, each once, oldest first. */
+  months: string[];
+  /** How many times the user overruled the rule since it last changed. */
+  deviated: number;
 }
 
 /** One apartment an ApartmentMapping may point at, with its optional account. */
@@ -336,6 +379,8 @@ export interface TransactionForReview {
     reasoning?: string;
     /** True when the apartment number came from a user-defined ApartmentMapping rule. */
     matchedByManualMapping?: boolean;
+    /** The rule that decided the row, when `matchedByManualMapping` — what "mark as certain" and the confirmation counts attach to. */
+    matchedRule?: MatchedRuleRef;
     /** Explicit account symbol from the matching rule's "konto lokalu", when set. */
     accountOverride?: string | null;
     /**
@@ -358,6 +403,13 @@ export interface TransactionForReview {
      */
     recognizedApartment?: string | null;
   };
+  /**
+   * True when being a hit of a single-apartment rule is the ONLY thing keeping this
+   * row in acceptance (no hold, no cut field, no undecided account, nothing below
+   * auto-approved). Such a row can be accepted in one go ("Akceptuj wszystkie z
+   * reguł"), and it is the kind a rule marked certain books on its own.
+   */
+  ruleHitOnly?: boolean;
   // For expenses
   matchedContractor?: {
     contractorName: string | null;
@@ -459,6 +511,12 @@ export interface ConversionReviewData {
   apartmentPrefix?: string;
   /** Statement lines the parser could not read; the user must acknowledge them. */
   droppedLines?: DroppedStatementLine[];
+  /**
+   * Rows a rule marked certain booked on its own — they are NOT in `transactions`
+   * and need no decision. The review screen lists them in a collapsed section so
+   * the user can see what was let through and send any row back to acceptance.
+   */
+  autoRuleRows?: TransactionForReview[];
 }
 
 export interface ConversionHistory {
@@ -3098,6 +3156,12 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * only ones a restore or a settings import writes. A secret, a path or anything
  * tied to one computer must never be added there.
  *
+ * Data that lives INSIDE an existing row needs no section of its own: rule
+ * trust (`ApartmentMapping.certain` / `.stats`) is part of the rule's JSON in
+ * `adresy.apartment_mappings`, so it goes out with the address in the backup and
+ * comes back with it (the restore writes the rules as they are; the fingerprint
+ * binding keeps a stale mark from counting).
+ *
  * Out of scope on purpose: `app_config` and `restore_staging` (infrastructure,
  * not user data — the second only carries a restore's rows to
  * `restore_apply`, which empties it), the
@@ -3463,6 +3527,7 @@ export const IPC_CHANNELS = {
   GET_ADRESY: 'db:get-adresy',
   ADD_ADRES: 'db:add-adres',
   UPDATE_ADRES: 'db:update-adres',
+  SET_RULE_CERTAIN: 'db:set-rule-certain',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
   // Documents of a community (supabase/adresy-dokumenty.sql)
   ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',

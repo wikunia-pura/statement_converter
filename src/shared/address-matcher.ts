@@ -13,7 +13,7 @@
  * the regex-extractor files to restore old behavior.
  */
 
-import { Adres, ApartmentMappingTarget } from './types';
+import { Adres, ApartmentMappingTarget, MatchedRuleRef } from './types';
 import {
   isLetteredApartment,
   letteredApartmentInText,
@@ -204,6 +204,8 @@ export interface AddressMatchResult {
   warnings: string[];
   /** True when the apartment number came from a user-defined ApartmentMapping rule. */
   matchedByManualMapping: boolean;
+  /** The rule that matched, when `matchedByManualMapping` — what the review screen counts confirmations of. */
+  matchedRule?: MatchedRuleRef;
   /** Account symbol from the matching rule's "konto lokalu", when the rule set one. */
   accountOverride: string | null;
   /**
@@ -247,6 +249,8 @@ interface CompiledMappingTarget {
 
 /** A precomputed apartment-mapping rule (street/building/apartments fixed at build time). */
 interface CompiledMapping {
+  /** The address and rule id this was compiled from. */
+  ref: MatchedRuleRef;
   /** Every phrase of the rule, normalized; the rule fires when any one occurs. */
   needles: string[];
   /**
@@ -333,6 +337,7 @@ export class AddressMatcher {
           .filter(target => target.apartment.length > 0);
         if (needles.length === 0 || targets.length === 0) return null;
         return {
+          ref: { adresId: addr.id, ruleId: mapping.id },
           needles,
           recognized: normalizeRecognizedApartment(mapping.recognizedApartment),
           streetName: mapStreet,
@@ -671,6 +676,7 @@ export class AddressMatcher {
                 .join(', ')}) — the user picks one on the acceptance screen`,
             ],
             matchedByManualMapping: true,
+            matchedRule: mapping.ref,
             accountOverride: null,
             needsAccount: false,
             apartmentChoices: mapping.targets.map(target => ({
@@ -711,6 +717,7 @@ export class AddressMatcher {
           confidence,
           warnings,
           matchedByManualMapping: true,
+          matchedRule: mapping.ref,
           accountOverride: target.accountOverride,
           needsAccount,
           apartmentChoices: [],

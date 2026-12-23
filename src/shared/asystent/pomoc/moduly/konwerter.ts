@@ -83,7 +83,7 @@ Wpłata trafia na konto lokalu albo do pozostałych przychodów. Możliwości:
 - **Numer lokalu (wpisany ręcznie)** — wpisz numer, np. „42” albo „ZGN”.
 - **Konto lokalu** — dla lokalu z literą (np. 17A): dopisujesz część po stałym prefiksie, np. 00017A; pod polem widać „W pliku księgowym: 204-00017A”. Numeru z literą nie wpiszesz w polu numeru.
 - **Pozostałe przychody** — wybierz wpis typu „Pozostałe przychody” z Kontrahentów.
-- **Do wyjaśnienia (235-1)** — specjalne konto wyjaśnień.
+- **Do wyjaśnienia (235-1)** — specjalne konto wyjaśnień (nie fundusz remontowy): pozycja zostaje zaksięgowana na 235-1 zamiast trafić do NIEROZPOZNANE i czeka na wyjaśnienie — „nie wiadomo, za który lokal”.
 - **Oznacz jako nierozpoznane** — pozycja trafi do „NIEROZPOZNANE” w pliku księgowym.
 - **Powiąż lokal** — zapisuje regułę lokalu z tej wpłaty, żeby kolejne rozpoznały się same.`,
     },

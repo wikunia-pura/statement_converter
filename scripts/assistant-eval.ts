@@ -162,6 +162,13 @@ const EKRAN_PRZEGLADU: AsystentEkran = {
 
 const PYTANIA: Pytanie[] = [
   {
+    id: 'konto-235-1-wyjasnien',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Co oznacza konto 235-1?',
+    fakty: [['wyjaśnie', 'wyjasnie']],
+    zakazane: ['fundusz remontowy', 'funduszu remontowego', 'funduszem remontowym'],
+  },
+  {
     id: 'pulpit-tryb-domyslny',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Który tryb Pulpitu jest domyślny i czy aplikacja pamięta, że przełączyłem na Moje?',

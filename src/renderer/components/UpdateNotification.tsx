@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { translations, Language } from '../translations';
 import Icon from './Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from './Modal';
-import { useRestartApp } from './RestartAppButton';
+import RestartAppButton from './RestartAppButton';
 import { ipcErrorMessage } from '../ipcError';
 import type { UpdateErrorEvent } from '../../shared/update-errors';
 
@@ -10,235 +11,203 @@ interface UpdateNotificationProps {
   language: Language;
 }
 
+type PendingUpdate = { version: string; releaseDate?: string };
+
+/**
+ * The update gate: while a newer version is out, nobody works on the old one.
+ *
+ * Whenever a check finds a newer version — the one at startup, the hourly one,
+ * "Sprawdź aktualizacje" — the whole window is covered by a dialog that cannot
+ * be closed: the only way on is to update. An old build writes accounting files
+ * against yesterday's rules, which is worse than a minute's wait.
+ *
+ * Updating is always in-app: the updater downloads the new version and
+ * installs it, and the app starts again on it. There is no download page and
+ * nothing to install by hand (no macOS build is released; on a Mac the check
+ * finds no update for it, so the gate never shows there).
+ *
+ * The one exception is an update that cannot be had: any updater error (no
+ * network, the server down, a failed download) lifts the gate — the main
+ * process forgets the pending version too — so a broken release or a dead
+ * connection never locks anyone out. The next check that finds the update
+ * puts the gate back.
+ */
 const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => {
   const t = translations[language];
-  const isMac = typeof window !== 'undefined' && window.electronAPI?.platform === 'darwin';
-  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [pending, setPending] = useState<PendingUpdate | null>(null);
+  const [currentVersion, setCurrentVersion] = useState('');
   const [updateDownloaded, setUpdateDownloaded] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
-  const [updateInfo, setUpdateInfo] = useState<any>(null);
-  const [platform, setPlatform] = useState<string>('');
-  // A failed update, shown as a dialog with a restart. A check that failed only
+  // A failed update, shown as a dialog that sends the person back to work (the
+  // gate is already lifted) and offers a restart to try again. A check that failed only
   // because the server did not answer for a moment never lands here — the
   // footer shows that quietly (Footer.tsx) and the hourly check retries.
   const [error, setError] = useState<UpdateErrorEvent | null>(null);
-  const { restarting, restart } = useRestartApp();
-  const [macReleaseOpened, setMacReleaseOpened] = useState(false);
-  // Shown when the user waves the update away: they get told once, plainly,
-  // what running an old build risks. Main re-checks every hour, so the card
-  // comes back on its own until the update is actually installed.
-  const [showRequiredNotice, setShowRequiredNotice] = useState(false);
 
   useEffect(() => {
     // Listen for update events. Each subscription returns an unsubscribe fn;
     // collect them and tear down on unmount so listeners don't accumulate across
-    // login/logout remounts (each remount previously leaked 4 IPC listeners).
+    // login/logout remounts.
     if (typeof window === 'undefined' || !window.electronAPI) return;
+    let alive = true;
 
     const unsubscribers = [
       window.electronAPI.onUpdateAvailable((info: any) => {
-        console.log('Update available:', info);
         // A check went through, so a dialog about a failed check is out of date.
         setError(prev => (prev?.phase === 'check' ? null : prev));
-        setUpdateAvailable(true);
-        setUpdateInfo(info);
-        // An hourly re-announcement puts the offer back on screen rather than
-        // the warning the user has already read.
-        setShowRequiredNotice(false);
+        setPending({ version: info?.version ?? '', releaseDate: info?.releaseDate });
       }),
-      window.electronAPI.onUpdateDownloaded((info: any) => {
-        console.log('Update downloaded:', info);
+      window.electronAPI.onUpdateDownloaded(() => {
         setUpdateDownloaded(true);
         setDownloading(false);
-        setUpdateInfo(info);
-        setPlatform(info.platform || '');
       }),
       window.electronAPI.onUpdateNotAvailable(() => {
         setError(prev => (prev?.phase === 'check' ? null : prev));
+        setPending(null);
       }),
       window.electronAPI.onUpdateError((err: UpdateErrorEvent) => {
         console.error('Update error:', err);
         setDownloading(false);
+        // The update cannot be had right now: work goes on until a check finds it again.
+        liftGate();
         if (err.transient && err.phase === 'check') return;
         setError(err);
       }),
       window.electronAPI.onDownloadProgress((progress: any) => {
-        console.log('Download progress:', progress.percent);
         setDownloadProgress(Math.round(progress.percent || 0));
       }),
     ];
 
-    return () => unsubscribers.forEach(unsub => unsub());
+    // The startup check may have answered before this mounted (it does after a
+    // login, and can behind the splash) — main remembers what it found.
+    void window.electronAPI.getPendingUpdate?.().then(found => {
+      if (alive && found) setPending(prev => prev ?? found);
+    }).catch(() => { /* no gate is the safe side of a failed IPC */ });
+    void window.electronAPI.getAppVersion?.().then(v => {
+      if (alive) setCurrentVersion(v);
+    }).catch(() => {});
+
+    return () => {
+      alive = false;
+      unsubscribers.forEach(unsub => unsub());
+    };
   }, []);
 
+  const liftGate = () => {
+    setPending(null);
+    setUpdateDownloaded(false);
+  };
+
+  const gated = pending !== null;
+
+  // Everything under the gate is out of reach: no focus, no clicks (inert), and
+  // no app shortcuts. Every key stops before the app's own listeners — also one
+  // pressed on the gate's button, or Cmd+K would still open the assistant under
+  // it. Only propagation stops, not the default action, so Tab, Enter and Space
+  // still work on the button. Native menu accelerators (Cmd+Q) are handled by
+  // Electron first, so quitting still works.
+  useEffect(() => {
+    if (!gated) return;
+    const root = document.getElementById('root');
+    root?.setAttribute('inert', '');
+    const swallowKeys = (e: KeyboardEvent) => e.stopImmediatePropagation();
+    window.addEventListener('keydown', swallowKeys, true);
+    window.addEventListener('keyup', swallowKeys, true);
+    return () => {
+      root?.removeAttribute('inert');
+      window.removeEventListener('keydown', swallowKeys, true);
+      window.removeEventListener('keyup', swallowKeys, true);
+    };
+  }, [gated]);
+
   const handleDownload = async () => {
-    console.log('Starting download...');
     setError(null);
-    if (isMac) {
-      // macOS: niepodpisana aplikacja — handler IPC otworzy stronę Release
-      // w przeglądarce zamiast pobierać przez electron-updater (i tak by się
-      // wywaliło na weryfikacji podpisu).
-      try {
-        const result = await window.electronAPI.downloadUpdate();
-        if (result.success && result.openedRelease) {
-          setMacReleaseOpened(true);
-        } else if (result.error) {
-          setError({ message: result.error, phase: 'download', transient: result.transient ?? false });
-        }
-      } catch (err) {
-        setError({ message: ipcErrorMessage(err, t.errorUnexpected), phase: 'download', transient: false });
-      }
-      return;
-    }
     setDownloading(true);
     setDownloadProgress(0);
     try {
       const result = await window.electronAPI.downloadUpdate();
-      console.log('Download result:', result);
       if (!result.success && result.error) {
         // The updater's 'error' event reports the same failure; both say the same.
+        liftGate();
         setError({ message: result.error, phase: 'download', transient: result.transient ?? false });
         setDownloading(false);
       }
     } catch (err) {
       console.error('Download error:', err);
+      liftGate();
       setError({ message: ipcErrorMessage(err, t.errorUnexpected), phase: 'download', transient: false });
       setDownloading(false);
     }
   };
 
-  const handleOpenDownloads = async () => {
-    console.log('Opening Downloads folder...');
-    await window.electronAPI.openDownloadsFolder();
-  };
+  const closeError = () => setError(null);
 
-  const handleDismiss = () => {
-    setUpdateAvailable(false);
-    setUpdateDownloaded(false);
-    setMacReleaseOpened(false);
-    setShowRequiredNotice(false);
-  };
-
-  const closeError = () => {
-    if (!restarting) setError(null);
-  };
-
-  /**
-   * "Później" on a pending update. The update is not optional — an old build
-   * writes accounting files against yesterday's rules — so instead of silently
-   * closing, the card turns into the warning and offers the update again.
-   */
-  const handleLater = () => {
-    setShowRequiredNotice(true);
-  };
-
-  const handleUpdateNow = () => {
-    setShowRequiredNotice(false);
-    void handleDownload();
-  };
-
-  const showCard = updateAvailable || updateDownloaded || macReleaseOpened;
-  if (!showCard && !error) {
+  if (!gated && !error) {
     return null;
+  }
+
+  const subtitle = t.updateRequiredSubtitle
+    .replace('{version}', pending?.version ?? '')
+    .replace('{current}', currentVersion || '—');
+
+  let body: React.ReactNode;
+  let footer: React.ReactNode;
+  if (updateDownloaded) {
+    // Main quits and installs two seconds after the download; the app comes
+    // back on the new version.
+    body = <p className="notification-dialog__message">{t.updateDownloadedAuto}</p>;
+    footer = (
+      <div className="modal-footer">
+        <div className="update-progress">
+          <Icon name="loader" size={14} className="icon-spin" />
+          <span>{t.updateInstalling}</span>
+        </div>
+      </div>
+    );
+  } else if (downloading) {
+    body = (
+      <>
+        <p className="notification-dialog__message">{t.updateRequiredMessage}</p>
+        <div className="conversion-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={downloadProgress}>
+          <div className="conversion-progress-bar-fill" style={{ width: `${Math.max(downloadProgress, 3)}%` }} />
+          <div className="conversion-progress-bar-text">{downloadProgress > 0 ? `${downloadProgress}%` : t.downloading}</div>
+        </div>
+      </>
+    );
+    footer = (
+      <ModalFooter onSubmit={() => {}} submitLabel={t.downloading} submitIcon="download" busy />
+    );
+  } else {
+    body = <p className="notification-dialog__message">{t.updateRequiredMessage}</p>;
+    footer = (
+      <ModalFooter
+        onSubmit={() => void handleDownload()}
+        submitLabel={t.updateNow}
+        submitIcon="download"
+        autoFocus="submit"
+      />
+    );
   }
 
   return (
     <>
-    {showCard && (
-    <div className="update-notification">
-      {showRequiredNotice ? (
-        <div className="update-content update-required">
-          <div className="update-icon is-warning">
-            <Icon name="alert-triangle" size={24} />
-          </div>
-          <div className="update-text">
-            <strong>{t.updateRequiredTitle}</strong>
-            <p>{t.updateRequiredMessage}</p>
-          </div>
-          <div className="update-actions">
-            {updateDownloaded && platform !== 'win32' ? (
-              <button className="button button-primary" onClick={handleOpenDownloads}>
-                <Icon name="folder" size={14} />{' '}
-                {t.updateOpenDownloads}
-              </button>
-            ) : (
-              <button className="button button-primary" onClick={handleUpdateNow}>
-                <Icon name="download" size={14} />{' '}{t.updateNow}
-              </button>
-            )}
-            <button className="button button-secondary" onClick={handleDismiss}>
-              <Icon name="x" size={14} />{' '}{t.updateLaterAnyway}
-            </button>
-          </div>
+    {gated && createPortal(
+      <div className="modal-overlay update-gate">
+        {/* No X, no Escape, no click-outside: updating is the only way on. */}
+        <div className="modal notification-dialog update-gate__dialog" role="alertdialog" aria-modal="true" aria-label={t.updateRequiredTitle}>
+          <ModalHeader icon="refresh" tone="warning" title={t.updateRequiredTitle} subtitle={subtitle} />
+          <div className="modal-body modal-body--sectioned">{body}</div>
+          {footer}
         </div>
-      ) : macReleaseOpened ? (
-        <div className="update-content">
-          <div className="update-icon is-success"><Icon name="sparkles" size={24} /></div>
-          <div className="update-text">
-            <strong>{t.macReleasePageOpened}</strong>
-            <p>{t.macUpdateInstructions}</p>
-          </div>
-          <div className="update-actions">
-            <button className="button button-secondary" onClick={handleDismiss}>
-              <Icon name="x" size={14} />{' '}{t.close}
-            </button>
-          </div>
-        </div>
-      ) : updateDownloaded ? (
-        <div className="update-content">
-          <div className="update-icon is-success"><Icon name="sparkles" size={24} /></div>
-          <div className="update-text">
-            <strong>{t.updateDownloadedTitle}</strong>
-            {platform === 'win32' ? (
-              <p>{t.updateDownloadedAuto}</p>
-            ) : (
-              <p>{t.updateDownloadedManual}</p>
-            )}
-          </div>
-          <div className="update-actions">
-            {platform !== 'win32' && (
-              <button className="button button-primary" onClick={handleOpenDownloads}>
-                <Icon name="folder" size={14} />{' '}{t.updateOpenDownloads}
-              </button>
-            )}
-            <button className="button button-secondary" onClick={handleLater}>
-              <Icon name="x" size={14} />{' '}{t.later}
-            </button>
-          </div>
-        </div>
-      ) : updateAvailable ? (
-        <div className="update-content">
-          <div className="update-icon is-info"><Icon name="refresh" size={24} /></div>
-          <div className="update-text">
-            <strong>{t.updateAvailableTitle}</strong>
-            <p>
-              {t.newVersion}: {updateInfo?.version}
-            </p>
-          </div>
-          <div className="update-actions">
-            {downloading ? (
-              <div className="update-progress">
-                <Icon name="loader" size={14} className="icon-spin" />
-                <span>{t.downloading} {downloadProgress > 0 ? `${downloadProgress}%` : ''}</span>
-              </div>
-            ) : (
-              <>
-                <button className="button button-primary" onClick={handleDownload}>
-                  <Icon name="download" size={14} />{' '}{isMac ? t.openDownloadPage : t.download}
-                </button>
-                <button className="button button-secondary" onClick={handleLater}>
-                  <Icon name="x" size={14} />{' '}{t.later}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      ) : null}
-    </div>
+      </div>,
+      document.body,
     )}
 
-    {error && (
+    {/* In document.body like the gate: it opens in the same render that lifts
+        the gate, while #root is still inert — inside it, "Pracuj dalej" could
+        not take the focus. */}
+    {error && createPortal(
       <div
         className="modal-overlay"
         onMouseDown={(e) => {
@@ -265,20 +234,17 @@ const UpdateNotification: React.FC<UpdateNotificationProps> = ({ language }) => 
             </details>
           </div>
           <ModalFooter
-            onCancel={closeError}
-            cancelLabel={t.close}
-            // Restarting is the remedy here (the startup check retries the
-            // update), so unlike the other error dialogs it is the main button.
-            onSubmit={() => void restart()}
-            submitLabel={restarting ? t.restartingApp : t.restartApp}
-            submitIcon="refresh"
-            busy={restarting}
-            // It can open on its own (the hourly check) while someone types:
-            // a stray Enter must not quit the app.
-            autoFocus="cancel"
+            // The update failed, so the gate is gone: working on is the answer.
+            // Restarting only tries the update again (the startup check does).
+            onSubmit={closeError}
+            submitLabel={t.updateKeepWorking}
+            submitIcon="arrow-right"
+            secondaryAction={<RestartAppButton label={t.restartApp} busyLabel={t.restartingApp} />}
+            autoFocus="submit"
           />
         </div>
-      </div>
+      </div>,
+      document.body,
     )}
     </>
   );

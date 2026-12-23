@@ -62,7 +62,7 @@ Gdy ktoś inny zapisał to samo zadanie, spotkanie, zebranie albo plan w czasie 
       id: 'aktualizacje',
       tytul: 'Aktualizacje',
       tresc: `
-Aplikacja sprawdza nową wersję przy starcie i co godzinę. Gdy jest, w prawym górnym rogu pojawia się „Dostępna nowa wersja”: „Pobierz” (Windows instaluje i uruchamia się ponownie; macOS otwiera stronę z plikiem DMG) albo „Później” (zamienia się w ostrzeżenie „Aktualizacja jest konieczna”, przypomnienie wraca najpóźniej po godzinie). Praca na starej wersji grozi błędami konwersji — aktualizuj przy pierwszej okazji. Ręcznie: Ustawienia → Aktualizacje → „Sprawdź aktualizacje”; „Pobierz instalator” zapisuje instalator w Pobranych (np. na inny komputer). Wymagania: macOS 13+, Windows 10/11 64-bit. Opis zmian każdej wersji jest w „Co nowego”.`,
+Aplikacja sprawdza nową wersję przy starcie i co godzinę. Gdy jest nowsza, **praca na starej jest zablokowana**: okno „Zaktualizuj aplikację, żeby pracować dalej” zasłania wszystko (też logowanie), bez zamykania. „Aktualizuj teraz” pobiera, instaluje i uruchamia aplikację ponownie w nowej wersji. Wyjątek: błąd aktualizacji (np. brak internetu) zdejmuje blokadę — „Pracuj dalej”, ponowna próba co godzinę. Ręcznie: Ustawienia → Aktualizacje → „Sprawdź aktualizacje”; „Pobierz instalator” zapisuje instalator w Pobranych (np. na inny komputer). Wymagania: macOS 13+, Windows 10/11 64-bit. Opis zmian każdej wersji jest w „Co nowego”.`,
     },
     {
       id: 'kopie',

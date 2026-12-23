@@ -1115,6 +1115,8 @@ const App: React.FC = () => {
       <NotificationProvider errorTitle={t.error} okLabel={t.errorOk} cancelLabel={t.cancel} dismissLabel={t.close} openFileLabel={t.toastOpenFile} fileMissingLabel={t.toastFileMissing} confirmTitle={t.confirmTitle} confirmDangerTitle={t.confirmDangerTitle} confirmLabel={t.confirmOk} errorSubtitle={t.errorSubtitle} confirmSubtitle={t.confirmSubtitle} confirmDangerSubtitle={t.confirmDangerSubtitle} restartLabel={t.restartApp} restartingLabel={t.restartingApp} askAssistantLabel={t.asyZapytajOBlad} askAssistantQuestion={t.asyPytanieOBlad}>
         {splash}
         <div className="app">
+          {/* A newer version blocks the login too: nobody starts on an old build. */}
+          <UpdateNotification language={language} />
           <Login
             onSignedIn={handleSignedIn}
             notice={sessionExpired ? t.sessionExpiredNotice : null}

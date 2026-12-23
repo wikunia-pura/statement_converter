@@ -1278,7 +1278,9 @@ interface ElectronAPI {
   // Auto-updater
   /** `transient`: the server failed for a moment (5xx, timeout, no network) — see shared/update-errors. */
   checkForUpdates: () => Promise<{ available: boolean; info?: any; error?: string; transient?: boolean; message?: string }>;
-  downloadUpdate: () => Promise<{ success: boolean; downloadPath?: string; message?: string; error?: string; transient?: boolean; openedRelease?: boolean }>;
+  downloadUpdate: () => Promise<{ success: boolean; downloadPath?: string; message?: string; error?: string; transient?: boolean }>;
+  /** The newer version that must be installed before work goes on; null when there is none (or it cannot be had now). */
+  getPendingUpdate: () => Promise<{ version: string; releaseDate?: string } | null>;
   openDownloadsFolder: () => Promise<{ success: boolean }>;
   /** The newest release's installer (.exe / .dmg) saved to Downloads — never installs it. */
   downloadInstaller: () => Promise<

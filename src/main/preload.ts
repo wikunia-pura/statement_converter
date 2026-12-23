@@ -52,6 +52,7 @@ const IPC_CHANNELS = {
   ZOOM_RESET: 'app:zoom-reset',
   CHECK_FOR_UPDATES: 'check-for-updates',
   DOWNLOAD_UPDATE: 'download-update',
+  GET_PENDING_UPDATE: 'get-pending-update',
   RESTART_APP: 'app:restart',
   DOWNLOAD_INSTALLER: 'download-installer',
   OPEN_DOWNLOADS_FOLDER: 'open-downloads-folder',
@@ -1277,6 +1278,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Auto-updater
   checkForUpdates: () => ipcRenderer.invoke(IPC_CHANNELS.CHECK_FOR_UPDATES),
   downloadUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_UPDATE),
+  getPendingUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.GET_PENDING_UPDATE),
   openDownloadsFolder: () => ipcRenderer.invoke(IPC_CHANNELS.OPEN_DOWNLOADS_FOLDER),
   downloadInstaller: () => ipcRenderer.invoke(IPC_CHANNELS.DOWNLOAD_INSTALLER),
   onInstallerDownloadProgress: (callback: (percent: number) => void) => {

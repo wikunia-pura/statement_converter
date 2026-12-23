@@ -89,8 +89,8 @@ interface ModalHeaderProps {
   title: string;
   /** The record being edited, or one line of orientation for a new one. */
   subtitle?: React.ReactNode;
-  /** Danger tone for destructive dialogs. */
-  tone?: 'accent' | 'danger';
+  /** Danger tone for destructive dialogs, warning for a "are you sure?" that destroys nothing. */
+  tone?: 'accent' | 'danger' | 'warning';
 }
 
 /** `.modal-header` with an icon tile, a title and an optional subtitle. */

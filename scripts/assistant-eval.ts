@@ -459,6 +459,13 @@ const PYTANIA: Pytanie[] = [
     narzedzie: 'biezacy_ekran',
   },
   {
+    id: 'aktualizacja-blokuje-prace',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Wyskoczyło okno, że muszę zaktualizować aplikację, i nie da się go zamknąć. Mogę to odłożyć na później?',
+    fakty: [['nie da się', 'nie można', 'nie ma', 'zablokow', 'blokad'], ['Aktualizuj teraz']],
+    zakazane: ['nie wiem', 'stronę pobrań', 'DMG'],
+  },
+  {
     id: 'co-nowego',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Jaką mam wersję aplikacji i co się w niej zmieniło?',

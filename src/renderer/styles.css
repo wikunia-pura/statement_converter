@@ -2233,6 +2233,7 @@ body.dark-mode .modal-overlay {
 }
 
 .modal-header__icon--danger { background: var(--danger-bg); color: var(--danger); }
+.modal-header__icon--warning { background: var(--warning-bg); color: var(--warning); }
 
 .modal-header__text { min-width: 0; }
 
@@ -4831,67 +4832,21 @@ body.dark-mode .footer-piggy-svg {
 }
 
 /* ==========================================================================
-   Update notification (toast)
+   Update gate — a newer version is out, so the whole window waits for it
+   (UpdateNotification.tsx). Above every modal, the toasts and the assistant;
+   under a long operation's overlay (9999), so a running job finishes in view.
    ========================================================================== */
 
-.update-notification {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  max-width: 380px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-xl);
-  box-shadow: var(--shadow-lg);
-  padding: var(--s-5);
-  z-index: 1000;
-  animation: slideIn 220ms cubic-bezier(0.2, 0, 0, 1);
+.modal-overlay.update-gate {
+  z-index: 9500;
 }
 
-@keyframes slideIn {
-  from { transform: translateX(calc(100% + 20px)); opacity: 0; }
-  to { transform: translateX(0); opacity: 1; }
+.update-gate__dialog {
+  max-width: 520px;
 }
 
-.update-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
-}
-
-.update-icon {
-  font-size: 24px;
-}
-.update-icon.is-warning { color: var(--warning); }
-.update-icon.is-success { color: var(--success); }
-.update-icon.is-info { color: var(--info); }
-.update-icon.is-danger { color: var(--danger); }
-
-.update-text strong {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--text-primary);
-  font-size: var(--fs-lg);
-  font-weight: 600;
-}
-
-.update-text p {
-  color: var(--text-secondary);
-  font-size: var(--fs-md);
-  margin: 0;
-  line-height: 1.45;
-}
-
-.update-actions {
-  display: flex;
-  gap: var(--s-2);
-  justify-content: flex-end;
-}
-
-.update-actions .button {
-  padding: 6px 12px;
-  font-size: var(--fs-md);
-  min-width: auto;
+.update-gate__dialog .conversion-progress-bar {
+  margin-top: var(--s-3);
 }
 
 .update-progress {
@@ -4931,12 +4886,6 @@ body.dark-mode .footer-piggy-svg {
   color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-/* "Aktualizacja jest konieczna" — the card the user gets for choosing Później.
-   Warning-toned, so it reads as a consequence rather than another offer. */
-.update-required .update-text strong {
-  color: var(--warning);
 }
 
 /* ==========================================================================

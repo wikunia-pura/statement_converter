@@ -803,12 +803,9 @@ export const translations = {
     zusEwdPingError: 'Brak połączenia z serwerem ZUS',
     
     // Updates
-    updateAvailableTitle: 'Dostępna nowa wersja',
-    newVersion: 'Nowa wersja',
     download: 'Pobierz',
     downloading: 'Pobieranie...',
     loading: 'Ładowanie...',
-    later: 'Później',
     skip: 'Pomiń',
     close: 'Zamknij',
     // Update failures. A server that fails for a moment is a quiet note in the
@@ -819,27 +816,25 @@ export const translations = {
       'możesz też kliknąć „Sprawdź aktualizacje”.',
     updateCheckFailedTitle: 'Nie udało się sprawdzić aktualizacji',
     updateDownloadFailedTitle: 'Nie udało się pobrać aktualizacji',
-    updateErrorSubtitle: 'Uruchom aplikację ponownie, żeby spróbować jeszcze raz',
+    updateErrorSubtitle: 'Możesz pracować dalej na obecnej wersji',
     updateErrorTransientMessage:
       'Serwer aktualizacji nie odpowiedział albo przerwało się połączenie z internetem. ' +
-      'Uruchom aplikację ponownie — po starcie sama sprawdzi aktualizacje jeszcze raz.',
+      'Pracuj dalej — aplikacja spróbuje ponownie przy następnym sprawdzeniu (co godzinę) albo po ponownym uruchomieniu.',
     updateErrorMessage:
-      'Coś poszło nie tak podczas aktualizacji. Uruchom aplikację ponownie — po starcie sama ' +
-      'sprawdzi aktualizacje jeszcze raz. Jeśli błąd wróci, prześlij nam szczegóły techniczne poniżej.',
+      'Coś poszło nie tak podczas aktualizacji. Pracuj dalej — aplikacja spróbuje ponownie przy ' +
+      'następnym sprawdzeniu (co godzinę) albo po ponownym uruchomieniu. Jeśli błąd wróci, prześlij nam szczegóły techniczne poniżej.',
+    updateKeepWorking: 'Pracuj dalej',
     errorTechnicalDetails: 'Szczegóły techniczne',
     restartApp: 'Uruchom ponownie',
     restartingApp: 'Uruchamiam ponownie…',
     checkForUpdates: 'Sprawdź aktualizacje',
-    openDownloadPage: 'Otwórz stronę pobrań',
-    macUpdateInstructions: 'Pobierz nowy plik DMG, przeciągnij FileFunky do folderu Aplikacje, a następnie uruchom dołączony skrypt Zainstaluj.command (lub w Terminalu: xattr -cr /Applications/FileFunky.app).',
-    macReleasePageOpened: 'Otworzyłem stronę z najnowszą wersją w przeglądarce.',
-    updateRequiredTitle: 'Aktualizacja jest konieczna',
+    updateRequiredTitle: 'Zaktualizuj aplikację, żeby pracować dalej',
+    updateRequiredSubtitle: 'Nowa wersja {version} · masz {current}',
     updateRequiredMessage:
-      'Praca na starszej wersji może powodować niewłaściwe działanie aplikacji: błędy przy konwersji, ' +
-      'brak nowych banków i poprawek, pliki księgowe niezgodne z DOM. Zaktualizuj przy najbliższej ' +
-      'okazji — przypomnę się za godzinę.',
+      'Praca na starszej wersji jest zablokowana: mogłaby powodować błędy przy konwersji, brak nowych ' +
+      'banków i poprawek, pliki księgowe niezgodne z DOM. Zaktualizuj — to zajmie chwilę.',
     updateNow: 'Aktualizuj teraz',
-    updateLaterAnyway: 'Rozumiem, pracuję dalej',
+    updateInstalling: 'Instaluję aktualizację…',
 
     // Nawigacja wstecz/do przodu
     navBack: 'Wstecz',
@@ -4847,10 +4842,7 @@ export const translations = {
     loginSubmit: 'Zaloguj',
     loginSubmitting: 'Logowanie…',
     loginUnknownError: 'Nieznany błąd logowania.',
-    updateDownloadedTitle: 'Aktualizacja pobrana!',
     updateDownloadedAuto: 'Aplikacja zostanie automatycznie zaktualizowana i uruchomiona ponownie.',
-    updateDownloadedManual: 'Plik instalacyjny został pobrany do folderu Pobrane. Otwórz folder i zainstaluj aktualizację ręcznie.',
-    updateOpenDownloads: 'Otwórz folder Pobrane',
     podpisCertSerial: 'nr {serial}',
     historyLoadError: 'Nie udało się wczytać historii konwersji.',
     podpisHistoryLoadError: 'Nie udało się wczytać historii podpisów.',
@@ -6350,12 +6342,9 @@ export const translations = {
     zusEwdPingError: 'No connection to the ZUS server',
     
     // Updates
-    updateAvailableTitle: 'New version available',
-    newVersion: 'New version',
     download: 'Download',
     downloading: 'Downloading...',
     loading: 'Loading...',
-    later: 'Later',
     skip: 'Skip',
     close: 'Close',
     updateUnreachable: 'Updates unavailable for now',
@@ -6364,27 +6353,25 @@ export const translations = {
       'or click “Check for updates”.',
     updateCheckFailedTitle: 'Could not check for updates',
     updateDownloadFailedTitle: 'Could not download the update',
-    updateErrorSubtitle: 'Restart the app to try again',
+    updateErrorSubtitle: 'You can keep working on this version',
     updateErrorTransientMessage:
       'The update server did not answer, or the internet connection dropped. ' +
-      'Restart the app — it checks for updates again as it starts.',
+      'Keep working — the app tries again at the next check (every hour) or when it restarts.',
     updateErrorMessage:
-      'Something went wrong while updating. Restart the app — it checks for updates again as it ' +
-      'starts. If the error comes back, send us the technical details below.',
+      'Something went wrong while updating. Keep working — the app tries again at the next check ' +
+      '(every hour) or when it restarts. If the error comes back, send us the technical details below.',
+    updateKeepWorking: 'Keep working',
     errorTechnicalDetails: 'Technical details',
     restartApp: 'Restart',
     restartingApp: 'Restarting…',
     checkForUpdates: 'Check for updates',
-    openDownloadPage: 'Open download page',
-    macUpdateInstructions: 'Download the new DMG, drag FileFunky to the Applications folder, then run the bundled Zainstaluj.command script (or in Terminal: xattr -cr /Applications/FileFunky.app).',
-    macReleasePageOpened: 'Opened the latest release page in your browser.',
-    updateRequiredTitle: 'This update is required',
+    updateRequiredTitle: 'Update the app to keep working',
+    updateRequiredSubtitle: 'New version {version} · you have {current}',
     updateRequiredMessage:
-      'Staying on an older version can make the app behave incorrectly: conversion errors, missing ' +
-      'banks and fixes, accounting files DOM will not accept. Update at your earliest convenience — ' +
-      'this reminder comes back in an hour.',
+      'Working on an older version is blocked: it could cause conversion errors, miss new banks and ' +
+      'fixes, and produce accounting files that do not match DOM. Update — it only takes a moment.',
     updateNow: 'Update now',
-    updateLaterAnyway: 'Understood, keep working',
+    updateInstalling: 'Installing the update…',
 
     // Back/forward navigation
     navBack: 'Back',
@@ -10383,10 +10370,7 @@ export const translations = {
     loginSubmit: 'Sign in',
     loginSubmitting: 'Signing in…',
     loginUnknownError: 'Unknown sign-in error.',
-    updateDownloadedTitle: 'Update Downloaded!',
     updateDownloadedAuto: 'The app will be automatically updated and restarted.',
-    updateDownloadedManual: 'Installation file has been downloaded to Downloads folder. Open the folder and install the update manually.',
-    updateOpenDownloads: 'Open Downloads',
     podpisCertSerial: 'no. {serial}',
     historyLoadError: 'Could not load the conversion history.',
     podpisHistoryLoadError: 'Could not load the signing history.',

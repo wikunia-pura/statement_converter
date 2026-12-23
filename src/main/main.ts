@@ -214,6 +214,17 @@ const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
  * updater error so a failed download doesn't silence the reminder for good.
  */
 let updateDownloadStarted = false;
+
+/**
+ * The newer version the last check found, which the window must install before
+ * anyone works on (UpdateNotification blocks the whole app while it is set).
+ * Null when the check said this is the newest version, and also after any
+ * updater error: an update that cannot be checked or downloaded right now is
+ * the one case where work goes on — the next check that finds it blocks again.
+ * Kept here, not only sent, because the window mounts its gate late (after the
+ * splash, again after a login) and would miss an event sent before that.
+ */
+let pendingUpdate: { version: string; releaseDate?: string } | null = null;
 let database: DatabaseService;
 let converterRegistry: ConverterRegistry;
 
@@ -3487,15 +3498,13 @@ function setupIpcHandlers() {
     });
   });
 
+  ipcMain.handle(IPC_CHANNELS.GET_PENDING_UPDATE, () => pendingUpdate);
+
   ipcMain.handle(IPC_CHANNELS.DOWNLOAD_UPDATE, async () => {
-    // macOS: notify-only flow — niepodpisana aplikacja nie przejdzie weryfikacji
-    // podpisu w electron-updater, więc otwieramy stronę Release w przeglądarce.
-    if (process.platform === 'darwin') {
-      const url = 'https://github.com/wikunia-pura/statement_converter/releases/latest';
-      log.info('macOS notify-only: opening release page', url);
-      await shell.openExternal(url);
-      return { success: true, openedRelease: true };
-    }
+    // Always the in-app update, never a download page: the update gate offers
+    // nothing else. (No macOS build is released, so a Mac never gets here; were
+    // it to, a failed install reaches the window as an updater error, which
+    // lifts the gate.)
     try {
       updateDownloadStarted = true;
       const downloadPath = await autoUpdater.downloadUpdate();
@@ -6312,6 +6321,7 @@ function setupAutoUpdater() {
     log.info('Release date:', info.releaseDate);
     log.info('Download URL:', info.path || 'N/A');
     log.info('Full info:', JSON.stringify(info, null, 2));
+    pendingUpdate = { version: info.version, releaseDate: info.releaseDate };
     if (mainWindow) {
       mainWindow.webContents.send('update-available', info);
     }
@@ -6320,6 +6330,7 @@ function setupAutoUpdater() {
   autoUpdater.on('update-not-available', (info) => {
     log.info('=== Update not available ===');
     log.info('Current version is the latest:', info.version);
+    pendingUpdate = null;
     // The server answered again: the footer drops its "can't reach updates" note.
     if (mainWindow) {
       mainWindow.webContents.send('update-not-available', info);
@@ -6348,19 +6359,15 @@ function setupAutoUpdater() {
         platform: process.platform
       });
     }
-    // Windows: automatyczna instalacja
-    if (process.platform === 'win32') {
-      log.info('Windows platform - will quit and install in 2 seconds');
-      setTimeout(() => {
-        log.info('Quitting and installing update now...');
-        // Don't let the exit-time backup preventDefault this quit — the updater
-        // relaunches the app and the startup backup covers the gap.
-        backupOnExitDone = true;
-        autoUpdater.quitAndInstall();
-      }, 2000); // krótka pauza na wyświetlenie info
-    } else {
-      log.info('Non-Windows platform - manual installation required');
-    }
+    // The update gate waits on this: install and start again on the new version.
+    log.info('Will quit and install in 2 seconds');
+    setTimeout(() => {
+      log.info('Quitting and installing update now...');
+      // Don't let the exit-time backup preventDefault this quit — the updater
+      // relaunches the app and the startup backup covers the gap.
+      backupOnExitDone = true;
+      autoUpdater.quitAndInstall();
+    }, 2000); // krótka pauza na wyświetlenie info
   });
 
   autoUpdater.on('error', (err) => {
@@ -6369,6 +6376,9 @@ function setupAutoUpdater() {
     const phase: UpdateErrorEvent['phase'] = updateDownloadStarted ? 'download' : 'check';
     // A failed download must not mute the hourly reminder for the rest of the day.
     updateDownloadStarted = false;
+    // The update cannot be had right now, so the app stops blocking work until
+    // a check finds it again (the window does the same on this event).
+    pendingUpdate = null;
     log.error('=== Update error ===');
     log.error('Error message:', err.message);
     log.error('Error stack:', err.stack);

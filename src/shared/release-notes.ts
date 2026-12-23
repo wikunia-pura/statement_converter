@@ -84,18 +84,99 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '15.0.1',
-    date: '2026-12-22',
+    version: '15.1.0',
+    date: '2026-12-23',
     title:
-      'Nowy Pulpit — wszystko, co czeka na Ciebie albo na zespół, na jednym ekranie, z akcjami na miejscu; Poczta z AI, moduł Przeglądy i Pan Funky, który zna całą aplikację i sprawdza dane za Ciebie; do tego Pozwy sądowe z przelewami z chmury, uchwały o wyborze zarządu w Adresach i pliki z historii w chmurze; „Niepełny miesiąc” liczony z samego pliku wyciągu i ciągłości sald',
+      'Nowy Pulpit — wszystko, co czeka na Ciebie albo na zespół, na jednym ekranie, z akcjami na miejscu; Poczta z AI, moduł Przeglądy i Pan Funky, który zna całą aplikację i sprawdza dane za Ciebie; do tego Pozwy sądowe z przelewami z chmury, uchwały o wyborze zarządu w Adresach i pliki z historii w chmurze; „Niepełny miesiąc” liczony z samego pliku wyciągu i ciągłości sald; w Pozwach kilka PESEL-i i liczenie zadłużenia od wybranego miesiąca',
     tagline:
-      'Pulpit to teraz pierwszy ekran z licznikami, listą „Wymaga uwagi”, powiadomieniami i widżetami modułów (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy): zadanie, maila i wspólnotę załatwisz bez wychodzenia z niego, w trybie „Moje” albo „Zespół”. Lista wspólnot miesiąca przeniosła się do Księgowania → zakładka „Księgowania”. Dwa nowe moduły w menu po lewej: „Poczta” czyta wspólną skrzynkę biura, a AI przy każdym mailu streszcza problem, rozpoznaje wspólnotę i proponuje osobę, termin i kroki; „Przeglądy” pilnują terminów przeglądów technicznych we wszystkich wspólnotach naraz. Pan Funky — czat w rogu ekranu — zna instrukcję całej aplikacji, widzi ekran, na którym jesteś, i sam sprawdza Twoje dane. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, do wspólnoty dołączysz uchwały o wyborze zarządu, a pliki z historii trafiają w tle do chmury. Widżet Księgowania pokazuje stan miesiąca na jednym pasku i listę tylko tych wspólnot, przy których jest coś do zrobienia; „Niepełny miesiąc” bierze dni z pliku wyciągu i sald, a wyciąg zeskanowany na innym komputerze przekonwertujesz z jego kopii w chmurze.',
+      'Pulpit to teraz pierwszy ekran z licznikami, listą „Wymaga uwagi”, powiadomieniami i widżetami modułów (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy): zadanie, maila i wspólnotę załatwisz bez wychodzenia z niego, w trybie „Moje” albo „Zespół”. Lista wspólnot miesiąca przeniosła się do Księgowania → zakładka „Księgowania”. Dwa nowe moduły w menu po lewej: „Poczta” czyta wspólną skrzynkę biura, a AI przy każdym mailu streszcza problem, rozpoznaje wspólnotę i proponuje osobę, termin i kroki; „Przeglądy” pilnują terminów przeglądów technicznych we wszystkich wspólnotach naraz. Pan Funky — czat w rogu ekranu — zna instrukcję całej aplikacji, widzi ekran, na którym jesteś, i sam sprawdza Twoje dane. Do tego: Pozwy sądowe czytają przelewy lokalu także z chmury, „Wyczyść historię” pyta o hasło administratora, do wspólnoty dołączysz uchwały o wyborze zarządu, a pliki z historii trafiają w tle do chmury. Widżet Księgowania pokazuje stan miesiąca na jednym pasku i listę tylko tych wspólnot, przy których jest coś do zrobienia; „Niepełny miesiąc” bierze dni z pliku wyciągu i sald, a wyciąg zeskanowany na innym komputerze przekonwertujesz z jego kopii w chmurze. W Pozwach sądowych wpiszesz PESEL każdego właściciela lokalu i wskażesz, od którego miesiąca liczyć zadłużenie, a przelew za kilka miesięcy (np. „08-09.2026”) pokrywa właśnie te miesiące; suma do zapłaty w ZUS pokazuje grosze, a okno Pana Funky da się powiększyć.',
     stats: [
-      { value: '19', label: 'nowych funkcji' },
-      { value: '13', label: 'usprawnień' },
-      { value: '3', label: 'poprawki' },
+      { value: '21', label: 'nowych funkcji' },
+      { value: '15', label: 'usprawnień' },
+      { value: '4', label: 'poprawki' },
     ],
     highlights: [
+      {
+        id: 'pozwy-od-miesiaca',
+        kind: 'new',
+        icon: 'calendar',
+        title: 'Pozwy sądowe: „Licz zadłużenie od” — wcześniejsze zaległości poza pozwem',
+        summary:
+          'W pozwie wskażesz miesiąc, od którego liczymy zadłużenie. Zaległości sprzed niego (np. przedawnione albo dochodzone w innej sprawie) zostają poza pozwem — bez należności głównej i bez odsetek.',
+        where: ['Pozwy sądowe', 'pozew', 'Zasady wyliczenia', 'Licz zadłużenie od'],
+        steps: [
+          {
+            do: 'Otwórz pozew i rozwiń sekcję „Zasady wyliczenia”.',
+            then: 'Obok „Dzień płatności czynszu” i „Odsetki na dzień” jest pole „Licz zadłużenie od”, domyślnie „Od najstarszej zaległości”.',
+          },
+          {
+            do: 'Wybierz z listy miesiąc, od którego ma liczyć się pozew.',
+            then: 'Pod polem pojawia się notka „Poza tym pozwem: … zł zaległości sprzed …”, a rozliczenie pokazuje należność i odsetki tylko od wybranego miesiąca.',
+          },
+          { do: 'Kliknij „Zapisz”.', then: 'Wybór zostaje w pozwie; dokument DOCX i PDF podaje kwotę poza pozwem.' },
+        ],
+        expect: [
+          'Wpłaty dalej rozliczamy na całym koncie lokalu, więc pokrywają też starsze zaległości — tak jak w księgach.',
+          'Należność w pozwie plus kwota „poza pozwem” dalej zgadza się z saldem końcowym z wydruku konta.',
+        ],
+      },
+      {
+        id: 'pozwy-kilka-peseli',
+        kind: 'new',
+        icon: 'users',
+        title: 'Pozwy sądowe: PESEL każdego właściciela lokalu',
+        summary: 'Gdy lokal ma kilku właścicieli, w dłużniku wpiszesz PESEL każdego z nich — dokument pokazuje wszystkie numery.',
+        where: ['Pozwy sądowe', 'pozew', 'Dłużnik', 'PESEL'],
+        steps: [
+          {
+            do: 'W sekcji „Dłużnik” kliknij „Dodaj PESEL” obok pola PESEL.',
+            then: 'Pojawia się kolejne pole; każdy numer sprawdzamy cyfrą kontrolną.',
+          },
+          { do: 'Zbędne pole usuniesz krzyżykiem obok niego.' },
+        ],
+        expect: ['Wcześniejsze pozwy z jednym PESEL-em otwierają się bez zmian. Wyszukiwarka na liście pozwów znajduje pozew po każdym z numerów.'],
+      },
+      {
+        id: 'pozwy-tytul-kilka-miesiecy',
+        kind: 'improved',
+        icon: 'scale',
+        title: 'Pozwy sądowe: przelew za kilka miesięcy pokrywa te miesiące',
+        summary:
+          'Tytuł przelewu, który wskazuje kilka miesięcy (np. „08-09.2026” albo „czynsz za lipiec i sierpień”), pokrywa po kolei właśnie te miesiące, a nie najstarszą zaległość.',
+        where: ['Pozwy sądowe', 'pozew', 'Wpłaty miesiąc po miesiącu'],
+        expect: [
+          'Przy wpłacie widać np. „Auto: 08.2026, 09.2026 (z tytułu)”. Nadwyżka ponad te miesiące idzie na najstarszą zaległość.',
+          'Wybór, który ktoś już wcześniej ustawił przy wpłacie ręcznie, zostaje bez zmian.',
+        ],
+        note: {
+          type: 'tip',
+          text: 'Zapisany pozew z takim przelewem może pokazać „Wyliczenie różni się od zapisanego” — sprawdź rozliczenie i kliknij „Zapisz”, żeby pobrać dokument.',
+        },
+      },
+      {
+        id: 'zus-grosze',
+        kind: 'fixed',
+        icon: 'shield',
+        title: 'ZUS: suma do zapłaty z groszami',
+        summary: 'Na liście rozliczeń ZUS kwota „Do zapłaty” pokazuje grosze, zamiast zaokrąglać do pełnych złotych — składki płaci się co do grosza.',
+        where: ['Podatki', 'ZUS'],
+      },
+      {
+        id: 'pan-funky-okno',
+        kind: 'improved',
+        icon: 'sparkles',
+        title: 'Pan Funky: większe okno czatu i podgląd zdjęć',
+        summary: 'Okno czatu powiększysz prawie na całą wysokość ekranu, a wysłane zdjęcie otworzysz w pełnym rozmiarze.',
+        where: ['Pan Funky (prawy dolny róg)'],
+        steps: [
+          {
+            do: 'W nagłówku czatu kliknij przycisk „Powiększ okno czatu”.',
+            then: 'Okno rośnie prawie na całą wysokość ekranu; ten sam przycisk je pomniejsza. Wybór zostaje na tym komputerze.',
+          },
+          { do: 'Kliknij miniaturę zdjęcia wysłanego w rozmowie.', then: 'Zdjęcie otwiera się w pełnym rozmiarze.' },
+        ],
+        expect: ['„Nowa rozmowa” jest teraz przyciskiem z napisem w nagłówku czatu.'],
+      },
       {
         id: 'pulpit-dashboard',
         kind: 'new',
@@ -239,18 +320,19 @@ export const RELEASES: Release[] = [
         id: 'pulpit-zespol',
         kind: 'new',
         icon: 'users',
-        title: 'Moje / Zespół — Twoje sprawy albo całe biuro',
+        title: 'Zespół / Moje — całe biuro albo Twoje sprawy',
         summary:
           '„Moje” pokazuje tylko to, co jest Twoje: wspólnoty, które księgujesz, Twoje zadania, spotkania i maile. „Zespół” pokazuje wszystko, z osobą przy każdej pozycji, oraz tabelę z licznikami na każdą osobę.',
         where: ['Pulpit', 'Moje / Zespół'],
         steps: [
           {
-            do: 'Kliknij „Zespół” u góry Pulpitu.',
-            then: 'Pojawia się tabela „Zespół — podział na osoby” (z wierszem „Bez osoby” dla nieprzypisanych), a przy pozycjach widać, czyje są.',
+            do: 'Otwórz Pulpit — startuje w trybie „Zespół”.',
+            then: 'Widać tabelę „Zespół — podział na osoby” (z wierszem „Bez osoby” dla nieprzypisanych), a przy pozycjach widać, czyje są.',
           },
+          { do: 'Kliknij „Moje” u góry Pulpitu.', then: 'Zostaje tylko to, co jest Twoje.' },
         ],
         expect: [
-          'Przeglądy są wspólne, więc widać je w obu trybach. Wybór trybu jest zapamiętany na tym komputerze.',
+          'Przeglądy są wspólne, więc widać je w obu trybach. Ostatni wybrany tryb jest zapamiętany na tym komputerze.',
         ],
       },
       {

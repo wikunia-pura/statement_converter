@@ -48,7 +48,7 @@ export const POMOC: readonly PomocModul[] = MODULY;
  * fails once release-notes.ts carries a newer release: go through that
  * release's changes, fix the modules they touch, then set this to its version.
  */
-export const POMOC_WERSJA = '15.0.1';
+export const POMOC_WERSJA = '15.1.0';
 
 export function modulPomocy(id: string): PomocModul | null {
   return POMOC.find((m) => m.id === id) ?? null;

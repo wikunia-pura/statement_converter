@@ -2,13 +2,16 @@ import React, { useState, useRef, useEffect } from 'react';
 import { translations, Language } from '../translations';
 import Piggy from './Piggy';
 import Icon from './Icon';
+import { TestDatabaseChip } from './TestDatabaseMark';
 
 interface FooterProps {
   language: Language;
   appVersion: string;
+  /** The test project's ref when this run is on the test database; null on production. */
+  testDatabase: string | null;
 }
 
-const Footer: React.FC<FooterProps> = ({ language, appVersion }) => {
+const Footer: React.FC<FooterProps> = ({ language, appVersion, testDatabase }) => {
   const t = translations[language];
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const checkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -175,6 +178,7 @@ const Footer: React.FC<FooterProps> = ({ language, appVersion }) => {
         <span className="footer-version">
           v{appVersion}
         </span>
+        {testDatabase && <TestDatabaseChip language={language} projectRef={testDatabase} />}
       </div>
 
       <div className="footer-center">

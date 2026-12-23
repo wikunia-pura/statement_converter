@@ -902,6 +902,13 @@ export const translations = {
     restartApp: 'Uruchom ponownie',
     restartingApp: 'Uruchamiam ponownie…',
     checkForUpdates: 'Sprawdź aktualizacje',
+    // A run on the test database (SUPABASE_URL set to another project).
+    testDatabaseBadge: 'BAZA TESTOWA',
+    testDatabaseTip:
+      'Ta kopia aplikacji pracuje na testowym projekcie Supabase, nie na danych firmy. ' +
+      'Ma własną sesję, ustawienia i kopie zapasowe, a żadna kopia nie trafia do prywatnego repozytorium.',
+    testDatabaseProject: 'Projekt',
+    testDatabaseLogin: 'logujesz się do testowego projektu Supabase, nie do danych firmy.',
     updateRequiredTitle: 'Zaktualizuj aplikację, żeby pracować dalej',
     updateRequiredSubtitle: 'Nowa wersja {version} · masz {current}',
     updateRequiredMessage:
@@ -6553,6 +6560,13 @@ export const translations = {
     restartApp: 'Restart',
     restartingApp: 'Restarting…',
     checkForUpdates: 'Check for updates',
+    // A run on the test database (SUPABASE_URL set to another project).
+    testDatabaseBadge: 'TEST DATABASE',
+    testDatabaseTip:
+      'This copy of the app runs on a test Supabase project, not on the company data. ' +
+      'It has its own session, settings and backups, and no backup goes to the private repository.',
+    testDatabaseProject: 'Project',
+    testDatabaseLogin: 'you are signing in to a test Supabase project, not to the company data.',
     updateRequiredTitle: 'Update the app to keep working',
     updateRequiredSubtitle: 'New version {version} · you have {current}',
     updateRequiredMessage:

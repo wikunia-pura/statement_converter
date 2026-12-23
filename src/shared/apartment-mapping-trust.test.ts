@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   RULE_TRUST_MONTHS,
+  applyAutoCertainty,
+  autoCertaintyFor,
   buildApartmentMapping,
   canBeCertain,
   certaintyFor,
@@ -11,6 +13,7 @@ import {
   sanitizeApartmentMappings,
   shouldAskBeforeDeviating,
   shouldSuggestCertain,
+  takeCertaintyBack,
   withStoredTrust,
 } from './apartment-mapping';
 import { AddressMatcher } from './address-matcher';
@@ -143,6 +146,88 @@ describe('ruleTrustStats, shouldSuggestCertain, shouldAskBeforeDeviating', () =>
     expect(shouldAskBeforeDeviating({ ...r, certain: certaintyFor(r) })).toBe(true);
     expect(shouldAskBeforeDeviating(r)).toBe(false);
     expect(shouldAskBeforeDeviating({ ...r, stats: statsFor(r, months.slice(0, 2)) })).toBe(false);
+  });
+});
+
+describe('applyAutoCertainty and takeCertaintyBack', () => {
+  const months = ['2026-09', '2026-10', '2026-11'];
+  const now = new Date('2026-12-24T10:00:00.000Z');
+
+  it('marks a rule that earned it, as the app\'s own mark, and nothing else', () => {
+    const earned = rule({ id: 'a' });
+    const young = rule({ id: 'b', matchText: 'ANNA INNA' });
+    const { rules, changes } = applyAutoCertainty(
+      [{ ...earned, stats: statsFor(earned, months) }, { ...young, stats: statsFor(young, months.slice(0, 2)) }],
+      now,
+    );
+    expect(changes).toEqual([{ ruleId: 'a', change: 'certified' }]);
+    expect(rules[0].certain).toEqual({ fingerprint: ruleFingerprint(earned), at: now.toISOString(), auto: true });
+    expect(isRuleCertain(rules[0])).toBe(true);
+    expect(rules[1].certain).toBeUndefined();
+  });
+
+  it('never marks a rule with an exception, with several apartments or one a person marked already', () => {
+    const overruled = rule({ id: 'a' });
+    const multi = rule({ id: 'b', additionalApartments: [{ apartmentNumber: '16' }] });
+    const byHand = rule({ id: 'c' });
+    const { rules, changes } = applyAutoCertainty(
+      [
+        { ...overruled, stats: statsFor(overruled, months, 1) },
+        { ...multi, stats: statsFor(multi, months) },
+        { ...byHand, stats: statsFor(byHand, months), certain: certaintyFor(byHand, 'ola', now) },
+      ],
+      now,
+    );
+    expect(changes).toEqual([]);
+    expect(rules[2].certain).toEqual(certaintyFor(byHand, 'ola', now));
+  });
+
+  it('takes the app\'s own mark away once the rule was overruled — and only that one', () => {
+    const own = rule({ id: 'a' });
+    const hand = rule({ id: 'b', matchText: 'ANNA INNA' });
+    const { rules, changes } = applyAutoCertainty([
+      { ...own, stats: statsFor(own, months, 1), certain: autoCertaintyFor(own, now) },
+      { ...hand, stats: statsFor(hand, months, 1), certain: certaintyFor(hand, 'ola', now) },
+    ]);
+    expect(changes).toEqual([{ ruleId: 'a', change: 'withdrawn' }]);
+    expect(rules[0].certain).toBeUndefined();
+    expect(isRuleCertain(rules[1])).toBe(true);
+  });
+
+  it('leaves a certain rule with a clean record alone and is idempotent', () => {
+    const own = rule();
+    const first = applyAutoCertainty([{ ...own, stats: statsFor(own, months) }], now);
+    const second = applyAutoCertainty(first.rules, now);
+    expect(second.changes).toEqual([]);
+    expect(second.rules).toEqual(first.rules);
+  });
+
+  it('does not mark again a rule a person took the mark back from', () => {
+    const r = rule();
+    const marked = { ...r, stats: statsFor(r, months), certain: certaintyFor(r, 'ola', now) };
+    const back = takeCertaintyBack(marked);
+    expect(back.certain).toBeUndefined();
+    expect(ruleTrustStats(back)).toEqual({ confirmed: 3, deviated: 1 });
+    expect(applyAutoCertainty([back]).changes).toEqual([]);
+    // Even after more clean months: it takes a person to mark it again.
+    const later = { ...back, stats: { ...back.stats!, months: [...months, '2026-12'] } };
+    expect(applyAutoCertainty([later]).changes).toEqual([]);
+  });
+
+  it('counts a take-back on a rule with no record yet, and a record of another fingerprint starts afresh', () => {
+    const r = rule();
+    expect(takeCertaintyBack({ ...r, certain: certaintyFor(r) }).stats).toEqual({ fingerprint: ruleFingerprint(r), months: [], deviated: 1 });
+    const stale = { ...r, stats: { fingerprint: 'other', months, deviated: 5 } };
+    expect(takeCertaintyBack(stale).stats).toEqual({ fingerprint: ruleFingerprint(r), months: [], deviated: 1 });
+  });
+
+  it('keeps the auto flag through storage', () => {
+    const r = rule();
+    const built = buildApartmentMapping(
+      { id: 'r1', phrases: ['JAN TESTOWY'], certain: autoCertaintyFor(r, now) },
+      [{ apartmentNumber: '14' }],
+    );
+    expect(built?.certain?.auto).toBe(true);
   });
 });
 

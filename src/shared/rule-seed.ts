@@ -1,24 +1,28 @@
 /**
- * The starting counters of the apartment rules, read off the accounting files the
- * office has already booked (scripts/seed-rule-counters.ts).
+ * The starting counters of the apartment rules, rebuilt from what the office has
+ * already booked (scripts/seed-rule-counters.ts).
  *
  * A rule's record — in how many statement months it was confirmed, how often it
- * was overruled — only starts filling in when this release is installed. The
- * accounting files in the archive say where each payment really went, so for every
- * rule they tell in which past months a payer the rule matches was booked to the
- * rule's apartment (a confirmation) and where to another one (an overruling).
+ * was overruled — only starts filling in when this release is installed. The cloud
+ * archive holds, for a past conversion, both the bank statement and the accounting
+ * file the user's answers produced. So the script runs the real converter on the
+ * statement with today's rules, takes every payment a single-apartment rule decided
+ * on its own, and looks up where the accounting file booked that same payment: to
+ * the rule's apartment is a confirmation, anywhere else (or left unrecognized) an
+ * overruling. Matching is the converter's own, name field included — nothing here
+ * re-implements it.
  *
- * What this is NOT: a reconstruction of what the matcher did. The accounting file
- * carries the transfer's title but not the payer's name field, so a rule whose
- * phrase lives only in the name field finds nothing here and is left without a
- * record — never a wrong one. A rule that finds a payer booked elsewhere gets a
- * deviation, which only holds back the "mark as certain" proposal. The seed never
- * marks anything certain; the output is read by the user before anything is written.
+ * What this is NOT: a record of what the rules did back then — it judges the rules
+ * as they are today, which is what the counters are about (a changed rule has a new
+ * fingerprint and starts again anyway). A rule that decided no payment of the
+ * archived statements gets no record — never a wrong one. A deviation only holds
+ * back the app's marking of the rule as certain. The seed never marks anything
+ * certain — the app does, from the record, the next time it records an address's
+ * answers; the output is read by the user before anything is written.
  */
 
 import type { ApartmentMapping } from './types';
-import { canBeCertain, mappingPhrases, mappingTargets, phraseNeedle, ruleFingerprint } from './apartment-mapping';
-import { parseLooseDate, periodOfDates } from './statement-scan';
+import { canBeCertain, mappingTargets, ruleFingerprint } from './apartment-mapping';
 
 /** One income as the accounting file booked it. */
 export interface BookedIncome {
@@ -80,11 +84,6 @@ export function parseAccountingIncomes(text: string): BookedIncome[] {
   return out;
 }
 
-/** The month a file's incomes belong to (the one holding most of their dates), or null. */
-export function monthOfBookedIncomes(incomes: ReadonlyArray<BookedIncome>): string | null {
-  return periodOfDates(incomes.map((i) => parseLooseDate(i.date)))?.monthKey ?? null;
-}
-
 /** True when the account is the one the rule books to (its own symbol, or the apartment's derived one). */
 export function bookedToRuleApartment(account: string | null, rule: ApartmentMapping): boolean {
   if (!account) return false;
@@ -101,15 +100,13 @@ export function bookedToRuleApartment(account: string | null, rule: ApartmentMap
 export interface RuleSeed {
   rule: ApartmentMapping;
   fingerprint: string;
-  /** Per statement month: payments of a payer the rule matches, booked to its apartment / elsewhere. */
+  /** Per statement month: payments the rule decided, booked to its apartment / elsewhere. */
   months: Map<string, { confirmed: number; deviated: number }>;
-  /** Payments the rule matched together with another rule of the address — left out of every count. */
-  ambiguous: number;
 }
 
 /**
  * Why a rule is not seeded, or null when it can be: only a rule with exactly one
- * apartment and no reading to correct is judged by the title alone.
+ * apartment and no reading to correct is judged by where its payment was booked.
  */
 export function whyNotSeeded(rule: ApartmentMapping): string | null {
   if (mappingTargets(rule).length !== 1) return 'kilka lokali do wyboru';
@@ -120,45 +117,43 @@ export function whyNotSeeded(rule: ApartmentMapping): string | null {
   return null;
 }
 
-/**
- * The counters the archive gives each rule of an address. `files` are the
- * address's accounting files, newest first: when two files hold the same payment
- * (a statement converted again), the newest one's booking counts.
- */
-export function seedRules(rules: ReadonlyArray<ApartmentMapping>, files: ReadonlyArray<ReadonlyArray<BookedIncome>>): RuleSeed[] {
-  const seeds = rules
-    .filter((rule) => whyNotSeeded(rule) === null)
-    .map((rule) => ({
-      rule,
-      fingerprint: ruleFingerprint(rule),
-      needles: mappingPhrases(rule).map(phraseNeedle).filter(Boolean),
-      months: new Map<string, { confirmed: number; deviated: number }>(),
-      ambiguous: 0,
-    }));
-  const seen = new Set<string>();
+/** A payment of an archived statement that a single-apartment rule decided on its own. */
+export interface StatementHit {
+  rule: ApartmentMapping;
+  /** The statement's month (`YYYY-MM`). */
+  month: string;
+  /** Identifies the payment across statements that overlap (date, title, amount as the accounting file prints them). */
+  key: string;
+  /** The account the accounting file credited for it; null when it left the payment unrecognized. */
+  account: string | null;
+}
 
-  for (const incomes of files) {
-    const month = monthOfBookedIncomes(incomes);
-    if (!month) continue;
-    for (const income of incomes) {
-      const key = `${month}|${income.date}|${income.title}|${income.amount}`;
+/**
+ * The counters the archive gives each rule. `statements` are the hits of one
+ * archived statement each, newest first: when two statements hold the same
+ * payment (a statement converted again), the newest one's booking counts.
+ */
+export function seedFromHits(rules: ReadonlyArray<ApartmentMapping>, statements: ReadonlyArray<ReadonlyArray<StatementHit>>): RuleSeed[] {
+  const seeds = new Map<string, RuleSeed>();
+  for (const rule of rules) {
+    if (whyNotSeeded(rule) !== null) continue;
+    seeds.set(rule.id, { rule, fingerprint: ruleFingerprint(rule), months: new Map() });
+  }
+  const seen = new Set<string>();
+  for (const hits of statements) {
+    for (const hit of hits) {
+      const seed = seeds.get(hit.rule.id);
+      if (!seed) continue;
+      const key = `${hit.rule.id}|${hit.month}|${hit.key}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const text = phraseNeedle(income.title);
-      const hits = seeds.filter((s) => s.needles.some((needle) => text.includes(needle)));
-      if (hits.length === 0) continue;
-      if (hits.length > 1) {
-        for (const h of hits) h.ambiguous += 1;
-        continue;
-      }
-      const [seed] = hits;
-      const bucket = seed.months.get(month) ?? { confirmed: 0, deviated: 0 };
-      if (bookedToRuleApartment(income.account, seed.rule)) bucket.confirmed += 1;
+      const bucket = seed.months.get(hit.month) ?? { confirmed: 0, deviated: 0 };
+      if (bookedToRuleApartment(hit.account, seed.rule)) bucket.confirmed += 1;
       else bucket.deviated += 1;
-      seed.months.set(month, bucket);
+      seed.months.set(hit.month, bucket);
     }
   }
-  return seeds.map(({ rule, fingerprint, months, ambiguous }) => ({ rule, fingerprint, months, ambiguous }));
+  return [...seeds.values()];
 }
 
 /** The events the database function takes for a rule's seed — one per month that has any payment. */

@@ -5,8 +5,9 @@
 --   "stats": { "fingerprint": "…", "months": ["2026-09", …], "deviated": 0 }
 -- = in how many different statement months the user accepted a hit of the rule
 -- unchanged, and how many times they answered against it. Three months without
--- an overruling is when the app offers to mark the rule certain; a certain rule's
--- hits are booked without a visit to the acceptance screen.
+-- an overruling is when the app marks the rule certain by itself (in the client,
+-- after it records the answers of a conversion); a certain rule's hits are booked
+-- without a visit to the acceptance screen.
 --
 -- Two people may convert at the same time, so the counters cannot be written the
 -- way the rest of an address is (read the array, change it, write it back — the

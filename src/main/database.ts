@@ -200,7 +200,15 @@ import { ZADANIE_ATTACHMENT_MAX_BYTES, ZADANIE_STORAGE_KEY, isValidDayKey } from
 import { NOTIFICATION_DEFS } from '../shared/notifications';
 import type { NotificationId, NotificationPrefs } from '../shared/notifications';
 import { normalizeAccount } from '../shared/account-extractor';
-import { canBeCertain, certaintyFor, sanitizeApartmentMappings, withStoredTrust } from '../shared/apartment-mapping';
+import {
+  applyAutoCertainty,
+  canBeCertain,
+  certaintyFor,
+  RuleCertaintyChange,
+  sanitizeApartmentMappings,
+  takeCertaintyBack,
+  withStoredTrust,
+} from '../shared/apartment-mapping';
 import type { RuleEvent } from '../shared/rule-trust';
 import { DEFAULT_AI_MODEL, resolveAiModel } from '../shared/ai-models';
 import { EDeklaracjeSrodowisko, EDeklaracjeWysylka, normalizeSrodowisko } from '../shared/e-deklaracje';
@@ -1684,7 +1692,8 @@ class DatabaseService {
    * rest of the address and the other rules as they are. Reads the address afresh —
    * the caller's copy may be stale — and returns what it stored: the rule as it is
    * now, or null when the rule is gone or cannot be certain (several apartments,
-   * a lettered one without its account).
+   * a lettered one without its account). Taking the mark back also counts the rule
+   * as overruled once, so the app, which marks rules by itself, leaves it alone.
    */
   async setRuleCertain(adresId: number, ruleId: string, certain: boolean, by?: string): Promise<ApartmentMapping | null> {
     const adres = await this.getAdresById(adresId);
@@ -1692,8 +1701,9 @@ class DatabaseService {
     const rule = rules.find(r => r.id === ruleId);
     if (!rule) return null;
     if (certain && !canBeCertain(rule)) return null;
-    const { certain: _dropped, ...rest } = rule;
-    const next: ApartmentMapping = certain ? { ...rest, certain: certaintyFor(rule, by) } : rest;
+    const next: ApartmentMapping = certain
+      ? { ...rule, certain: certaintyFor(rule, by) }
+      : takeCertaintyBack(rule);
     const stored = this.sanitizeApartmentMappings(rules.map(r => (r.id === ruleId ? next : r)));
     const { error } = await getSupabase().from('adresy').update({ apartment_mappings: stored }).eq('id', adresId);
     if (error) throw new Error(`setRuleCertain: ${error.message}`);
@@ -1723,8 +1733,31 @@ class DatabaseService {
         })),
       });
       if (error) throw new Error(`recordRuleEvents: ${error.message}`);
+      // The record has changed: the rules that earned certainty with it are marked now.
+      await this.syncRuleCertainty(adresId);
     }
     if (byAdres.size > 0) this.invalidateCache('adresy');
+  }
+
+  /**
+   * Lets the app judge the certainty of an address's rules by their records
+   * (`applyAutoCertainty`): rules confirmed in enough months without an exception
+   * are marked certain, and a rule the app marked loses the mark when it has been
+   * overruled. Reads the address afresh and writes only when something changed, so
+   * a colleague's save is not overwritten for nothing. Returns what changed.
+   */
+  async syncRuleCertainty(adresId: number): Promise<RuleCertaintyChange[]> {
+    const adres = await this.getAdresById(adresId);
+    const rules = adres?.apartmentMappings ?? [];
+    const { rules: next, changes } = applyAutoCertainty(rules);
+    if (changes.length === 0) return [];
+    const { error } = await getSupabase()
+      .from('adresy')
+      .update({ apartment_mappings: this.sanitizeApartmentMappings(next) })
+      .eq('id', adresId);
+    if (error) throw new Error(`syncRuleCertainty: ${error.message}`);
+    this.invalidateCache('adresy');
+    return changes;
   }
 
   async getAdresById(id: number): Promise<Adres | undefined> {

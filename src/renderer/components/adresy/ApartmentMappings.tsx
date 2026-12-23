@@ -342,11 +342,14 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
             const [firstPhrase, ...morePhrases] = mappingPhrases(m);
             const certain = isRuleCertain(m);
             const trust = ruleTrustStats(m);
-            const marked = certain && m.certain
-              ? [new Date(m.certain.at).toLocaleDateString(language === 'en' ? 'en-GB' : 'pl-PL'), m.certain.by]
-                  .filter(Boolean)
-                  .join(', ')
+            const markedOn = certain && m.certain
+              ? new Date(m.certain.at).toLocaleDateString(language === 'en' ? 'en-GB' : 'pl-PL')
               : '';
+            const marked = !certain || !m.certain
+              ? ''
+              : m.certain.auto
+                ? fill(t.ruleCertainMarkedAuto, { date: markedOn })
+                : fill(t.ruleCertainMarked, { who: [markedOn, m.certain.by].filter(Boolean).join(', ') });
             return (
               <li key={m.id} className="record-row record-row--top">
                 {/* The apartment leads the row, in a column of its own, so the numbers line up and the long phrase does not push them around. */}
@@ -367,7 +370,7 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
                         {' '}
                         <span
                           className="form-section__badge is-accent"
-                          data-tip={`${t.ruleCertainBadgeTip}${marked ? ` ${fill(t.ruleCertainMarked, { who: marked })}` : ''}`}
+                          data-tip={`${t.ruleCertainBadgeTip}${marked ? ` ${marked}` : ''}`}
                         >
                           <Icon name="shield" size={11} /> {t.ruleCertainBadge}
                         </span>

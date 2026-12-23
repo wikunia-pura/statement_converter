@@ -230,6 +230,11 @@ export function certaintyFor(mapping: ApartmentMapping, by?: string, now: Date =
   return { fingerprint: ruleFingerprint(mapping), at: now.toISOString(), ...(who ? { by: who } : {}) };
 }
 
+/** The mark the app puts on a rule by itself, once the rule has earned it. */
+export function autoCertaintyFor(mapping: ApartmentMapping, now: Date = new Date()): ApartmentMappingCertainty {
+  return { fingerprint: ruleFingerprint(mapping), at: now.toISOString(), auto: true };
+}
+
 /**
  * How often the rule was confirmed (different statement months) and overruled
  * since it last changed. A record made for another fingerprint counts as nothing.
@@ -241,14 +246,61 @@ export function ruleTrustStats(mapping: ApartmentMapping): { confirmed: number; 
 }
 
 /**
- * True when the app should offer to mark the rule certain: single apartment, not
- * yet certain, confirmed in enough months and never overruled since it last
- * changed.
+ * True when the rule has earned its mark of certainty: single apartment, not yet
+ * certain, confirmed in enough months and never overruled since it last changed.
+ * The app then marks it by itself (`applyAutoCertainty`).
  */
 export function shouldSuggestCertain(mapping: ApartmentMapping): boolean {
   if (!canBeCertain(mapping) || isRuleCertain(mapping)) return false;
   const { confirmed, deviated } = ruleTrustStats(mapping);
   return confirmed >= RULE_TRUST_MONTHS && deviated === 0;
+}
+
+/** What changed about a rule's certainty when the app weighed its record. */
+export interface RuleCertaintyChange {
+  ruleId: string;
+  change: 'certified' | 'withdrawn';
+}
+
+/**
+ * The app's own judgement of a rule's certainty, from the rule's record: a rule
+ * that earned it (`shouldSuggestCertain`) gets the mark, and a rule the app marked
+ * that has been overruled since loses it. A mark a person made is never taken away
+ * here — the "are you sure?" question stands guard over it — and neither is a rule
+ * a person took the mark back from given a second chance (`takeCertaintyBack`
+ * leaves it overruled once, so it does not qualify again).
+ */
+export function applyAutoCertainty(
+  rules: ReadonlyArray<ApartmentMapping>,
+  now: Date = new Date(),
+): { rules: ApartmentMapping[]; changes: RuleCertaintyChange[] } {
+  const changes: RuleCertaintyChange[] = [];
+  const next = rules.map((rule) => {
+    if (isRuleCertain(rule)) {
+      if (!rule.certain?.auto || ruleTrustStats(rule).deviated === 0) return rule;
+      const { certain: _withdrawn, ...rest } = rule;
+      changes.push({ ruleId: rule.id, change: 'withdrawn' });
+      return rest;
+    }
+    if (!shouldSuggestCertain(rule)) return rule;
+    changes.push({ ruleId: rule.id, change: 'certified' });
+    return { ...rule, certain: autoCertaintyFor(rule, now) };
+  });
+  return { rules: next, changes };
+}
+
+/**
+ * A person takes the mark of certainty back. The rule is counted as overruled once
+ * more, so the app does not mark it again on its own the next day: from here on
+ * only a person puts the mark back (or the rule is edited, which starts its record
+ * afresh).
+ */
+export function takeCertaintyBack(rule: ApartmentMapping): ApartmentMapping {
+  const { certain: _dropped, ...rest } = rule;
+  const fingerprint = ruleFingerprint(rule);
+  const current =
+    rule.stats && rule.stats.fingerprint === fingerprint ? rule.stats : { fingerprint, months: [], deviated: 0 };
+  return { ...rest, stats: { ...current, deviated: current.deviated + 1 } };
 }
 
 /**
@@ -268,7 +320,7 @@ function cleanCertainty(raw: ApartmentMappingCertainty | null | undefined): Apar
   const at = typeof raw.at === 'string' ? raw.at.trim() : '';
   if (!fingerprint || !at) return null;
   const by = typeof raw.by === 'string' ? raw.by.trim() : '';
-  return { fingerprint, at, ...(by ? { by } : {}) };
+  return { fingerprint, at, ...(by ? { by } : {}), ...(raw.auto === true ? { auto: true } : {}) };
 }
 
 /** A confirmation record as storage may hand it over: valid months only, each once, oldest first, capped. */

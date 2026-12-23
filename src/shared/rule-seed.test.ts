@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   bookedToRuleApartment,
-  monthOfBookedIncomes,
   parseAccountingIncomes,
   seedEvents,
-  seedRules,
+  seedFromHits,
   whyNotSeeded,
   type BookedIncome,
+  type StatementHit,
 } from './rule-seed';
 import { ruleFingerprint } from './apartment-mapping';
 import type { ApartmentMapping } from './types';
@@ -22,6 +22,14 @@ const income = (extra: Partial<BookedIncome> = {}): BookedIncome => ({
   date: '5.03.2026',
   title: 'CZYNSZ JAN TESTOWY',
   amount: '500,00',
+  account: '204-000014',
+  ...extra,
+});
+
+const hit = (extra: Partial<StatementHit> = {}): StatementHit => ({
+  rule: rule(),
+  month: '2026-03',
+  key: '5.03.2026|CZYNSZ JAN TESTOWY|500,00',
   account: '204-000014',
   ...extra,
 });
@@ -65,15 +73,6 @@ describe('parseAccountingIncomes', () => {
   });
 });
 
-describe('monthOfBookedIncomes', () => {
-  it('is the month holding most of the dates, null for none', () => {
-    expect(
-      monthOfBookedIncomes([income({ date: '30.03.2026' }), income({ date: '2.04.2026' }), income({ date: '31.03.2026' })]),
-    ).toBe('2026-03');
-    expect(monthOfBookedIncomes([])).toBeNull();
-  });
-});
-
 describe('bookedToRuleApartment', () => {
   it('compares with the rule’s own account when it has one', () => {
     const r = rule({ kontoLokalu: '204-001014' });
@@ -103,81 +102,61 @@ describe('whyNotSeeded', () => {
   it('does not seed a lettered apartment with no account of its own — its account cannot be derived', () => {
     expect(whyNotSeeded(rule({ apartmentNumber: '17A' }))).not.toBeNull();
     expect(whyNotSeeded(rule({ apartmentNumber: '17A', kontoLokalu: '204-001017' }))).toBeNull();
-    const seeds = seedRules([rule({ apartmentNumber: '17A' })], [[income({ account: '204-000017' })]]);
+    const seeds = seedFromHits([rule({ apartmentNumber: '17A' })], [[hit({ rule: rule({ apartmentNumber: '17A' }), account: '204-000017' })]]);
     expect(seeds).toEqual([]);
   });
 });
 
-describe('seedRules', () => {
-  const march = [income(), income({ date: '12.03.2026', title: 'CZYNSZ MARZEC JAN TESTOWY', amount: '510,00' })];
-  const february = [income({ date: '4.02.2026', title: 'CZYNSZ LUTY JAN TESTOWY' })];
-  const january = [income({ date: '6.01.2026', title: 'CZYNSZ STYCZEN JAN TESTOWY' })];
+describe('seedFromHits', () => {
+  const march = [hit(), hit({ key: '12.03.2026|CZYNSZ MARZEC|510,00' })];
+  const february = [hit({ month: '2026-02', key: '4.02.2026|CZYNSZ LUTY|500,00' })];
+  const january = [hit({ month: '2026-01', key: '6.01.2026|CZYNSZ STYCZEN|500,00' })];
 
   it('counts a payment booked to the rule’s apartment as a confirmation, per statement month', () => {
-    const [seed] = seedRules([rule()], [march, february, january]);
+    const [seed] = seedFromHits([rule()], [march, february, january]);
     expect([...seed.months.entries()].sort()).toEqual([
       ['2026-01', { confirmed: 1, deviated: 0 }],
       ['2026-02', { confirmed: 1, deviated: 0 }],
       ['2026-03', { confirmed: 2, deviated: 0 }],
     ]);
     expect(seed.fingerprint).toBe(ruleFingerprint(rule()));
-    expect(seed.ambiguous).toBe(0);
   });
 
   it('counts a payment booked elsewhere — or left unrecognized — as a deviation', () => {
-    const [seed] = seedRules(
-      [rule()],
-      [[income({ account: '204-000020' }), income({ date: '9.03.2026', title: 'JAN TESTOWY ZALEGLOSC', account: null })]],
-    );
+    const [seed] = seedFromHits([rule()], [[hit({ account: '204-000020' }), hit({ key: 'x', account: null })]]);
     expect(seed.months.get('2026-03')).toEqual({ confirmed: 0, deviated: 2 });
   });
 
-  it('leaves out a payment no phrase of the rule appears in', () => {
-    const [seed] = seedRules([rule()], [[income({ title: 'CZYNSZ ANNA INNA' })]]);
+  it('gives a rule no payment decided a seed with no months — nothing to write', () => {
+    const [seed] = seedFromHits([rule()], [[]]);
     expect(seed.months.size).toBe(0);
   });
 
-  it('matches like the matcher: case and Polish letters do not matter, any phrase of the rule will do', () => {
-    const r = rule({ matchText: 'ŁUKASZ ĆMA', additionalMatchTexts: ['L. CMA'] });
-    const [seed] = seedRules([r], [[income({ title: 'czynsz lukasz cma' }), income({ date: '6.03.2026', title: 'WPLATA L. CMA' })]]);
-    expect(seed.months.get('2026-03')).toEqual({ confirmed: 2, deviated: 0 });
-  });
-
-  it('counts the same payment once — a statement converted again keeps the newest file’s booking', () => {
-    const newest = [income({ account: '204-000014' })];
-    const older = [income({ account: '204-000020' })];
-    const [seed] = seedRules([rule()], [newest, older]);
+  it('counts the same payment once — a statement converted again keeps the newest booking', () => {
+    const [seed] = seedFromHits([rule()], [[hit({ account: '204-000014' })], [hit({ account: '204-000020' })]]);
     expect(seed.months.get('2026-03')).toEqual({ confirmed: 1, deviated: 0 });
   });
 
-  it('leaves out a payment two rules of the address both match, and says how many', () => {
-    const other = rule({ id: 'r2', matchText: 'TESTOWY', apartmentNumber: '15' });
-    const [a, b] = seedRules([rule(), other], [[income()]]);
-    expect(a.months.size).toBe(0);
-    expect(b.months.size).toBe(0);
-    expect(a.ambiguous).toBe(1);
-    expect(b.ambiguous).toBe(1);
+  it('keeps two rules’ payments apart even when their payments share a key', () => {
+    const other = rule({ id: 'r2', matchText: 'ANNA', apartmentNumber: '15' });
+    const [a, b] = seedFromHits([rule(), other], [[hit(), hit({ rule: other, account: '204-000015' })]]);
+    expect(a.months.get('2026-03')).toEqual({ confirmed: 1, deviated: 0 });
+    expect(b.months.get('2026-03')).toEqual({ confirmed: 1, deviated: 0 });
   });
 
-  it('gives no seed to a rule it cannot judge', () => {
-    const seeds = seedRules(
-      [rule({ id: 'many', additionalApartments: [{ apartmentNumber: '15' }] }), rule({ id: 'read', recognizedApartment: '1' })],
-      [[income()]],
-    );
-    expect(seeds).toEqual([]);
-  });
-
-  it('skips a file with no readable dates', () => {
-    const [seed] = seedRules([rule()], [[income({ date: 'n/a' })]]);
-    expect(seed.months.size).toBe(0);
+  it('gives no seed to a rule it cannot judge, and ignores a hit of a rule it was not given', () => {
+    const many = rule({ id: 'many', additionalApartments: [{ apartmentNumber: '15' }] });
+    const reading = rule({ id: 'read', recognizedApartment: '1' });
+    expect(seedFromHits([many, reading], [[hit({ rule: many }), hit({ rule: reading })]])).toEqual([]);
+    expect(seedFromHits([rule()], [[hit({ rule: rule({ id: 'unknown' }) })]])[0].months.size).toBe(0);
   });
 });
 
 describe('seedEvents', () => {
   it('is one event per month with payments, oldest first, bound to the rule’s fingerprint', () => {
-    const [seed] = seedRules(
+    const [seed] = seedFromHits(
       [rule()],
-      [[income()], [income({ date: '4.02.2026', title: 'LUTY JAN TESTOWY', account: '204-000020' })]],
+      [[hit()], [hit({ month: '2026-02', key: '4.02.2026|LUTY|500,00', account: '204-000020' })]],
     );
     expect(seedEvents(seed)).toEqual([
       { rule_id: 'r1', fp: ruleFingerprint(rule()), month: '2026-02', confirmed: 0, deviated: 1 },

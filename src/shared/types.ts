@@ -135,8 +135,10 @@ export interface ApartmentMapping {
   /** Optional human-readable note. */
   note?: string;
   /**
-   * The user vouched for this rule: a payment it matches is booked without the
-   * acceptance screen. Bound to the rule's fingerprint (`ruleFingerprint` in
+   * The rule is vouched for: a payment it matches is booked without the
+   * acceptance screen. The app vouches for it by itself once it has been confirmed
+   * in enough months without an exception; a person may also do it earlier, and
+   * take either mark back. Bound to the rule's fingerprint (`ruleFingerprint` in
    * shared/apartment-mapping.ts) — a change to a phrase, the apartment or the
    * account makes it stop counting, wherever the change was made, so a rule that
    * was edited has to be vouched for again. Read through `isRuleCertain`, never
@@ -145,7 +147,7 @@ export interface ApartmentMapping {
   certain?: ApartmentMappingCertainty;
   /**
    * How often the user confirmed this rule on the acceptance screen, for the
-   * "mark as certain" proposal and the "are you sure?" question. Written by the
+   * automatic "certain" mark and the "are you sure?" question. Written by the
    * `reguly_lokali_zdarzenia` database function (supabase/reguly-lokali-licznik.sql),
    * never by the editors, which only pass it through. Bound to the fingerprint the
    * same way as `certain`.
@@ -167,6 +169,13 @@ export interface ApartmentMappingCertainty {
   at: string;
   /** Who marked it, when the app knew. */
   by?: string;
+  /**
+   * The app marked it, not a person: the rule was confirmed in enough months
+   * without an exception (see `applyAutoCertainty`). Such a mark is taken back by
+   * the app too, the moment the rule is overruled; a mark a person made stays
+   * until a person takes it back.
+   */
+  auto?: boolean;
 }
 
 /** The confirmation record of a rule — see ApartmentMapping.stats. */

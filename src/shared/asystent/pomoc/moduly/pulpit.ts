@@ -89,7 +89,7 @@ Pojedynczy plik oznaczysz w rozwiniętym wierszu przyciskiem „Zaksięguj w DOM
       tresc: `
 Kliknięcie w wiersz rozwija wspólnotę. Sekcja **„Pliki z folderu”** pokazuje każdy wyciąg znaleziony skanem jako kartę z okresem, PDF-em i stanem („Czeka na konwersję”, „Skonwertowany 3× · daty”, „W DOM na Eksploatacja (131-1)”, „Na konto …”), a pod nim jego konwersje. Konwersje plików spoza folderu są w grupie „Inne konwersje”. Przy każdej konwersji: plik wejściowy → plik księgowy (klik otwiera), „Podgląd”, zegar „Pokaż w historii”, konto, na które poszedł plik.
 
-Menu „⋯” przy wyciągu: „Konwertuj” (ten jeden plik), „Oznacz jako zaksięgowane” (bez konwersji), „Odepnij” (plik przypisany przez pomyłkę — zostaje w folderze). Przy konwersji: „Odrzuć — duplikat” (ten sam wyciąg skonwertowany drugi raz na to samo konto; „Przywróć” cofa).
+Menu „⋯” przy wyciągu: „Konwertuj” (ten jeden plik), „Oznacz jako zaksięgowane” (bez konwersji), „Odepnij” (plik przypisany przez pomyłkę — zostaje w folderze). Przy konwersji: „Odrzuć” (konwersja, której nie należy księgować — duplikat tego samego wyciągu, konwersja testowa albo pomyłka; przestaje się liczyć u wszystkich, plik zostaje na dysku; „Przywróć” cofa).
 
 Wyciąg jest rozpoznawany jako skonwertowany po **zawartości**, nie po nazwie — przemianowany po konwersji nie wraca do „Czeka na konwersję”.`,
     },

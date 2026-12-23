@@ -525,8 +525,8 @@ export interface ConversionHistory {
    */
   manual?: boolean;
   /**
-   * Discarded as a duplicate ("Odrzuć — duplikat"): the statement converted
-   * again by mistake. The record and its file stay, but it is no longer a file
+   * Discarded ("Odrzuć"): a conversion that must not be posted — a duplicate,
+   * a test, a mistake. The record and its file stay, but it is no longer a file
    * to post. Null when not discarded. Dashboard records only.
    */
   discardedAt?: string | null;

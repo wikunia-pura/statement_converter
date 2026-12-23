@@ -3273,7 +3273,7 @@ function setupIpcHandlers() {
     }
   });
 
-  // "Odrzuć — duplikat" on a conversion row, and its "Przywróć". Signed like the DOM tick.
+  // "Odrzuć" on a conversion row, and its "Przywróć". Signed like the DOM tick.
   ipcMain.handle(IPC_CHANNELS.SET_KS_DISCARDED, async (_, id: number, discarded: boolean) => {
     try {
       if (typeof id !== 'number' || !Number.isFinite(id)) throw new Error('invalid record id');

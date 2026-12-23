@@ -3070,7 +3070,7 @@ interface PlikActions {
   markBooked: (status: PlikStatus) => Promise<void>;
   /** Take such a mark back — the statement is waiting again. */
   undoManual: (row: BookingRow) => Promise<void>;
-  /** "Odrzuć — duplikat": a conversion that must not be posted stops counting; false restores it. */
+  /** "Odrzuć": a conversion that must not be posted stops counting; false restores it. */
   discard: (row: BookingRow, discarded: boolean) => Promise<void>;
 }
 
@@ -3313,7 +3313,7 @@ const FileRow: React.FC<{
   onShowInHistory?: (query: string) => void;
   /** Take back a "posted without converting" mark. */
   onUndoManual: (row: BookingRow) => void;
-  /** Discard as a duplicate (true) or restore (false). */
+  /** Discard (true) or restore (false). */
   onDiscard: (row: BookingRow, discarded: boolean) => void;
 }> = ({
   row,

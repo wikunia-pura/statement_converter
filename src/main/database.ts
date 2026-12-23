@@ -1978,7 +1978,7 @@ class DatabaseService {
   }
 
   /**
-   * "Odrzuć — duplikat" / "Przywróć". Only a real conversion not yet ticked in
+   * "Odrzuć" / "Przywróć". Only a real conversion not yet ticked in
    * DOM can be discarded: a posted file is not a duplicate to throw away, and a
    * manual mark has its own undo. Restoring is always allowed.
    */

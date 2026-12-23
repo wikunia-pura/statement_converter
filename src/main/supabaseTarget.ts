@@ -2,7 +2,7 @@
  * Which Supabase project this run of the app talks to.
  *
  * Production unless `SUPABASE_URL` names another project — the test database
- * (supabase/test-project-setup.sql builds one). People never set it: the
+ * (a local copy of production, docs/TEST_DATABASE.md). People never set it: the
  * installed app always opens on production. A run on another project is a TEST
  * run: it keeps its own data folder (testDatabaseMode.ts), says so on screen, and
  * never pushes a backup to the private backups repo.

@@ -3440,7 +3440,7 @@ export function countBackup(data: BackupData): BackupCounts {
 
 /**
  * The Supabase project a run of the app talks to. `test`: not production — a run
- * started on the test database (supabase/test-project-setup.sql), marked on screen.
+ * started on the test database (docs/TEST_DATABASE.md), marked on screen.
  */
 export interface SupabaseTargetInfo {
   test: boolean;

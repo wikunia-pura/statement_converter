@@ -26,8 +26,14 @@
     "cit:eval": "tsx scripts/cit-ai-eval.ts",
     "assistant:eval": "tsx scripts/assistant-eval.ts",
     "assistant:feedback": "tsx scripts/assistant-feedback.ts",
-    "db:test-setup": "tsx scripts/build-test-db-setup.ts",
-    "app:test-db": "bash scripts/run-test-db.sh"
+    "app:test-db": "bash scripts/run-test-db.sh",
+    "test-db:start": "bash scripts/test-db.sh start",
+    "test-db:stop": "bash scripts/test-db.sh stop",
+    "test-db:sync": "bash scripts/test-db.sh sync",
+    "test-db:files": "bash scripts/test-db.sh files",
+    "test-db:sql": "bash scripts/test-db.sh sql",
+    "test-db:status": "bash scripts/test-db.sh status",
+    "test-db:set-prod-url": "bash scripts/test-db.sh set-prod-url"
   },
   "build": {
     "appId": "com.filefunky.app",

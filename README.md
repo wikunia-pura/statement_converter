@@ -75,8 +75,8 @@ Unit tests live next to the code they test (`*.test.ts`) and use synthetic data 
 ## Releasing
 
 1. Bump the version in `package.json` and add the entry to `src/shared/release-notes.ts` ("Co nowego").
-2. Run any new `supabase/*.sql` migration the release needs — in the test project too. A new migration is
-   also listed in `scripts/test-db-setup.ts` (`npm run db:test-setup`; see [Test database](docs/TEST_DATABASE.md)).
+2. Run any new `supabase/*.sql` migration the release needs — first on the local test database
+   (`npm run test-db:sql -- supabase/<file>.sql`, see [Test database](docs/TEST_DATABASE.md)), then on production.
 3. Make sure `npm run type-check`, `npm test` and `npm run lint` pass.
 4. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`. GitHub Actions builds macOS and Windows and
    publishes the GitHub Release; installed apps pick it up through auto-update.

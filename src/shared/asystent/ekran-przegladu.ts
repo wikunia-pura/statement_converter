@@ -45,6 +45,7 @@ function liniaTransakcji(trn: TransactionForReview, nr: number, d: PrzegladDoOpi
       e.tenantName ? `wpłacający ${e.tenantName}` : null,
       `pewność ${e.confidence}%`,
       e.matchedByManualMapping ? 'z reguły lokalu' : null,
+      trn.ruleHitOnly ? 'trafienie reguły lokalu to jedyny powód przeglądu (można „Akceptuj wszystkie z reguł”)' : null,
       e.needsAccount ? 'lokal z literą bez konta' : null,
       e.truncatedField ? `pole ucięte przez bank: „${e.truncatedField}”` : null,
     ].filter(Boolean);

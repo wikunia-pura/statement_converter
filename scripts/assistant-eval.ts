@@ -418,6 +418,20 @@ const PYTANIA: Pytanie[] = [
     fakty: [['Zgłoś problem'], ['Zadania', 'zadanie'], ['same', 'sam się', 'automatycznie', 'nie musisz']],
   },
   {
+    id: 'regula-zmiana-sprawdzonej',
+    kontekst: { widok: 'adresy' },
+    pytanie: 'Zmieniam frazę w regule lokalu i wyskoczyło „Zmienić sprawdzoną regułę?”. Co się stanie, jak potwierdzę?',
+    fakty: [['pewność', 'pewna'], ['od zera', 'potwierdzone miesiące', 'zeruje', 'potwierdzonych miesięcy'], ['akceptacj', 'przegląd']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'regula-pewna',
+    kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
+    pytanie: 'Co miesiąc ręcznie akceptuję te same wpłaty z reguł lokali. Jak to ograniczyć?',
+    fakty: [['reguła pewna', 'regułę jako pewną', 'reguły pewne', 'reguła jest pewna'], ['akceptuj wszystkie z reguł']],
+    zakazane: ['wyłącz przegląd', 'pomiń przegląd'],
+  },
+  {
     id: 'prowizje',
     kontekst: { widok: 'converter' },
     pytanie: 'Prowizje bankowe wpadają mi do przeglądu. Jak zrobić, żeby księgowały się same?',

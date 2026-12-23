@@ -16587,3 +16587,23 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   gap: var(--s-3);
   align-items: stretch;
 }
+
+/* ==========================================================================
+   Review screen — payments a certain rule books without acceptance
+   A folded list: payer, the rule that matched, the amount, a way back.
+   ========================================================================== */
+.review-auto-rows { display: flex; flex-direction: column; gap: var(--s-2); }
+.review-auto-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-default);
+  border-left: 4px solid var(--success);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+}
+.review-auto-row__main { flex: 1; min-width: 0; }
+.review-auto-row__payer { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-auto-row__rule { font-size: var(--fs-sm); color: var(--text-secondary); }
+.review-auto-row__amount { font-variant-numeric: tabular-nums; white-space: nowrap; }

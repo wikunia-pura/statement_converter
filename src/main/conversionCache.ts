@@ -34,6 +34,12 @@ interface CachedConversion {
    * the conversion id, and this survives a main-process restart with it.
    */
   adresId?: number | null;
+  /**
+   * Rows a certain rule let through without the acceptance screen: they are in
+   * `processedTransactions` like every row, and listed in the preview unless the
+   * user sent them back to acceptance and answered them.
+   */
+  autoRuleIndexes?: number[];
   createdAt: Date;
   /** Sliding-expiration timestamp; refreshed on every read/touch. */
   lastAccessedAt: Date;
@@ -170,7 +176,8 @@ class ConversionCache {
     processedTransactions: any[],
     previewOutput: string,
     accountConfig?: { bankAccountSymbol: string; apartmentPrefix: string },
-    adresId?: number | null
+    adresId?: number | null,
+    autoRuleIndexes?: number[]
   ): string {
     this.ensureLoaded();
     const id = this.generateId();
@@ -187,6 +194,7 @@ class ConversionCache {
       previewOutput,
       accountConfig,
       adresId: adresId ?? null,
+      ...(autoRuleIndexes && autoRuleIndexes.length > 0 ? { autoRuleIndexes } : {}),
       createdAt: now,
       lastAccessedAt: now,
     });

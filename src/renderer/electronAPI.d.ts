@@ -235,6 +235,8 @@ interface ConversionResult {
    * log line) was not — the raw reason. The conversion still counts as done.
    */
   recordError?: string;
+  /** How many payments rules marked certain booked without the acceptance screen — one line in the summary. */
+  autoRuleCount?: number;
   /** Stopped by "Anuluj": nothing was written or recorded. */
   cancelled?: boolean;
   // Review flow
@@ -323,7 +325,8 @@ interface ElectronAPI {
   convertFileWithAI: (inputPath: string, bankId: number, fileName: string, adresId?: number | null, accountTypeId?: number | null) => Promise<ConversionResult>;
   /** Stop the conversion of this input file; it resolves with `cancelled: true`. */
   cancelConversion: (inputPath: string) => Promise<boolean>;
-  finalizeConversion: (tempConversionId: string, decisions: ReviewDecision[]) => Promise<ConversionResult>;
+  /** `unattended`: the answers were not given by a person (the "skip approval" setting) — they do not count as confirming the rules. */
+  finalizeConversion: (tempConversionId: string, decisions: ReviewDecision[], unattended?: boolean) => Promise<ConversionResult>;
   rerunExpenseAI: (
     tempConversionId: string,
     indices: number[],
@@ -538,6 +541,11 @@ interface ElectronAPI {
   setZgnAdresy: (jednostkaId: number, adresIds: number[]) => Promise<boolean>;
   /** Replace a community's board — the whole list, as the modal holds it. */
   setAdresZarzad: (id: number, zarzad: ZarzadOsoba[]) => Promise<boolean>;
+  /**
+   * Marks one rule of an address certain (or takes the mark back). Resolves to the rule
+   * as stored, or null when the rule is gone or cannot be certain.
+   */
+  setRuleCertain: (adresId: number, ruleId: string, certain: boolean) => Promise<ApartmentMapping | null>;
   /** Every community's documents, and whether the feature is there (false while its SQL has not been run). */
   adresyDokumenty: () => Promise<AdresDokumentyStan>;
   /** Pick a file to add; the path stays in the main process, the renderer gets a token. null = cancelled. */

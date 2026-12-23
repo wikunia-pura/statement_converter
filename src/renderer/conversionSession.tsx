@@ -137,6 +137,12 @@ export const ConversionSessionProvider: React.FC<{
     );
   };
 
+  /** Payments certain rules booked without the acceptance screen: one line, the list is in the preview file. */
+  const reportAutoRules = (result: { autoRuleCount?: number }) => {
+    if (!result.autoRuleCount) return;
+    notify.info(t.convAutoRuleNote.replace('{count}', String(result.autoRuleCount)));
+  };
+
   const reportFinalizeFailure = (fileName: string, rawError?: string) => {
     const expired = isExpiredConversionError(rawError);
     const isBillingError = rawError?.includes('💸') || rawError?.includes('Brak kasiory');
@@ -253,7 +259,8 @@ export const ConversionSessionProvider: React.FC<{
           try {
             const finalizeResult = await window.electronAPI.finalizeConversion(
               result.reviewData.tempConversionId,
-              autoDecisions
+              autoDecisions,
+              true,
             );
 
             if (finalizeResult.success) {
@@ -272,6 +279,7 @@ export const ConversionSessionProvider: React.FC<{
                 )
               );
               reportRecordError(finalizeResult);
+              reportAutoRules(finalizeResult);
             } else {
               setFiles((prevFiles) =>
                 prevFiles.map((f) =>
@@ -338,6 +346,7 @@ export const ConversionSessionProvider: React.FC<{
           notify.warning(`${result.warningMessage}`);
         }
         reportRecordError(result);
+        reportAutoRules(result);
 
         // Process next file in queue if no review was needed
         processNextInQueue();
@@ -401,6 +410,7 @@ export const ConversionSessionProvider: React.FC<{
           )
         );
         reportRecordError(result);
+        reportAutoRules(result);
       } else {
         reportFinalizeFailure(reviewData.fileName, result.error);
       }

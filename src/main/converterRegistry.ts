@@ -5,7 +5,7 @@ import yaml from 'js-yaml';
 import { app } from 'electron';
 import { Converter, TransactionForReview, ConversionReviewData, CLARIFICATION_ACCOUNT, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine } from '../shared/types';
 import { readFileWithEncoding, readStatementText, writeFileWin1250 } from '../shared/encoding';
-import { isAccountSymbol, isLetteredApartment, needsExplicitAccount } from '../shared/apartment-account';
+import { isAccountSymbol, isLetteredApartment } from '../shared/apartment-account';
 import type { BaseConverterConfig, BaseImportResult, BaseProcessedTransaction, ConversionProgressCallback, ConvertOptions } from '../shared/base-converter';
 import { incomeGateConfidence } from '../shared/base-converter';
 import { ExtractionCache } from '../shared/extraction-cache';
@@ -26,6 +26,18 @@ import DatabaseService from './database';
 import { conversionCache } from './conversionCache';
 import { AppError } from '../shared/app-errors';
 import { statementFormatProblem } from '../shared/statement-format';
+import {
+  autoRulePreviewSection,
+  certainRuleHit,
+  plainRuleHit,
+  indexRules,
+  rowNeedsAccount,
+  ruleEventsAfterReview,
+  snapshotRuleHits,
+  statementMonthOf,
+  type RuleEvent,
+  type RuleIndex,
+} from '../shared/rule-trust';
 
 export interface ConvertResult {
   success: boolean;
@@ -39,6 +51,11 @@ export interface ConvertResult {
   /** Community the conversion belonged to, echoed back so the history row keeps it. */
   adresId?: number | null;
   warningMessage?: string;
+  /**
+   * How many payments a certain rule booked without the acceptance screen in this
+   * conversion — shown in the summary, listed in the preview file.
+   */
+  autoRuleCount?: number;
   error?: string;
 }
 
@@ -470,6 +487,9 @@ export function keyFingerprint(key: string): string {
   return key ? `…${key.slice(-4)} (${key.length} chars)` : '(none)';
 }
 
+/** How long "finish" waits for the rule records to reach the database before it goes on without them. */
+const RULE_EVENTS_WAIT_MS = 5000;
+
 class ConverterRegistry {
   private converters: Map<string, Converter> = new Map();
   private aiConfig: AIConfig | null = null;
@@ -803,12 +823,18 @@ class ConverterRegistry {
 
   /**
    * Extract transactions that need review: everything not auto-approved.
+   *
+   * `autoRule` holds the rows a certain rule let through — they are booked as they
+   * stand, but listed for the user (the "approved from certain rules" section),
+   * who may send any of them back to acceptance.
    */
   private extractReviewTransactions(
     transactions: any[], // ProcessedTransaction from either converter
-    converterId: string
-  ): TransactionForReview[] {
-    const reviewTransactions: TransactionForReview[] = [];
+    converterId: string,
+    rules: RuleIndex,
+  ): { review: TransactionForReview[]; autoRule: TransactionForReview[] } {
+    const review: TransactionForReview[] = [];
+    const autoRule: TransactionForReview[] = [];
 
     transactions.forEach((trn, index) => {
       // Include in review if:
@@ -819,7 +845,9 @@ class ConverterRegistry {
       //    gate (incomeGateConfidence) and every hold (storno, batch entry…), OR
       // 2. Income transaction without apartment number (regardless of confidence), OR
       // 3. Apartment number came from a user-defined mapping rule — always shown
-      //    for confirmation ("assign, but show for acceptance"), OR
+      //    for confirmation ("assign, but show for acceptance"), unless the rule is
+      //    certain AND nothing else holds the row (certainRuleHit: every guard
+      //    beats a certain rule; it removes only this reason), OR
       // 4. Income transaction whose apartment carries a letter with no account
       //    symbol to book it to (17A). Checked independently of confidence because
       //    the AI can return such a number with a high score of its own, and the
@@ -832,17 +860,20 @@ class ConverterRegistry {
         trn.transactionType === 'expense' &&
         !trn.extracted.holdReason &&
         (trn.matchedContractor?.confidence || 0) >= 70;
+      const certainHit = certainRuleHit(trn, rules) !== null;
       const needsReview = (trn.status !== 'auto-approved' && !expenseConfident)
         || (trn.transactionType === 'income' && !trn.extracted.apartmentNumber)
-        || trn.extracted.matchedByManualMapping === true
+        || (trn.extracted.matchedByManualMapping === true && !certainHit)
         || (trn.transactionType === 'income' && this.needsAccountDecision(trn));
-      
+
       if (needsReview) {
-        reviewTransactions.push(this.toReviewTransaction(trn, index, converterId));
+        review.push(this.toReviewTransaction(trn, index, converterId, rules));
+      } else if (certainHit) {
+        autoRule.push(this.toReviewTransaction(trn, index, converterId, rules));
       }
     });
 
-    return reviewTransactions;
+    return { review, autoRule };
   }
 
   /**
@@ -866,12 +897,7 @@ class ConverterRegistry {
    * the transaction text is re-read here as the evidence.
    */
   private needsAccountDecision(trn: any): boolean {
-    const text = `${trn.normalized?.descBase ?? ''} ${trn.normalized?.descOpt ?? ''}`;
-    return needsExplicitAccount(
-      trn.extracted?.apartmentNumber,
-      trn.extracted?.accountOverride,
-      text,
-    );
+    return rowNeedsAccount(trn);
   }
 
   /**
@@ -882,7 +908,8 @@ class ConverterRegistry {
   private toReviewTransaction(
     trn: any,
     index: number,
-    converterId: string
+    converterId: string,
+    rules?: RuleIndex,
   ): TransactionForReview {
     // The same figure the review gate reads, so the card shows why it is here.
     const confidence = trn.transactionType === 'income'
@@ -913,6 +940,7 @@ class ConverterRegistry {
         confidence,
         reasoning: trn.extracted.reasoning,
         matchedByManualMapping: trn.extracted.matchedByManualMapping === true,
+        ...(trn.extracted.matchedRule ? { matchedRule: trn.extracted.matchedRule } : {}),
         accountOverride: trn.extracted.accountOverride ?? null,
         needsAccount: this.needsAccountDecision(trn),
         holdReason: trn.extracted.holdReason ?? null,
@@ -920,6 +948,8 @@ class ConverterRegistry {
         recognizedApartment: trn.extracted.recognizedApartment ?? null,
       },
     };
+
+    if (rules && plainRuleHit(trn, rules)) review.ruleHitOnly = true;
 
     // Add contractor info for expenses
     if (trn.transactionType === 'expense' && trn.matchedContractor) {
@@ -1043,6 +1073,39 @@ class ConverterRegistry {
       matchedCount,
       processedCount: targets.length,
     };
+  }
+
+  /**
+   * The preview-file section for the rows `indexes` of `transactions` — what certain
+   * rules booked without the acceptance screen. Empty when there are none.
+   */
+  private autoRuleSection(transactions: any[], indexes: number[], rules: RuleIndex): string {
+    return autoRulePreviewSection(
+      indexes.map(index => {
+        const trn = transactions[index];
+        const ref = trn?.extracted?.matchedRule;
+        return { index, trn, rule: (ref && rules.get(`${ref.adresId}:${ref.ruleId}`)) || null };
+      }),
+    );
+  }
+
+  /**
+   * Hand the user's answers about rules to the database; best-effort, see
+   * finalizeConversion. Waited for no longer than a few seconds: the files are
+   * already written, and a slow network must not hold the "finish" button — the call
+   * goes on in the background and a failure is only noted.
+   */
+  private async recordRuleEvents(events: RuleEvent[]): Promise<void> {
+    if (!dbInstance || events.length === 0) return;
+    const sent = dbInstance.recordRuleEvents(events).catch((err: unknown) => {
+      console.warn(`[rules] could not record ${events.length} rule confirmation(s): ${err instanceof Error ? err.message : err}`);
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<void>(resolve => {
+      timer = setTimeout(resolve, RULE_EVENTS_WAIT_MS);
+    });
+    await Promise.race([sent, waited]);
+    if (timer) clearTimeout(timer);
   }
 
   /**
@@ -1339,8 +1402,12 @@ class ConverterRegistry {
 
         let output = conversionPreview(bank, result, language);
 
-        // Check if transactions need review
-        const reviewTransactions = this.extractReviewTransactions(result.processed, converterId);
+        // Check if transactions need review. Rules are read from the addresses just
+        // loaded, never from what the rows carried: a rule's certainty is decided
+        // now, so un-marking it takes effect at once.
+        const rules = indexRules(addresses);
+        const { review: reviewTransactions, autoRule: autoRuleRows } =
+          this.extractReviewTransactions(result.processed, converterId, rules);
 
         // Lines the parser could not read force the review screen too: the
         // file must not be written before the user has seen them.
@@ -1358,7 +1425,8 @@ class ConverterRegistry {
             result.processed,
             output,
             accountConfig,
-            adresId ?? null
+            adresId ?? null,
+            autoRuleRows.map(r => r.index)
           );
 
           // Get address name from database
@@ -1381,6 +1449,7 @@ class ConverterRegistry {
               adresId: adresId || null,
               adresName,
               transactions: reviewTransactions,
+              ...(autoRuleRows.length > 0 ? { autoRuleRows } : {}),
               apartmentPrefix: this.apartmentPrefixOf(accountConfig),
               droppedLines: dropped,
             },
@@ -1390,9 +1459,15 @@ class ConverterRegistry {
           return;
         }
 
-        // No review needed - save files normally
+        // No review needed - save files normally. What certain rules booked is
+        // listed here; with a review it is listed once the user has answered, so
+        // a row sent back to acceptance is not claimed as unseen.
         const podgladPath = podgladOutputPath(outputPath);
-        fs.writeFileSync(podgladPath, output, 'utf8');
+        fs.writeFileSync(
+          podgladPath,
+          output + this.autoRuleSection(result.processed, autoRuleRows.map(r => r.index), rules),
+          'utf8',
+        );
 
         // Generate TXT file for accounting system (tab-separated format)
         const csvOutput = converter.exportToCsv(result.processed, accountConfig);
@@ -1403,7 +1478,7 @@ class ConverterRegistry {
         console.log(`✅ Generated preview file: ${podgladPath}`);
         console.log(`✅ Generated accounting file: ${txtPath}`);
 
-        resolve({ success: true });
+        resolve({ success: true, ...(autoRuleRows.length > 0 ? { autoRuleCount: autoRuleRows.length } : {}) });
       } catch (error) {
         reject(error);
       }
@@ -1415,7 +1490,15 @@ class ConverterRegistry {
    */
   async finalizeConversion(
     tempConversionId: string,
-    decisions: import('../shared/types').ReviewDecision[]
+    decisions: import('../shared/types').ReviewDecision[],
+    options: {
+      /**
+       * Nobody looked at the answers: "skip user approval" accepted every row. Such
+       * answers are not confirmations, so they leave the rules' records alone —
+       * otherwise a setting would earn a rule the user's trust.
+       */
+      unattended?: boolean;
+    } = {},
   ): Promise<ConvertResult> {
     try {
       // Retrieve cached conversion
@@ -1429,6 +1512,15 @@ class ConverterRegistry {
       const kontrahenci = dbInstance ? await dbInstance.getAllKontrahenci() : [];
       const adresy = dbInstance ? await dbInstance.getAllAdresy() : [];
       
+      // What the answers will say about the rules is read from the rows as they
+      // stand now, before the answers change them.
+      const rules = indexRules(adresy);
+      const ruleHits = snapshotRuleHits(
+        cached.processedTransactions,
+        decisions.map(decision => decision.index),
+        rules,
+      );
+
       // Apply user decisions to transactions
       const updatedTransactions = this.applyReviewDecisions(cached.processedTransactions, decisions, kontrahenci);
 
@@ -1565,16 +1657,31 @@ class ConverterRegistry {
         }
       }
       
+      // What certain rules booked without the acceptance screen — except the rows
+      // the user sent back and answered, which are in the review summary above.
+      const unseenByRule = (cached.autoRuleIndexes ?? []).filter(i => updatedTransactions[i] && !updatedTransactions[i].reviewedByUser);
+      newPreviewOutput += this.autoRuleSection(updatedTransactions, unseenByRule, rules);
+
       fs.writeFileSync(podgladPath, newPreviewOutput, 'utf8');
       
       console.log(`✅ Generated preview file with user review info: ${podgladPath}`);
       console.log(`✅ Generated accounting file: ${txtPath}`);
       
+      // The files are written; now what the answers said about the rules. A record
+      // that cannot be written (no network, the database function not installed yet)
+      // costs the rule a confirmation, never the conversion.
+      if (!options.unattended) {
+        await this.recordRuleEvents(
+          ruleEventsAfterReview(ruleHits, updatedTransactions, rules, statementMonthOf(updatedTransactions)),
+        );
+      }
+
       // Clean up cache
       conversionCache.remove(tempConversionId);
       
       return { 
         success: true, 
+        ...(unseenByRule.length > 0 ? { autoRuleCount: unseenByRule.length } : {}),
         outputPath: cached.outputPath,
         fileName: cached.fileName,
         bankName: cached.bankName,

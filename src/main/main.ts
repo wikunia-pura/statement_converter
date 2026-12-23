@@ -98,7 +98,7 @@ import {
   onSessionLost,
   SESSION_EXPIRED_MESSAGE,
 } from './supabaseClient';
-import { formatApartmentMappingLine, parseApartmentMappingLine } from '../shared/apartment-mapping';
+import { formatApartmentMappingLine, inheritRuleTrust, parseApartmentMappingLine } from '../shared/apartment-mapping';
 import { extractPdfText } from '../shared/pdf-utils';
 import { sanitizeForFilename } from '../shared/outputPaths';
 import { extractAccountNumbersFromFile } from '../shared/account-extractor-node';
@@ -1122,6 +1122,13 @@ function setupIpcHandlers() {
     },
   );
 
+  // A rule marked certain books its payments without the acceptance screen. Only that
+  // one rule changes; the mark records who gave it.
+  ipcMain.handle(IPC_CHANNELS.SET_RULE_CERTAIN, async (_, adresId: number, ruleId: string, certain: boolean) => {
+    const who = (await authService.getSession().catch(() => null))?.email ?? '';
+    return await database.setRuleCertain(adresId, ruleId, certain, who);
+  });
+
   // ---------------------------- Konto typy ----------------------------
 
   ipcMain.handle(IPC_CHANNELS.GET_KONTO_TYPY, async () => {
@@ -1319,7 +1326,9 @@ function setupIpcHandlers() {
               accumulatedSwrk,
               accumulatedBankSet ? accumulatedBankId : undefined,
               accumulatedAccounts.length > 0 ? accumulatedAccounts : undefined,
-              sawMappings ? accumulatedMappings : undefined,
+              // The file holds no mark of certainty, but a rule in it identical to one
+              // already stored keeps that rule's mark and counts (see inheritRuleTrust).
+              sawMappings ? inheritRuleTrust(accumulatedMappings, lastAdres.apartmentMappings ?? []) : undefined,
               sawAccountTypes ? accumulatedAccountTypes : undefined,
               sawZgn ? accumulatedZgnId : undefined,
               sawZgn ? accumulatedBezZgn : undefined,
@@ -1328,7 +1337,7 @@ function setupIpcHandlers() {
             lastAdres.swrkIdentifiers = accumulatedSwrk;
             if (accumulatedAccounts.length > 0) lastAdres.accountNumbers = accumulatedAccounts;
             if (accumulatedBankSet) lastAdres.bankId = accumulatedBankId;
-            if (sawMappings) lastAdres.apartmentMappings = accumulatedMappings;
+            if (sawMappings) lastAdres.apartmentMappings = inheritRuleTrust(accumulatedMappings, lastAdres.apartmentMappings ?? []);
             if (sawAccountTypes) lastAdres.accountTypes = accumulatedAccountTypes;
             if (sawZgn) {
               lastAdres.zgnJednostkaId = accumulatedZgnId;
@@ -2255,6 +2264,7 @@ function setupIpcHandlers() {
           success: true,
           outputPath: finalOutputPath,
           ...(recordError ? { recordError } : {}),
+          ...(result.autoRuleCount ? { autoRuleCount: result.autoRuleCount } : {}),
         };
       } catch (error: unknown) {
         // Cancelled by the user: not a failure, nothing to record.
@@ -2487,6 +2497,7 @@ function setupIpcHandlers() {
             success: true,
             outputPath: finalOutputPath,
             ...(recordError ? { recordError } : {}),
+            ...(result.autoRuleCount ? { autoRuleCount: result.autoRuleCount } : {}),
           };
         } catch (aiError: unknown) {
           // Cancelled — never "fall back" into a second, non-AI conversion.
@@ -2558,6 +2569,7 @@ function setupIpcHandlers() {
               outputPath: finalOutputPath,
               warningMessage: fallbackMessage,
               ...(recordError ? { recordError } : {}),
+              ...(fallbackResult.autoRuleCount ? { autoRuleCount: fallbackResult.autoRuleCount } : {}),
             };
           } catch (fallbackError: unknown) {
             if (isConversionCancelled(fallbackError)) throw fallbackError;
@@ -2600,9 +2612,9 @@ function setupIpcHandlers() {
   // Finalize conversion after user review
   ipcMain.handle(
     IPC_CHANNELS.FINALIZE_CONVERSION,
-    async (_, tempConversionId: string, decisions: import('../shared/types').ReviewDecision[]) => {
+    async (_, tempConversionId: string, decisions: import('../shared/types').ReviewDecision[], unattended?: boolean) => {
       try {
-        const result = await converterRegistry.finalizeConversion(tempConversionId, decisions);
+        const result = await converterRegistry.finalizeConversion(tempConversionId, decisions, { unattended: unattended === true });
         
         // Add to history
         let recordError: string | null = null;
@@ -2623,6 +2635,7 @@ function setupIpcHandlers() {
           success: true,
           outputPath: result.outputPath,
           ...(recordError ? { recordError } : {}),
+          ...(result.autoRuleCount ? { autoRuleCount: result.autoRuleCount } : {}),
         };
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';

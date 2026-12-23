@@ -5,11 +5,16 @@ import { translations, Language } from '../../translations';
 import { useNotify } from '../Notifications';
 import {
   buildApartmentMapping,
+  canBeCertain,
   conflictingRule,
+  isRuleCertain,
+  losesRuleTrust,
   mappingPhrases,
   mappingTargets,
   normalizeRecognizedApartment,
+  ruleTrustStats,
 } from '../../../shared/apartment-mapping';
+import { fill, ruleChangeQuestion, ruleHistoryText, ruleTargetText } from '../../ruleTrustText';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
   apartmentTargetDrafts,
@@ -88,7 +93,15 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
       return;
     }
     const mapping = buildApartmentMapping(
-      { id: editing?.id || newMappingId(), phrases, note, recognizedApartment },
+      {
+        id: editing?.id || newMappingId(),
+        phrases,
+        note,
+        recognizedApartment,
+        // Trust follows the rule only while the rule is still what it was vouched for.
+        certain: editing?.certain,
+        stats: editing?.stats,
+      },
       apartmentTargetsFromDrafts(targets),
     );
     if (!mapping) {
@@ -98,8 +111,9 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
     onSubmit(mapping);
   };
 
+  // Over the rules modal (1000), under the app's own questions (--notice, 1060): saving may ask one.
   return (
-    <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); onCancel(); }} style={{ zIndex: 1100 }}>
+    <div className="modal-overlay" onClick={(e) => { e.stopPropagation(); onCancel(); }} style={{ zIndex: 1040 }}>
       <div className="modal modal--lg" onClick={(e) => e.stopPropagation()}>
         <ModalDismiss onClose={onCancel} />
         <ModalHeader
@@ -184,6 +198,16 @@ interface ApartmentMappingsEditorProps {
   error?: string | null;
   /** Inside a larger form: the add button follows the list, quieter than the form's own save. */
   inForm?: boolean;
+  /**
+   * Lets the list mark a rule certain (and take it back) on the stored address. Only
+   * where rules are saved at once — inside the address form a toggle would race the
+   * form's own "Zapisz" over the same list.
+   */
+  certainty?: {
+    adresId: number;
+    /** The rule as the database now stores it. */
+    onChanged: (rule: ApartmentMapping) => void;
+  };
 }
 
 /**
@@ -198,6 +222,7 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
   isSaving = false,
   error,
   inForm = false,
+  certainty,
 }) => {
   const t = translations[language];
   const notify = useNotify();
@@ -219,11 +244,48 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
   }, [mappings, search]);
 
   const handleFormSubmit = async (entry: ApartmentMapping) => {
-    const exists = mappings.some(m => m.id === entry.id);
-    const next = exists
+    const before = mappings.find(m => m.id === entry.id);
+    if (before && losesRuleTrust(before, entry)) {
+      const confirmed = await notify.confirm(ruleChangeQuestion(before, entry, t, language), {
+        title: t.ruleChangeTitle,
+        confirmLabel: t.ruleChangeConfirm,
+        cancelLabel: t.cancel,
+      });
+      if (!confirmed) return;
+    }
+    const next = before
       ? mappings.map(m => (m.id === entry.id ? entry : m))
       : [...mappings, entry];
     if (await onChange(next)) setFormState(null);
+  };
+
+  /** Mark a rule certain (after a confirmation) or take the mark back; saved at once on the stored address. */
+  const handleSetCertain = async (m: ApartmentMapping, certain: boolean) => {
+    if (!certainty) return;
+    const phrase = mappingPhrases(m)[0] ?? m.matchText;
+    if (certain) {
+      const confirmed = await notify.confirm(
+        fill(t.ruleMarkCertainBody, {
+          phrase,
+          target: ruleTargetText(m, t),
+          history: ruleHistoryText(m, t, language),
+          section: t.ruleAutoTitle,
+        }),
+        { title: t.ruleMarkCertainTitle, confirmLabel: t.ruleMarkCertainConfirm, cancelLabel: t.cancel },
+      );
+      if (!confirmed) return;
+    }
+    try {
+      const stored = await window.electronAPI.setRuleCertain(certainty.adresId, m.id, certain);
+      if (!stored) {
+        notify.error(t.ruleMarkCertainRefused);
+        return;
+      }
+      certainty.onChanged(stored);
+      notify.success(fill(certain ? t.ruleMarkCertainDone : t.ruleUndoCertainDone, { phrase }));
+    } catch (error) {
+      notify.error(ipcErrorMessage(error, t.errorUnexpected));
+    }
   };
 
   const handleDelete = async (m: ApartmentMapping) => {
@@ -288,6 +350,16 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
           {visibleMappings.map((m) => {
             const targets = mappingTargets(m);
             const [firstPhrase, ...morePhrases] = mappingPhrases(m);
+            const certain = isRuleCertain(m);
+            const trust = ruleTrustStats(m);
+            const markedOn = certain && m.certain
+              ? new Date(m.certain.at).toLocaleDateString(language === 'en' ? 'en-GB' : 'pl-PL')
+              : '';
+            const marked = !certain || !m.certain
+              ? ''
+              : m.certain.auto
+                ? fill(t.ruleCertainMarkedAuto, { date: markedOn })
+                : fill(t.ruleCertainMarked, { who: [markedOn, m.certain.by].filter(Boolean).join(', ') });
             return (
               <li key={m.id} className="record-row record-row--top">
                 {/* The apartment leads the row, in a column of its own, so the numbers line up and the long phrase does not push them around. */}
@@ -301,7 +373,20 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
                   ))}
                 </div>
                 <div className="record-row__main">
-                  <div className="record-row__title record-row__title--wrap">{firstPhrase ?? m.matchText}</div>
+                  <div className="record-row__title record-row__title--wrap">
+                    {firstPhrase ?? m.matchText}
+                    {certain && (
+                      <>
+                        {' '}
+                        <span
+                          className="form-section__badge is-accent"
+                          data-tip={`${t.ruleCertainBadgeTip}${marked ? ` ${marked}` : ''}`}
+                        >
+                          <Icon name="shield" size={11} /> {t.ruleCertainBadge}
+                        </span>
+                      </>
+                    )}
+                  </div>
                   {morePhrases.map((phrase) => (
                     <div key={phrase} className="record-row__note">
                       {t.apartmentMappingAltPhrase.replace('{phrase}', phrase)}
@@ -312,9 +397,24 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
                       {t.apartmentMappingRecognizedShort.replace('{apartment}', m.recognizedApartment)}
                     </div>
                   )}
+                  {(trust.confirmed > 0 || trust.deviated > 0) && (
+                    <div className="record-row__note">{ruleHistoryText(m, t, language)}</div>
+                  )}
                   {m.note && <div className="record-row__note">{m.note}</div>}
                 </div>
                 <div className="row-actions">
+                  {certainty && (certain || canBeCertain(m)) && (
+                    <button
+                      type="button"
+                      className="button button-small button-secondary"
+                      onClick={() => void handleSetCertain(m, !certain)}
+                      disabled={isSaving}
+                      data-tip={certain ? t.ruleUndoCertainTip : t.ruleMarkCertainTip}
+                    >
+                      <Icon name={certain ? 'undo' : 'shield'} size={13} />{' '}
+                      {certain ? t.ruleUndoCertain : t.ruleMarkCertain}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="button button-small button-secondary"
@@ -421,6 +521,13 @@ export const ApartmentMappingsModal: React.FC<ApartmentMappingsModalProps> = ({
             onChange={persist}
             isSaving={isSaving}
             error={error}
+            certainty={{
+              adresId: adres.id,
+              onChanged: (rule) => {
+                setMappings((prev) => prev.map((m) => (m.id === rule.id ? rule : m)));
+                onSaved();
+              },
+            }}
           />
         </div>
         <ModalFooter onCancel={onClose} cancelLabel={t.close} />

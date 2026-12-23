@@ -52,6 +52,7 @@ export class RegexExtractor {
       extractionMethod: 'regex',
       warnings: result.warnings,
       matchedByManualMapping: result.matchedByManualMapping,
+      matchedRule: result.matchedRule,
       accountOverride: result.accountOverride,
       needsAccount: result.needsAccount,
       rawData: {

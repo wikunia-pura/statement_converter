@@ -25,6 +25,7 @@ const IPC_CHANNELS = {
   GET_ADRESY: 'db:get-adresy',
   ADD_ADRES: 'db:add-adres',
   UPDATE_ADRES: 'db:update-adres',
+  SET_RULE_CERTAIN: 'db:set-rule-certain',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
   ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',
   ADRESY_DOKUMENT_PICK: 'adresy:dokument-pick',
@@ -547,8 +548,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   convertFileWithAI: (inputPath: string, bankId: number, fileName: string, adresId?: number | null, accountTypeId?: number | null) =>
     ipcRenderer.invoke(IPC_CHANNELS.CONVERT_FILE_WITH_AI, inputPath, bankId, fileName, adresId, accountTypeId),
   cancelConversion: (inputPath: string) => ipcRenderer.invoke(IPC_CHANNELS.CANCEL_CONVERSION, inputPath),
-  finalizeConversion: (tempConversionId: string, decisions: any[]) =>
-    ipcRenderer.invoke(IPC_CHANNELS.FINALIZE_CONVERSION, tempConversionId, decisions),
+  finalizeConversion: (tempConversionId: string, decisions: any[], unattended?: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.FINALIZE_CONVERSION, tempConversionId, decisions, unattended),
   rerunExpenseAI: (tempConversionId: string, indices: number[], fileName: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.RERUN_EXPENSE_AI, tempConversionId, indices, fileName),
   touchConversion: (tempConversionId: string) =>
@@ -725,6 +726,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getZgnPelnomocnicy: () => ipcRenderer.invoke(IPC_CHANNELS.GET_ZGN_PELNOMOCNICY),
   setAdresZarzad: (id: number, zarzad: unknown[]) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_ADRES_ZARZAD, id, zarzad),
+  setRuleCertain: (adresId: number, ruleId: string, certain: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SET_RULE_CERTAIN, adresId, ruleId, certain),
   adresyDokumenty: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENTY_GET),
   adresDokumentPick: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_PICK),
   adresDokumentAdd: (token: string, adresId: number, opis: unknown) =>

@@ -3,12 +3,20 @@ import { ConversionReviewData, ReviewDecision, TransactionForReview, Kontrahent,
 import { composeApartmentAccount, isLetteredApartment, resolveApartmentAccount } from '../../shared/apartment-account';
 import {
   buildApartmentMapping,
+  canBeCertain,
   conflictingRule,
+  isRuleCertain,
+  losesRuleTrust,
   mappingPhrases,
   mappingTargets,
   normalizeRecognizedApartment,
   phraseOccursIn,
+  ruleTrustStats,
+  shouldAskBeforeDeviating,
+  shouldSuggestCertain,
 } from '../../shared/apartment-mapping';
+import { answerAgreesWithRule } from '../../shared/rule-trust';
+import { fill, monthsLabel, ruleChangeQuestion, ruleHistoryText, ruleTargetText } from '../ruleTrustText';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
   apartmentTargetDrafts,
@@ -68,6 +76,12 @@ const rowReading = (trn: TransactionForReview): string | null | undefined => {
   if (trn.extracted.recognizedApartment) return normalizeRecognizedApartment(trn.extracted.recognizedApartment);
   if (trn.extracted.matchedByManualMapping) return undefined;
   return normalizeRecognizedApartment(trn.extracted.apartmentNumber);
+};
+
+/** The phrase of the rule that this row's text contains — or the rule's first one. */
+const rulePhraseFor = (rule: ApartmentMapping, trn: TransactionForReview): string => {
+  const phrases = mappingPhrases(rule);
+  return phrases.find((phrase) => phraseOccursIn(trn, [phrase])) ?? phrases[0] ?? rule.matchText;
 };
 
 // Sort a contractor pick-list per the user's preferred order. Names use a
@@ -467,14 +481,17 @@ interface TransactionCardProps {
   /** Current apartment-mapping rules of that address (for detecting existing matches). */
   addressMappings: ApartmentMapping[];
   /** Persist an apartment-mapping rule under the current address and mark the
-   *  given transaction as matched by it. Pass editId to update an existing rule. */
+   *  given transaction as matched by it. Pass editId to update an existing rule.
+   *  False when the user backed out of changing a proven rule: nothing was saved. */
   onSaveApartmentMapping: (
     index: number,
     phrases: string[],
     targets: ApartmentMappingTarget[],
     recognizedApartment: string | null,
     editId?: string,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
+  /** Ask whether to mark the matched rule certain (confirmation, then saved). */
+  onMarkRuleCertain: (rule: ApartmentMapping) => void;
   /** Which of a multi-apartment rule's apartments the user picked for this row. */
   mappingChoice: ApartmentMappingTarget | undefined;
   /** Book this row onto one of the rule's apartments (null clears the choice). */
@@ -535,6 +552,7 @@ const TransactionCard = React.memo(function TransactionCard({
   adresId,
   addressMappings,
   onSaveApartmentMapping,
+  onMarkRuleCertain,
   mappingChoice,
   onChooseMappingTarget,
   onSaveAlternativeName,
@@ -597,6 +615,11 @@ const TransactionCard = React.memo(function TransactionCard({
   const existingRule = React.useMemo<ApartmentMapping | null>(() => {
     if (trn.transactionType !== 'income') return null;
     if (!trn.extracted.matchedByManualMapping) return null;
+    // The rule the conversion recorded as the one that fired, when it is still there:
+    // exact, where the phrase search below can only guess among rules on one payer.
+    const ref = trn.extracted.matchedRule;
+    const byRef = ref && ref.adresId === adresId ? addressMappings.find(m => m.id === ref.ruleId) : undefined;
+    if (byRef) return byRef;
     // Failing to recognize the rule here would cost the user the apartment picker,
     // so every phrase of every rule is tried, whitespace aside (phraseOccursIn).
     const byPhrase = rulesMatchingRow(trn, addressMappings);
@@ -607,7 +630,15 @@ const TransactionCard = React.memo(function TransactionCard({
     return byPhrase.find(m => normalizeRecognizedApartment(m.recognizedApartment) === read)
       || byPhrase[0]
       || null;
-  }, [addressMappings, trn]);
+  }, [addressMappings, adresId, trn]);
+
+  /** The matched rule is certain: its payments book without acceptance (unless held for another reason). */
+  const ruleCertain = !!existingRule && isRuleCertain(existingRule);
+  /** A single-apartment rule that is not certain yet: the user may vouch for it here. */
+  const canMarkCertain =
+    trn.transactionType === 'income' && !!existingRule && !ruleCertain && canBeCertain(existingRule) && adresId != null;
+  /** The rule has been confirmed month after month without an exception: the app proposes certainty. */
+  const certainSuggested = canMarkCertain && !!existingRule && shouldSuggestCertain(existingRule);
 
   /**
    * The apartments the matched rule points at. More than one means the rule knows
@@ -749,13 +780,14 @@ const TransactionCard = React.memo(function TransactionCard({
     setRuleSaving(true);
     setRuleError(null);
     try {
-      await onSaveApartmentMapping(
+      const saved = await onSaveApartmentMapping(
         trn.index,
         phrases,
         apartmentTargetsFromDrafts(ruleTargetDrafts),
         recognizedApartment,
         editId || undefined,
       );
+      if (!saved) return;
       setRuleSaved(true);
       setRuleFormOpen(false);
     } catch (e: unknown) {
@@ -1042,6 +1074,11 @@ const TransactionCard = React.memo(function TransactionCard({
                 )}
               </span>
             )}
+            {ruleCertain && (
+              <span className="form-section__badge is-accent" data-tip={t.ruleCertainBadgeTip}>
+                <Icon name="shield" size={11} /> {t.ruleCertainBadge}
+              </span>
+            )}
           </h4>
           <dl className="facts">
             <dt>{t.revAddress}</dt>
@@ -1326,6 +1363,16 @@ const TransactionCard = React.memo(function TransactionCard({
                 <Icon name={existingRule ? 'edit' : 'map-pin'} size={14} /> {existingRule ? t.editApartmentLink : t.linkApartment}
               </button>
             )}
+            {canMarkCertain && existingRule && (
+              <button
+                type="button"
+                onClick={() => onMarkRuleCertain(existingRule)}
+                className="button button-info"
+                data-tip={t.ruleMarkCertainTip}
+              >
+                <Icon name="shield" size={14} /> {t.ruleMarkCertain}
+              </button>
+            )}
             {trn.transactionType === 'expense' && (
               <button
                 type="button"
@@ -1337,6 +1384,13 @@ const TransactionCard = React.memo(function TransactionCard({
               </button>
             )}
           </div>
+
+          {certainSuggested && existingRule && (
+            <div className="review-card__manual-hint review-card__manual-hint--ok">
+              <Icon name="shield" size={12} />{' '}
+              {fill(t.ruleSuggestCertain, { months: monthsLabel(ruleTrustStats(existingRule).confirmed, language) })}
+            </div>
+          )}
 
           {hasManualOverride && (
             <div className="review-card__manual-hint review-card__manual-hint--warning">
@@ -1693,6 +1747,11 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
    * memoized counts and search results showing the rows as they were before.
    */
   const [transactions, setTransactions] = useState<TransactionForReview[]>(reviewData.transactions);
+  /**
+   * Payments a certain rule books without acceptance — shown folded, for a look
+   * and a way back. A row sent back moves into `transactions` and has to be decided.
+   */
+  const [autoRuleRows, setAutoRuleRows] = useState<TransactionForReview[]>(reviewData.autoRuleRows ?? []);
   const [decisions, setDecisions] = useState<Map<number, ReviewDecision>>(new Map());
   
   // Manual inputs start empty - extracted values are shown in the input field as default
@@ -2226,7 +2285,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     targets: ApartmentMappingTarget[],
     recognizedApartment: string | null,
     editId?: string,
-  ) => {
+  ): Promise<boolean> => {
     if (reviewData.adresId == null) throw new Error(t.apartmentMappingNeedsAddress);
     const adresy = await window.electronAPI.getAdresy();
     const adres = adresy.find(a => a.id === reviewData.adresId);
@@ -2255,10 +2314,21 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         phrases,
         note: edited?.note,
         recognizedApartment,
+        // Trust follows the rule only while the rule is still what it was vouched for.
+        certain: edited?.certain,
+        stats: edited?.stats,
       },
       targets,
     );
     if (!mapping) throw new Error(t.fillAllFields);
+    if (edited && losesRuleTrust(edited, mapping)) {
+      const confirmed = await notify.confirm(ruleChangeQuestion(edited, mapping, t, language), {
+        title: t.ruleChangeTitle,
+        confirmLabel: t.ruleChangeConfirm,
+        cancelLabel: t.cancel,
+      });
+      if (!confirmed) return false;
+    }
     const nextMappings = editId
       ? current.map(m => (m.id === editId ? mapping : m))
       : [...current, mapping];
@@ -2285,6 +2355,8 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
               extracted: {
                 ...trn.extracted,
                 matchedByManualMapping: true,
+                // The rule saved just now is the one that decided this row.
+                matchedRule: { adresId: reviewData.adresId as number, ruleId: mapping.id },
                 confidence: 95,
                 // Several apartments ⇒ the row has a shortlist, not an answer: exactly the
                 // state the matcher produces for such a rule, so this screen behaves the same
@@ -2299,6 +2371,8 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
                 truncatedField: null,
                 holdReason: trn.extracted.holdReason === 'truncated-field' ? null : trn.extracted.holdReason,
               },
+              // The server's verdict was about the rule as it stood before this edit.
+              ruleHitOnly: false,
             }
           : trn,
       ),
@@ -2325,27 +2399,186 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         : { index, action: 'manual', manualApartmentNumber: single.apartmentNumber });
       return m;
     });
-  }, [reviewData.adresId, t, clearMappingChoice]);
+    return true;
+  }, [reviewData.adresId, t, language, notify, clearMappingChoice]);
+
+  /**
+   * Vouch for the rule that decided this row: its payments stop coming to
+   * acceptance. A confirmation first — it says what the rule does and what the
+   * rule's record is — because this is the one click that removes a check.
+   */
+  const handleMarkRuleCertain = useCallback(async (rule: ApartmentMapping) => {
+    const adresId = reviewData.adresId;
+    if (adresId == null) return;
+    const phrase = mappingPhrases(rule)[0] ?? rule.matchText;
+    const confirmed = await notify.confirm(
+      fill(t.ruleMarkCertainBody, {
+        phrase,
+        target: ruleTargetText(rule, t),
+        history: ruleHistoryText(rule, t, language),
+        section: t.ruleAutoTitle,
+      }),
+      { title: t.ruleMarkCertainTitle, confirmLabel: t.ruleMarkCertainConfirm, cancelLabel: t.cancel },
+    );
+    if (!confirmed) return;
+    try {
+      const stored = await window.electronAPI.setRuleCertain(adresId, rule.id, true);
+      if (!stored) {
+        notify.error(t.ruleMarkCertainRefused);
+        return;
+      }
+      setAddressMappings(prev => prev.map(m => (m.id === stored.id ? stored : m)));
+      notify.success(fill(t.ruleMarkCertainDone, { phrase }));
+    } catch (error) {
+      notify.error(ipcErrorMessage(error, t.errorUnexpected));
+    }
+  }, [reviewData.adresId, notify, t, language]);
+
+  /** Payments that are here only because a single-apartment rule matched them, and nobody has answered yet. */
+  const ruleHitIndexes = useMemo(
+    () =>
+      transactions
+        .filter(
+          trn =>
+            trn.ruleHitOnly === true &&
+            !decisions.has(trn.index) &&
+            // Something typed but not yet an answer (an apartment with a letter, an unfinished
+            // account): that is the user's work in progress, not a row to accept in bulk.
+            !(manualInputs.get(trn.index) ?? '').trim() &&
+            !(manualAccounts.get(trn.index) ?? '').trim(),
+        )
+        .map(trn => trn.index),
+    [transactions, decisions, manualInputs, manualAccounts],
+  );
+
+  /** "Akceptuj wszystkie z reguł": one confirmation, then every such payment is accepted. */
+  const handleAcceptAllFromRules = async () => {
+    const indexes = ruleHitIndexes;
+    if (indexes.length === 0) return;
+    const confirmed = await notify.confirm(fill(t.ruleAcceptAllBody, { count: indexes.length }), {
+      title: t.ruleAcceptAllTitle,
+      confirmLabel: t.ruleAcceptAllConfirm,
+      cancelLabel: t.cancel,
+    });
+    if (!confirmed) return;
+    const chosen = new Set(indexes);
+    // Only rows still without an answer: the user may have answered one while the question was open.
+    setDecisions(prev => {
+      const next = new Map(prev);
+      for (const index of chosen) if (!next.has(index)) next.set(index, { index, action: 'accept' });
+      return next;
+    });
+    const keepOthers = <V,>(prev: Map<number, V>): Map<number, V> => {
+      const next = new Map(prev);
+      for (const index of chosen) if (!decisions.has(index)) next.delete(index);
+      return next;
+    };
+    setManualInputs(keepOthers);
+    setManualAccounts(keepOthers);
+    setMappingChoices(keepOthers);
+  };
+
+  /** Send a payment a certain rule booked back to acceptance — it then needs an answer like any other. */
+  const handleReturnAutoRow = (row: TransactionForReview) => {
+    setAutoRuleRows(prev => prev.filter(r => r.index !== row.index));
+    setTransactions(prev => [...prev.filter(r => r.index !== row.index), row].sort((a, b) => a.index - b.index));
+  };
+
+  /** How an answer that differs from the rule reads in the question ("lokal 15", "odrzucenie"). */
+  const describeAnswer = (decision: ReviewDecision): string => {
+    if (decision.action === 'reject') return t.ruleAnswerReject;
+    if (decision.action === 'clarify') return t.ruleAnswerClarify;
+    if (decision.manualApartmentAccount) {
+      // The suffix after the prefix is what the user typed; the whole symbol is what is booked.
+      return fill(t.ruleAnswerAccount, { account: decision.manualApartmentAccount });
+    }
+    if (decision.manualApartmentNumber?.trim()) {
+      return fill(t.ruleAnswerApartment, { apartment: decision.manualApartmentNumber.trim() });
+    }
+    return t.ruleAnswerOther;
+  };
+
+  /**
+   * "Na pewno inaczej?" — once, for the whole screen, when the user leaves it: a
+   * rule that has held up (confirmed in several months, or marked certain) was
+   * overruled on some payments. Asking at each keystroke would nag while the
+   * apartment is still being typed. Resolves true when it is fine to go on.
+   */
+  const confirmOverruledRules = async (): Promise<boolean> => {
+    const byIndex = new Map(transactions.map(trn => [trn.index, trn] as const));
+    const lines: string[] = [];
+    let anyCertain = false;
+    for (const decision of decisions.values()) {
+      const trn = byIndex.get(decision.index);
+      const ref = trn?.extracted.matchedRule;
+      if (!trn || trn.ruleHitOnly !== true || !ref || ref.adresId !== reviewData.adresId) continue;
+      const rule = addressMappings.find(m => m.id === ref.ruleId);
+      if (!rule || !shouldAskBeforeDeviating(rule) || answerAgreesWithRule(decision, rule)) continue;
+      const certain = isRuleCertain(rule);
+      anyCertain ||= certain;
+      lines.push(
+        fill(t.ruleDeviateLine, {
+          phrase: rulePhraseFor(rule, trn),
+          target: ruleTargetText(rule, t),
+          history: certain
+            ? t.ruleDeviateHistoryCertain
+            : fill(t.ruleDeviateHistoryConfirmed, { months: monthsLabel(ruleTrustStats(rule).confirmed, language) }),
+          answer: describeAnswer(decision),
+        }),
+      );
+    }
+    if (lines.length === 0) return true;
+    const SHOWN = 8;
+    const shown = lines.slice(0, SHOWN);
+    if (lines.length > SHOWN) shown.push(fill(t.ruleDeviateMore, { count: lines.length - SHOWN }));
+    const message = [
+      t.ruleDeviateIntro,
+      shown.join('\n'),
+      fill(t.ruleDeviateOutro, { edit: t.editApartmentLink }) + (anyCertain ? ` ${t.ruleDeviateCertainOutro}` : ''),
+    ].join('\n\n');
+    return notify.confirm(message, {
+      title: t.ruleDeviateTitle,
+      confirmLabel: t.ruleDeviateConfirm,
+      cancelLabel: t.ruleDeviateBack,
+    });
+  };
+
+  // True from the click on "finish" until it is over, the "sure?" question included:
+  // while that is open the buttons and the Enter key of the form still answer, and a
+  // second press would open a second question and finalize twice.
+  const finishing = useRef(false);
 
   const handleFinalizeAndNext = async () => {
-    if (!droppedOk) return;
-    setIsProcessing(true);
+    if (!droppedOk || finishing.current) return;
+    finishing.current = true;
     try {
-      const decisionsArray = Array.from(decisions.values());
-      await onFinalizeAndNext(decisionsArray);
+      if (!(await confirmOverruledRules())) return;
+      setIsProcessing(true);
+      try {
+        const decisionsArray = Array.from(decisions.values());
+        await onFinalizeAndNext(decisionsArray);
+      } finally {
+        setIsProcessing(false);
+      }
     } finally {
-      setIsProcessing(false);
+      finishing.current = false;
     }
   };
 
   const handleFinalizeAndStop = async () => {
-    if (!droppedOk) return;
-    setIsProcessing(true);
+    if (!droppedOk || finishing.current) return;
+    finishing.current = true;
     try {
-      const decisionsArray = Array.from(decisions.values());
-      await onFinalizeAndStop(decisionsArray);
+      if (!(await confirmOverruledRules())) return;
+      setIsProcessing(true);
+      try {
+        const decisionsArray = Array.from(decisions.values());
+        await onFinalizeAndStop(decisionsArray);
+      } finally {
+        setIsProcessing(false);
+      }
     } finally {
-      setIsProcessing(false);
+      finishing.current = false;
     }
   };
 
@@ -2410,6 +2643,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         adresId={reviewData.adresId}
         addressMappings={addressMappings}
         onSaveApartmentMapping={handleSaveApartmentMapping}
+        onMarkRuleCertain={handleMarkRuleCertain}
         mappingChoice={mappingChoices.get(trn.index)}
         onChooseMappingTarget={handleMappingChoice}
         onSaveAlternativeName={handleSaveAlternativeName}
@@ -2538,8 +2772,65 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
             </div>
           )}
 
+          {autoRuleRows.length > 0 && (
+            <FormSection
+              collapsible
+              defaultCollapsed
+              icon="shield"
+              title={`${t.ruleAutoTitle} (${autoRuleRows.length})`}
+              description={t.ruleAutoDesc}
+              collapsedSummary={fill(t.ruleAutoSummary, { count: autoRuleRows.length })}
+            >
+              <div className="review-auto-rows">
+                {autoRuleRows.map((row) => {
+                  const ref = row.extracted.matchedRule;
+                  const rule = ref ? addressMappings.find((m) => m.id === ref.ruleId) : undefined;
+                  return (
+                    <div key={row.index} className="review-auto-row">
+                      <div className="review-auto-row__main">
+                        <div className="review-auto-row__payer">
+                          {row.original.counterparty || row.original.description.slice(0, 80)}
+                        </div>
+                        <div className="review-auto-row__rule">
+                          {rule ? `„${rulePhraseFor(rule, row)}” → ${ruleTargetText(rule, t)}` : row.extracted.apartmentNumber}
+                        </div>
+                      </div>
+                      <span className="review-auto-row__amount">{row.original.amount} PLN</span>
+                      <button
+                        type="button"
+                        className="button button-small button-secondary"
+                        onClick={() => handleReturnAutoRow(row)}
+                        data-tip={t.ruleAutoBackTip}
+                      >
+                        <Icon name="undo" size={13} /> {t.ruleAutoBack}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </FormSection>
+          )}
+
           {(filter === 'all' || filter === 'income' || filter === 'undecided') && incomeTransactions.length > 0 && (
-            <FormSection icon="coins" title={t.revIncomeTitle} description={t.revIncomeDesc}>
+            <FormSection
+              icon="coins"
+              title={t.revIncomeTitle}
+              description={t.revIncomeDesc}
+              aside={
+                ruleHitIndexes.length > 0 ? (
+                  <div className="form-section__actions">
+                    <button
+                      type="button"
+                      onClick={handleAcceptAllFromRules}
+                      className="button button-small button-secondary"
+                      data-tip={t.ruleAcceptAllTip}
+                    >
+                      <Icon name="check" size={13} /> {t.ruleAcceptAll} ({ruleHitIndexes.length})
+                    </button>
+                  </div>
+                ) : undefined
+              }
+            >
               {incomeTransactions.slice(0, cardLimit).map(renderCard)}
             </FormSection>
           )}

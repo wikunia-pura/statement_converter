@@ -29,7 +29,7 @@ import {
   matchExpensesWithAI,
   runWithConcurrency,
 } from './expense-ai-matcher';
-import { Kontrahent, Adres, KontrahentTyp, DroppedStatementLine, ReviewHoldReason } from './types';
+import { Kontrahent, Adres, KontrahentTyp, DroppedStatementLine, MatchedRuleRef, ReviewHoldReason } from './types';
 import {
   needsExplicitAccount,
   apartmentGlueInText,
@@ -161,6 +161,8 @@ export interface BaseExtractedData {
   rawData: Record<string, any>;
   /** True when the apartment number came from a user-defined ApartmentMapping rule. */
   matchedByManualMapping?: boolean;
+  /** The rule that matched, when `matchedByManualMapping` — decided at the review gate, never cached. */
+  matchedRule?: MatchedRuleRef;
   /**
    * Account symbol that overrides the default `prefix + zero-padded number` rule.
    * Set from an apartment rule's "konto lokalu", or by the user in the review screen.
@@ -1374,6 +1376,7 @@ export abstract class BaseConverter<TRaw> {
         ...rule.warnings,
       ],
       matchedByManualMapping: true,
+      matchedRule: rule.matchedRule,
       accountOverride: rule.accountOverride,
       needsAccount: rule.needsAccount,
       recognizedApartment: read,

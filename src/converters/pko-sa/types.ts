@@ -4,7 +4,7 @@
  */
 
 import { MatchedContractor } from '../../shared/contractor-matcher';
-import { Kontrahent, Adres } from '../../shared/types';
+import { Kontrahent, Adres, MatchedRuleRef } from '../../shared/types';
 
 /**
  * PKO SA EXP Transaction (parsed from #OPERACJA# line)
@@ -87,6 +87,8 @@ export interface ExtractedData {
   warnings: string[];
   /** True when the apartment number came from a user-defined ApartmentMapping rule. */
   matchedByManualMapping?: boolean;
+  /** The rule that matched, when `matchedByManualMapping`. */
+  matchedRule?: MatchedRuleRef;
   /**
    * Account symbol that overrides the default `prefix + zero-padded number` rule.
    * Set from an apartment rule's "konto lokalu", or by the user in the review screen.

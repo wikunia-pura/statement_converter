@@ -182,7 +182,7 @@ export const PozewScreen: React.FC<{
   const wynik = useMemo(
     () => (tabela ? obliczPozew(wejscieZPozwu(dane, tabela.stawki)) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dane.pliki, dane.dzienPlatnosci, dane.odsetkiNaDzien, dane.odMiesiaca, dane.terminyMediow, dane.roznice, dane.przypisania, dane.ksiegowania, dane.historie, tabela],
+    [dane.pliki, dane.dzienPlatnosci, dane.odsetkiNaDzien, dane.odMiesiaca, dane.terminyMediow, dane.roznice, dane.przypisania, dane.wplatyDopisane, dane.ksiegowania, dane.historie, tabela],
   );
   const pozycje = useMemo(() => new Map((wynik?.pozycje ?? []).map((p) => [p.id, p] as const)), [wynik]);
   /** Months the claim may start from: every month with a charge, plus the chosen one if the files no longer hold it. */
@@ -549,6 +549,18 @@ export const PozewScreen: React.FC<{
       return { ...d, przypisania };
     });
 
+  // A month's payments change with the added one, and so do its parts: its targets go back to automatic.
+  const dopisz = (miesiacKlucz: MiesiacKey, grosze: number) =>
+    ustaw((d) => {
+      const wplatyDopisane = { ...d.wplatyDopisane };
+      if (grosze > 0) wplatyDopisane[miesiacKlucz] = grosze;
+      else delete wplatyDopisane[miesiacKlucz];
+      const przypisania = Object.fromEntries(
+        Object.entries(d.przypisania).filter(([wid]) => wid.split('#')[0] !== miesiacKlucz),
+      );
+      return { ...d, wplatyDopisane, przypisania };
+    });
+
   const ustawUchwale = (klucz: string, v: string) =>
     ustaw((d) => {
       const uchwaly = { ...d.uchwaly };
@@ -767,6 +779,9 @@ export const PozewScreen: React.FC<{
                   )}
                   {wycofane.roznice.length > 0 && (
                     <li>{t.pozWithdrawnGaps.replace('{miesiace}', wycofane.roznice.map(miesiacLabel).join(', '))}</li>
+                  )}
+                  {wycofane.wplaty.length > 0 && (
+                    <li>{t.pozWithdrawnWplaty.replace('{miesiace}', wycofane.wplaty.map(miesiacLabel).join(', '))}</li>
                   )}
                 </ul>
               </div>
@@ -1417,6 +1432,7 @@ export const PozewScreen: React.FC<{
                 przypisania={dane.przypisania}
                 nazwaPozycji={nazwaPozycji}
                 onPrzypisz={przypisz}
+                onDopisz={dopisz}
                 disabled={busy !== null}
                 sprawdzono={!!ks}
               />

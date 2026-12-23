@@ -33,6 +33,7 @@ import {
   terminPlatnosci,
   uporzadkujDecyzje,
 } from './pozwy';
+import { kartaPozwu } from './pozwy-karta';
 
 /** Rates as art. 481 § 2 KC gave them around the fixture's year (NBP reference + 5.5). */
 const STAWKI: PozwyStawka[] = [
@@ -547,6 +548,63 @@ describe('obliczPozew — the checks', () => {
   });
 });
 
+describe('obliczPozew — payments added by hand', () => {
+  const ksCzerwiec = {
+    sprawdzono: '2026-12-08T12:00:00.000Z',
+    sprawdzil: 'test',
+    adresNazwa: 'Wspólnota Testowa 1',
+    lokal: '7',
+    lata: [2026],
+    miesiace: ['2026-06'],
+    nieczytelne: [],
+    przelewy: [{ data: '2026-06-14', kwota: 455.5, tytul: 'czynsz za maj', konto: '204-000007', plik: 'a.txt' }],
+  };
+
+  it('a transfer the printout lacks counts only once confirmed, then splits like any month and takes its title', () => {
+    const bez = obliczPozew(wejscie({ ksiegowania: ksCzerwiec }));
+    expect(bez.wplaty.some((x) => x.miesiac === '2026-06')).toBe(false);
+    expect(bez.naleznoscGlowna).toBe(619875 - 27065);
+
+    const w = obliczPozew(wejscie({ ksiegowania: ksCzerwiec, wplatyDopisane: { '2026-06': 45550 } }));
+    expect(w.gotowy).toBe(true);
+    expect(w.problemy).toEqual([]);
+    expect(w.wplaty.filter((x) => x.miesiac === '2026-06').map((x) => [x.id, x.kwota, x.cel, x.zrodlo])).toEqual([
+      ['2026-06#1', 45550, '2026-05', 'przelew'],
+    ]);
+    expect(w.miesiace.find((m) => m.klucz === '2026-06')?.dopisane).toBe(45550);
+    expect(poz(w, 'czynsz:2026-05').pozostalo).toBe(0);
+    expect(w.naleznoscGlowna).toBe(619875 - 27065 - 45550);
+  });
+
+  it('an amount typed by hand is one payment of the month, on top of what the printout shows', () => {
+    const w = obliczPozew(wejscie({ wplatyDopisane: { '2026-08': 10000, '2026-03': 5000 } }));
+    expect(w.gotowy).toBe(true);
+    expect(w.wplaty.filter((x) => x.miesiac === '2026-08').map((x) => [x.id, x.kwota, x.cel])).toEqual([['2026-08', 10000, 'najstarsze']]);
+    expect(w.wplaty.filter((x) => x.miesiac === '2026-03').reduce((s, x) => s + x.kwota, 0)).toBe(65000);
+    expect(w.naleznoscGlowna).toBe(619875 - 27065 - 15000);
+    expect(w.miesiace.find((m) => m.klucz === '2026-04')?.dopisane).toBeUndefined();
+  });
+
+  it('the card says which payments the printout does not show', () => {
+    const d = { ...pustyPozew('2026-12-01'), pliki: [plik(2026)], roznice: wejscie().roznice, wplatyDopisane: { '2026-08': 10000 } };
+    const wynik = obliczPozew(wejscie({ wplatyDopisane: d.wplatyDopisane }));
+    const karta = kartaPozwu({ adresNazwa: 'Testowa 1', dane: d, wynik, stawkiZrodlo: null, teraz: '2026-12-08T10:00:00.000Z' });
+    expect(karta.uwagi.some((u) => u.startsWith('Uwzględniono wpłaty, których nie ma na wydruku konta lokalu: 08.2026'))).toBe(true);
+    expect(JSON.stringify(karta.wplaty)).toContain('wpłata spoza wydruku konta');
+    const bez = kartaPozwu({ adresNazwa: 'Testowa 1', dane: { ...d, wplatyDopisane: {} }, wynik: obliczPozew(wejscie()), stawkiZrodlo: null, teraz: '2026-12-08T10:00:00.000Z' });
+    expect(bez.uwagi.some((u) => u.startsWith('Uwzględniono wpłaty'))).toBe(false);
+  });
+
+  it('the record keeps only whole positive amounts of real months', () => {
+    const d = normalizePozewDane(
+      { wplatyDopisane: { '2026-06': 45550, '2026-13': 5, x: 5, '2026-07': -3, '2026-08': 1.5, '2026-09': 0, '2026-10': '100' } },
+      '2026-12-01',
+    );
+    expect(d.wplatyDopisane).toEqual({ '2026-06': 45550 });
+    expect(normalizePozewDane({}, '2026-12-01').wplatyDopisane).toEqual({});
+  });
+});
+
 describe('stale decisions', () => {
   const KS = {
     sprawdzono: '2026-12-08T12:00:00.000Z',
@@ -579,7 +637,7 @@ describe('stale decisions', () => {
   it('keeps everything when nothing they rest on changed', () => {
     const d = dane();
     const { dane: po, wycofane } = uporzadkujDecyzje(d, { ...d }, 'Wspólnota Testowa 1');
-    expect(wycofane).toEqual({ przypisania: [], roznice: [], ksiegowania: false });
+    expect(wycofane).toEqual({ przypisania: [], roznice: [], ksiegowania: false, wplaty: [] });
     expect(po.przypisania).toEqual(d.przypisania);
     expect(po.roznice).toEqual(d.roznice);
   });
@@ -613,6 +671,21 @@ describe('stale decisions', () => {
     expect(wycofane.roznice).toEqual(['2026-09']);
     expect(Object.keys(po.roznice)).toEqual(['2026-11']);
     expect(po.przypisania).toEqual({ '2026-03#1': 'najstarsze' });
+  });
+
+  it('a payment added by hand goes when the printout\'s payments of its month change, and stays otherwise', () => {
+    const d = { ...dane(), wplatyDopisane: { '2026-06': 45550, '2026-08': 10000 } };
+    expect(uporzadkujDecyzje(d, { ...d }, 'Wspólnota Testowa 1').dane.wplatyDopisane).toEqual(d.wplatyDopisane);
+    const nowe = MIESIACE.map((m) => [...m] as [number, number, number, number]);
+    nowe[6] = [455.5, 210.4, 100, 0];
+    const { dane: po, wycofane } = uporzadkujDecyzje(d, { ...d, pliki: [plik(2026, nowe)] }, 'Wspólnota Testowa 1');
+    expect(wycofane.wplaty).toEqual(['2026-06']);
+    expect(po.wplatyDopisane).toEqual({ '2026-08': 10000 });
+    // Typed in the same change as the new file: the user's amount stands.
+    const zNowa = uporzadkujDecyzje(d, { ...d, pliki: [plik(2026, nowe)], wplatyDopisane: { ...d.wplatyDopisane, '2026-06': 20000 } }, 'Wspólnota Testowa 1');
+    expect(zNowa.wycofane.wplaty).toEqual([]);
+    // A month no file has any more takes its payment with it.
+    expect(uporzadkujDecyzje(d, { ...d, pliki: [] }, 'Wspólnota Testowa 1').wycofane.wplaty).toEqual(['2026-06', '2026-08']);
   });
 });
 

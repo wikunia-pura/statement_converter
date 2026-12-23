@@ -603,6 +603,12 @@ const PYTANIA: Pytanie[] = [
     fakty: [['całego rachunku', 'wszystkich lokali'], ['przefiltrowan']],
   },
   {
+    id: 'pozew-przelew-bez-wplaty',
+    kontekst: { widok: 'pozwy' },
+    pytanie: 'W pozwie przy grudniu jest „przelewy bez wpłat” — przelew z Księgowań na 1000 zł, a na wydruku konta wpłaty nie ma. Wiem, że wpłata była. Jak ją zaliczyć?',
+    fakty: [['Zalicz'], ['wpłata dopisana', 'dopisan', 'spoza wydruku', 'nie ma na wydruku']],
+  },
+  {
     id: 'pozew-kilka-peseli',
     kontekst: { widok: 'pozwy' },
     pytanie: 'Lokal ma dwóch właścicieli. Jak wpisać w pozwie dwa numery PESEL?',

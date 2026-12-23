@@ -148,6 +148,24 @@
 /* The description of where the payment went: one line, cut (whole on hover) only past a generous cap. */
 .poz-zal__went { color: var(--text-secondary); }
 .poz-zal__went.is-credit { color: var(--text-tertiary); font-style: italic; }
+/* Counting a Księgowania transfer the file does not show: as wide as the select of a counted payment. */
+.button.poz-zal__count { flex: none; width: 200px; justify-content: center; }
+
+/* The month's payments: the file's amount, a payment the user added under it, the "+" to add one on hover. */
+.poz-dop { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.poz-dop:has(.poz-dop__add) { flex-direction: row; align-items: center; gap: var(--s-1); }
+.poz-dop--edit { flex-direction: row; align-items: center; gap: var(--s-1); }
+.poz-dop__ma { line-height: 1.3; }
+.poz-dop__set {
+  padding: 0 var(--s-1); border: 1px solid var(--accent-border); border-radius: var(--r-sm);
+  background: var(--accent-subtle); color: var(--text-primary); font: inherit; font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer;
+}
+.poz-dop__set:hover:not(:disabled) { border-color: var(--accent); }
+.button.poz-dop__add { width: 20px; height: 20px; padding: 0; opacity: 0; transition: opacity 0.12s; }
+.poz-mies tr:hover .poz-dop__add, .poz-dop__add:focus-visible { opacity: 1; }
+.poz-dop__input { width: 96px; height: 26px; text-align: right; }
+.button.poz-dop__btn { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 
 /* The entry's screen is as wide as its widest content needs, between the usual column and the window. */
 .page-form.poz-page { width: fit-content; min-width: min(1120px, 100%); max-width: 100%; }

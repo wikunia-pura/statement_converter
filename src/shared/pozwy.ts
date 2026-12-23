@@ -30,6 +30,13 @@
  * bank account history the user attached (a PDF, for months whose statements are
  * not in Księgowania), else both together; otherwise the month stays one part.
  *
+ * PAYMENTS ADDED BY HAND. The user may add a payment to a month that the file does
+ * not show (`wplatyDopisane`) — typed in, or a Księgowania transfer of a month the
+ * file has no payments for, confirmed. It counts as the month's payment on top of
+ * `ma` (the transfers split it just the same), the self-check expects the file's
+ * balance less it, and the card says so. It goes when the file's `ma` of that month
+ * changes (a fresh export most likely has it booked already).
+ *
  * THE INTEREST (art. 481 § 2 KC). The statutory rate for delay: NBP's reference
  * rate + 5.5 p.p., changing on the day the reference rate changes. It runs on what
  * is still unpaid, from the day after the due date to the chosen day inclusive,
@@ -347,6 +354,11 @@ export interface PozewDane {
    * (see `celMiesiace`). Absent = the title's months, else the oldest.
    */
   przypisania: Record<string, 'najstarsze' | MiesiacKey>;
+  /**
+   * Payments the file does not show, added by the user, by month — grosze, counted on
+   * top of the month's `ma` (see THE FILE / PAYMENTS ADDED BY HAND above).
+   */
+  wplatyDopisane: Record<MiesiacKey, number>;
   /** The resolution behind each rent, by `uchwalaKlucz` (the rent in grosze). */
   uchwaly: Record<string, string>;
   ksiegowania: PozewKsiegowania | null;
@@ -411,6 +423,7 @@ export function pustyPozew(dzisiaj: string): PozewDane {
     terminyMediow: {},
     roznice: {},
     przypisania: {},
+    wplatyDopisane: {},
     uchwaly: {},
     ksiegowania: null,
     historie: [],
@@ -439,6 +452,15 @@ export function normalizeStatusy(v: unknown): PozewStatusZmiana[] {
 function normalizeWiersz(v: unknown): PozewWierszXls {
   const o = obj(v);
   return { mies: num(o.mies), wn: num(o.wn), wnR: num(o.wnR), ma: num(o.ma), saldo: num(o.saldo), saldoNar: num(o.saldoNar) };
+}
+
+/** Months to amounts in grosze: a key "YYYY-MM", a positive whole number. */
+function dopisaneMap(v: unknown): Record<MiesiacKey, number> {
+  const out: Record<MiesiacKey, number> = {};
+  for (const [k, val] of Object.entries(obj(v))) {
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && Number.isInteger(val) && (val as number) > 0) out[k] = val as number;
+  }
+  return out;
 }
 
 function stringMap(v: unknown): Record<string, string> {
@@ -503,6 +525,7 @@ export function normalizePozewDane(raw: unknown, dzisiaj = toDayKey(new Date()))
     terminyMediow: stringMap(o.terminyMediow),
     roznice,
     przypisania: stringMap(o.przypisania),
+    wplatyDopisane: dopisaneMap(o.wplatyDopisane),
     uchwaly: stringMap(o.uchwaly),
     ksiegowania:
       o.ksiegowania && typeof o.ksiegowania === 'object'
@@ -905,8 +928,13 @@ export interface PozewMiesiac {
   roznica: number;
   /** Transfers Księgowania booked onto the flat in this month. */
   przelewy: PozewPrzelew[];
-  /** Their sum differs from `ma` (so they are shown, but the month's payments stay one part). */
+  /** Their sum differs from the month's payments (so they are shown, but the payments stay one part). */
   przelewyNiezgodne: boolean;
+  /**
+   * A payment the user added to the month, grosze (`PozewDane.wplatyDopisane`) — paid on top of `ma`.
+   * Absent in a result saved before payments could be added.
+   */
+  dopisane?: number;
   /** No statement of the community is booked for this month in Księgowania. */
   bezKsiegowania: boolean;
 }
@@ -986,6 +1014,8 @@ export interface PozewWejscie {
   terminyMediow: Record<string, string>;
   roznice: Record<string, PozewRoznicaDecyzja>;
   przypisania: Record<string, 'najstarsze' | MiesiacKey>;
+  /** `PozewDane.wplatyDopisane`; absent = none. */
+  wplatyDopisane?: Record<MiesiacKey, number>;
   ksiegowania: PozewKsiegowania | null;
   /** Attached bank histories (`PozewDane.historie`); absent = none. */
   historie?: PozewHistoria[];
@@ -1149,6 +1179,12 @@ export function uzycieHistorii(wynik: PozewWynik, historia: PozewHistoria): Poze
   return out;
 }
 
+/** The payment the user added to a month, grosze (0 = none). */
+export function dopisanaWplata(dopisane: Record<MiesiacKey, number> | undefined, klucz: MiesiacKey): number {
+  const v = dopisane?.[klucz];
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0;
+}
+
 /** Parts of each month's payments: one per transfer when Księgowania's transfers add up to `ma`, else the month as a whole. */
 function czesciMiesiaca(
   klucz: MiesiacKey,
@@ -1201,6 +1237,8 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
   const wplaty: PozewWplata[] = [];
   const miesiace: PozewMiesiac[] = [];
   let odsetkiZaksiegowane = 0;
+  /** Payments the user added, grosze — the file's balance does not know them. */
+  let dopisaneRazem = 0;
   let seq = 0;
   const kolejnosc = new Map<string, number>();
 
@@ -1292,8 +1330,12 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
         }
       }
 
+      const dopisane = w.mies === 0 ? 0 : dopisanaWplata(we.wplatyDopisane, klucz);
+      dopisaneRazem += dopisane;
+      // What the month paid: the file's payments and the one the user added.
+      const wplacono = Math.max(ma, 0) + dopisane;
       const przelewy =
-        w.mies === 0 ? [] : przelewyMiesiaca(ma, ksiegowaneWMiesiacu.get(klucz) ?? [], zHistoriiWMiesiacu.get(klucz) ?? []);
+        w.mies === 0 ? [] : przelewyMiesiaca(wplacono, ksiegowaneWMiesiacu.get(klucz) ?? [], zHistoriiWMiesiacu.get(klucz) ?? []);
       const wiersz: PozewMiesiac = {
         klucz,
         rok: plik.rok,
@@ -1307,6 +1349,7 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
         przelewy,
         przelewyNiezgodne: false,
         bezKsiegowania: w.mies > 0 && we.ksiegowania !== null && !miesiaceKsiegowan.has(klucz),
+        ...(dopisane > 0 ? { dopisane } : {}),
       };
       miesiace.push(wiersz);
 
@@ -1399,15 +1442,15 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
       }
 
       // ---- Payments of the month ----
-      if (ma > 0) {
-        const { czesci, niezgodne } = czesciMiesiaca(klucz, ma, przelewy);
+      if (wplacono > 0) {
+        const { czesci, niezgodne } = czesciMiesiaca(klucz, wplacono, przelewy);
         wiersz.przelewyNiezgodne = niezgodne;
         if (niezgodne) {
           problemy.push({
             kod: 'przelewyNiezgodne',
             miesiac: klucz,
             suma: przelewy.reduce((s, p) => s + gr(p.kwota), 0),
-            ma,
+            ma: wplacono,
             blokuje: false,
           });
         }
@@ -1525,11 +1568,12 @@ export function obliczPozew(we: PozewWejscie): PozewWynik {
   const odsetki = niezaplacone.reduce((s, p) => s + p.odsetki, 0);
   const saldoKoncowe = pliki.length > 0 ? gr(pliki[pliki.length - 1].wiersze[12]?.saldoNar ?? 0) : 0;
 
-  // The self-check: the file's closing balance, less the interest it booked, is the principal we left unpaid.
+  // The self-check: the file's closing balance, less the interest it booked and the payments it does not
+  // know, is the principal we left unpaid.
   const bezDecyzji = problemy
     .filter((p): p is Extract<PozewProblem, { kod: 'roznicaBezDecyzji' }> => p.kod === 'roznicaBezDecyzji')
     .reduce((s, p) => s + p.kwota, 0);
-  const oczekiwane = saldoKoncowe - odsetkiZaksiegowane - bezDecyzji;
+  const oczekiwane = saldoKoncowe - odsetkiZaksiegowane - bezDecyzji - dopisaneRazem;
   // Months left out of the claim are still the books' debt.
   const zadluzenie = naleznoscGlowna + pominieto;
   if (pliki.length > 0 && !problemy.some((p) => p.blokuje) && oczekiwane !== zadluzenie - nadplata) {
@@ -1571,6 +1615,7 @@ export function wejscieZPozwu(dane: PozewDane, stawki: PozwyStawka[]): PozewWejs
     terminyMediow: dane.terminyMediow,
     roznice: dane.roznice,
     przypisania: dane.przypisania,
+    wplatyDopisane: dane.wplatyDopisane,
     ksiegowania: dane.ksiegowania,
     historie: dane.historie,
     stawki,
@@ -1609,11 +1654,14 @@ export interface PozewWycofane {
   przypisania: MiesiacKey[];
   /** Months whose gap decision no longer fits the gap. */
   roznice: MiesiacKey[];
+  /** Months whose added payment went, the file's payments of the month having changed. */
+  wplaty: MiesiacKey[];
   /** The Księgowania check was for another community or flat, so it was dropped. */
   ksiegowania: boolean;
 }
 
-export const nicNieWycofano = (w: PozewWycofane) => w.przypisania.length === 0 && w.roznice.length === 0 && !w.ksiegowania;
+export const nicNieWycofano = (w: PozewWycofane) =>
+  w.przypisania.length === 0 && w.roznice.length === 0 && w.wplaty.length === 0 && !w.ksiegowania;
 
 /** Each month's payments as they stand — `ma` and the transfers that stand for it — to tell when they changed. */
 function podpisyWplat(dane: PozewDane): Map<MiesiacKey, string> {
@@ -1624,10 +1672,18 @@ function podpisyWplat(dane: PozewDane): Map<MiesiacKey, string> {
     for (const w of plik.wiersze) {
       if (w.mies === 0) continue;
       const k = miesiacKey(plik.rok, w.mies);
-      const przelewy = przelewyMiesiaca(gr(w.ma), ksiegowane.get(k) ?? [], zHistorii.get(k) ?? []);
-      out.set(k, `${gr(w.ma)}|${przelewy.map((p) => `${p.data}~${gr(p.kwota)}~${p.tytul}`).sort().join('|')}`);
+      const dopisane = dopisanaWplata(dane.wplatyDopisane, k);
+      const przelewy = przelewyMiesiaca(Math.max(gr(w.ma), 0) + dopisane, ksiegowane.get(k) ?? [], zHistorii.get(k) ?? []);
+      out.set(k, `${gr(w.ma)}+${dopisane}|${przelewy.map((p) => `${p.data}~${gr(p.kwota)}~${p.tytul}`).sort().join('|')}`);
     }
   }
+  return out;
+}
+
+/** Each month's `ma` in the files, grosze. */
+function maMiesiecy(pliki: PozewPlik[]): Map<MiesiacKey, number> {
+  const out = new Map<MiesiacKey, number>();
+  for (const plik of pliki) for (const w of plik.wiersze) if (w.mies > 0) out.set(miesiacKey(plik.rok, w.mies), gr(w.ma));
   return out;
 }
 
@@ -1641,7 +1697,9 @@ function podpisyWplat(dane: PozewDane): Map<MiesiacKey, string> {
  * - a month's payment targets go back to automatic when its payments changed
  *   (`ma` or its transfers): their keys count that month's transfers, so they
  *   would land on other transfers;
- * - a gap decision goes when the month's gap is no longer the amount it was made for.
+ * - a gap decision goes when the month's gap is no longer the amount it was made for;
+ * - a payment the user added goes when the file's `ma` of that month changed or the
+ *   month left the files (a fresh export most likely books it already).
  *
  * `poprzednie` is the entry before the change, `dane` after it.
  */
@@ -1650,13 +1708,24 @@ export function uporzadkujDecyzje(
   dane: PozewDane,
   adresNazwa: string,
 ): { dane: PozewDane; wycofane: PozewWycofane } {
-  const wycofane: PozewWycofane = { przypisania: [], roznice: [], ksiegowania: false };
+  const wycofane: PozewWycofane = { przypisania: [], roznice: [], wplaty: [], ksiegowania: false };
   let ksiegowania = dane.ksiegowania;
   if (ksiegowania && (ksiegowania.adresNazwa !== adresNazwa || lokalKlucz(ksiegowania.lokal) !== lokalKlucz(dane.dluznik.lokal))) {
     ksiegowania = null;
     wycofane.ksiegowania = true;
   }
-  const po = { ...dane, ksiegowania };
+
+  const maPrzed = maMiesiecy(poprzednie.pliki);
+  const maTeraz = maMiesiecy(dane.pliki);
+  const wplatyDopisane: Record<MiesiacKey, number> = {};
+  for (const [m, kwota] of Object.entries(dane.wplatyDopisane ?? {})) {
+    const teraz = maTeraz.get(m);
+    // Added in this very change (no amount before it) or on a month whose payments did not move: it stays.
+    if (teraz !== undefined && (poprzednie.wplatyDopisane?.[m] !== kwota || teraz === maPrzed.get(m))) wplatyDopisane[m] = kwota;
+    else wycofane.wplaty.push(m);
+  }
+  wycofane.wplaty.sort();
+  const po = { ...dane, ksiegowania, wplatyDopisane };
 
   const przed = podpisyWplat(poprzednie);
   const teraz = podpisyWplat(po);

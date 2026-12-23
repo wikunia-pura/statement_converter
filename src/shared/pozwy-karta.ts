@@ -200,8 +200,15 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
         }
       : null;
 
+  const miesiacWyniku = new Map(wynik.miesiace.map((m) => [m.klucz, m] as const));
   const wplatyWiersze = wynik.wplaty.map((w) => {
-    const zrodlo = w.przelew ? `${dataLabel(w.przelew.data)} — ${w.przelew.tytul || 'bez tytułu'}` : 'wpłaty miesiąca (wydruk konta)';
+    const m = miesiacWyniku.get(w.miesiac);
+    const calosc = !m?.dopisane
+      ? 'wpłaty miesiąca (wydruk konta)'
+      : m.ma > 0
+        ? 'wpłaty miesiąca (wydruk konta i wpłata spoza wydruku)'
+        : 'wpłata spoza wydruku konta';
+    const zrodlo = w.przelew ? `${dataLabel(w.przelew.data)} — ${w.przelew.tytul || 'bez tytułu'}` : calosc;
     const cel =
       w.cel === 'najstarsze'
         ? 'najstarsze zaległości'
@@ -254,6 +261,15 @@ export function kartaPozwu({ adresNazwa, dane, wynik, stawkiZrodlo, teraz }: Kar
     );
   }
   if (wynik.nadplata > 0) uwagi.push(`Nadpłata niezaliczona na żadną zaległość: ${zl(wynik.nadplata)}.`);
+  // Payments the account export does not show: the claim is lower than the export's balance by them, and says why.
+  const dopisane = wynik.miesiace.filter((m) => (m.dopisane ?? 0) > 0);
+  if (dopisane.length > 0) {
+    uwagi.push(
+      `Uwzględniono wpłaty, których nie ma na wydruku konta lokalu: ${dopisane
+        .map((m) => `${miesiacLabel(m.klucz)} — ${zl(m.dopisane ?? 0)}`)
+        .join(', ')}.`,
+    );
+  }
 
   const tryb = dane.tryb ? TRYB_ETYKIETA[dane.tryb] : '—';
   // From the oldest unpaid month to the last one the files charge — a later claim for the arrears that follow

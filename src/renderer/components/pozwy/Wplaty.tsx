@@ -7,6 +7,8 @@ import {
   PozewWynik,
   dataLabel,
   celLabel,
+  formatGr,
+  gr as doGroszy,
   miesiacLabel,
   miesiaceDoWyboru,
 } from '../../../shared/pozwy';
@@ -14,6 +16,7 @@ import Icon from '../Icon';
 import Select from '../Select';
 import { T, kwota } from './pozwyShared';
 import TableScroll from '../TableScroll';
+import { parseKwota } from '../KwotaInput';
 
 /** A target as the select holds it: 'auto' is no decision of the user's (the title's month, else the oldest). */
 export type CelWyboru = 'auto' | 'najstarsze' | MiesiacKey;
@@ -24,6 +27,8 @@ type Filtr = 'wszystkie' | 'wplaty' | 'sprawdzic';
 interface Flaga {
   tekst: string;
   tip: string;
+  /** Something the user decided, not a warning: a quiet chip. */
+  neutralna?: boolean;
 }
 
 /** One month as the table draws it. */
@@ -33,6 +38,11 @@ interface Wiersz {
   flagi: Flaga[];
   /** Księgowania's transfers listed under the month: they do not add up to the file's payments. */
   przelewyInfo: boolean;
+  /**
+   * Księgowania's transfers of a month the file has no payments for: shown in the month's own row,
+   * waiting for the user to count them as the month's payment (or not).
+   */
+  przelewyDoZaliczenia: PozewPrzelew[];
   /** Payments whose automatic target the user should look at — and may confirm as it is. */
   doPotwierdzenia: PozewWplata[];
   /** The one test behind the filter, the row's mark and the count: the month still asks the user to act. */
@@ -64,6 +74,103 @@ const Przelew: React.FC<{ t: T; p: PozewPrzelew; kwota?: number }> = ({ t, p, kw
       )}
       <span className="poz-mies__transfer-title">{tytul}</span>
       {gr !== undefined && <span className="poz-mies__transfer-day">{kwota(gr)}</span>}
+    </span>
+  );
+};
+
+/**
+ * The month's payments column: the file's `ma`, and the payment the user added on top of it — shown as
+ * "+ 1 000,00", typed in place (Enter or ✓ keeps it, Escape or ✕ drops the edit, an empty or zero amount
+ * removes the payment).
+ */
+const MaKomorka: React.FC<{
+  t: T;
+  ma: number;
+  dopisane: number;
+  onZapisz: (grosze: number) => void;
+  disabled: boolean;
+}> = ({ t, ma, dopisane, onZapisz, disabled }) => {
+  const [tekst, setTekst] = useState<string | null>(null);
+  const zacznij = () => setTekst(dopisane > 0 ? formatGr(dopisane) : '');
+  if (tekst !== null) {
+    const liczba = parseKwota(tekst);
+    const zle = liczba === null || liczba < 0;
+    const zapisz = () => {
+      if (zle) return;
+      onZapisz(doGroszy(liczba));
+      setTekst(null);
+    };
+    return (
+      <span className="poz-dop poz-dop--edit">
+        <input
+          type="text"
+          inputMode="decimal"
+          className={`kwota-input poz-dop__input${zle ? ' is-invalid' : ''}`}
+          value={tekst}
+          autoFocus
+          aria-label={t.pozDopiszLabel}
+          aria-invalid={zle || undefined}
+          placeholder="0,00"
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setTekst(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') zapisz();
+            if (e.key === 'Escape') setTekst(null);
+          }}
+        />
+        <button
+          type="button"
+          className="button button-small button-success button-icon poz-dop__btn"
+          onClick={zapisz}
+          disabled={zle}
+          aria-label={t.pozDopiszZapisz}
+          data-tip={t.pozDopiszZapisz}
+        >
+          <Icon name="check" size={13} />
+        </button>
+        <button
+          type="button"
+          className="button button-small button-ghost button-icon poz-dop__btn"
+          onClick={() => setTekst(null)}
+          aria-label={t.cancel}
+          data-tip={t.cancel}
+        >
+          <Icon name="x" size={13} />
+        </button>
+      </span>
+    );
+  }
+  return (
+    <span className="poz-dop">
+      {dopisane > 0 ? (
+        <>
+          {ma !== 0 && <span className="poz-dop__ma">{kwota(ma)}</span>}
+          <button
+            type="button"
+            className="poz-dop__set"
+            onClick={zacznij}
+            disabled={disabled}
+            data-tip={t.pozDopisanaTip}
+            aria-label={`${t.pozDopisanaLabel}: ${kwota(dopisane)}`}
+          >
+            + {kwota(dopisane)}
+          </button>
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            className="button button-small button-ghost button-icon poz-dop__add"
+            onClick={zacznij}
+            disabled={disabled}
+            aria-label={t.pozDopiszTip}
+            data-tip={t.pozDopiszTip}
+          >
+            <Icon name="plus" size={12} />
+          </button>
+          <Kwota gr={ma} />
+        </>
+      )}
     </span>
   );
 };
@@ -168,10 +275,12 @@ export const WplatyMiesiac: React.FC<{
   przypisania: Record<string, 'najstarsze' | MiesiacKey>;
   nazwaPozycji: (id: string) => string;
   onPrzypisz: (id: string, wybor: CelWyboru) => void;
+  /** Sets the payment the user added to a month, grosze (0 removes it). */
+  onDopisz: (miesiac: MiesiacKey, grosze: number) => void;
   disabled: boolean;
   /** Księgowania was checked — a booked month without the flat's transfer then says so. */
   sprawdzono: boolean;
-}> = ({ t, wynik, przypisania, nazwaPozycji, onPrzypisz, disabled, sprawdzono }) => {
+}> = ({ t, wynik, przypisania, nazwaPozycji, onPrzypisz, onDopisz, disabled, sprawdzono }) => {
   // The view's own state, never the entry's: filtering does not make the entry unsaved.
   const [filtr, setFiltr] = useState<Filtr>('wszystkie');
   // The toolbar floats with the header under it: the header sticks right below the toolbar, whatever its height
@@ -210,16 +319,18 @@ export const WplatyMiesiac: React.FC<{
 
   const wiersze: Wiersz[] = wynik.miesiace.map((m) => {
     const wplaty = wplatyMiesiaca.get(m.klucz) ?? [];
+    const dopisane = m.dopisane ?? 0;
     // Silent cases made loud: the file has payments but the booked statement no transfer of the flat,
-    // or Księgowania has transfers the file shows no payment for.
+    // or Księgowania has transfers the file shows no payment for (until the user counts them, or adds a payment).
     const brakPrzelewu = m.mies > 0 && sprawdzono && !m.bezKsiegowania && m.ma > 0 && m.przelewy.length === 0;
-    const przelewyBezWplat = m.mies > 0 && m.ma <= 0 && m.przelewy.length > 0;
+    const przelewyBezWplat = m.mies > 0 && m.ma <= 0 && dopisane === 0 && m.przelewy.length > 0;
     const bezKsiegowania = tytulNieznany(m) && m.ma > 0;
     const flagi: Flaga[] = [];
     if (m.roznica !== 0) flagi.push({ tekst: t.pozRoznicaBadge.replace('{kwota}', kwota(m.roznica)), tip: t.pozRoznicaTip });
     if (m.przelewyNiezgodne) flagi.push({ tekst: t.pozPrzelewyNiezgodne, tip: t.pozPrzelewyNiezgodneTip });
     if (brakPrzelewu) flagi.push({ tekst: t.pozBrakPrzelewu, tip: t.pozBrakPrzelewuTip });
     if (przelewyBezWplat) flagi.push({ tekst: t.pozPrzelewyBezWplat, tip: t.pozPrzelewyBezWplatTip });
+    if (dopisane > 0) flagi.push({ tekst: t.pozDopisanaLabel, tip: t.pozDopisanaTip, neutralna: true });
     if (bezKsiegowania && !lataBezKsiegowan.includes(m.rok)) {
       flagi.push({ tekst: t.pozBezKsiegowania, tip: t.pozBezKsiegowaniaTip });
     }
@@ -240,10 +351,11 @@ export const WplatyMiesiac: React.FC<{
       m,
       wplaty,
       flagi,
-      przelewyInfo: m.przelewyNiezgodne || przelewyBezWplat,
+      przelewyInfo: m.przelewyNiezgodne,
+      przelewyDoZaliczenia: przelewyBezWplat ? m.przelewy : [],
       doPotwierdzenia,
       doSprawdzenia,
-      zWplatami: m.ma > 0 || wplaty.length > 0 || m.przelewy.length > 0,
+      zWplatami: m.ma > 0 || dopisane > 0 || wplaty.length > 0 || m.przelewy.length > 0,
     };
   });
 
@@ -285,8 +397,16 @@ export const WplatyMiesiac: React.FC<{
         : []),
     ];
     // One table row a payment, the month's own cells spanning them: the target, its description and the transfer are
-    // columns of the table, so they line up row to row by themselves.
-    const rzedy: (PozewWplata | null)[] = w.wplaty.length > 0 ? w.wplaty : [null];
+    // columns of the table, so they line up row to row by themselves. A month whose only money is Księgowania's
+    // transfers the file does not show gets a row a transfer, waiting to be counted.
+    type Rzad = { wplata: PozewWplata } | { przelew: PozewPrzelew } | null;
+    const rzedy: Rzad[] =
+      w.wplaty.length > 0
+        ? w.wplaty.map((x) => ({ wplata: x }))
+        : w.przelewyDoZaliczenia.length > 0
+          ? w.przelewyDoZaliczenia.map((p) => ({ przelew: p }))
+          : [null];
+    const sumaDoZaliczenia = w.przelewyDoZaliczenia.reduce((s, p) => s + doGroszy(p.kwota), 0);
     // The transfers the month's payments stand on — where they came from is said once, beside the month.
     const pokazane = [
       ...w.wplaty.flatMap((x) => (x.przelew ? [x.przelew] : [])),
@@ -304,7 +424,11 @@ export const WplatyMiesiac: React.FC<{
               : miesiacLabel(m.klucz)}
           </span>
           {w.flagi.map((f) => (
-            <span key={f.tekst} className="status-badge status-pending poz-mies__flag" data-tip={f.tip}>
+            <span
+              key={f.tekst}
+              className={`status-badge ${f.neutralna ? 'status-neutral' : 'status-pending'} poz-mies__flag`}
+              data-tip={f.tip}
+            >
               {f.tekst}
             </span>
           ))}
@@ -329,7 +453,11 @@ export const WplatyMiesiac: React.FC<{
           <Kwota gr={m.wnR} />
         </td>
         <td className="zfin-num" rowSpan={rzedy.length}>
-          <Kwota gr={m.ma} />
+          {m.mies === 0 ? (
+            <Kwota gr={m.ma} />
+          ) : (
+            <MaKomorka t={t} ma={m.ma} dopisane={m.dopisane ?? 0} onZapisz={(g) => onDopisz(m.klucz, g)} disabled={disabled} />
+          )}
         </td>
         <td className="zfin-num" rowSpan={rzedy.length}>
           {kwota(m.saldoNar)}
@@ -340,11 +468,40 @@ export const WplatyMiesiac: React.FC<{
       <React.Fragment key={m.klucz}>
         {rzedy.map((x, i) => (
           <tr
-            key={x ? x.id : m.klucz}
+            key={x && 'wplata' in x ? x.wplata.id : `${m.klucz}~p${i}`}
             className={`${m.mies === 0 ? 'poz-mies__opening' : ''}${i > 0 ? ' poz-mies__more' : ''}`.trim() || undefined}
           >
             {i === 0 && miesiacCells}
-            {x ? zaliczenie(x, wymaga.has(x.id), w.wplaty.length > 1) : <td colSpan={2} />}
+            {!x ? (
+              <td colSpan={2} />
+            ) : 'wplata' in x ? (
+              zaliczenie(x.wplata, wymaga.has(x.wplata.id), w.wplaty.length > 1)
+            ) : (
+              <>
+                <td className="poz-mies__target">
+                  {i === 0 && (
+                    <div className="poz-zal">
+                      <button
+                        type="button"
+                        className="button button-small button-success poz-zal__count"
+                        onClick={() => onDopisz(m.klucz, sumaDoZaliczenia)}
+                        disabled={disabled}
+                        data-tip={t.pozZaliczPrzelewTip}
+                      >
+                        <Icon name="check" size={13} /> {t.pozZaliczPrzelew.replace('{kwota}', kwota(sumaDoZaliczenia))}
+                      </button>
+                    </div>
+                  )}
+                </td>
+                <td className="poz-mies__went">
+                  <div className="poz-zal__line">
+                    <span className="poz-zal__went is-credit">{t.pozPrzelewNiezaliczony}</span>
+                    <span className="poz-zal__dot" aria-hidden="true">·</span>
+                    <Przelew t={t} p={x.przelew} kwota={doGroszy(x.przelew.kwota)} />
+                  </div>
+                </td>
+              </>
+            )}
           </tr>
         ))}
         {pod.map((p, i) => (

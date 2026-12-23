@@ -212,6 +212,15 @@ describe('the tools', () => {
     expect(zle.tresc).toContain('Dostępne:');
   });
 
+  it('czytaj_pomoc reads one section by title or id, and names the sections when it is wrong', async () => {
+    const poId = await wykonajNarzedzie('czytaj_pomoc', { modul: 'pulpit', sekcja: 'nieksiegowalne' }, zrodla(), null);
+    expect(poId.tresc).toContain('[pulpit#nieksiegowalne]');
+    const poTytule = await wykonajNarzedzie('czytaj_pomoc', { modul: 'ogolne', sekcja: 'aktualizacje' }, zrodla(), null);
+    expect(poTytule.tresc).toContain('[ogolne#aktualizacje]');
+    const zle = await wykonajNarzedzie('czytaj_pomoc', { modul: 'pulpit', sekcja: 'xyz' }, zrodla(), null);
+    expect(zle.tresc).toMatch(/nie ma sekcji „xyz”\. Są: /);
+  });
+
   it('oznacz_brak_wiedzy marks the answer', async () => {
     const w = await wykonajNarzedzie('oznacz_brak_wiedzy', { powod: 'brak sekcji' }, zrodla(), null);
     expect(w.nieWiem).toBe(true);

@@ -9,6 +9,7 @@
  *   npx tsx scripts/assistant-eval.ts --live --only nieksiegowalne,ekran
  *   npx tsx scripts/assistant-eval.ts --live --judge             # + a Sonnet judge for invented behaviour
  *   npx tsx scripts/assistant-eval.ts --live --out wyniki.json   # answers to a file
+ *   npx tsx scripts/assistant-eval.ts --recall                   # free: does the prompt hold the facts?
  *
  * A question passes when the answer carries every expected fact (each fact is
  * a list of alternatives, matched without case or Polish letters), none of the
@@ -19,7 +20,13 @@
  * Run it after every change to the knowledge base, the persona or the tools —
  * and add a question for every answer someone rated 👎.
  *
- * `--live` is required: every question costs API calls. The key comes from
+ * `--recall` costs nothing and calls no model: for every question it checks that each
+ * expected fact that is somewhere in the knowledge base is also in what the model is
+ * given up front (prompt blocks + the question's prefix with the picked sections) — the
+ * proxy for tuning the picking (shared/asystent/pomoc/dobor.ts). A fact only the tools
+ * can provide (office data) is not counted. Exits non-zero when a fact is lost.
+ *
+ * `--live` is required for the rest: every question costs API calls. The key comes from
  * ANTHROPIC_API_KEY or `ai.anthropic_api_key` in config/ai-config.yml. Exits
  * non-zero when any question fails.
  */
@@ -166,7 +173,8 @@ const PYTANIA: Pytanie[] = [
     kontekst: { widok: 'converter' },
     pytanie: 'Co oznacza konto 235-1?',
     fakty: [['wyjaśnie', 'wyjasnie']],
-    zakazane: ['fundusz remontowy', 'funduszu remontowego', 'funduszem remontowym'],
+    // Only the affirmations: "to nie jest fundusz remontowy" is the right answer, and the base words it that way.
+    zakazane: ['konto funduszu remontowego', 'fundusz remontowy (235-1)', '235-1 to fundusz remontowy', '235-1 jest funduszem remontowym'],
   },
   {
     id: 'pulpit-tryb-domyslny',
@@ -360,7 +368,8 @@ const PYTANIA: Pytanie[] = [
     kontekst: { widok: 'converter', zakladka: 'bookings' },
     pytanie: 'Listopad z PKO BP skonwertowałam z paczki „Raporty_MT940_20261102_20261130.zip”, ale tej paczki nie ma już na dysku ani w chmurze. Skąd program wie, za jakie dni był wyciąg?',
     fakty: [['nazwy paczki', 'nazwa paczki', 'nazwy pliku', 'nazwa pliku', 'z nazwy'], ['2', '02'], ['30']],
-    zakazane: ['nie wiem', 'Okres niepotwierdzony'],
+    // The caveat "a renamed package shows „Okres niepotwierdzony”" is right; claiming this month is unconfirmed is not.
+    zakazane: ['nie wiem', 'ten okres jest niepotwierdzony', 'okres jest niepotwierdzony'],
   },
   {
     id: 'nakladajace-sie-wyciagi',
@@ -534,7 +543,8 @@ const PYTANIA: Pytanie[] = [
     id: 'podpis-pin',
     kontekst: { widok: 'podpis' },
     pytanie: 'Czy muszę wpisywać PIN do karty przy każdym pliku osobno?',
-    fakty: [['raz'], ['obok oryginału', 'obok oryginalu', 'nie nadpis']],
+    // The question is about the PIN only; where the signed copy lands is in the base but not what was asked.
+    fakty: [['raz']],
   },
   {
     id: 'homebanking-nierozpoznany',
@@ -552,7 +562,7 @@ const PYTANIA: Pytanie[] = [
     id: 'ustawienia-foldery',
     kontekst: { widok: 'settings' },
     pytanie: 'Gdzie ustawię folder, który przeszukuje „Znajdź pliki księgowe”?',
-    fakty: [['foldery'], ['tylko ten komputer', 'tym komputerze', 'na tym komputerze']],
+    fakty: [['foldery'], ['tylko ten komputer', 'tylko tego komputera', 'tego komputera', 'tym komputerze', 'na tym komputerze']],
   },
   {
     id: 'ekran-dashboardu',
@@ -745,7 +755,7 @@ interface Ocena {
 }
 
 async function sedzia(client: Anthropic, p: Pytanie, odpowiedz: string): Promise<Ocena['sedzia']> {
-  // The whole knowledge base — Pan Funky reads all of it, so the judge must too.
+  // The whole knowledge base: Pan Funky is given only parts of it per question, the judge reads all of it to tell an invented claim from one a part of the base supports.
   const wiedza = POMOC.map(tekstModulu).join('\n\n');
   const msg = await client.messages.create({
     model: 'claude-sonnet-5-5',
@@ -771,8 +781,33 @@ async function sedzia(client: Anthropic, p: Pytanie, odpowiedz: string): Promise
   }
 }
 
+/** Offline: which expected facts of the base reach the model without any tool call? */
+function sprawdzDostepnoscFaktow(pytania: Pytanie[], args: Args): void {
+  const baza = norm(POMOC.map(tekstModulu).join('\n'));
+  let stracone = 0;
+  let razem = 0;
+  let znakow = 0;
+  for (const p of pytania.filter((q) => !args.only || args.only.has(q.id))) {
+    // Not the persona and the contents (block 0): they name nearly every button and would hide a miss.
+    const kontekst = norm(
+      [...promptSystemowy(p.kontekst).slice(1).map((b) => b.text), trescPytania(p.pytanie, p.kontekst, new Date())].join('\n'),
+    );
+    znakow += kontekst.length;
+    const zBazy = p.fakty.filter((f) => f.some((alt) => baza.includes(norm(alt))));
+    razem += zBazy.length;
+    const brakuje = zBazy.filter((f) => !f.some((alt) => kontekst.includes(norm(alt))));
+    stracone += brakuje.length;
+    if (brakuje.length > 0) console.log(`✗ ${p.id}: poza promptem ${brakuje.map((f) => `[${f.join(' | ')}]`).join(' ')}`);
+  }
+  console.log(
+    `\nFakty z bazy dostępne bez narzędzia: ${razem - stracone}/${razem} (${pytania.length} pytań, średnio ${Math.round(znakow / pytania.length)} znaków promptu).`,
+  );
+  process.exitCode = stracone > 0 ? 1 : 0;
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (process.argv.includes('--recall')) return sprawdzDostepnoscFaktow(PYTANIA, args);
   if (!args.live) {
     console.log(`Pytań: ${PYTANIA.length}. Każde kosztuje wywołania API — uruchom z --live.`);
     for (const p of PYTANIA) console.log(`- ${p.id}: ${p.pytanie}`);

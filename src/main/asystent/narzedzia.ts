@@ -97,10 +97,13 @@ export const NARZEDZIA: Anthropic.Tool[] = [
   {
     name: 'czytaj_pomoc',
     description:
-      'Czyta cały moduł bazy wiedzy FileFunky (jak działa dana część aplikacji). Użyj, gdy pytanie dotyczy modułu innego niż ten już podany w instrukcji, albo gdy potrzebujesz szczegółów. Id modułów są w spisie treści.',
+      'Czyta moduł bazy wiedzy FileFunky (jak działa dana część aplikacji) — cały albo jedną jego sekcję. Użyj, gdy pytanie dotyczy modułu innego niż ten już podany w instrukcji i fragmenty dobrane do pytania nie wystarczają. Id modułów i sekcji są w spisie treści.',
     input_schema: {
       type: 'object',
-      properties: { modul: { type: 'string', enum: POMOC.map((m) => m.id), description: 'Id modułu ze spisu treści.' } },
+      properties: {
+        modul: { type: 'string', enum: POMOC.map((m) => m.id), description: 'Id modułu ze spisu treści.' },
+        sekcja: { type: 'string', description: 'Opcjonalnie tytuł (ze spisu treści) albo id jednej sekcji tego modułu; bez niej dostajesz cały moduł.' },
+      },
       required: ['modul'],
       additionalProperties: false,
     },
@@ -206,6 +209,18 @@ export const NARZEDZIA: Anthropic.Tool[] = [
 function czytajPomoc(input: Record<string, unknown>): WynikNarzedzia {
   const modul = modulPomocy(s(input.modul));
   if (!modul) return { tresc: `Nie ma modułu „${s(input.modul)}”. Dostępne: ${POMOC.map((m) => m.id).join(', ')}.`, sprawdzenie: null };
+  const idSekcji = s(input.sekcja);
+  if (idSekcji) {
+    const sekcja = modul.sekcje.find((x) => x.id === idSekcji || x.tytul.toLowerCase() === idSekcji.toLowerCase());
+    if (!sekcja) {
+      // A catalogue's sections are not in the contents: search it rather than read it whole.
+      const wskazowka = modul.katalog
+        ? 'To katalog — wyszukaj w nim narzędziem szukaj_w_pomocy zamiast czytać go w całości.'
+        : `Są: ${modul.sekcje.map((x) => x.tytul).join('; ')}.`;
+      return { tresc: `Moduł „${modul.id}” nie ma sekcji „${idSekcji}”. ${wskazowka}`, sprawdzenie: null };
+    }
+    return { tresc: `## ${sekcja.tytul} [${modul.id}#${sekcja.id}]\n${sekcja.tresc}`, sprawdzenie: null };
+  }
   return { tresc: tekstModulu(modul), sprawdzenie: null };
 }
 

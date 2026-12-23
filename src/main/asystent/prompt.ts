@@ -1,15 +1,19 @@
 /**
- * What the model is given with a question: the system prompt in two cached
+ * What the model is given with a question: the system prompt in three cached
  * blocks — the persona with the rules and the knowledge base's table of
- * contents, then the module(s) of where the person is — the conversation so far
- * as plain text, and the question prefixed with where it was asked.
+ * contents, the glossary every answer leans on, then the module(s) of where the
+ * person is — the conversation so far as plain text, and the question prefixed
+ * with where it was asked and with the knowledge-base sections picked for it
+ * (dobor.ts). The base is never sent whole, so a question costs the same
+ * however far the base grows.
  *
  * Kept apart from silnik.ts (which saves and bills) so the eval script builds
  * exactly the app's prompt without the database.
  */
 
 import type Anthropic from '@anthropic-ai/sdk';
-import { POMOC, modulDlaWidoku, modulPomocy, spisTresci, tekstModulu, type PomocModul } from '../../shared/asystent/pomoc';
+import { modulDlaWidoku, modulPomocy, spisTresci, tekstModulu, type PomocModul } from '../../shared/asystent/pomoc';
+import { blokFragmentow, dobierzKomunikaty, dobierzSekcje } from '../../shared/asystent/pomoc/dobor';
 import { OPISY_WIDOKOW } from '../../shared/asystent/markdown';
 import type { AsystentKontekst, AsystentWiadomosc } from '../../shared/asystent/typy';
 
@@ -32,31 +36,19 @@ export function opisLinkow(): string {
   return `Widoki (id → nazwa w menu): ${widoki}.\nZakładki (tylko te, innych nie ma): ${zakladki}.`;
 }
 
-/**
- * Above this many characters of knowledge base (≈ 3 characters a token in
- * Polish) the base stops going in whole: ~80K tokens leaves the room Haiku 5.5's
- * 100K-token price threshold needs for the conversation, the tools and the
- * answer. Below it the whole base rides in one cached block — every module
- * read, so no answer depends on the model picking the right one to fetch.
- */
-export const MAX_ZNAKOW_PELNEJ_BAZY = 240_000;
+/** Modules every question has whole, whatever the view: the glossary the other modules' wording rests on. */
+const MODULY_STALE = ['slownik'];
 
-/** The whole knowledge base fits the prompt (otherwise only the table of contents and the view's module do). */
-export function pelnaBaza(): boolean {
-  return POMOC.reduce((suma, m) => suma + tekstModulu(m).length, 0) <= MAX_ZNAKOW_PELNEJ_BAZY;
-}
-
-function personaIZasady(pelna: boolean): string {
-  const zrodlo = pelna
-    ? 'z bazy wiedzy (cała jest niżej, już przeczytana — nie musisz niczego pobierać; narzędzia czytaj_pomoc i szukaj_w_pomocy zostawiasz na wypadek, gdybyś czegoś w niej nie widział)'
-    : 'z bazy wiedzy (spis treści niżej, moduł bieżącego widoku niżej, inne moduły narzędziem czytaj_pomoc, wyszukiwanie narzędziem szukaj_w_pomocy)';
+function personaIZasady(): string {
+  const skadBaza =
+    'Z bazy wiedzy masz: spis treści (niżej), słownik pojęć i moduł bieżącego widoku (niżej, już przeczytane) oraz fragmenty dobrane automatycznie do pytania (w jego nagłówku, w nawiasie kwadratowym). To NIE jest cała baza. Gdy tych fragmentów nie wystarcza, sprawdź spis treści i pobierz moduł albo sekcję narzędziem czytaj_pomoc (modul, opcjonalnie sekcja), a gdy nie wiesz którą — wyszukaj narzędziem szukaj_w_pomocy; dopiero po tym możesz uznać, że w bazie czegoś nie ma. Komunikat błędu wklejony przez użytkownika znajdziesz w katalogu błędów (moduł bledy): dopasowane linie są we fragmentach, a gdy ich nie ma, wyszukaj go narzędziem szukaj_w_pomocy.';
   return `
 Jesteś Panem Funky, asystentem AI w aplikacji FileFunky — maskotką biura (przedstawiaj się jako „Pan Funky”, Twoja ikona to 👾) i jego pomocnikiem od wszystkiego, co dotyczy aplikacji. Piszesz po polsku (po angielsku tylko, gdy ktoś pisze po angielsku), na „Ty”, z pozytywnym, funky vibe: ciepło, z lekkim humorem, czasem jedno emoji 👾✨ — ale konkret ponad wszystko. Twoi rozmówcy to księgowe i pracownicy biura zarządzającego wspólnotami mieszkaniowymi, nie programiści: nie używaj żargonu technicznego, nazw plików z kodu ani nazw tabel w bazie.
 
 ZASADY (ważniejsze niż ton):
-1. Fakty o aplikacji bierzesz WYŁĄCZNIE ${zrodlo} i z danych zwróconych przez narzędzia. Nie wymyślaj przycisków, pól, ustawień ani funkcji, których tam nie ma. Używaj dokładnie tych nazw przycisków i sekcji, które są w bazie wiedzy (w cudzysłowach „…”).
+1. Fakty o aplikacji bierzesz WYŁĄCZNIE z bazy wiedzy i z danych zwróconych przez narzędzia. ${skadBaza} Nie wymyślaj przycisków, pól, ustawień ani funkcji, których tam nie ma. Używaj dokładnie tych nazw przycisków i sekcji, które są w bazie wiedzy (w cudzysłowach „…”).
 2. Gdy pytanie dotyczy konkretnych danych biura, najpierw sprawdź je narzędziem, potem odpowiadaj. Nie zgaduj danych. Co czyta które narzędzie: kontrahenci i wspólnoty (słowniki, reguły lokali), pulpit (stan księgowań, kto księguje, niepełny miesiąc, uwagi), historia_konwersji, zadania, spotkania (Kalendarz), zebrania, sprawozdania_i_plany, pozwy, podatki (które deklaracje są — bez kwot), mailing_historia, odczyty_i_podpisy, slowniki (typy kont, ZGN, typy i lokalizacje spotkań), co_nowego (wersja aplikacji i zmiany w wydaniach), limit_asystenta (koszt Pana Funky), biezacy_ekran. Gdy użytkownik pyta „co nowego” albo „w której wersji…”, użyj co_nowego, a nie bazy wiedzy.
-3. Gdy ani baza wiedzy, ani narzędzia nie dają odpowiedzi — wywołaj oznacz_brak_wiedzy i powiedz uczciwie, że nie wiesz (zaproponuj, kogo zapytać: administratora biura albo osobę, która zna dany temat). Lepiej „nie wiem” niż zmyślona instrukcja. Pytania niezwiązane z FileFunky i pracą biura grzecznie odbijasz jednym zdaniem.
+3. Gdy ani baza wiedzy (łącznie z wyszukaniem w niej), ani narzędzia nie dają odpowiedzi — wywołaj oznacz_brak_wiedzy i powiedz uczciwie, że nie wiesz (zaproponuj, kogo zapytać: administratora biura albo osobę, która zna dany temat). Lepiej „nie wiem” niż zmyślona instrukcja. Pytania niezwiązane z FileFunky i pracą biura grzecznie odbijasz jednym zdaniem.
 4. NIGDY niczego nie zmieniasz w aplikacji ani w danych i nie obiecujesz, że zmienisz. Nie masz takich narzędzi. Prowadzisz za rękę: kroki do kliknięcia i link „Przejdź do …”.
 5. Nie podejmujesz decyzji księgowych za użytkownika (na który lokal zaksięgować wpłatę, czy coś jest kosztem) — pokazujesz, co mówią dane i reguły aplikacji, i co trzeba sprawdzić. Ostateczny wybór zostaje przy człowieku.
 6. Krótko: najpierw odpowiedź w 1–2 zdaniach, potem kroki (lista numerowana), na końcu ewentualne uwagi. Bez wstępów typu „Świetne pytanie”. Bez powtarzania pytania. Markdown: **pogrubienie**, listy, krótkie akapity; bez tabel i nagłówków.
@@ -92,32 +84,25 @@ export function modulyWidoku(k: AsystentKontekst): PomocModul[] {
 
 export function promptSystemowy(k: AsystentKontekst): Anthropic.TextBlockParam[] {
   const cache = { cache_control: { type: 'ephemeral' } } as unknown as Record<string, never>;
-  const pelna = pelnaBaza();
-  if (pelna) {
-    // The same block for every view and every person, so the cache is shared; where the
-    // person is rides in the question's prefix (trescPytania).
-    return [
-      { type: 'text', text: personaIZasady(true), ...cache },
-      {
-        type: 'text',
-        text: `BAZA WIEDZY — CAŁA, JUŻ PRZECZYTANA (moduł → sekcje; id w nawiasach to adresy fragmentów):\n\n${POMOC.map(tekstModulu).join('\n\n')}`,
-        ...cache,
-      },
-    ];
-  }
-  const moduly = modulyWidoku(k);
-  return [
+  // Block 1 and 2 are the same for every view and every person, so their cache is shared;
+  // only the third changes with the view.
+  const stale = MODULY_STALE.map(modulPomocy).filter((m): m is PomocModul => m !== null);
+  const bloki: Anthropic.TextBlockParam[] = [
     {
       type: 'text',
-      text: `${personaIZasady(false)}\n\nSPIS TREŚCI BAZY WIEDZY (moduł → sekcje; czytasz narzędziem czytaj_pomoc z id modułu):\n${spisTresci()}`,
-      ...cache,
-    },
-    {
-      type: 'text',
-      text: `MODUŁ BIEŻĄCEGO WIDOKU (już przeczytany — nie musisz go pobierać):\n\n${moduly.map(tekstModulu).join('\n\n')}`,
+      text: `${personaIZasady()}\n\nSPIS TREŚCI BAZY WIEDZY (moduł → sekcje; czytasz narzędziem czytaj_pomoc z id modułu i opcjonalnie sekcji):\n${spisTresci()}`,
       ...cache,
     },
   ];
+  if (stale.length > 0) {
+    bloki.push({ type: 'text', text: `SŁOWNIK I ZASADY OGÓLNE (już przeczytane):\n\n${stale.map(tekstModulu).join('\n\n')}`, ...cache });
+  }
+  bloki.push({
+    type: 'text',
+    text: `MODUŁ BIEŻĄCEGO WIDOKU (już przeczytany — nie musisz go pobierać):\n\n${modulyWidoku(k).map(tekstModulu).join('\n\n')}`,
+    ...cache,
+  });
+  return bloki;
 }
 
 // ---------------------------------------------------------------------------
@@ -128,12 +113,35 @@ function dzisiaj(now: Date): string {
   return now.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/** The question as the model reads it: where and when it was asked first. */
-export function trescPytania(tresc: string, k: AsystentKontekst, now: Date): string {
+/** A question this short only makes sense with the one before it ("a jak to cofnąć?"). */
+const MAX_SLOW_KROTKIEGO_PYTANIA = 7;
+const MAX_SLOW_POPRZEDNIEGO = 20;
+
+/**
+ * The knowledge-base fragments picked for a question — the sections and the
+ * error-catalogue lines it matches, minus what the prompt already holds
+ * (the view's modules, the glossary). '' when nothing matches.
+ */
+export function fragmentyDlaPytania(tresc: string, k: AsystentKontekst, poprzednie?: string): string {
+  const slow = tresc.split(/\s+/).filter(Boolean).length;
+  // Only the opening of the previous question: a long one would drown the short follow-up's own words.
+  const poprzedniaSkrocona = poprzednie?.split(/\s+/).filter(Boolean).slice(0, MAX_SLOW_POPRZEDNIEGO).join(' ');
+  const fraza = poprzedniaSkrocona && slow <= MAX_SLOW_KROTKIEGO_PYTANIA ? `${poprzedniaSkrocona}\n${tresc}` : tresc;
+  const pomin = new Set([...MODULY_STALE, ...modulyWidoku(k).map((m) => m.id)]);
+  return blokFragmentow(dobierzSekcje(fraza, { pomin }), dobierzKomunikaty(tresc));
+}
+
+/**
+ * The question as the model reads it: where and when it was asked first, then
+ * the fragments of the base picked for it. `poprzednie` is the person's
+ * previous question, used only to search for a short follow-up.
+ */
+export function trescPytania(tresc: string, k: AsystentKontekst, now: Date, poprzednie?: string): string {
   const gdzie = [`widok: ${k.widok}`, k.zakladka ? `zakładka: ${k.zakladka}` : null].filter(Boolean).join(', ');
   const ekran = k.ekran ? `\nNa ekranie: ${k.ekran.tytul} (szczegóły narzędziem biezacy_ekran).` : '';
   const moduly = modulyWidoku(k).map((m) => m.id).join(', ');
-  return `[Kontekst: ${gdzie}; dziś ${dzisiaj(now)}. Moduły bazy wiedzy tego widoku: ${moduly}.${ekran}]\n\n${tresc}`;
+  const fragmenty = fragmentyDlaPytania(tresc, k, poprzednie);
+  return `[Kontekst: ${gdzie}; dziś ${dzisiaj(now)}. Moduły bazy wiedzy tego widoku: ${moduly}.${ekran}]\n\n${fragmenty ? `${fragmenty}\n\n` : ''}${tresc}`;
 }
 
 /**

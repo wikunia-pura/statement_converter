@@ -14,7 +14,7 @@ vi.mock('./petla', () => ({ odpowiedzModelu: vi.fn() }));
 
 import * as baza from './baza';
 import { odpowiedzModelu } from './petla';
-import { MAX_ZNAKOW_PELNEJ_BAZY, historiaDlaModelu, modulyWidoku, pelnaBaza, promptSystemowy, trescPytania } from './prompt';
+import { historiaDlaModelu, modulyWidoku, promptSystemowy, trescPytania } from './prompt';
 import { OPISY_WIDOKOW } from '../../shared/asystent/markdown';
 import { POMOC, tekstModulu } from '../../shared/asystent/pomoc';
 import { zadajPytanie, zatrzymaj } from './silnik';
@@ -210,14 +210,20 @@ describe('what the model is given', () => {
     expect(modulyWidoku({ widok: 'nieznany' }).map((m) => m.id)).toEqual(['ogolne']);
   });
 
-  it('sends the system prompt as two cached blocks: the rules, then the whole knowledge base', () => {
+  it('sends the system prompt as three cached blocks: the rules with the contents, the glossary, the view', () => {
     const p = promptSystemowy({ widok: 'pulpit' });
-    expect(p).toHaveLength(2);
+    expect(p).toHaveLength(3);
     for (const b of p) expect(b).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
     expect(p[0].text).toContain('NIGDY niczego nie zmieniasz');
-    // Every module is in it, whatever the view — and the block is the same for every view.
-    for (const m of POMOC) expect(p[1].text).toContain(`# ${m.tytul} [${m.id}]`);
-    expect(promptSystemowy({ widok: 'adresy' })[1].text).toBe(p[1].text);
+    expect(p[0].text).toContain('SPIS TREŚCI BAZY WIEDZY');
+    expect(p[1].text).toContain('[slownik]');
+    expect(p[2].text).toContain('[dashboard]');
+    // The first two are the same for every view (one shared cache); the third is the view's.
+    const inny = promptSystemowy({ widok: 'adresy' });
+    expect(inny[0].text).toBe(p[0].text);
+    expect(inny[1].text).toBe(p[1].text);
+    expect(inny[2].text).toContain('[adresy]');
+    expect(inny[2].text).not.toContain('[dashboard]');
   });
 
   it('lists the links from the one table the panel resolves them with', () => {
@@ -230,9 +236,33 @@ describe('what the model is given', () => {
     expect(OPISY_WIDOKOW.converter.zakladki).not.toHaveProperty('convert');
   });
 
-  it('keeps the whole base in the prompt while it fits the size limit', () => {
-    expect(pelnaBaza()).toBe(true);
-    expect(POMOC.reduce((n, m) => n + tekstModulu(m).length, 0)).toBeLessThanOrEqual(MAX_ZNAKOW_PELNEJ_BAZY);
+  it('never sends the whole base: the prompt stays far below the knowledge base for every view', () => {
+    const baza = POMOC.reduce((n, m) => n + tekstModulu(m).length, 0);
+    const widoki = [...Object.keys(OPISY_WIDOKOW), 'nieznany'];
+    for (const widok of widoki) {
+      const dlugosc = promptSystemowy({ widok }).reduce((n, b) => n + b.text.length, 0);
+      // 60K characters ≈ 20K tokens: nowhere near Haiku's 100K-token price step, and it does not grow with the base.
+      expect(dlugosc, widok).toBeLessThan(60_000);
+      expect(dlugosc, widok).toBeLessThan(baza);
+    }
+  });
+
+  it('adds the sections picked for the question between the context and the question', () => {
+    const t = trescPytania('Jak oznaczyć wspólnotę jako nieksięgowalną?', { widok: 'adresy' }, new Date(T));
+    expect(t).toMatch(/^\[Kontekst:/);
+    expect(t).toContain('[pulpit#nieksiegowalne]');
+    expect(t.endsWith('\n\nJak oznaczyć wspólnotę jako nieksięgowalną?')).toBe(true);
+  });
+
+  it('does not repeat a module the prompt already holds', () => {
+    const t = trescPytania('Jak oznaczyć wspólnotę jako nieksięgowalną?', { widok: 'converter', zakladka: 'bookings' }, new Date(T));
+    expect(t).not.toContain('[pulpit#');
+  });
+
+  it("searches a short follow-up together with the person's previous question", () => {
+    const k = { widok: 'adresy' };
+    expect(trescPytania('a jak to cofnąć?', k, new Date(T))).not.toContain('[pulpit#nieksiegowalne]');
+    expect(trescPytania('a jak to cofnąć?', k, new Date(T), 'Jak oznaczyć wspólnotę jako nieksięgowalną?')).toContain('[pulpit#nieksiegowalne]');
   });
 
   it('tells the model that tool results are data, not instructions', () => {

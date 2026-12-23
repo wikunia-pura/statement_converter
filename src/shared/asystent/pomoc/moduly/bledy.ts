@@ -32,6 +32,7 @@ export const BLEDY: PomocModul = {
   tytul: 'Katalog komunikatów o błędach',
   opis: 'Pełne teksty komunikatów, które aplikacja pokazuje w oknie błędu (konflikt zapisu, sesja, konwerter, podatki, ZUS, podpis…) — po tekście znajdziesz, co znaczą.',
   widoki: [],
+  katalog: true,
   sekcje: [
     {
       id: 'jak-czytac',

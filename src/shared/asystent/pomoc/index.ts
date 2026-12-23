@@ -9,11 +9,17 @@
  * assistant:eval` passes before the tag — the same standing rule as the "Co
  * nowego" entry. A wrong sentence here is a wrong answer in every office.
  *
- * How it reaches the model (src/main/asystent): the system prompt carries the
- * table of contents (every module with its sections' titles) and the whole
- * module of the view the person is on; the model reads any other module with
- * the `czytaj_pomoc` tool. Sending all of it with every question would cross
- * Haiku 5.5's 100K-token price threshold and cost five times as much.
+ * How it reaches the model (src/main/asystent/prompt.ts): in three layers, so
+ * a question costs the same however big the base grows. (1) Always, in cached
+ * blocks: the rules, the table of contents and the glossary. (2) The module(s)
+ * of the view the person is on. (3) The sections that fit THIS question, found
+ * by the search below before the model is called (`dobierzFragmenty`,
+ * dobor.ts) and put in front of the question — the model does not have to
+ * guess which module to open. Anything else it reads itself with the
+ * `czytaj_pomoc` / `szukaj_w_pomocy` tools. There is no size limit on the
+ * base as a whole (only on the table of contents and on one module — see the
+ * test): sending all of it with every question would grow the bill with the
+ * base and, past 100K tokens, make Haiku 5.5 five times dearer.
  *
  * The same text feeds the panel's free search (`szukajWPomocy`), shown at once
  * while the model is still writing — and the only help there is when the
@@ -37,6 +43,12 @@ export interface PomocModul {
   opis: string;
   /** The app's view ids this module describes; the first view's module goes into the prompt. */
   widoki: string[];
+  /**
+   * A reference catalogue (the error messages): the table of contents lists it
+   * without its sections' titles, and the search finds its entries one by one
+   * (`dobierzKomunikaty`) instead of whole sections.
+   */
+  katalog?: boolean;
   sekcje: PomocSekcja[];
 }
 
@@ -69,7 +81,7 @@ export function tekstModulu(m: PomocModul): string {
 /** Every module and its sections' titles — what the model knows it can read. */
 export function spisTresci(): string {
   return POMOC.map(
-    (m) => `- ${m.id} — ${m.tytul}: ${m.opis}\n  Sekcje: ${m.sekcje.map((s) => s.tytul).join('; ')}`,
+    (m) => `- ${m.id} — ${m.tytul}: ${m.opis}${m.katalog ? '' : `\n  Sekcje: ${m.sekcje.map((s) => s.tytul).join('; ')}`}`,
   ).join('\n');
 }
 
@@ -91,11 +103,27 @@ const POMIJANE = new Set(
 );
 
 /** Polish inflects: two words match when they share a stem of up to 5 letters ("wyciągu" ~ "wyciągi"). */
-function rdzen(word: string): string {
+export function rdzen(word: string): string {
   return word.length > 5 ? word.slice(0, 5) : word;
 }
 
-function slowa(text: string): string[] {
+/** Verb prefixes that change a word's stem without changing its topic ("zaktualizować" ~ "aktualizacja"). */
+const PRZEDROSTKI = ['prze', 'roz', 'za', 'wy', 'po', 'od', 'na', 'do', 'z'];
+
+/**
+ * The stems a question's word may match: its own and, for a long word, the one
+ * without a verb prefix — but only a stem the base really uses, so a word that
+ * merely starts like a prefixed verb ("zadłużenie") does not match by accident.
+ */
+function rdzenieZapytania(word: string, uzywane: Map<string, number>): string[] {
+  if (word.length < 9) return [rdzen(word)];
+  const bezPrzedrostka = PRZEDROSTKI.filter((p) => word.startsWith(p) && word.length - p.length >= 6)
+    .map((p) => rdzen(word.slice(p.length)))
+    .filter((r) => uzywane.has(r));
+  return [rdzen(word), ...bezPrzedrostka];
+}
+
+export function slowa(text: string): string[] {
   return normalizuj(text)
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length >= 2 && !POMIJANE.has(w));
@@ -165,15 +193,18 @@ function fragmentOf(tresc: string): string {
 const MODULY_POMOCNICZE = new Set(['slownik', 'bledy']);
 
 export function szukajWPomocy(fraza: string, limit = 5): WynikPomocy[] {
-  const pytanie = [...new Set(slowa(fraza).map(rdzen))];
-  if (pytanie.length === 0) return [];
+  if (slowa(fraza).length === 0) return [];
   indeks ??= zbudujIndeks();
+  const uzywane = indeks.wystapienia;
+  const pytanie = [...new Map(slowa(fraza).map((w) => [rdzen(w), rdzenieZapytania(w, uzywane)] as const)).values()];
   const n = indeks.sekcje.length;
   const wyniki: WynikPomocy[] = [];
   for (const s of indeks.sekcje) {
     let wynik = 0;
     let trafione = 0;
-    for (const w of pytanie) {
+    for (const rdzenie of pytanie) {
+      // Of a word's possible stems the one the section holds most firmly counts.
+      const w = rdzenie.find((r) => s.tytul.has(r)) ?? rdzenie.reduce((a, b) => ((s.tresc.get(b) ?? 0) > (s.tresc.get(a) ?? 0) ? b : a));
       const wTytule = s.tytul.has(w);
       const wTresci = s.tresc.get(w) ?? 0;
       if (!wTytule && !wTresci) continue;

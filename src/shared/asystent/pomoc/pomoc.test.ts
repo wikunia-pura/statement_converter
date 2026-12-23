@@ -28,12 +28,12 @@ describe('the knowledge base', () => {
     expect(new Set(zgloszone).size).toBe(zgloszone.length);
   });
 
-  it('stays small enough to keep a question cheap', () => {
-    // The table of contents goes with every question; the whole base must stay
-    // far below Haiku's 100K-token price step even if a model reads all of it.
-    expect(spisTresci().length).toBeLessThan(10_000);
-    const calosc = POMOC.map(tekstModulu).join('\n').length;
-    expect(calosc).toBeLessThan(150_000);
+  it('keeps what goes with every question small — the base as a whole has no limit', () => {
+    // The table of contents rides in every prompt, and a module is read whole by the
+    // view or the tool: those stay bounded. The total does not — the prompt never holds it
+    // (see dobor.ts and the prompt tests), so a question costs the same whatever it grows to.
+    expect(spisTresci().length).toBeLessThan(12_000);
+    for (const m of POMOC) expect(tekstModulu(m).length, m.id).toBeLessThan(45_000);
   });
 
   it('says nothing about the code: no file names, tables or ticket keys', () => {

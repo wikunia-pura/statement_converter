@@ -173,7 +173,13 @@ export async function zadajPytanie(p: AsystentPytanie, d: SilnikZaleznosci): Pro
       system: promptSystemowy(p.kontekst),
       messages: [
         ...historiaDlaModelu(wczesniej),
-        { role: 'user', content: trescDlaModelu(trescPytania(tresc, p.kontekst, now()), zdjecia) },
+        {
+          role: 'user',
+          content: trescDlaModelu(
+            trescPytania(tresc, p.kontekst, now(), [...wczesniej].reverse().find((w) => w.rola === 'user')?.tresc),
+            zdjecia,
+          ),
+        },
       ],
       zrodla: d.zrodla,
       ekran: p.kontekst.ekran,

@@ -2270,6 +2270,9 @@ body.dark-mode .modal-overlay {
 .callout__body { flex: 1; min-width: 0; }
 /* A callout's action buttons: their own row under the text, right-aligned. */
 .callout__actions { display: flex; justify-content: flex-end; gap: var(--s-2); margin-top: var(--s-3); }
+/* What looks off about a rule about to be saved — RuleWarnings.tsx. */
+.rule-warnings__list { margin: var(--s-1) 0 var(--s-2); padding-left: var(--s-5); }
+.rule-warnings__list li + li { margin-top: var(--s-1); }
 
 /* ==========================================================================
    Sectioned modal forms — see FormSection.tsx / TagInput.tsx

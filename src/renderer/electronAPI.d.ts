@@ -291,7 +291,7 @@ interface ElectronAPI {
   ) => Promise<boolean>;
   deleteAdres: (id: number) => Promise<boolean>;
   deleteAllAdresy: () => Promise<boolean>;
-  importAdresyFromFile: () => Promise<{ success: boolean; count?: number; errors?: string[]; error?: string }>;
+  importAdresyFromFile: () => Promise<{ success: boolean; count?: number; errors?: string[]; warnings?: string[]; error?: string }>;
   exportAdresyToFile: () => Promise<{ success: boolean; count?: number; filePath?: string; error?: string }>;
 
   // Konto typy

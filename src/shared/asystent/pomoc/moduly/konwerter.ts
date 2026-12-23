@@ -84,11 +84,11 @@ Nad listą: wyszukiwarka (opis, kontrahent, kwota, lokal), filtr „Pokaż”: W
 Wpłata trafia na konto lokalu albo do pozostałych przychodów. Możliwości:
 - **Akceptuj** — przyjmij rozpoznany lokal.
 - **Numer lokalu (wpisany ręcznie)** — wpisz numer, np. „42” albo „ZGN”.
-- **Konto lokalu** — dla lokalu z literą (np. 17A): dopisujesz część po stałym prefiksie, np. 00017A; pod polem widać „W pliku księgowym: 204-00017A”. Numeru z literą nie wpiszesz w polu numeru.
+- **Konto lokalu** — dla lokalu z literą (np. 17A): dopisujesz część po stałym prefiksie, np. 00017A; pod polem widać „W pliku księgowym: 204-00017A”. Numeru z literą nie wpiszesz w polu numeru. Gdy wpisane konto ma inną liczbę znaków po prefiksie niż konta lokali tej wspólnoty (np. 0090004 zamiast 009004 — zero za dużo), pod polem pojawia się ostrzeżenie i decyzja nie jest zapisana, dopóki nie klikniesz „Konto jest poprawne”.
 - **Pozostałe przychody** — wybierz wpis typu „Pozostałe przychody” z Kontrahentów.
 - **Do wyjaśnienia (235-1)** — specjalne konto wyjaśnień (nie fundusz remontowy): pozycja zostaje zaksięgowana na 235-1 zamiast trafić do NIEROZPOZNANE i czeka na wyjaśnienie — „nie wiadomo, za który lokal”.
 - **Oznacz jako nierozpoznane** — pozycja trafi do „NIEROZPOZNANE” w pliku księgowym.
-- **Powiąż lokal** — zapisuje regułę lokalu z tej wpłaty, żeby kolejne rozpoznały się same.`,
+- **Powiąż lokal** — zapisuje regułę lokalu z tej wpłaty, żeby kolejne rozpoznały się same. Aplikacja podpowiada frazę: nazwę płatnika bez daty księgowania i bez nazwy banku pośredniczącego; przy Revolut i Wise — nazwisko z tytułu przelewu, jeśli tam jest.`,
     },
     {
       id: 'reguly-pewne',

@@ -400,6 +400,9 @@ const Adresy: React.FC<AdresyProps> = ({
               '\n' + result.errors.join('\n'),
           );
         }
+        if (result.warnings && result.warnings.length > 0) {
+          notify.warning(t.importAdresyWarnings + '\n' + result.warnings.join('\n'));
+        }
         loadData();
       } else if (result.error) {
         notify.error(`${t.importAdresyError}: ${ipcErrorMessage(result.error, t.errorUnexpected)}`);
@@ -814,6 +817,7 @@ const Adresy: React.FC<AdresyProps> = ({
                       <ApartmentMappingsEditor
                         language={language}
                         mappings={newMappings}
+                        communityName={newNazwa}
                         onChange={(next) => { setNewMappings(next); return true; }}
                         inForm
                       />

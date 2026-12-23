@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ConversionReviewData, ReviewDecision, TransactionForReview, Kontrahent, KontrahentTyp, ApartmentMapping, ApartmentMappingTarget, ContractorSortOrder, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine, ReviewHoldReason } from '../../shared/types';
 import { composeApartmentAccount, isLetteredApartment, resolveApartmentAccount } from '../../shared/apartment-account';
+import { RuleContext, RuleWarning, accountWidthDoubt, knownAccountWidths, ruleWarnings, ruleWarningsKey } from '../../shared/rule-quality';
+import { paymentIntermediary, suggestRulePhrase } from '../../shared/rule-phrase';
+import RuleWarningsCallout from './RuleWarnings';
 import {
   buildApartmentMapping,
   canBeCertain,
@@ -10,6 +13,7 @@ import {
   mappingPhrases,
   mappingTargets,
   normalizeRecognizedApartment,
+  phraseNeedle,
   phraseOccursIn,
   ruleTrustStats,
   shouldAskBeforeDeviating,
@@ -456,6 +460,13 @@ interface TransactionCardProps {
   manualInput: string | undefined;
   /** "Konto lokalu" suffix typed for this row (the part after the prefix). */
   manualAccount: string | undefined;
+  /**
+   * The composed account the user confirmed despite its unusual width, if any.
+   * Compared with the account now typed, so a further keystroke asks again.
+   */
+  manualAccountConfirmed: string | undefined;
+  /** "Konto jest poprawne": book the typed account although its width is unusual. */
+  onConfirmManualAccount: (index: number) => void;
   /** Fixed part of every apartment account in this conversion ("204"). */
   apartmentPrefix: string;
   manualContractorId: number | undefined;
@@ -480,6 +491,9 @@ interface TransactionCardProps {
   adresId: number | null;
   /** Current apartment-mapping rules of that address (for detecting existing matches). */
   addressMappings: ApartmentMapping[];
+  adresName: string | null | undefined;
+  /** The statement's other payments a rule saved from this row could wrongly catch. */
+  getOtherReadPayments: (trn: TransactionForReview) => NonNullable<RuleContext['payments']>;
   /** Persist an apartment-mapping rule under the current address and mark the
    *  given transaction as matched by it. Pass editId to update an existing rule.
    *  False when the user backed out of changing a proven rule: nothing was saved. */
@@ -531,6 +545,8 @@ const TransactionCard = React.memo(function TransactionCard({
   currentDecision,
   manualInput,
   manualAccount,
+  manualAccountConfirmed,
+  onConfirmManualAccount,
   apartmentPrefix,
   manualContractorId,
   manualRemainingIncomeId,
@@ -551,6 +567,8 @@ const TransactionCard = React.memo(function TransactionCard({
   pdfLines,
   adresId,
   addressMappings,
+  adresName,
+  getOtherReadPayments,
   onSaveApartmentMapping,
   onMarkRuleCertain,
   mappingChoice,
@@ -591,6 +609,13 @@ const TransactionCard = React.memo(function TransactionCard({
   const [ruleSaving, setRuleSaving] = useState(false);
   const [ruleSaved, setRuleSaved] = useState(false);
   const [ruleError, setRuleError] = useState<string | null>(null);
+  /** What looks off about the rule; shown on the first click, the next click saves. */
+  const [ruleWarningList, setRuleWarningList] = useState<RuleWarning[]>([]);
+  /** Any change to the rule makes the user look at its warnings afresh. */
+  const ruleTouched = () => {
+    if (ruleError) setRuleError(null);
+    if (ruleWarningList.length) setRuleWarningList([]);
+  };
 
   // Alternative-name form (expense only)
   const [altFormOpen, setAltFormOpen] = useState(false);
@@ -652,8 +677,14 @@ const TransactionCard = React.memo(function TransactionCard({
   );
   const needsApartmentChoice = trn.transactionType === 'income' && ruleTargets.length > 1;
 
-  /** The phrase this row offers a rule: the payer as the bank wrote them here. */
-  const rowPhrase = (trn.original.counterparty || '').trim();
+  /**
+   * The phrase this row offers a rule: the payer as the bank wrote them here, without
+   * the booking date and the passing bank — and never a payment operator.
+   */
+  const { phrase: rowPhrase, intermediary: rowIntermediary } = React.useMemo(
+    () => suggestRulePhrase(trn.original.counterparty || '', trn.original.description || ''),
+    [trn.original.counterparty, trn.original.description],
+  );
 
   /** Load a rule into the form — the matched one, or the one the phrase is added to. */
   const loadRule = (rule: ApartmentMapping, extraPhrase?: string) => {
@@ -674,6 +705,7 @@ const TransactionCard = React.memo(function TransactionCard({
       loadNewRule();
     }
     setRuleError(null);
+    setRuleWarningList([]);
     setRuleSaved(false);
     setRuleFormOpen(true);
   };
@@ -710,6 +742,7 @@ const TransactionCard = React.memo(function TransactionCard({
     setRuleMode(mode);
     setRuleAppendId('');
     setRuleError(null);
+    setRuleWarningList([]);
     if (mode === 'new') loadNewRule();
   };
 
@@ -717,8 +750,12 @@ const TransactionCard = React.memo(function TransactionCard({
     const rule = addressMappings.find((m) => m.id === id);
     setRuleAppendId(rule ? id : '');
     setRuleError(null);
+    setRuleWarningList([]);
     if (rule) loadRule(rule, rowPhrase || undefined);
   };
+
+  /** Account widths this community's rules use — what a typed "Konto lokalu" is held against. */
+  const accountWidths = React.useMemo(() => knownAccountWidths(addressMappings), [addressMappings]);
 
   /** The address's rules to add a phrase to, searchable by any phrase, apartment or note. */
   const appendOptions = React.useMemo<SearchableOption[]>(
@@ -751,6 +788,11 @@ const TransactionCard = React.memo(function TransactionCard({
       setRuleError(t.fillAllFields);
       return;
     }
+    const intermediary = phrases.map(paymentIntermediary).find(Boolean);
+    if (intermediary) {
+      setRuleError(t.ruleIntermediary.replace('{name}', intermediary));
+      return;
+    }
     const recognizedApartment = normalizeRecognizedApartment(ruleRecognized);
     if (ruleRecognized.trim() && !recognizedApartment) {
       setRuleError(t.apartmentMappingRecognizedInvalid);
@@ -777,6 +819,16 @@ const TransactionCard = React.memo(function TransactionCard({
       setRuleError(targetsError);
       return;
     }
+    const found = ruleWarnings(
+      addressMappings,
+      { phrases, recognizedApartment, targets: apartmentTargetsFromDrafts(ruleTargetDrafts) },
+      editId || undefined,
+      { communityName: adresName, payments: getOtherReadPayments(trn) },
+    );
+    if (found.length && ruleWarningsKey(found) !== ruleWarningsKey(ruleWarningList)) {
+      setRuleWarningList(found);
+      return;
+    }
     setRuleSaving(true);
     setRuleError(null);
     try {
@@ -789,6 +841,7 @@ const TransactionCard = React.memo(function TransactionCard({
       );
       if (!saved) return;
       setRuleSaved(true);
+      setRuleWarningList([]);
       setRuleFormOpen(false);
     } catch (e: unknown) {
       setRuleError(ipcErrorMessage(e, t.errorUnexpected));
@@ -1305,6 +1358,12 @@ const TransactionCard = React.memo(function TransactionCard({
       const composedManualAccount = hasManualAccount
         ? composeApartmentAccount(apartmentPrefix, manualAccount!)
         : null;
+      // An account one character wider or narrower than this community's apartment
+      // accounts is most often a zero too many or too few; it is booked only once the
+      // user says it is right.
+      const manualAccountDoubt = composedManualAccount && manualAccountConfirmed !== composedManualAccount
+        ? accountWidthDoubt(composedManualAccount, accountWidths)
+        : null;
       const hasManualOverride = hasManualNumber
         || hasManualAccount
         || mappingChoice !== undefined
@@ -1434,9 +1493,25 @@ const TransactionCard = React.memo(function TransactionCard({
                 {/* The composed symbol is echoed back rather than padded silently:
                     conventions for lettered apartments vary, so the user has to see
                     exactly what will land in the accounting file. */}
-                {composedManualAccount && (
+                {composedManualAccount && !manualAccountDoubt && (
                   <div className="review-card__manual-hint review-card__manual-hint--ok">
                     {t.manualApartmentAccountPreview}: <strong>{composedManualAccount}</strong>
+                  </div>
+                )}
+                {composedManualAccount && manualAccountDoubt && (
+                  <div className="review-card__manual-hint review-card__manual-hint--warning">
+                    <Icon name="alert-triangle" size={12} />{' '}
+                    {t.manualAccountWidthDoubt
+                      .replace('{account}', composedManualAccount)
+                      .replace('{width}', String(manualAccountDoubt.width))
+                      .replace('{expected}', manualAccountDoubt.expected.join(t.ruleWarnOr))}{' '}
+                    <button
+                      type="button"
+                      className="button button-small button-secondary"
+                      onClick={() => onConfirmManualAccount(trn.index)}
+                    >
+                      <Icon name="check" size={12} /> {t.manualAccountWidthConfirm}
+                    </button>
                   </div>
                 )}
                 {manualAccount && manualAccount.trim().length > 0 && !composedManualAccount && (
@@ -1501,10 +1576,16 @@ const TransactionCard = React.memo(function TransactionCard({
                 )}
                 {!awaitingPick && (
                   <>
+                    {!existingRule && rowIntermediary && (
+                      <div className="review-card__manual-hint review-card__manual-hint--warning">
+                        <Icon name="alert-triangle" size={12} />{' '}
+                        {(rowPhrase ? t.ruleIntermediaryPayer : t.ruleIntermediary).replace('{name}', rowIntermediary)}
+                      </div>
+                    )}
                     <FormField label={t.apartmentMappingPhrases} hint={t.apartmentMappingPhrasesHint}>
                       <TagInput
                         values={rulePhrases}
-                        onChange={(next) => { setRulePhrases(next); if (ruleError) setRuleError(null); }}
+                        onChange={(next) => { setRulePhrases(next); ruleTouched(); }}
                         placeholder={t.apartmentMappingMatchTextPlaceholder}
                         addLabel={t.add}
                         removeLabel={t.remove}
@@ -1514,7 +1595,7 @@ const TransactionCard = React.memo(function TransactionCard({
                       <input
                         type="text"
                         value={ruleRecognized}
-                        onChange={(e) => { setRuleRecognized((e.target as HTMLInputElement).value); if (ruleError) setRuleError(null); }}
+                        onChange={(e) => { setRuleRecognized((e.target as HTMLInputElement).value); ruleTouched(); }}
                         placeholder={t.apartmentMappingRecognizedPlaceholder}
                       />
                     </FormField>
@@ -1526,12 +1607,21 @@ const TransactionCard = React.memo(function TransactionCard({
                       <ApartmentTargetsEditor
                         language={language}
                         drafts={ruleTargetDrafts}
-                        onChange={(next) => { setRuleTargetDrafts(next); if (ruleError) setRuleError(null); }}
+                        onChange={(next) => { setRuleTargetDrafts(next); ruleTouched(); }}
                         accountPlaceholder={`np. ${apartmentPrefix}-00017A`}
                         disabled={ruleSaving}
                       />
                     </FormField>
                   </>
+                )}
+                {!ruleError && (
+                  <RuleWarningsCallout
+                    language={language}
+                    warnings={ruleWarningList}
+                    onReplacePhrase={(from, to) => { setRulePhrases(rulePhrases.map((phrase) => (phrase === from ? to : phrase))); ruleTouched(); }}
+                    // A second rule for a payer who already has one: add the phrase there.
+                    onAppendTo={offerAppend && ruleMode === 'new' ? (rule) => { setRuleMode('append'); pickAppendRule(rule.id); } : undefined}
+                  />
                 )}
                 <div className="inline-form__actions">
                   <button
@@ -1549,7 +1639,7 @@ const TransactionCard = React.memo(function TransactionCard({
                     disabled={ruleSaving || awaitingPick || apartmentTargetsFromDrafts(ruleTargetDrafts).length === 0}
                   >
                     <Icon name={ruleSaving ? 'loader' : 'check'} size={13} className={ruleSaving ? 'icon-spin' : undefined} />{' '}
-                    {existingRule ? t.save : ruleMode === 'append' ? t.ruleAppendSave : t.saveApartmentMappingRule}
+                    {ruleWarningList.length ? t.ruleWarnSaveAnyway : existingRule ? t.save : ruleMode === 'append' ? t.ruleAppendSave : t.saveApartmentMappingRule}
                   </button>
                 </div>
               </div>
@@ -1763,6 +1853,12 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
    * outright. Lettered apartments can only be booked through this one.
    */
   const [manualAccounts, setManualAccounts] = useState<Map<number, string>>(new Map());
+  /**
+   * Per row, the composed account the user confirmed although its width is unusual
+   * for this community ("Konto jest poprawne"). Until then such an account is not
+   * booked: one zero too many is the usual typo (204-0090004).
+   */
+  const [confirmedAccounts, setConfirmedAccounts] = useState<Map<number, string>>(new Map());
   const [manualContractorIds, setManualContractorIds] = useState<Map<number, number | null>>(new Map());
   const [manualRemainingIncomeIds, setManualRemainingIncomeIds] = useState<Map<number, number | null>>(new Map());
   const [manualRemainingCostIds, setManualRemainingCostIds] = useState<Map<number, number | null>>(new Map());
@@ -1786,6 +1882,14 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
   const [filter, setFilter] = useState<'all' | 'income' | 'expense' | 'undecided'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [addressMappings, setAddressMappings] = useState<ApartmentMapping[]>([]);
+  // Read by the stable "Konto lokalu" handlers, which must not change identity on
+  // every keystroke (each card is memoized on them).
+  const accountWidthsRef = useRef<number[]>([]);
+  accountWidthsRef.current = useMemo(() => knownAccountWidths(addressMappings), [addressMappings]);
+  const manualAccountsRef = useRef(manualAccounts);
+  manualAccountsRef.current = manualAccounts;
+  const confirmedAccountsRef = useRef(confirmedAccounts);
+  confirmedAccountsRef.current = confirmedAccounts;
   // Statement lines the parser could not read are not in the file; it is written
   // only once the user has said they saw that.
   const droppedLines = reviewData.droppedLines ?? [];
@@ -2123,11 +2227,16 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
       else next.set(index, value);
       return next;
     });
+    // An account of a width this community does not use waits for "Konto jest
+    // poprawne" — see confirmedAccounts.
+    const doubtful = !!account
+      && confirmedAccountsRef.current.get(index) !== account
+      && accountWidthDoubt(account, accountWidthsRef.current) !== null;
     setDecisions(prev => {
       const next = new Map(prev);
       // While the symbol is still incomplete there is nothing to book yet, so no
       // decision is recorded — the row stays undecided rather than half-decided.
-      if (!empty && account) {
+      if (!empty && account && !doubtful) {
         next.set(index, {
           index,
           action: 'manual',
@@ -2139,6 +2248,36 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
       return next;
     });
   }, [apartmentPrefix, clearMappingChoice]);
+
+  /**
+   * The payments a phrase of this row's rule must not catch: read as an apartment on
+   * their own, without a rule. The same payer read as the same number as this row is
+   * left out — that is the very misreading the rule is being written for.
+   */
+  const getOtherReadPayments = useCallback((own: TransactionForReview) => {
+    const ownPayer = phraseNeedle(own.original.counterparty || '');
+    const ownReading = rowReading(own);
+    return transactions.flatMap((other) => {
+      if (other.index === own.index || other.transactionType !== 'income' || other.extracted.matchedByManualMapping) return [];
+      const apartment = rowReading(other);
+      if (!apartment) return [];
+      const payer = (other.original.counterparty || '').trim();
+      if (apartment === ownReading && phraseNeedle(payer) === ownPayer) return [];
+      return [{ payer, apartment, text: `${other.original.counterparty} ${other.original.description}` }];
+    });
+  }, [transactions]);
+
+  /** "Konto jest poprawne": book the typed account despite its unusual width. */
+  const handleConfirmManualAccount = useCallback((index: number) => {
+    const account = composeApartmentAccount(apartmentPrefix, manualAccountsRef.current.get(index) ?? '');
+    if (!account) return;
+    setConfirmedAccounts(prev => new Map(prev).set(index, account));
+    setDecisions(prev => new Map(prev).set(index, {
+      index,
+      action: 'manual',
+      manualApartmentAccount: account,
+    }));
+  }, [apartmentPrefix]);
 
   const handleManualContractorSelect = useCallback((index: number, contractorId: number | null) => {
     // If contractorId is null, remove from manual selections and clear decision;
@@ -2622,6 +2761,8 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         currentDecision={decisions.get(trn.index)}
         manualInput={manualInputs.get(trn.index)}
         manualAccount={manualAccounts.get(trn.index)}
+        manualAccountConfirmed={confirmedAccounts.get(trn.index)}
+        onConfirmManualAccount={handleConfirmManualAccount}
         apartmentPrefix={apartmentPrefix}
         manualContractorId={isExpense ? manualContractorIds.get(trn.index) ?? undefined : undefined}
         manualRemainingIncomeId={isExpense ? undefined : manualRemainingIncomeIds.get(trn.index) ?? undefined}
@@ -2642,6 +2783,8 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         pdfLines={reviewData.pdfLines}
         adresId={reviewData.adresId}
         addressMappings={addressMappings}
+        adresName={reviewData.adresName}
+        getOtherReadPayments={getOtherReadPayments}
         onSaveApartmentMapping={handleSaveApartmentMapping}
         onMarkRuleCertain={handleMarkRuleCertain}
         mappingChoice={mappingChoices.get(trn.index)}

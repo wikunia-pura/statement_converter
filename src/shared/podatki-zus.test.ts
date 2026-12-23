@@ -101,6 +101,13 @@ describe('obliczRozliczenie', () => {
     expect(w.dra.doZaplaty).toBe(Math.round((w.dra.spoleczne + w.dra.zdrowotna + w.dra.fp + w.dra.fgsp) * 100) / 100);
   });
 
+  it('what is due keeps the grosze — contributions are never rounded to whole złoty', () => {
+    const p = platnik(true, true);
+    const w = obliczRozliczenie(p, pozycje(p, [5000, 6000]), '2026-10');
+    expect(Number.isInteger(w.dra.doZaplaty)).toBe(false);
+    expect(Math.round(w.dra.doZaplaty * 100) / 100).toBe(w.dra.doZaplaty);
+  });
+
   it('FP is not due for a payer without it', () => {
     const p = platnik(false);
     expect(obliczRozliczenie(p, pozycje(p, [5000, 6000]), '2026-10').dra.fp).toBe(0);

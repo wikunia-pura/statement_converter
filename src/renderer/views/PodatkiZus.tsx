@@ -3341,12 +3341,13 @@ const PodatkiZus: React.FC<{ language: Language }> = ({ language }) => {
                 }
               }}
             >
-              <div className="zeb-date pod-kwota" data-tip={t.zusSumToPay}>
+              <div className="zeb-date pod-kwota pod-kwota--zus" data-tip={t.zusSumToPay}>
                 <span className="pod-kwota__label">{t.zusSumToPay}</span>
                 <span
-                  className={`pod-kwota__value${m.doZaplaty >= 10000 ? ' is-s' : m.doZaplaty >= 1000 ? ' is-m' : ''}`}
+                  className={`pod-kwota__value${m.doZaplaty >= 10000 ? ' is-xs' : m.doZaplaty >= 1000 ? ' is-s' : ' is-m'}`}
                 >
-                  {Math.round(m.doZaplaty).toLocaleString('pl-PL').replace(/\s/g, ' ')}
+                  {/* Contributions are due to the grosz — never rounded to whole złoty (unlike the taxes). */}
+                  {kw(m.doZaplaty).replace(/\s/g, ' ')}
                   <span className="pod-kwota__unit">zł</span>
                 </span>
               </div>

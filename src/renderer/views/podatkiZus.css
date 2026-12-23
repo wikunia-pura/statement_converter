@@ -82,3 +82,6 @@
 .pit-aside .zus-wysylka { margin-right: var(--s-1); }
 /* The row's actions: "Podpisz i wyślij do ZUS" beside the "sent" mark. */
 .zus-row-actions { gap: var(--s-2); }
+/* The ZUS row's "Do zapłaty" box: contributions are due to the grosz, so the figure carries
+   its ",NN" and the box is wider than the shared 78px tax box (PIT/DN-1/CIT keep whole złoty). */
+.pod-kwota--zus { width: 112px; }

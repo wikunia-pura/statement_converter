@@ -72,6 +72,11 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
   const [recognized, setRecognized] = useState(editing?.recognizedApartment || '');
   const [note, setNote] = useState(editing?.note || '');
   const [error, setError] = useState<string | null>(null);
+  /** Under a form taller than its modal: brought into sight, or the click seems to do nothing. */
+  const errorCallout = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorCallout.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
   /** Warnings shown on the first click; the same warnings again on the next click save. */
   const [warnings, setWarnings] = useState<RuleWarning[]>([]);
   /** Save was clicked and the past bookings are still being read. */
@@ -211,7 +216,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
             <div className="form-field__hint">{t.apartmentMappingAccountHint}</div>
           </FormSection>
           {error && (
-            <div className="callout callout--danger" role="alert">
+            <div ref={errorCallout} className="callout callout--danger" role="alert">
               <Icon name="alert-triangle" size={16} />
               <div className="callout__body">{error}</div>
             </div>

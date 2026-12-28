@@ -152,6 +152,9 @@ declare
     ['poczta_wiadomosci', 'zastap'],
     -- Comments under those mails (poczta-komentarze.sql): after the mails they hang on.
     ['poczta_komentarze', 'zastap'],
+    -- The office chat (czat.sql): only the channel "Biuro INTER-EJ" is in a backup;
+    -- private conversations and groups are neither exported nor deleted.
+    ['czat_wiadomosci', 'zastap'],
     ['app_users', 'nazwy']
   ];
   znane text[] := array(select porzadek[i][1] from generate_subscripts(porzadek, 1) as i);
@@ -190,6 +193,9 @@ begin
       -- owner's rights (row-level security does not apply), so the people's
       -- private mails must be left out here explicitly.
       delete from public.poczta_wiadomosci where wlasciciel_email is null;
+    elsif tabela = 'czat_wiadomosci' then
+      -- Likewise: the channel "Biuro INTER-EJ" only.
+      delete from public.czat_wiadomosci where rozmowa_id = 1;
     elsif tryb = 'zastap' then
       execute format('delete from public.%I where true', tabela);
     elsif tryb = 'scal' then
@@ -307,6 +313,14 @@ begin
     );
     sekwencja := pg_get_serial_sequence(format('public.%I', tabela), 'id');
     continue when sekwencja is null;
+    if tabela = 'czat_wiadomosci' then
+      -- Never lowered: a message id given out again would pass for one already
+      -- read, and could take the place a later backup's message needs.
+      perform setval(
+        sekwencja, greatest(nextval(sekwencja), coalesce((select max(id) from public.czat_wiadomosci), 0) + 1), false
+      );
+      continue;
+    end if;
     execute format(
       'select setval(%L, coalesce((select max(id) from public.%I), 0) + 1, false)', sekwencja, tabela
     );

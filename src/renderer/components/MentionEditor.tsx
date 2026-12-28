@@ -159,6 +159,10 @@ export interface MentionEditorHandle {
   value: () => MentionValue;
   clear: () => void;
   focus: () => void;
+  /** Replaces what is in the box. */
+  set: (value: MentionValue) => void;
+  /** Puts plain text where the caret is (or was, before a button took the focus). */
+  insert: (text: string) => void;
 }
 
 interface Props {
@@ -175,8 +179,12 @@ interface Props {
   autoFocus?: boolean;
   /** The trimmed length of what is typed — for a counter or a disabled button. */
   onLengthChange?: (length: number) => void;
-  /** Ctrl/⌘+Enter. */
+  /** Every change of what is in the box — for a draft kept outside it. */
+  onChange?: (value: MentionValue) => void;
+  /** Ctrl/⌘+Enter — or Enter alone with `enterSubmits`. */
   onSubmit?: () => void;
+  /** As in a chat: Enter submits, Shift+Enter is a line break. */
+  enterSubmits?: boolean;
   /** Escape while no list of people is open. */
   onEscape?: () => void;
 }
@@ -198,7 +206,9 @@ export const MentionEditor = forwardRef<MentionEditorHandle, Props>(
       disabled = false,
       autoFocus = false,
       onLengthChange,
+      onChange,
       onSubmit,
+      enterSubmits = false,
       onEscape,
     },
     ref,
@@ -220,11 +230,13 @@ export const MentionEditor = forwardRef<MentionEditorHandle, Props>(
     const sync = () => {
       const el = editor.current;
       if (!el) return;
-      const { text } = serialize(el);
+      const value = serialize(el);
+      const { text } = value;
       // A browser leaves a stray <br> in an emptied box, which hides the
       // placeholder (`:empty`) — a box with nothing in it is made really empty.
       if (!text.trim() && el.innerHTML !== '') el.innerHTML = '';
       onLengthChange?.(text.trim().length);
+      onChange?.(value);
     };
 
     const focusEnd = () => {
@@ -247,6 +259,26 @@ export const MentionEditor = forwardRef<MentionEditorHandle, Props>(
         onLengthChange?.(0);
       },
       focus: focusEnd,
+      set: (value) => {
+        if (!editor.current) return;
+        fill(editor.current, value, usersByEmail);
+        setSuggest(null);
+        sync();
+      },
+      insert: (text) => {
+        const el = editor.current;
+        const sel = window.getSelection();
+        if (!el || !sel) return;
+        const place = sel.rangeCount > 0 && el.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+        if (place) {
+          el.focus();
+          sel.removeAllRanges();
+          sel.addRange(place);
+        } else {
+          focusEnd();
+        }
+        document.execCommand('insertText', false, text);
+      },
     }));
 
     // The starting text goes in once, when the box opens.
@@ -351,9 +383,12 @@ export const MentionEditor = forwardRef<MentionEditorHandle, Props>(
         return;
       }
       if (e.key === 'Enter') {
+        // This Enter only accepts a character still being composed.
+        if (enterSubmits && e.nativeEvent.isComposing) return;
         e.preventDefault();
-        // Ctrl/Cmd+Enter submits; a plain Enter is a line break, as in a text box.
-        if (e.ctrlKey || e.metaKey) onSubmit?.();
+        // Ctrl/Cmd+Enter submits; a plain Enter is a line break, as in a text box
+        // (unless the box is a chat's).
+        if (e.ctrlKey || e.metaKey || (enterSubmits && !e.shiftKey)) onSubmit?.();
         else document.execCommand('insertLineBreak');
       }
     };
@@ -376,8 +411,9 @@ export const MentionEditor = forwardRef<MentionEditorHandle, Props>(
           onKeyDown={onKeyDown}
           onKeyUp={(e) => {
             // The caret moved without typing (arrows, Home/End): the list follows it —
-            // except the arrows that are choosing from the list itself.
-            if (!(suggest && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) updateSuggest();
+            // except the arrows that are choosing from the list itself, and the
+            // Escape that has just closed it.
+            if (e.key !== 'Escape' && !(suggest && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) updateSuggest();
           }}
           onClick={updateSuggest}
           onBlur={() => setSuggest(null)}

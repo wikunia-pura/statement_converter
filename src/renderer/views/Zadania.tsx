@@ -44,6 +44,7 @@ import ZadanieKomentarze from '../components/ZadanieKomentarze';
 import ZadaniaNotatki from '../components/ZadaniaNotatki';
 import SpotkaniePreviewModal from '../components/SpotkaniePreviewModal';
 import { ImageLightbox, ImageStrip } from '../components/ZadanieImages';
+import { ALL_ATTACHMENTS, useAttachmentDownload } from '../hooks/useAttachmentDownload';
 import { ipcErrorMessage, isIpcError } from '../ipcError';
 import { SeenComments, loadSeenComments, saveSeenComments } from '../zadaniaSeen';
 
@@ -115,66 +116,6 @@ const SpotkanieLink: React.FC<{
 function priorityLabels(t: (typeof translations)['pl']): Record<ZadaniePriorytet, string> {
   return { high: t.zadPrioHigh, normal: t.zadPrioNormal, low: t.zadPrioLow };
 }
-
-/**
- * Saving an attachment, from the card or from the form. The save dialog opens
- * first (the main process asks for it before fetching anything), and the result
- * is always said out loud — a download that fails silently looks exactly like a
- * link that does nothing.
- */
-function useAttachmentDownload(t: (typeof translations)['pl']) {
-  const notify = useNotify();
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const download = async (z: ZadanieZalacznik) => {
-    if (busyId) return;
-    setBusyId(z.id);
-    try {
-      const saved = await window.electronAPI.zadaniaDownloadAttachment({
-        sciezka: z.sciezka,
-        nazwa: z.nazwa,
-      });
-      if (saved) notify.success(t.zadAttachSaved, { file: saved });
-    } catch {
-      notify.error(t.zadAttachDownloadError);
-    } finally {
-      setBusyId(null);
-    }
-  };
-  /** Every file of the card into one folder; `busyId` reads 'all' meanwhile. */
-  const downloadAll = async (list: ZadanieZalacznik[]) => {
-    if (busyId || list.length === 0) return;
-    setBusyId(ALL_ATTACHMENTS);
-    try {
-      const result = await window.electronAPI.zadaniaDownloadAllAttachments(
-        list.map((z) => ({ sciezka: z.sciezka, nazwa: z.nazwa })),
-      );
-      if (!result) return;
-      if (result.saved === 0) {
-        notify.error(t.zadAttachDownloadAllNone.replace('{list}', result.failed.join(', ')));
-      } else if (result.failed.length > 0) {
-        notify.warning(
-          t.zadAttachSavedSome
-            .replace('{saved}', String(result.saved))
-            .replace('{total}', String(list.length))
-            .replace('{list}', result.failed.join(', ')),
-          { file: result.folder },
-        );
-      } else {
-        notify.success(t.zadAttachSavedAll.replace('{count}', String(result.saved)), {
-          file: result.folder,
-        });
-      }
-    } catch {
-      notify.error(t.zadAttachDownloadError);
-    } finally {
-      setBusyId(null);
-    }
-  };
-  return { busyId, download, downloadAll };
-}
-
-/** `busyId` while every file of a card is coming down — never an attachment's uuid. */
-const ALL_ATTACHMENTS = 'all';
 
 /** "Pobierz wszystkie", offered wherever a card's files are listed and there are two or more. */
 const DownloadAllButton: React.FC<{

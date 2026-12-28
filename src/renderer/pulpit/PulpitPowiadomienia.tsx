@@ -10,6 +10,7 @@ const IKONY: Record<NotificationTarget['view'], IconName> = {
   zadania: 'clipboard',
   ksiegowania: 'book',
   poczta: 'mail',
+  czat: 'messages',
   kalendarz: 'calendar',
 };
 

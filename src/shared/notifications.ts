@@ -31,6 +31,8 @@ export const NOTIFICATION_DEFS = [
   // Poczta — somebody tagged me in a comment under a mail, or commented on a mail assigned to me.
   { id: 'pocztaMention', group: 'zadania', locked: true, defaultOn: true },
   { id: 'pocztaComment', group: 'zadania', locked: true, defaultOn: true },
+  // Czat — somebody tagged me in a conversation I am in.
+  { id: 'czatMention', group: 'zadania', locked: true, defaultOn: true },
   // Księgowania — about what the team does on the month's list.
   { id: 'ksiegowaniaPriorytet', group: 'ksiegowania', locked: false, defaultOn: false },
   { id: 'ksiegowaniaPriorytetNotatka', group: 'ksiegowania', locked: false, defaultOn: false },

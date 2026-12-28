@@ -2742,6 +2742,7 @@ export type NotificationTarget =
   | { view: 'zadania'; zadanieId?: number }
   | { view: 'ksiegowania' }
   | { view: 'poczta' }
+  | { view: 'czat'; rozmowaId: number }
   | { view: 'kalendarz'; spotkanieId: number };
 
 /** One entry of the bell's list in the sidebar. */
@@ -2970,6 +2971,67 @@ export interface PocztaKomentarz {
 /** What the comment box under a mail submits. */
 export type PocztaKomentarzInput = Pick<PocztaKomentarz, 'wiadomoscId' | 'tresc' | 'mentions'>;
 
+/** A file of a chat message: described like a task's, its bytes in the bucket `czat-zalaczniki`. */
+export type CzatZalacznik = ZadanieZalacznik;
+
+/** A file on its way into a chat message, as the renderer hands it over. */
+export interface CzatPlik {
+  nazwa: string;
+  bytes: Uint8Array;
+}
+
+/** One message of the office chat ("Czat"). `mentions` are tagged MAILBOXES, as in a task's comment. */
+export interface CzatWiadomosc {
+  id: number;
+  /** Mailbox of the author, taken from the session — never from the renderer. */
+  autorEmail: string;
+  /** May be empty when the message is files alone. */
+  tresc: string;
+  mentions: string[];
+  zalaczniki: CzatZalacznik[];
+  createdAt: string;
+}
+
+/** A message that tags the reader, with where it was said — what the notifier shows. */
+export interface CzatOznaczenie extends CzatWiadomosc {
+  rozmowaId: number;
+  rodzaj: CzatRodzaj;
+  nazwa: string;
+}
+
+/** The channel of the whole office, two people, or a group. */
+export type CzatRodzaj = 'ogolny' | 'osoba' | 'grupa';
+
+/** One conversation as the list shows it — only those the person signed in is in. */
+export interface CzatRozmowa {
+  id: number;
+  rodzaj: CzatRodzaj;
+  /** A group's name; may be empty — then its people name it. */
+  nazwa: string;
+  /** Mailboxes, lower case, the reader's own included. Empty for the office channel: everybody. */
+  uczestnicy: string[];
+  createdAt: string;
+  /** The newest message; null when nothing has been written yet. */
+  ostatnia: { id: number; autorEmail: string; tresc: string; createdAt: string } | null;
+  /** Other people's messages past the reader's last read one. */
+  nieprzeczytane: number;
+}
+
+/** Which part of a conversation to read: newer than an id, older than an id, or (neither) the newest page. */
+export interface CzatZakres {
+  rozmowaId: number;
+  poId?: number;
+  przedId?: number;
+}
+
+/** A new group (`id` null) or a change to one: differences, so two people changing it at once both count. */
+export interface CzatGrupaInput {
+  id: number | null;
+  nazwa: string;
+  dodaj: string[];
+  usun: string[];
+}
+
 /** What the board shows on a card: how many comments it has, and the newest. */
 export interface ZadanieKomentarzPodsumowanie {
   zadanieId: number;
@@ -3191,7 +3253,9 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * the same scans; the scans themselves are kept only there, so the bucket is the
  * one copy — the same trade as the Zadania attachments), the bytes in the
  * bucket `przeglady-zalaczniki` for the same reason (`przegladyZalaczniki`
- * carries each attachment's description and object key), the
+ * carries each attachment's description and object key), the bytes in the
+ * bucket `czat-zalaczniki` (`czatWiadomosci` carries the descriptions of the
+ * office channel's files; other conversations are not in a backup at all), the
  * `poczta_skan` row (the shared mailbox scan's lease and watermark: live state of
  * the running system, a restore must not rewind it) and the texts of the mails in
  * `poczta_wiadomosci` (`pocztaWiadomosci` carries everything but the text: a
@@ -3371,6 +3435,8 @@ export interface BackupData {
      * mails that came back with `pocztaWiadomosci`. Absent in older backups.
      */
     pocztaKomentarze?: PocztaKomentarz[];
+    /** The chat's office channel; private conversations and groups are never in a backup (czat.sql). */
+    czatWiadomosci?: CzatWiadomosc[];
     /**
      * Only the `PORTABLE_SETTINGS`. Backups written before the list existed carry
      * every setting, the machine-local ones too — a restore ignores those.
@@ -3449,6 +3515,7 @@ export interface BackupCounts {
   asystentZuzycie: number;
   pocztaWiadomosci: number;
   pocztaKomentarze: number;
+  czatWiadomosci: number;
 }
 
 export function countBackup(data: BackupData): BackupCounts {
@@ -3508,6 +3575,7 @@ export function countBackup(data: BackupData): BackupCounts {
     asystentZuzycie: data.data.asystentZuzycie?.length ?? 0,
     pocztaWiadomosci: data.data.pocztaWiadomosci?.length ?? 0,
     pocztaKomentarze: data.data.pocztaKomentarze?.length ?? 0,
+    czatWiadomosci: data.data.czatWiadomosci?.length ?? 0,
   };
 }
 
@@ -3951,6 +4019,14 @@ export const IPC_CHANNELS = {
   GET_ZADANIA_KOMENTARZE_PODSUMOWANIE: 'zadania:get-komentarze-podsumowanie',
   ADD_ZADANIE_KOMENTARZ: 'zadania:add-komentarz',
   DELETE_ZADANIE_KOMENTARZ: 'zadania:delete-komentarz',
+  CZAT_WIADOMOSCI: 'czat:wiadomosci',
+  CZAT_ROZMOWY: 'czat:rozmowy',
+  CZAT_PRZECZYTANO: 'czat:przeczytano',
+  CZAT_Z_OSOBA: 'czat:z-osoba',
+  CZAT_GRUPA: 'czat:grupa',
+  CZAT_OPUSC: 'czat:opusc',
+  CZAT_WYSLIJ: 'czat:wyslij',
+  CZAT_USUN: 'czat:usun',
 
   // Księgowania: priorities with a note, and notes on a community
   GET_KS_PRIORYTETY: 'ksiegowania:get-priorytety',

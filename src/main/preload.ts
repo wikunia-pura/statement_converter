@@ -386,6 +386,14 @@ const IPC_CHANNELS = {
   GET_ZADANIA_KOMENTARZE_PODSUMOWANIE: 'zadania:get-komentarze-podsumowanie',
   ADD_ZADANIE_KOMENTARZ: 'zadania:add-komentarz',
   DELETE_ZADANIE_KOMENTARZ: 'zadania:delete-komentarz',
+  CZAT_WIADOMOSCI: 'czat:wiadomosci',
+  CZAT_ROZMOWY: 'czat:rozmowy',
+  CZAT_PRZECZYTANO: 'czat:przeczytano',
+  CZAT_Z_OSOBA: 'czat:z-osoba',
+  CZAT_GRUPA: 'czat:grupa',
+  CZAT_OPUSC: 'czat:opusc',
+  CZAT_WYSLIJ: 'czat:wyslij',
+  CZAT_USUN: 'czat:usun',
   GET_KS_PRIORYTETY: 'ksiegowania:get-priorytety',
   GET_KS_PRZYPISANIA: 'ksiegowania:get-przypisania',
   SET_KS_PRZYPISANIE: 'ksiegowania:set-przypisanie',
@@ -1193,6 +1201,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('poczta:open', listener);
     return () => ipcRenderer.off('poczta:open', listener);
   },
+  /** A notification about a tag in the chat was clicked — open that conversation. */
+  onOpenCzat: (callback: (rozmowaId: number) => void) => {
+    const listener = (_: unknown, rozmowaId: number) => callback(rozmowaId);
+    ipcRenderer.on('czat:open', listener);
+    return () => ipcRenderer.off('czat:open', listener);
+  },
   /** A notification about a meeting (its materials) was clicked — open it in Kalendarz. */
   onOpenSpotkanie: (callback: (spotkanieId: number) => void) => {
     const listener = (_: unknown, spotkanieId: number) => callback(spotkanieId);
@@ -1212,6 +1226,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.ADD_ZADANIE_KOMENTARZ, input),
   deleteZadanieKomentarz: (id: number) =>
     ipcRenderer.invoke(IPC_CHANNELS.DELETE_ZADANIE_KOMENTARZ, id),
+  // Czat
+  czatWiadomosci: (zakres: import('../shared/types').CzatZakres) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CZAT_WIADOMOSCI, zakres),
+  czatRozmowy: () => ipcRenderer.invoke(IPC_CHANNELS.CZAT_ROZMOWY),
+  czatPrzeczytano: (rozmowaId: number, id: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CZAT_PRZECZYTANO, rozmowaId, id),
+  czatZOsoba: (email: string) => ipcRenderer.invoke(IPC_CHANNELS.CZAT_Z_OSOBA, email),
+  czatGrupa: (input: import('../shared/types').CzatGrupaInput) => ipcRenderer.invoke(IPC_CHANNELS.CZAT_GRUPA, input),
+  czatOpusc: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.CZAT_OPUSC, id),
+  czatWyslij: (rozmowaId: number, tresc: string, mentions: string[], pliki: import('../shared/types').CzatPlik[]) =>
+    ipcRenderer.invoke(IPC_CHANNELS.CZAT_WYSLIJ, rozmowaId, tresc, mentions, pliki),
+  czatUsun: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.CZAT_USUN, id),
   /**
    * A system notification about a task was clicked — open the board, on that
    * task when the notification was about one.

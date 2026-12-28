@@ -31,7 +31,7 @@ import type {
 } from '../shared/types';
 import type { PlanExpected, SupabaseTargetInfo, ZebranieStatusRow } from '../shared/types';
 import { Bank, Converter, AppSettings, ConversionHistory, ConversionSummary, Kontrahent, Adres, ApartmentMapping, ConversionReviewData, ReviewDecision, TransactionForReview, KontrahentTyp, KontoTyp, BackupCounts, OdczytyHistoryEntry, OdczytySkippedRow, ZgnJednostka, ZgnPelnomocnik, ZarzadOsoba, MailingPole, MailingPoleTyp, MailingSzablon, MailingHistoryEntry, MailingSmtpConfig, MailingSmtpStatus, MailingSendResult, MailingProgressEvent, AppUser, SpotkanieTyp, SpotkanieLokalizacja, Spotkanie, SpotkanieInput, KalendarzPdfRequest, SpotkanieMailing, SpotkanieTerminStatus, SpotkanieMaterialyStatus, SpotkanieMaterialyKrok, KsiegowaniePriorytet,
-  KsiegowaniePrzypisanie, KsiegowanieNieksiegowalne, KsiegowanieUwaga, KsiegowaniePlik, ScanDecision, ScanProgress, ScanReport, Zadanie, ZadanieInput, ZadanieStatus, ZadanieZalacznik, ZadanieKomentarz, ZadanieKomentarzInput, PocztaKomentarz, PocztaKomentarzInput, ZadanieKomentarzPodsumowanie, ZadanieNotatka, MailingAdresaci, MailingTypDef, MailingKalendarzContext, MailingZebranieContext, MailingExportRequest, MailingExportResult, Zebranie, ZebranieInput, ZebranieDokumentKlucz, ZebranieWersja, ZebranieWersjaInput, SprawozdaniaImportResult, SprawozdanieExportRequest, PlanWlasny, PlanWlasnyExportRequest, PodatekNieruchomosci, PodatekNieruchomosciDane, PodatkiImportResult, PodatkiPdfWszystkieResult, PodatkiPodpisPostep, PodatkiPodpisWieleResult, PodatkiStawki, PodatkiStawkiDane, AdresIdentyfikacja, AdresPowierzchnie, AdresyZasilenieResult, PodatekCit, PodatekCitDane, PodatkiCitPlikiResult, PodatkiCitUpoResult, PodatkiCitUstawienia, CitAiPozycja, CitAiPrzyklad, CitAiWynik, PodpisKartaStan, PodpisSlad, PodpisWybor, PodpisPdfAnaliza, PodpisPdfWynik, PodpisHistoriaEntry, ZebraniePakietRequest, SprawozdanieZapisane, SprawozdanieWstepTekst, SprawozdanieLaczenie, SprawozdanieLaczeniePropozycja, SprawozdanieGrupowanie, SprawozdanieCel, PlanGospodarczy, PlanZaliczkaAiPropozycja, ZebraniaWspolnota, AdresUdzialy, ZebraniaUstawienia, ZebranieDokumentRequest } from '../shared/types';
+  KsiegowaniePrzypisanie, KsiegowanieNieksiegowalne, KsiegowanieUwaga, KsiegowaniePlik, ScanDecision, ScanProgress, ScanReport, Zadanie, ZadanieInput, ZadanieStatus, ZadanieZalacznik, ZadanieKomentarz, ZadanieKomentarzInput, PocztaKomentarz, PocztaKomentarzInput, ZadanieKomentarzPodsumowanie, ZadanieNotatka, CzatWiadomosc, CzatZakres, CzatRozmowa, CzatGrupaInput, CzatPlik, MailingAdresaci, MailingTypDef, MailingKalendarzContext, MailingZebranieContext, MailingExportRequest, MailingExportResult, Zebranie, ZebranieInput, ZebranieDokumentKlucz, ZebranieWersja, ZebranieWersjaInput, SprawozdaniaImportResult, SprawozdanieExportRequest, PlanWlasny, PlanWlasnyExportRequest, PodatekNieruchomosci, PodatekNieruchomosciDane, PodatkiImportResult, PodatkiPdfWszystkieResult, PodatkiPodpisPostep, PodatkiPodpisWieleResult, PodatkiStawki, PodatkiStawkiDane, AdresIdentyfikacja, AdresPowierzchnie, AdresyZasilenieResult, PodatekCit, PodatekCitDane, PodatkiCitPlikiResult, PodatkiCitUpoResult, PodatkiCitUstawienia, CitAiPozycja, CitAiPrzyklad, CitAiWynik, PodpisKartaStan, PodpisSlad, PodpisWybor, PodpisPdfAnaliza, PodpisPdfWynik, PodpisHistoriaEntry, ZebraniePakietRequest, SprawozdanieZapisane, SprawozdanieWstepTekst, SprawozdanieLaczenie, SprawozdanieLaczeniePropozycja, SprawozdanieGrupowanie, SprawozdanieCel, PlanGospodarczy, PlanZaliczkaAiPropozycja, ZebraniaWspolnota, AdresUdzialy, ZebraniaUstawienia, ZebranieDokumentRequest } from '../shared/types';
 import type { ArchiwumPobieranieZdarzenie, ArchiwumStan, BackupSectionKey, ZadaniePatch } from '../shared/types';
 import type {
   AsystentAdminStan,
@@ -1172,6 +1172,7 @@ interface ElectronAPI {
   zadaniaStoreAttachmentThumb: (sciezka: string, bytes: Uint8Array) => Promise<boolean>;
   onOpenKsiegowania: (callback: () => void) => () => void;
   onOpenPoczta: (callback: () => void) => () => void;
+  onOpenCzat: (callback: (rozmowaId: number) => void) => () => void;
   onOpenSpotkanie: (callback: (spotkanieId: number) => void) => () => void;
   /** One entry per card that has comments — its count and newest comment. */
   getZadaniaKomentarzePodsumowanie: () => Promise<ZadanieKomentarzPodsumowanie[]>;
@@ -1188,6 +1189,21 @@ interface ElectronAPI {
   addZadanieKomentarz: (input: ZadanieKomentarzInput) => Promise<ZadanieKomentarz>;
   /** Only the author's own comment goes; returns false when nobody is signed in. */
   deleteZadanieKomentarz: (id: number) => Promise<boolean>;
+  /** A conversation, oldest first: the newest page, or what is newer / older than an id. */
+  czatWiadomosci: (zakres: CzatZakres) => Promise<CzatWiadomosc[]>;
+  /** The conversations the person is in, with what is unread in each. */
+  czatRozmowy: () => Promise<CzatRozmowa[]>;
+  /** The conversation has been seen up to this message. */
+  czatPrzeczytano: (rozmowaId: number, id: number) => Promise<void>;
+  /** The conversation with one person — the one there is, or a new one. Returns its id. */
+  czatZOsoba: (email: string) => Promise<number>;
+  /** Creates or changes a group. Returns its id. */
+  czatGrupa: (input: CzatGrupaInput) => Promise<number>;
+  czatOpusc: (id: number) => Promise<void>;
+  /** The author is filled in by the main process from the session. */
+  czatWyslij: (rozmowaId: number, tresc: string, mentions: string[], pliki: CzatPlik[]) => Promise<CzatWiadomosc>;
+  /** Only the author's own message goes. */
+  czatUsun: (id: number) => Promise<void>;
   onOpenZadania: (callback: (zadanieId?: number) => void) => () => void;
 
   // Księgowania: priorities with a note, and notes on a community. Who did it

@@ -235,6 +235,7 @@ const Settings: React.FC<SettingsProps> = ({
     zadanieAssigned: [t.notifZadanieAssigned, t.notifZadanieAssignedDesc],
     pocztaAssigned: [t.notifPocztaAssigned, t.notifPocztaAssignedDesc],
     pocztaMention: [t.notifPocztaMention, t.notifPocztaMentionDesc],
+    czatMention: [t.notifCzatMention, t.notifCzatMentionDesc],
     pocztaComment: [t.notifPocztaComment, t.notifPocztaCommentDesc],
     zadanieChanged: [t.notifZadanieChanged, t.notifZadanieChangedDesc],
     zadanieOverdue: [t.notifZadanieOverdue, t.notifZadanieOverdueDesc],
@@ -493,7 +494,8 @@ const Settings: React.FC<SettingsProps> = ({
       .replace('{asystentWiadomosci}', String(counts.asystentWiadomosci))
       .replace('{asystentZuzycie}', String(counts.asystentZuzycie))
       .replace('{pocztaWiadomosci}', String(counts.pocztaWiadomosci))
-      .replace('{pocztaKomentarze}', String(counts.pocztaKomentarze));
+      .replace('{pocztaKomentarze}', String(counts.pocztaKomentarze))
+      .replace('{czatWiadomosci}', String(counts.czatWiadomosci));
   };
 
   const handleDownloadInstaller = async () => {

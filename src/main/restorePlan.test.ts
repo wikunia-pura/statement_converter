@@ -538,6 +538,7 @@ describe('planRestore', () => {
           { id: 3, autorEmail: 'a@example.pl', model: 'claude-haiku-5-5', inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4, kosztUsd: 0.1, createdAt: T },
         ],
         asystentUstawienia: { limitUsd: 20, model: 'claude-haiku-5-5', updatedAt: T, updatedBy: 'a' },
+        czatWiadomosci: [{ id: 1, autorEmail: 'a@example.pl', tresc: 'hej 🙂', mentions: ['b@example.pl'], zalaczniki: [], createdAt: T }],
         pulpitUstawienia: { todoDni: 14, inProgressDni: 7, updatedAt: T, updatedBy: 'a' },
         ksiegowaniaNieksiegowalne: [{ id: 1, monthKey: '2026-01', adresNazwa: 'Lipowa 1', createdBy: 'a', createdAt: T }],
         podatkiZus: [{ id: 1, nip: '1234563218', dane: {}, createdAt: T, createdBy: 'a', updatedAt: T, updatedBy: 'a' }],
@@ -563,7 +564,7 @@ describe('planRestore', () => {
     for (const t of [
       'adresy', 'pozwy_sadowe', 'pozwy_stawki', 'archiwum_pliki', 'adresy_dokumenty', 'asystent_rozmowy', 'asystent_wiadomosci',
       'asystent_ustawienia', 'ksiegowania_nieksiegowalne', 'podatki_zus', 'podatki_zus_rozliczenia', 'podatki_zus_wysylki',
-      'pulpit_ustawienia',
+      'pulpit_ustawienia', 'czat_wiadomosci',
     ]) {
       expect(checked.has(t), `${t} was not compared with its SQL`).toBe(true);
     }

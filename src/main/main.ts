@@ -71,6 +71,9 @@ import {
   ZadanieStatus,
   ZadanieZalacznik,
   ZadanieKomentarzInput,
+  CzatGrupaInput,
+  CzatZakres,
+  CzatPlik,
   SupabaseTargetInfo,
 } from '../shared/types';
 import { runAutoBackup, getBackupStatus, getBackupsDir, validateBackup } from './backupService';
@@ -5739,6 +5742,55 @@ function setupIpcHandlers() {
     return true;
   });
 
+  // The chat. The author comes from the session, and delete is scoped to it; which
+  // conversations the person sees is decided by the database (czat.sql).
+  ipcMain.handle(IPC_CHANNELS.CZAT_ROZMOWY, async () => {
+    return await database.getCzatRozmowy();
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CZAT_WIADOMOSCI, async (_, zakres: CzatZakres) => {
+    return await database.getCzatWiadomosci(zakres);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CZAT_PRZECZYTANO, async (_, rozmowaId: number, id: number) => {
+    await database.setCzatPrzeczytano(rozmowaId, id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CZAT_Z_OSOBA, async (_, email: string) => {
+    return await database.getCzatZOsoba(email);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CZAT_GRUPA, async (_, input: CzatGrupaInput) => {
+    return await database.saveCzatGrupa(input);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CZAT_OPUSC, async (_, id: number) => {
+    await database.opuscCzatGrupe(id);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.CZAT_WYSLIJ,
+    async (_, rozmowaId: number, tresc: string, mentions: string[], pliki: CzatPlik[]) => {
+      const session = await authService.getSession();
+      // The bytes come from the renderer, which read the files the person chose:
+      // no path crosses over, so nothing else on the disk can be asked for.
+      return await database.addCzatWiadomosc(
+        Number(rozmowaId),
+        String(tresc ?? ''),
+        mentions ?? [],
+        session?.email ?? '',
+        (Array.isArray(pliki) ? pliki : [])
+          .filter((p) => ArrayBuffer.isView(p?.bytes))
+          .map((p) => ({ nazwa: String(p.nazwa ?? ''), bytes: p.bytes })),
+      );
+    },
+  );
+
+  ipcMain.handle(IPC_CHANNELS.CZAT_USUN, async (_, id: number) => {
+    const session = await authService.getSession();
+    await database.deleteCzatWiadomosc(id, session?.email ?? '');
+  });
+
   ipcMain.handle(IPC_CHANNELS.DELETE_ZADANIE, async (_, id: number) => {
     await database.deleteZadanie(id);
     return true;
@@ -6267,7 +6319,7 @@ function setupIpcHandlers() {
     return result.filePath;
   });
 
-  // "Zgłoś problem" on the review screen → a task with the case collected.
+  // "Zgłoś złe rozpoznanie" on the review screen → a task with the case collected.
   registerRecognitionReportHandlers({
     database,
     who: async () => (await authService.getSession())?.email ?? '',
@@ -6599,6 +6651,8 @@ app.whenReady().then(() => {
     getPocztaKomentarzeAfter: (afterId) => database.getPocztaKomentarzeAfter(afterId),
     getLatestPocztaKomentarzId: () => database.getLatestPocztaKomentarzId(),
     getPocztaByIds: (ids) => database.getPocztaByIds(ids),
+    getCzatOznaczenia: (email, afterId) => database.getCzatOznaczenia(email, afterId),
+    getLatestCzatId: () => database.getLatestCzatId(),
     getPriorytety: (fromMonthKey) => database.getKsiegowaniaPriorytety(fromMonthKey),
     getUwagiAfter: (afterId) => database.getKsiegowaniaUwagiAfter(afterId),
     getUwagiTagging: (email) => database.getKsiegowaniaUwagiTagging(email),
@@ -6616,6 +6670,7 @@ app.whenReady().then(() => {
       showMainWindow();
       if (target.view === 'ksiegowania') mainWindow?.webContents.send('ksiegowania:open');
       else if (target.view === 'poczta') mainWindow?.webContents.send('poczta:open');
+      else if (target.view === 'czat') mainWindow?.webContents.send('czat:open', target.rozmowaId);
       else if (target.view === 'kalendarz') {
         mainWindow?.webContents.send('kalendarz:open', target.spotkanieId);
       } else mainWindow?.webContents.send('zadania:open', target.zadanieId);

@@ -3,6 +3,7 @@ import log from 'electron-log';
 import {
   SPOTKANIE_MATERIALY_STATUSES,
   AppUser,
+  CzatOznaczenie,
   KsiegowaniePriorytet,
   KsiegowanieUwaga,
   NotificationTarget,
@@ -41,6 +42,8 @@ import {
  *   - I was tagged (@) in a comment — on any task, assigned to me or not,
  *   - a comment was left on a task assigned to me, tag or no tag.
  * A comment that does both notifies once, as the tag.
+ *
+ * Czat — I was tagged (@) in a conversation I am in, unless I have read it by then.
  *
  * Księgowania — what the team does on the month's list, whoever it concerns:
  *   - a community was flagged as a priority,
@@ -101,6 +104,8 @@ interface PersonState {
   lastCommentId?: number;
   /** The same cursor for the comments under mails (Poczta). */
   lastPocztaCommentId?: number;
+  /** The same cursor for the chat messages that tag me. */
+  lastCzatId?: number;
   /**
    * Priority id → fingerprint of its note, as last seen. Absent until the first
    * Księgowania poll, which only takes the baseline.
@@ -174,6 +179,10 @@ interface Deps {
   getLatestPocztaKomentarzId: () => Promise<number>;
   /** The mails with these ids — the ones fresh comments are under. */
   getPocztaByIds: (ids: number[]) => Promise<PocztaWiadomosc[]>;
+  /** Chat messages with an id above `afterId` that tag this mailbox, oldest first, not one's own. */
+  getCzatOznaczenia: (email: string, afterId: number) => Promise<(CzatOznaczenie & { przeczytana: boolean })[]>;
+  /** Id of the newest chat message the person can see (0 for none) — the baseline of a first poll. */
+  getLatestCzatId: () => Promise<number>;
   /** Priorities of `fromMonthKey` and later. */
   getPriorytety: (fromMonthKey: string) => Promise<KsiegowaniePriorytet[]>;
   /** Community notes with an id above `afterId`. */
@@ -223,6 +232,8 @@ const TEXT = {
     uwagaTitle: 'Nowa notatka do wspólnoty',
     uwagaBody: (who: string, name: string, text: string) => `${who} – „${name}”: ${text}`,
     ksMentionTitle: 'Oznaczono Cię na Pulpicie',
+    czatMentionTitle: 'Oznaczono Cię na Czacie',
+    czatOgolny: 'Biuro INTER-EJ',
     materialyTitle: {
       do_przygotowania: 'Materiały gotowe do przygotowania',
       przygotowane: 'Materiały przygotowane',
@@ -268,6 +279,8 @@ const TEXT = {
     uwagaTitle: 'New note on a community',
     uwagaBody: (who: string, name: string, text: string) => `${who} – "${name}": ${text}`,
     ksMentionTitle: 'You were tagged on the dashboard',
+    czatMentionTitle: 'You were tagged in the chat',
+    czatOgolny: 'Biuro INTER-EJ',
     materialyTitle: {
       do_przygotowania: 'Materials ready to be prepared',
       przygotowane: 'Materials prepared',
@@ -444,6 +457,11 @@ export class Notifier {
         events.push(...(await this.diffPoczta(email)));
       } catch (error) {
         log.warn('[NOTIFIER] Poczta check failed:', error instanceof Error ? error.message : error);
+      }
+      try {
+        events.push(...(await this.diffCzat(email)));
+      } catch (error) {
+        log.warn('[NOTIFIER] Czat check failed:', error instanceof Error ? error.message : error);
       }
       try {
         events.push(...(await this.diffKsiegowania(email)));
@@ -668,6 +686,42 @@ export class Notifier {
     const latest = this.store.get('people');
     latest[email] = { ...latest[email], lastPocztaCommentId: fresh[fresh.length - 1].id };
     this.store.set('people', latest);
+    return events;
+  }
+
+  /**
+   * Chat messages since the last poll that tag this person. One read meanwhile
+   * — in the open window, or on another computer — is no news any more.
+   */
+  private async diffCzat(email: string): Promise<Event[]> {
+    const state = this.store.get('people')[email];
+    if (!state) return [];
+    const remember = (lastCzatId: number) => {
+      const latest = this.store.get('people');
+      latest[email] = { ...latest[email], lastCzatId };
+      this.store.set('people', latest);
+    };
+    if (state.lastCzatId === undefined) {
+      remember(await this.deps.getLatestCzatId());
+      return [];
+    }
+    const fresh = await this.deps.getCzatOznaczenia(email, state.lastCzatId);
+    if (fresh.length === 0) return [];
+
+    const text = TEXT[this.deps.getLanguage()];
+    const events: Event[] = [];
+    for (const w of fresh) {
+      if (w.przeczytana) continue;
+      const who = await this.resolveName(w.autorEmail);
+      const where = w.rodzaj === 'ogolny' ? text.czatOgolny : w.nazwa;
+      events.push({
+        id: 'czatMention',
+        title: text.czatMentionTitle,
+        body: where ? text.commentBody(who, where, snippet(w.tresc)) : `${who}: ${snippet(w.tresc)}`,
+        target: { view: 'czat', rozmowaId: w.rozmowaId },
+      });
+    }
+    remember(fresh[fresh.length - 1].id);
     return events;
   }
 
@@ -1079,6 +1133,7 @@ export class Notifier {
     if (events.every((e) => e.target.view === 'ksiegowania')) return { view: 'ksiegowania' };
     if (events.every((e) => e.target.view === 'poczta')) return { view: 'poczta' };
     const first = events[0]?.target;
+    if (first?.view === 'czat' && events.every((e) => e.target.view === 'czat')) return first;
     if (first?.view === 'kalendarz' && events.every((e) => e.target.view === 'kalendarz')) {
       return first;
     }

@@ -64,6 +64,7 @@ export type IconName =
   | 'arrow-up'
   | 'arrow-down'
   | 'message-square'
+  | 'messages'
   | 'pin'
   | 'bell'
   | 'archive'
@@ -179,6 +180,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   'message-square': <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+  messages: (
+    <>
+      <path d="M15 9.5a2 2 0 0 1-2 2H6.5L3 15V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" />
+      <path d="M18.5 9H19a2 2 0 0 1 2 2v10l-3.5-3.5H11a2 2 0 0 1-2-2V15" />
+    </>
+  ),
   bell: (
     <>
       <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />

@@ -6204,6 +6204,12 @@ pre {
   animation: wnDotPulse 2.4s ease-in-out infinite;
 }
 
+/* Somebody wrote to me: the red of the bell's count. */
+.nav-dot--red {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 22%, transparent);
+}
+
 .sidebar.collapsed .nav-item {
   position: relative;
 }
@@ -11002,7 +11008,8 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
   cursor: default;
 }
 
-.zad-comment__text .ff-chip {
+.zad-comment__text .ff-chip,
+.czat-pole .ff-chip {
   padding: 0 6px;
   font-size: 0.92em;
   line-height: inherit;
@@ -15787,7 +15794,6 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   flex-direction: column;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4) var(--s-4);
-  border-top: 1px solid var(--border-default);
   background: var(--bg-surface);
 }
 .asy-help { display: flex; flex-direction: column; gap: 4px; max-height: 42vh; overflow-y: auto; }
@@ -15836,25 +15842,47 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 
 .asy-note { font-size: var(--fs-sm); color: var(--text-tertiary); }
 
-.asy-input { display: flex; gap: var(--s-2); align-items: flex-end; }
-.asy-input textarea {
-  flex: 1;
-  min-height: 44px;
-  max-height: 160px;
-  resize: vertical;
-  border-radius: var(--r-lg);
+/* One box for writing to Pan Funky and in the chat: the text on top, the buttons
+   inside, along the bottom. The box carries the border and the focus ring. */
+.composer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  transition: border-color var(--t-fast), box-shadow var(--t-fast);
+}
+.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.composer__pasek { display: flex; align-items: center; gap: 2px; padding: 0 var(--s-2) var(--s-2); }
+.composer__pasek > :last-child { margin-left: auto; }
+
+/* Grows with the question, then scrolls. */
+.asy-composer textarea,
+.asy-composer textarea:focus {
+  field-sizing: content;
+  width: 100%;
+  min-height: 48px;
+  max-height: 240px;
+  resize: none;
+  padding: var(--s-3) var(--s-3) var(--s-1);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
   font-size: var(--fs-md);
   line-height: 1.45;
 }
+.asy-composer .asy-attach-row { padding: var(--s-3) var(--s-3) 0; }
 .asy-attach-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 42px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   border: none;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: transparent;
   color: var(--text-tertiary);
   cursor: pointer;
@@ -15920,8 +15948,8 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 42px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
   border: none;
   border-radius: 50%;
@@ -16019,6 +16047,294 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   .asy-panel.is-open,
   .asy-fab { transition: none; }
 }
+/* ------------------------------- Czat --------------------------------
+   The chat: a small window in the assistant's corner, one of the two at a
+   time — the list of conversations, one of them, or a group's settings.
+   Quieter than Pan Funky: people talk here, not a mascot. */
+
+/* Unread: the same red dot as the menu's, beside the time. */
+.czat-kropka { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+
+.czat-okno {
+  position: fixed;
+  right: 20px;
+  bottom: 44px; /* above the footer */
+  z-index: 1000;
+  width: min(360px, calc(100vw - 40px));
+  height: min(520px, calc(100vh - 84px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-xl);
+  transform-origin: bottom right;
+  transform: translateY(12px) scale(0.96);
+  opacity: 0;
+  visibility: hidden;
+  outline: none;
+  transition: transform var(--t-base), opacity var(--t-base), visibility 0s linear 180ms;
+}
+.czat-okno.is-open {
+  transform: none;
+  opacity: 1;
+  visibility: visible;
+  transition: transform var(--t-base), opacity var(--t-base), visibility 0s, width var(--t-base),
+    height var(--t-base);
+}
+/* Enlarged: the sizes of Pan Funky's enlarged panel. */
+.czat-okno.is-large {
+  width: min(980px, calc(100vw - 40px));
+  height: calc(100vh - 64px);
+}
+/* Pan Funky's icon would sit on the window. */
+.app:has(.czat-okno.is-open) .asy-fab { visibility: hidden; }
+/* Layers as for the assistant: under a view's dialog, over the review screen. */
+.app:has(.modal-overlay) .czat-okno { z-index: 990; }
+.app:has(.review-screen) .czat-okno { z-index: 1010; }
+
+.czat-okno__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-shrink: 0;
+  padding: var(--s-2) var(--s-2) var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--border-default);
+}
+.czat-ikona {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+/* A person is the 22px dot of Zadania; the margin lines the names up with the icons' rows. */
+.czat-ikona--biuro img { width: 20px; height: 20px; }
+.czat-kulka { margin: 0 3px; }
+.czat-okno__tytuly { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.czat-okno__tytuly strong { font-size: var(--fs-base); color: var(--text-primary); }
+.czat-okno__tytuly span { font-size: var(--fs-xs); color: var(--text-tertiary); }
+.czat-okno__tytuly > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The list of conversations and people */
+.czat-spis { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-2); }
+.czat-spis__tytul {
+  padding: var(--s-3) var(--s-2) var(--s-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+.czat-pozycja {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: none;
+  border-radius: var(--r-lg);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-fast);
+}
+.czat-pozycja:hover:not(:disabled) { background: var(--bg-surface-hover); }
+.czat-pozycja:disabled { opacity: 0.6; cursor: default; }
+.czat-pozycja__srodek { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.czat-pozycja__wiersz { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.czat-pozycja__nazwa,
+.czat-pozycja__tresc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.czat-pozycja__nazwa { font-weight: 500; }
+.czat-pozycja__tresc { font-size: var(--fs-sm); color: var(--text-tertiary); }
+.czat-pozycja time { flex-shrink: 0; font-size: var(--fs-xs); color: var(--text-tertiary); }
+.czat-pozycja.is-nowe .czat-pozycja__nazwa { font-weight: 700; }
+.czat-pozycja.is-nowe .czat-pozycja__tresc { color: var(--text-primary); }
+.czat-pozycja.is-nowe time { color: var(--text-primary); font-weight: 600; }
+
+/* A group: its name and people */
+.czat-grupa { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.czat-grupa__nazwa { padding: var(--s-3) var(--s-3) var(--s-1); }
+.czat-grupa__nazwa input { width: 100%; }
+.czat-grupa__stopka {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-shrink: 0;
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--border-default);
+}
+.czat-grupa__stopka > :last-child { margin-left: auto; }
+
+.czat-rozmowa { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.czat-upusc {
+  position: absolute;
+  inset: var(--s-2);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--accent-subtle);
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
+}
+.czat-pliki { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-1); margin-top: var(--s-1); min-width: 0; max-width: 100%; }
+.czat-plik,
+.czat-wybrany--plik {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.czat-plik { cursor: pointer; }
+.czat-plik:hover:not(:disabled) { background: var(--bg-surface-hover); }
+.czat-plik:disabled { opacity: 0.6; cursor: default; }
+.czat-plik > svg,
+.czat-wybrany--plik > svg { flex-shrink: 0; }
+.czat-plik__nazwa { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.czat-plik__rozmiar { flex-shrink: 0; font-size: var(--fs-xs); color: var(--text-tertiary); }
+.czat-wybrane { display: flex; flex-wrap: wrap; gap: var(--s-2); max-height: 132px; overflow-y: auto; padding: 6px 6px 0 0; }
+.czat-wybrany { position: relative; display: inline-flex; min-width: 0; max-width: 100%; }
+.czat-wybrany__x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.czat-wybrany:not(.czat-wybrany--plik) .czat-wybrany__x { position: absolute; top: -6px; right: -6px; }
+
+.czat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background-color var(--t-fast), color var(--t-fast);
+}
+.czat-btn:hover,
+.czat-btn.is-on { background: var(--bg-surface-hover); color: var(--text-primary); }
+.czat-btn--emoty { font-size: 18px; line-height: 1; }
+
+.czat-okno__lista {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  background: var(--bg-surface);
+}
+.czat-pusto {
+  margin: auto;
+  padding: var(--s-4);
+  text-align: center;
+  font-size: var(--fs-md);
+  color: var(--text-tertiary);
+}
+.czat-starsze {
+  align-self: center;
+  flex-shrink: 0;
+  padding: 3px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-pill);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.czat-starsze:hover:not(:disabled) { background: var(--bg-surface-hover); }
+.czat-starsze:disabled { opacity: 0.5; cursor: default; }
+/* The messages are the comments of Zadania (`.zad-comment`); here only what a narrow window needs. */
+.czat-okno__lista .zad-comment__meta { flex-wrap: wrap; row-gap: 0; }
+.czat-okno__lista .zad-comment__text { user-select: text; }
+.czat-okno__lista .czat-emota { font-size: 28px; line-height: 1.25; }
+.czat-wpis__potwierdz { display: inline-flex; flex-shrink: 0; gap: var(--s-2); }
+.czat-wpis__potwierdz button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.czat-wpis__potwierdz button:hover { text-decoration: underline; }
+.czat-wpis__potwierdz .is-danger { color: var(--danger); font-weight: 600; }
+
+.czat-okno__stopka {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-2);
+}
+.czat-uwaga { padding: 0 var(--s-1); font-size: var(--fs-sm); color: var(--text-tertiary); }
+.czat-emoty { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 2px; max-height: 172px; overflow-y: auto; }
+.czat-emoty button {
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-md);
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.czat-emoty button:hover { background: var(--bg-surface-hover); }
+.czat-pole { position: relative; }
+/* Static, so the list of people under "@" takes the whole footer's width. */
+.czat-pole .mention-editor { position: static; min-width: 0; }
+.czat-pole .zad-suggest__name { flex-shrink: 0; }
+.czat-pole .zad-suggest__hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.czat-pole .zad-editor,
+.czat-pole .zad-editor:focus {
+  min-height: 46px;
+  max-height: 160px;
+  padding: var(--s-3) var(--s-3) var(--s-1);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+.czat-pole .czat-wybrane { padding: var(--s-3) var(--s-3) 0; }
+.czat-wyslij { flex-shrink: 0; width: 34px; height: 34px; padding: 0; border-radius: 50%; }
+@media (prefers-reduced-motion: reduce) {
+  .czat-okno,
+  .czat-okno.is-open { transition: none; }
+}
+
 /* ------------------------------ Poczta ------------------------------ */
 
 .poczta-tag {

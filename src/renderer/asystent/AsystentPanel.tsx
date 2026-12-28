@@ -851,25 +851,25 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
             </div>
           )}
           {notka && <div className="asy-note">{notka}</div>}
-          {zdjecia.length > 0 && (
-            <div className="asy-attach-row">
-              {zdjecia.map((z) => (
-                <span key={z.id} className="asy-attach">
-                  <img src={z.url} alt="" />
-                  <button
-                    type="button"
-                    className="asy-attach__x"
-                    onClick={() => setZdjecia((lista) => lista.filter((x) => x.id !== z.id))}
-                    data-tip={t.asyUsunZdjecie}
-                    aria-label={t.asyUsunZdjecie}
-                  >
-                    <Icon name="x" size={11} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="asy-input">
+          <div className="composer asy-composer">
+            {zdjecia.length > 0 && (
+              <div className="asy-attach-row">
+                {zdjecia.map((z) => (
+                  <span key={z.id} className="asy-attach">
+                    <img src={z.url} alt="" />
+                    <button
+                      type="button"
+                      className="asy-attach__x"
+                      onClick={() => setZdjecia((lista) => lista.filter((x) => x.id !== z.id))}
+                      data-tip={t.asyUsunZdjecie}
+                      aria-label={t.asyUsunZdjecie}
+                    >
+                      <Icon name="x" size={11} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <input
               ref={plikRef}
               type="file"
@@ -881,16 +881,6 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
                 e.target.value = '';
               }}
             />
-            <button
-              type="button"
-              className="asy-attach-btn"
-              onClick={() => plikRef.current?.click()}
-              disabled={!!szkic || zdjecia.length >= MAX_ZDJEC}
-              data-tip={t.asyDodajZdjecie}
-              aria-label={t.asyDodajZdjecie}
-            >
-              <Icon name="image" size={18} />
-            </button>
             <textarea
               ref={poleRef}
               rows={2}
@@ -901,28 +891,40 @@ const AsystentPanel: React.FC<Props> = ({ language, widok, zakladka, onNawiguj }
               onKeyDown={onKlawisz}
               onPaste={onWklej}
             />
-            {szkic ? (
+            <div className="composer__pasek">
               <button
                 type="button"
-                className="asy-send asy-send--stop"
-                onClick={zatrzymaj}
-                data-tip={t.asyZatrzymaj}
-                aria-label={t.asyZatrzymaj}
+                className="asy-attach-btn"
+                onClick={() => plikRef.current?.click()}
+                disabled={!!szkic || zdjecia.length >= MAX_ZDJEC}
+                data-tip={t.asyDodajZdjecie}
+                aria-label={t.asyDodajZdjecie}
               >
-                <Icon name="square" size={15} />
+                <Icon name="image" size={18} />
               </button>
-            ) : (
-              <button
-                type="button"
-                className="asy-send"
-                onClick={() => void wyslij()}
-                disabled={!pole.trim() && zdjecia.length === 0}
-                data-tip={t.asyWyslij}
-                aria-label={t.asyWyslij}
-              >
-                <Icon name="send" size={16} />
-              </button>
-            )}
+              {szkic ? (
+                <button
+                  type="button"
+                  className="asy-send asy-send--stop"
+                  onClick={zatrzymaj}
+                  data-tip={t.asyZatrzymaj}
+                  aria-label={t.asyZatrzymaj}
+                >
+                  <Icon name="square" size={15} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="asy-send"
+                  onClick={() => void wyslij()}
+                  disabled={!pole.trim() && zdjecia.length === 0}
+                  data-tip={t.asyWyslij}
+                  aria-label={t.asyWyslij}
+                >
+                  <Icon name="send" size={16} />
+                </button>
+              )}
+            </div>
           </div>
           {limit && (wyczerpany || procent >= PROG_OSTRZEZENIA) && (
             <div className={`asy-meter${wyczerpany ? ' is-out' : ''}`}>

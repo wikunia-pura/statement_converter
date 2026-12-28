@@ -12,10 +12,24 @@ import {
   isWebp,
   zadanieThumbnailKey,
 } from '../shared/zadania';
+import { CZAT_STORAGE_KEY, czatMiniaturaKey } from '../shared/czat';
 import { AppError } from '../shared/app-errors';
 
 /** Private bucket created by supabase/zadania-termin-zalaczniki.sql. */
 export const ZADANIA_BUCKET = 'zadania-zalaczniki';
+/** Private bucket created by supabase/czat.sql. */
+export const CZAT_BUCKET = 'czat-zalaczniki';
+
+/**
+ * Where an attachment's object is, told by the shape of its key: a chat file
+ * sits in its conversation's folder, a task's file has no folder. null for
+ * anything this app did not mint.
+ */
+function location(sciezka: string): { bucket: string; thumbKey: string | null } | null {
+  if (ZADANIE_STORAGE_KEY.test(sciezka)) return { bucket: ZADANIA_BUCKET, thumbKey: zadanieThumbnailKey(sciezka) };
+  if (CZAT_STORAGE_KEY.test(sciezka)) return { bucket: CZAT_BUCKET, thumbKey: czatMiniaturaKey(sciezka) };
+  return null;
+}
 
 /** Why a file was refused, as a code the renderer words in the user's language. */
 export type AttachmentRefusal = 'too_large' | 'not_a_file' | 'unreadable';
@@ -52,15 +66,35 @@ export async function uploadAttachment(filePath: string, who: string): Promise<Z
 
 /** The same upload for bytes already in memory (a file of an incoming mail). */
 export async function uploadAttachmentBytes(nazwa: string, buffer: Uint8Array, who: string): Promise<ZadanieZalacznik> {
+  return upload(ZADANIA_BUCKET, '', nazwa, buffer, who);
+}
+
+/** A file of a chat message, into its conversation's folder. */
+export async function uploadChatFile(
+  rozmowaId: number,
+  nazwa: string,
+  buffer: Uint8Array,
+  who: string,
+): Promise<ZadanieZalacznik> {
+  return upload(CZAT_BUCKET, `${rozmowaId}/`, nazwa, buffer, who);
+}
+
+async function upload(
+  bucket: string,
+  folder: string,
+  nazwa: string,
+  buffer: Uint8Array,
+  who: string,
+): Promise<ZadanieZalacznik> {
   // Checked on the bytes actually read: the file could have grown since the stat.
   if (buffer.length > ZADANIE_ATTACHMENT_MAX_BYTES) throw new Error('too_large');
 
   const ext = path.extname(nazwa).toLowerCase();
   const id = randomUUID();
-  const sciezka = /^\.[a-z0-9]{1,16}$/.test(ext) ? `${id}${ext}` : id;
+  const sciezka = folder + (/^\.[a-z0-9]{1,16}$/.test(ext) ? `${id}${ext}` : id);
 
   const { error } = await getSupabase()
-    .storage.from(ZADANIA_BUCKET)
+    .storage.from(bucket)
     .upload(sciezka, buffer, { contentType: 'application/octet-stream', upsert: false });
   if (error) throw new Error(`uploadAttachment: ${error.message}`);
 
@@ -75,8 +109,9 @@ export async function uploadAttachmentBytes(nazwa: string, buffer: Uint8Array, w
 }
 
 export async function downloadAttachment(sciezka: string): Promise<Buffer> {
-  if (!ZADANIE_STORAGE_KEY.test(sciezka)) throw new AppError('zalacznikInvalid');
-  const { data, error } = await getSupabase().storage.from(ZADANIA_BUCKET).download(sciezka);
+  const where = location(sciezka);
+  if (!where) throw new AppError('zalacznikInvalid');
+  const { data, error } = await getSupabase().storage.from(where.bucket).download(sciezka);
   if (error || !data) throw new Error(`downloadAttachment: ${error?.message ?? 'brak danych'}`);
   return Buffer.from(await data.arrayBuffer());
 }
@@ -87,13 +122,23 @@ export async function downloadAttachment(sciezka: string): Promise<Buffer> {
  * few kilobytes — not a reason to fail the user's save.
  */
 export async function removeAttachments(paths: string[]): Promise<void> {
-  const keys = paths.filter((p) => ZADANIE_STORAGE_KEY.test(p));
-  if (keys.length === 0) return;
-  // A picture's thumbnail goes with it; one that was never made is simply not found.
-  const thumbs = keys.map(zadanieThumbnailKey).filter((k): k is string => k !== null);
-  for (const thumb of thumbs) void fs.promises.rm(localThumbnailPath(thumb), { force: true }).catch(() => {});
-  const { error } = await getSupabase().storage.from(ZADANIA_BUCKET).remove([...keys, ...thumbs]);
-  if (error) log.warn(`[ZADANIA] could not remove ${keys.length} attachment(s): ${error.message}`);
+  const byBucket = new Map<string, string[]>();
+  for (const sciezka of paths) {
+    const where = location(sciezka);
+    if (!where) continue;
+    const keys = byBucket.get(where.bucket) ?? [];
+    keys.push(sciezka);
+    // A picture's thumbnail goes with it; one that was never made is simply not found.
+    if (where.thumbKey) {
+      keys.push(where.thumbKey);
+      void fs.promises.rm(localThumbnailPath(where.thumbKey), { force: true }).catch(() => {});
+    }
+    byBucket.set(where.bucket, keys);
+  }
+  for (const [bucket, keys] of byBucket) {
+    const { error } = await getSupabase().storage.from(bucket).remove(keys);
+    if (error) log.warn(`[ZADANIA] could not remove attachments from ${bucket}: ${error.message}`);
+  }
 }
 
 /*
@@ -124,15 +169,16 @@ async function keepLocally(thumbKey: string, bytes: Buffer): Promise<void> {
  * none yet (or the server cannot be reached): the renderer then makes one.
  */
 export async function readThumbnail(sciezka: string): Promise<Buffer | null> {
-  const key = zadanieThumbnailKey(sciezka);
-  if (!key) return null;
+  const where = location(sciezka);
+  const key = where?.thumbKey;
+  if (!where || !key) return null;
   try {
     const local = await fs.promises.readFile(localThumbnailPath(key));
     if (isWebp(local)) return local;
   } catch {
     // Not seen on this machine yet.
   }
-  const { data, error } = await getSupabase().storage.from(ZADANIA_BUCKET).download(key);
+  const { data, error } = await getSupabase().storage.from(where.bucket).download(key);
   if (error || !data) return null;
   const bytes = Buffer.from(await data.arrayBuffer());
   if (!isWebp(bytes)) return null;
@@ -146,14 +192,17 @@ export async function readThumbnail(sciezka: string): Promise<Buffer | null> {
  * made again by the next person who looks.
  */
 export async function storeThumbnail(sciezka: string, bytes: Buffer): Promise<boolean> {
-  const key = zadanieThumbnailKey(sciezka);
-  if (!key || bytes.length === 0 || bytes.length > ZADANIE_THUMB_MAX_BYTES || !isWebp(bytes)) return false;
+  const where = location(sciezka);
+  const key = where?.thumbKey;
+  if (!where || !key || bytes.length === 0 || bytes.length > ZADANIE_THUMB_MAX_BYTES || !isWebp(bytes)) return false;
   await keepLocally(key, bytes);
   try {
+    // The chat bucket has no update policy: a thumbnail is written once.
+    const upsert = where.bucket === ZADANIA_BUCKET;
     const { error } = await getSupabase()
-      .storage.from(ZADANIA_BUCKET)
-      .upload(key, bytes, { contentType: 'image/webp', upsert: true });
-    if (error) throw new Error(error.message);
+      .storage.from(where.bucket)
+      .upload(key, bytes, { contentType: 'image/webp', upsert });
+    if (error && (upsert || !/exists/i.test(error.message))) throw new Error(error.message);
     return true;
   } catch (error: unknown) {
     log.warn(`[ZADANIA] thumbnail not stored: ${error instanceof Error ? error.message : String(error)}`);

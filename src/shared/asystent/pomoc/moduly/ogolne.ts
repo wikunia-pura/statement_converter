@@ -18,7 +18,7 @@ Wszyscy w biurze pracują na **jednej wspólnej bazie w chmurze** (Supabase): ad
       id: 'menu',
       tytul: 'Menu boczne i nawigacja',
       tresc: `
-Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżniony kolorowym tłem); Pulpit, Zadania, Kalendarz; Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy sądowe, Przeglądy; Księgowania, Podsumowanie zaliczek, Noty Świadczenia, Scalanie wpłat, Homebanking, Odczyty liczników, Mailing, Podpis kwalifikowany; Adresy, Kontrahenci, Banki; Co nowego, Ustawienia.
+Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżniony kolorowym tłem), Czat (rozmowy ze współpracownikami); Pulpit, Zadania, Kalendarz; Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy sądowe, Przeglądy; Księgowania, Podsumowanie zaliczek, Noty Świadczenia, Scalanie wpłat, Homebanking, Odczyty liczników, Mailing, Podpis kwalifikowany; Adresy, Kontrahenci, Banki; Co nowego, Ustawienia.
 
 - **Kolejność menu** zmienisz w Ustawienia → Wygląd i działanie → „Zmień kolejność menu”: przeciągasz pozycje, „Dodaj separator” dodaje linię, ikona oka ukrywa pozycję (Ustawień nie da się ukryć), „Przywróć domyślną” wraca do układu fabrycznego.
 - **Wstecz / do przodu**: dwie strzałki nad menu, Alt+← / Alt+→ albo boczne przyciski myszy. Historia pamięta też zakładkę i otwarty rekord (np. zebranie), do 50 miejsc, do zamknięcia aplikacji.
@@ -44,7 +44,7 @@ Zamknięcie okna (X) nie wyłącza aplikacji — chowa się przy zegarze (Window
       id: 'powiadomienia',
       tytul: 'Powiadomienia i dzwonek',
       tresc: `
-Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni Twoje zadanie, minie jego termin, oznaczy Cię @ w komentarzu, w notatce w Księgowaniach, gdy zmieni się stan materiałów spotkania albo termin spotkania. Kliknięcie powiadomienia otwiera właściwe miejsce. Własne działania nigdy Cię nie powiadamiają.
+Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni Twoje zadanie, minie jego termin, oznaczy Cię @ na Czacie, w komentarzu, w notatce w Księgowaniach, gdy zmieni się stan materiałów spotkania albo termin spotkania. Kliknięcie powiadomienia otwiera właściwe miejsce. Własne działania nigdy Cię nie powiadamiają.
 
 - Lista ostatnich 100 powiadomień jest pod **dzwonkiem** obok powitania w menu („Oznacz wszystkie jako przeczytane”, „Usuń wszystkie”).
 - Które powiadomienia chcesz dostawać, ustawisz w Ustawienia → Powiadomienia (ustawienie jest przypisane do konta, nie komputera). Powiadomienia z Księgowań (priorytet, notatka w priorytecie, uwaga) są domyślnie wyłączone.

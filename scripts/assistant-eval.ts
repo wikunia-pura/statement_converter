@@ -183,6 +183,24 @@ const PYTANIA: Pytanie[] = [
     fakty: [['zespół', 'zespol'], ['zapamięt', 'zapamiet', 'pamięta', 'pamieta']],
   },
   {
+    id: 'czat-ze-wspolpracownikami',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Jak napisać na czacie do koleżanki z biura? Czy zobaczy to tylko ona?',
+    fakty: [['Czat'], ['menu'], ['tylko Wy', 'tylko wy', 'Tylko Wy', 'tylko ona', 'dwoje', 'dwie', 'prywatn']],
+  },
+  {
+    id: 'czat-powiadomienie',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Napisałam na czacie i kolega nie zauważył. Jak zrobić, żeby dostał powiadomienie?',
+    fakty: [['@'], ['oznacz', 'Oznacz'], ['kropk', 'powiadomieni']],
+  },
+  {
+    id: 'czat-zalacznik',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Chcę wysłać koleżance na czacie skan faktury. Da się, i jak duży może być?',
+    fakty: [['spinacz', 'przeciągn', 'Przeciągn', 'wklej'], ['5 MB']],
+  },
+  {
     id: 'asystent-podglad-zdjecia',
     kontekst: { widok: 'converter' },
     pytanie: 'Wysłałem Ci zrzut ekranu. Jak go teraz zobaczyć w większym rozmiarze?',

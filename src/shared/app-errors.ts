@@ -406,6 +406,26 @@ export const APP_ERRORS = {
     pl: 'Komentarz jest za długi.',
     en: 'The comment is too long.',
   },
+  czatEmpty: {
+    pl: 'Wiadomość nie może być pusta.',
+    en: 'The message cannot be empty.',
+  },
+  czatTooLong: {
+    pl: 'Wiadomość jest za długa.',
+    en: 'The message is too long.',
+  },
+  czatPlikZaDuzy: {
+    pl: 'Plik jest większy niż 5 MB.',
+    en: 'The file is larger than 5 MB.',
+  },
+  czatZaDuzoPlikow: {
+    pl: 'Do jednej wiadomości można dołączyć najwyżej {max} plików.',
+    en: 'One message takes at most {max} files.',
+  },
+  czatNotDeletable: {
+    pl: 'Tej wiadomości nie można usunąć — już jej nie ma albo nie jest Twoja.',
+    en: 'This message cannot be deleted — it no longer exists or it is not yours.',
+  },
   commentNotDeletable: {
     pl: 'Tego komentarza nie można usunąć — już go nie ma albo nie jest Twój.',
     en: 'This comment cannot be deleted — it no longer exists or it is not yours.',

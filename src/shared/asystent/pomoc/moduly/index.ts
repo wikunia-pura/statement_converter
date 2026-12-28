@@ -20,6 +20,7 @@ import { ASYSTENT, CONOWEGO, PODPIS, POCZTA, POZWY, USTAWIENIA } from './inne';
 import { SLOWNIK } from './slownik';
 import { BLEDY } from './bledy';
 import { PRZEGLADY } from './przeglady';
+import { CZAT } from './czat';
 
 export const MODULY: PomocModul[] = [
   OGOLNE,
@@ -40,6 +41,7 @@ export const MODULY: PomocModul[] = [
   KALENDARZ,
   ZADANIA,
   POCZTA,
+  CZAT,
   ZEBRANIA,
   SPRAWOZDANIA,
   PLANY,

@@ -39,6 +39,9 @@ import TipLayer from './components/TipLayer';
 import { tabTypu } from './components/przeglady/przegladyShared';
 import { AsystentProvider } from './asystent/AsystentContext';
 import { AsystentNavItem, AsystentWarstwa } from './asystent/AsystentWarstwa';
+import { CzatProvider } from './czat/CzatContext';
+import { CzatNavItem, CzatWarstwa } from './czat/CzatWarstwa';
+import { pokazRozmoweCzatu } from './czat/CzatContext';
 import type { CelLinku } from '../shared/asystent/markdown';
 import { translations, Language } from './translations';
 import { setIpcErrorLanguage } from './ipcError';
@@ -170,6 +173,7 @@ interface SidebarItem {
  */
 const DEFAULT_SIDEBAR_ORDER = [
   'asystent',
+  'czat',
   'divider',
   'pulpit',
   'zadania',
@@ -231,13 +235,16 @@ function resolveSidebarOrder(saved: string[] | null): {
   DEFAULT_SIDEBAR_ORDER.forEach((id, i) => {
     if (id === SIDEBAR_DIVIDER) return;
     if (!seen.has(id)) {
-      const next = DEFAULT_SIDEBAR_ORDER[i + 1];
-      const ownSection = (i === 0 || DEFAULT_SIDEBAR_ORDER[i - 1] === SIDEBAR_DIVIDER) && next === SIDEBAR_DIVIDER;
+      const end = DEFAULT_SIDEBAR_ORDER.findIndex((v, j) => j > i && v === SIDEBAR_DIVIDER);
+      const section = DEFAULT_SIDEBAR_ORDER.slice(i, end < 0 ? undefined : end);
+      const ownSection =
+        (i === 0 || DEFAULT_SIDEBAR_ORDER[i - 1] === SIDEBAR_DIVIDER) && end >= 0 && !section.some((v) => seen.has(v));
       const following = DEFAULT_SIDEBAR_ORDER.slice(i + 1).find((v) => v !== SIDEBAR_DIVIDER && seen.has(v));
       const before = ownSection && following ? order.indexOf(following) : -1;
       if (before >= 0) {
-        // A view that is a section of its own (the assistant) joins as one,
-        // above the view it precedes by default — not inside a neighbour's section.
+        // The first view of a section the saved order has nothing of (the
+        // assistant and the chat) joins as a section, above the view it precedes
+        // by default — not inside a neighbour's section; the rest follow it.
         order.splice(before, 0, SIDEBAR_DIVIDER, id, SIDEBAR_DIVIDER);
       } else {
         const at = previous ? order.indexOf(previous) : -1;
@@ -539,6 +546,7 @@ const App: React.FC = () => {
     void window.electronAPI.invalidateDataCache().catch(() => undefined);
     if (target.view === 'ksiegowania') navigate('converter', 'bookings');
     else if (target.view === 'poczta') navigate('poczta');
+    else if (target.view === 'czat') pokazRozmoweCzatu(target.rozmowaId);
     else if (target.view === 'kalendarz') openSpotkanie(target.spotkanieId);
     else openZadaniaCard(target.zadanieId);
   };
@@ -1064,6 +1072,13 @@ const App: React.FC = () => {
       // The sidebar draws this one as AsystentNavItem, which toggles the panel.
       onClick: () => undefined,
     },
+    czat: {
+      id: 'czat',
+      icon: 'messages',
+      label: t.czatTytul,
+      // The sidebar draws this one as CzatNavItem, which toggles the window.
+      onClick: () => undefined,
+    },
     conowego: {
       id: 'conowego',
       icon: 'sparkles',
@@ -1165,6 +1180,7 @@ const App: React.FC = () => {
       leaveGuard={leaveGuard}
     >
     <AsystentProvider>
+    <CzatProvider>
     {splash}
     {testDatabaseFrame}
     <div className="app">
@@ -1225,6 +1241,8 @@ const App: React.FC = () => {
               <div key={`divider-${index}`} className="nav-divider" />
             ) : item.id === 'asystent' ? (
               <AsystentNavItem key={item.id} label={item.label} title={item.title} />
+            ) : item.id === 'czat' ? (
+              <CzatNavItem key={item.id} language={language} label={item.label} />
             ) : (
               <NavItem
                 key={item.id}
@@ -1608,9 +1626,12 @@ const App: React.FC = () => {
         zakladka={nav.stack[nav.index].tab}
         onNawiguj={openAsystentLink}
       />
+      {/* The office chat's window, in the same corner — one of the two at a time. */}
+      <CzatWarstwa language={language} userEmail={session.email} />
       {/* Every `data-tip` hover hint in the app is shown by this one layer. */}
       <TipLayer />
     </div>
+    </CzatProvider>
     </AsystentProvider>
     </NavigationProvider>
     </LoaderTextContext.Provider>

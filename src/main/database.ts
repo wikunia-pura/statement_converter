@@ -49,6 +49,13 @@ import {
   ZadanieKomentarzInput,
   PocztaKomentarz,
   PocztaKomentarzInput,
+  CzatGrupaInput,
+  CzatOznaczenie,
+  CzatRozmowa,
+  CzatWiadomosc,
+  CzatZalacznik,
+  CzatPlik,
+  CzatZakres,
   ZadanieNotatka,
   ZADANIE_NOTATKA_MAX_LENGTH,
   ZadanieKomentarzPodsumowanie,
@@ -180,6 +187,13 @@ import {
 import { randomUUID } from 'crypto';
 import { AppError, type AppErrorCode } from '../shared/app-errors';
 import {
+  CZAT_MAX_LENGTH,
+  CZAT_OGOLNY_ID,
+  CZAT_STORAGE_KEY,
+  CZAT_STRONA,
+  CZAT_ZALACZNIKI_MAX,
+} from '../shared/czat';
+import {
   POCZTA_MAX_PROB_AI,
   POCZTA_WSPOLNA,
   granicaRetencji,
@@ -195,7 +209,7 @@ import {
 import { getSupabase, onTableWrite } from './supabaseClient';
 import * as asystentBaza from './asystent/baza';
 import { normalizujLimit as normalizujLimitAsystenta, resolveAsystentModel } from '../shared/asystent/modele';
-import { removeAttachments } from './zadaniaStorage';
+import { removeAttachments, uploadChatFile } from './zadaniaStorage';
 import { ZADANIE_ATTACHMENT_MAX_BYTES, ZADANIE_STORAGE_KEY, isValidDayKey } from '../shared/zadania';
 import { NOTIFICATION_DEFS } from '../shared/notifications';
 import type { NotificationId, NotificationPrefs } from '../shared/notifications';
@@ -377,6 +391,7 @@ const ZADANIE_NOTIFIER_COLS =
 const ZADANIE_KOMENTARZ_COLS =
   'id, zadanieId:zadanie_id, autorEmail:autor_email, tresc, mentions, createdAt:created_at';
 const ZADANIE_NOTATKA_COLS = 'id, tresc, autorEmail:autor_email, createdAt:created_at';
+const CZAT_COLS = 'id, autorEmail:autor_email, tresc, mentions, zalaczniki, createdAt:created_at';
 const POCZTA_KOMENTARZ_COLS =
   'id, wiadomoscId:wiadomosc_id, autorEmail:autor_email, tresc, mentions, createdAt:created_at';
 const POCZTA_COLS =
@@ -3666,7 +3681,7 @@ class DatabaseService {
    * The paths are keys this app minted, so anything else is refused outright —
    * a card must never be made to point at some other object in the bucket.
    */
-  private static zadanieZalaczniki(value: unknown): ZadanieZalacznik[] {
+  private static zadanieZalaczniki(value: unknown, key: RegExp = ZADANIE_STORAGE_KEY): ZadanieZalacznik[] {
     if (value == null) return [];
     if (!Array.isArray(value)) throw new AppError('zadanieZalacznikiInvalid');
     return value.map((raw): ZadanieZalacznik => {
@@ -3675,7 +3690,7 @@ class DatabaseService {
       if (
         typeof z.id !== 'string' ||
         typeof z.sciezka !== 'string' ||
-        !ZADANIE_STORAGE_KEY.test(z.sciezka) ||
+        !key.test(z.sciezka) ||
         !Number.isInteger(rozmiar) ||
         rozmiar < 0 ||
         rozmiar > ZADANIE_ATTACHMENT_MAX_BYTES
@@ -4262,6 +4277,229 @@ class DatabaseService {
     if (!data || data.length === 0) {
       throw new AppError('commentNotDeletable');
     }
+  }
+
+  /* ------------------------------- Czat ------------------------------- */
+
+  /** The conversations the person signed in is in, with what is unread. The database knows who asks. */
+  async getCzatRozmowy(): Promise<CzatRozmowa[]> {
+    const { data, error } = await getSupabase().rpc('czat_lista');
+    if (error) throw new Error(`getCzatRozmowy: ${error.message}`);
+    interface Wiersz {
+      id: number;
+      rodzaj: CzatRozmowa['rodzaj'];
+      nazwa: string;
+      uczestnicy: string[] | null;
+      created_at: string;
+      ostatnia_id: number | null;
+      ostatnia_autor: string | null;
+      ostatnia_tresc: string | null;
+      ostatnia_at: string | null;
+      nieprzeczytane: number;
+    }
+    return ((data ?? []) as Wiersz[]).map((r) => ({
+      id: r.id,
+      rodzaj: r.rodzaj,
+      nazwa: r.nazwa,
+      uczestnicy: r.uczestnicy ?? [],
+      createdAt: r.created_at,
+      ostatnia:
+        r.ostatnia_id === null
+          ? null
+          : {
+              id: r.ostatnia_id,
+              autorEmail: r.ostatnia_autor ?? '',
+              tresc: r.ostatnia_tresc ?? '',
+              createdAt: r.ostatnia_at ?? r.created_at,
+            },
+      nieprzeczytane: r.nieprzeczytane,
+    }));
+  }
+
+  /**
+   * A part of a conversation, oldest first: everything newer than `poId`, one
+   * page older than `przedId`, or the newest page.
+   */
+  async getCzatWiadomosci(zakres: CzatZakres): Promise<CzatWiadomosc[]> {
+    const { rozmowaId, poId, przedId } = zakres;
+    if (poId !== undefined) {
+      return await fetchAllPaged<CzatWiadomosc>('getCzatWiadomosci', (from, to) =>
+        getSupabase()
+          .from('czat_wiadomosci')
+          .select(CZAT_COLS)
+          .eq('rozmowa_id', rozmowaId)
+          .gt('id', poId)
+          .order('id', { ascending: true })
+          .range(from, to),
+      );
+    }
+    let query = getSupabase()
+      .from('czat_wiadomosci')
+      .select(CZAT_COLS)
+      .eq('rozmowa_id', rozmowaId)
+      .order('id', { ascending: false })
+      .limit(CZAT_STRONA);
+    if (przedId !== undefined) query = query.lt('id', przedId);
+    const { data, error } = await query;
+    if (error) throw new Error(`getCzatWiadomosci: ${error.message}`);
+    return ((data ?? []) as unknown as CzatWiadomosc[]).reverse();
+  }
+
+  async setCzatPrzeczytano(rozmowaId: number, id: number): Promise<void> {
+    const { error } = await getSupabase().rpc('czat_przeczytano', { p_rozmowa: rozmowaId, p_id: id });
+    if (error) throw new Error(`setCzatPrzeczytano: ${error.message}`);
+  }
+
+  async getCzatZOsoba(email: string): Promise<number> {
+    const { data, error } = await getSupabase().rpc('czat_z_osoba', { p_email: email });
+    if (error) throw new Error(`getCzatZOsoba: ${error.message}`);
+    return data as number;
+  }
+
+  async saveCzatGrupa(input: CzatGrupaInput): Promise<number> {
+    const { data, error } = await getSupabase().rpc('czat_grupa', {
+      p_id: input.id,
+      p_nazwa: input.nazwa,
+      p_dodaj: input.dodaj,
+      p_usun: input.usun,
+    });
+    if (error) throw new Error(`saveCzatGrupa: ${error.message}`);
+    return data as number;
+  }
+
+  async opuscCzatGrupe(id: number): Promise<void> {
+    // The last person out takes the conversation with them, so its files go
+    // first: after leaving, the bucket no longer lets them be touched.
+    const { data: ludzie, error: blad } = await getSupabase()
+      .from('czat_uczestnicy')
+      .select('email')
+      .eq('rozmowa_id', id);
+    if (blad) throw new Error(`opuscCzatGrupe: ${blad.message}`);
+    if (ludzie?.length === 1) {
+      const wiadomosci = await fetchAllPaged<{ zalaczniki: unknown }>('opuscCzatGrupe', (from, to) =>
+        getSupabase()
+          .from('czat_wiadomosci')
+          .select('zalaczniki')
+          .eq('rozmowa_id', id)
+          .order('id', { ascending: true })
+          .range(from, to),
+      );
+      await removeAttachments(wiadomosci.flatMap((w) => DatabaseService.czatKlucze(id, w.zalaczniki)));
+    }
+    const { error } = await getSupabase().rpc('czat_opusc', { p_id: id });
+    if (error) throw new Error(`opuscCzatGrupe: ${error.message}`);
+  }
+
+  /** The storage keys a message of this conversation holds — nothing outside its folder is ever deleted by it. */
+  private static czatKlucze(rozmowaId: number, zalaczniki: unknown): string[] {
+    if (!Array.isArray(zalaczniki)) return [];
+    return zalaczniki
+      .map((z) => (z as Partial<CzatZalacznik> | null)?.sciezka)
+      .filter(
+        (p): p is string =>
+          typeof p === 'string' && CZAT_STORAGE_KEY.test(p) && p.startsWith(`${rozmowaId}/`),
+      );
+  }
+
+  /** A message: text, files, or both. The files are uploaded first and go again if the message is refused. */
+  async addCzatWiadomosc(
+    rozmowaId: number,
+    tekst: string,
+    mentions: string[],
+    autorEmail: string,
+    pliki: CzatPlik[] = [],
+  ): Promise<CzatWiadomosc> {
+    const tresc = tekst.trim();
+    if (!tresc && pliki.length === 0) throw new AppError('czatEmpty');
+    if (tresc.length > CZAT_MAX_LENGTH) throw new AppError('czatTooLong');
+    if (!autorEmail) throw new AppError('notSignedIn');
+    if (pliki.length > CZAT_ZALACZNIKI_MAX) throw new AppError('czatZaDuzoPlikow', { max: CZAT_ZALACZNIKI_MAX });
+    if (pliki.some((p) => p.bytes.byteLength > ZADANIE_ATTACHMENT_MAX_BYTES)) throw new AppError('czatPlikZaDuzy');
+
+    const zalaczniki: CzatZalacznik[] = [];
+    const usunWgrane = () => removeAttachments(zalaczniki.map((z) => z.sciezka));
+    try {
+      for (const plik of pliki) {
+        const nazwa = String(plik.nazwa ?? '').trim().slice(0, 255) || 'plik';
+        zalaczniki.push(await uploadChatFile(rozmowaId, nazwa, plik.bytes, autorEmail));
+      }
+    } catch (error) {
+      await usunWgrane();
+      throw error;
+    }
+
+    const { data, error } = await getSupabase()
+      .from('czat_wiadomosci')
+      .insert({
+        rozmowa_id: rozmowaId,
+        autor_email: autorEmail,
+        tresc,
+        mentions: DatabaseService.komentarzMentions(mentions),
+        zalaczniki,
+      })
+      .select(CZAT_COLS)
+      .single();
+    // Only a refusal by the server: a lost connection may have lost just the
+    // answer, and a message must not be left pointing at files that are gone.
+    if (error?.code) await usunWgrane();
+    return unwrap(data, error, 'addCzatWiadomosc') as unknown as CzatWiadomosc;
+  }
+
+  /** Id of the newest message this person can see, or 0 — where the notifier's first poll starts from. */
+  async getLatestCzatId(): Promise<number> {
+    const { data, error } = await getSupabase()
+      .from('czat_wiadomosci')
+      .select('id')
+      .order('id', { ascending: false })
+      .limit(1);
+    if (error) throw new Error(`getLatestCzatId: ${error.message}`);
+    return (data?.[0] as { id: number } | undefined)?.id ?? 0;
+  }
+
+  /**
+   * Other people's messages past `afterId` that tag this mailbox, oldest first,
+   * and whether the person has already read them in the chat.
+   */
+  async getCzatOznaczenia(email: string, afterId: number): Promise<(CzatOznaczenie & { przeczytana: boolean })[]> {
+    const ja = email.trim().toLowerCase();
+    const rows = await fetchAllPaged<any>('getCzatOznaczenia', (from, to) =>
+      getSupabase()
+        .from('czat_wiadomosci')
+        .select(`${CZAT_COLS}, rozmowaId:rozmowa_id, czat_rozmowy(rodzaj, nazwa)`)
+        .gt('id', afterId)
+        .contains('mentions', [ja])
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    const cudze = rows.filter((r) => String(r.autorEmail ?? '').trim().toLowerCase() !== ja);
+    if (cudze.length === 0) return [];
+    const { data, error } = await getSupabase()
+      .from('czat_uczestnicy')
+      .select('rozmowa_id, przeczytane_id')
+      .eq('email', ja)
+      .in('rozmowa_id', [...new Set(cudze.map((r) => r.rozmowaId))]);
+    if (error) throw new Error(`getCzatOznaczenia: ${error.message}`);
+    const doKad = new Map((data ?? []).map((u) => [u.rozmowa_id as number, u.przeczytane_id as number]));
+    return cudze.map(({ czat_rozmowy: rozmowa, ...w }) => ({
+      ...w,
+      rodzaj: rozmowa?.rodzaj ?? 'grupa',
+      nazwa: rozmowa?.nazwa ?? '',
+      przeczytana: w.id <= (doKad.get(w.rozmowaId) ?? 0),
+    }));
+  }
+
+  /** Only the author's own message — the filter is the rule, and a filter that matched nothing is said out loud. */
+  async deleteCzatWiadomosc(id: number, autorEmail: string): Promise<void> {
+    if (!autorEmail) throw new AppError('notSignedIn');
+    const { data, error } = await getSupabase()
+      .from('czat_wiadomosci')
+      .delete()
+      .eq('id', id)
+      .eq('autor_email', autorEmail)
+      .select('rozmowa_id, zalaczniki');
+    if (error) throw new Error(`deleteCzatWiadomosc: ${error.message}`);
+    if (!data || data.length === 0) throw new AppError('czatNotDeletable');
+    await removeAttachments(data.flatMap((w) => DatabaseService.czatKlucze(w.rozmowa_id as number, w.zalaczniki)));
   }
 
   /* ------------------------ Poczta: komentarze ------------------------ */
@@ -8392,6 +8630,7 @@ class DatabaseService {
       asystentUstawienia,
       pocztaWiadomosci,
       pocztaKomentarze,
+      czatWiadomosci,
     ] = await Promise.all([
       this.getAllBanks(),
       this.getAllKontrahenci(),
@@ -8447,6 +8686,8 @@ class DatabaseService {
       optionalSection('asystentUstawienia', () => asystentBaza.wierszUstawien()),
       optionalSection('pocztaWiadomosci', () => this.getPocztaWszystkie()),
       optionalSection('pocztaKomentarze', () => this.getPocztaKomentarzeWszystkie()),
+      // The office channel only: the rest is private, and unreadable to whoever makes the backup.
+      optionalSection('czatWiadomosci', () => this.getCzatWiadomosci({ rozmowaId: CZAT_OGOLNY_ID, poId: 0 })),
     ]);
     return {
       format: 'filefunky-backup',
@@ -8508,6 +8749,7 @@ class DatabaseService {
         asystentUstawienia,
         pocztaWiadomosci,
         pocztaKomentarze,
+        czatWiadomosci,
         // The `app_users` ROWS are deliberately absent: they mirror the Supabase
         // auth accounts, rebuilt by a trigger, not data this app authors — and
         // the participants stored on each meeting carry their own snapshot. The
@@ -9573,6 +9815,23 @@ class DatabaseService {
           tresc: k.tresc,
           mentions: DatabaseService.komentarzMentions(k.mentions),
           created_at: k.createdAt || now,
+        })),
+      );
+    }
+
+    // The chat's office channel. Private conversations stay as they are.
+    if (d.czatWiadomosci) {
+      const ids = idsOf(d.czatWiadomosci);
+      put(
+        'czat_wiadomosci',
+        d.czatWiadomosci.map((w, i) => ({
+          id: ids[i],
+          rozmowa_id: CZAT_OGOLNY_ID,
+          autor_email: w.autorEmail ?? '',
+          tresc: w.tresc ?? '',
+          mentions: DatabaseService.komentarzMentions(w.mentions),
+          zalaczniki: DatabaseService.zadanieZalaczniki(w.zalaczniki, CZAT_STORAGE_KEY),
+          created_at: w.createdAt || now,
         })),
       );
     }

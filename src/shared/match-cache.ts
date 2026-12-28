@@ -49,6 +49,13 @@ export type MatchCacheContractor = {
 };
 
 /**
+ * Raise it when the instructions the AI matches expenses with change what it answers:
+ * entries written under the old ones are then asked again, instead of the old
+ * prompt's mistakes being replayed for half a year.
+ */
+const ANSWERS_VERSION = 2;
+
+/**
  * Identity of one contractor as far as matching reads it: name, alternative
  * names, roles (`typy`) and NIP. An entry naming this contractor is served only
  * while it is unchanged — renamed, given another alternative name or NIP, or
@@ -65,6 +72,7 @@ export type MatchCacheContractor = {
  */
 export function contractorFingerprint(c: MatchCacheContractor): string {
   const canonical = [
+    ANSWERS_VERSION,
     c.nazwa ?? '',
     [...(c.alternativeNames ?? [])].sort(),
     [...(c.typy ?? [])].sort(),

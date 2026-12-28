@@ -114,7 +114,8 @@ type CandidateContractor = {
 
 /** One rendered contractor line, shared by the candidate lists and the pool. */
 function renderContractorLine(c: CandidateContractor, prefix: string): string {
-  let line = `  ${prefix}ID:${c.id} "${c.nazwa}"`;
+  let line = `  ${prefix}ID:${c.id} "${c.nazwa.trim()}"`;
+  if (c.kontoKontrahenta.trim()) line += ` [KONTO: ${c.kontoKontrahenta.trim()}]`;
   if (c.nip) line += ` [NIP: ${c.nip}]`;
   if (c.alternativeNames && c.alternativeNames.length > 0) {
     line += ` [ALT: ${c.alternativeNames.join(', ')}]`;
@@ -123,26 +124,28 @@ function renderContractorLine(c: CandidateContractor, prefix: string): string {
 }
 
 /**
- * Render the whole contractor book as one block, sent once per request and
- * marked for prompt caching.
- *
- * Transactions whose name was mangled by the bank's 35-char line wrapping ("GON
- * TAREK") get no pre-filtered candidates, so they need the full book to have any
- * chance of matching. Inlining it under each such transaction used to repeat
- * ~14k tokens per transaction; here it appears once and, because the bytes are
- * identical across every batch and every file, it is served from the prompt
- * cache at a tenth of the input price on repeats. Sorted by id so the bytes stay
- * stable — any reordering would silently invalidate that cache.
+ * Suppliers are found by name. Every other entry (salaries, the board's costs, tax
+ * offices, loans, bank fees) is chosen by what a transfer is for, not by whose name
+ * it carries, so no name search would ever offer it.
+ */
+const isSupplier = (c: CandidateContractor): boolean => c.kontoKontrahenta.trim().startsWith('201-');
+
+/**
+ * Render the whole contractor book as one block, sent once per request and marked
+ * for prompt caching: the bytes are identical across every batch and every file, so
+ * repeats are served from the cache at a tenth of the input price. Sorted by id so
+ * they stay stable — any reordering would silently invalidate that cache.
  */
 function renderContractorPool(pool: CandidateContractor[]): string {
   const sorted = [...pool].sort((a, b) => a.id - b.id);
+  const lines = (entries: CandidateContractor[]) => entries.map(c => renderContractorLine(c, '')).join('\n');
   return (
-    `📚 PEŁNA LISTA KONTRAHENTÓW z bazy użytkownika (${sorted.length} pozycji).\n` +
-    `Dotyczy wyłącznie transakcji oznaczonych "KANDYDACI: PEŁNA LISTA" — dla nich wybierz ID z tej listy albo null.\n` +
-    `Dla pozostałych transakcji obowiązuje wyłącznie ich własna lista kandydatów.\n\n` +
-    sorted.map(c => renderContractorLine(c, '')).join('\n')
+    `KONTA WSPÓLNE — wybierane według tego, ZA CO jest płatność:\n${lines(sorted.filter(c => !isSupplier(c)))}\n\n` +
+    `DOSTAWCY, URZĘDY I OSOBY — wybierani według tego, KOMU się płaci:\n${lines(sorted.filter(isSupplier))}`
   );
 }
+
+type ContractorAnswer = { contractor: any | null; confidence: number; matchedIn: 'desc-opt' | 'desc-base' | 'none'; matchedText?: string; reasoning?: string };
 
 export class AIExtractor {
   private anthropic?: Anthropic;
@@ -336,23 +339,20 @@ export class AIExtractor {
 
   /**
    * Match contractors for expense transactions using AI
-   */
-  /**
-   * @param candidatesPerTransaction Pre-filtered candidates per transaction. An
-   *   empty list means "pre-filtering found nothing" — such a transaction draws
-   *   from `sharedPool` when one is supplied, and is forced to null otherwise.
-   * @param sharedPool The full contractor book, rendered once per request and
-   *   prompt-cached. Pass it only when at least one transaction needs it.
+   *
+   * @param candidatesPerTransaction Names that resemble the transfer's text, a hint
+   *   for the model; it may answer with any entry of the pool.
+   * @param pool The whole contractor book, rendered once per request.
    */
   async matchContractorsBatch(
     transactions: AITransaction[],
     candidatesPerTransaction: CandidateContractor[][],
-    sharedPool?: CandidateContractor[]
-  ): Promise<Array<{ contractor: any | null; confidence: number; matchedIn: 'desc-opt' | 'desc-base' | 'none'; matchedText?: string; reasoning?: string }>> {
+    pool: CandidateContractor[] = []
+  ): Promise<ContractorAnswer[]> {
     if (this.config.aiProvider === 'anthropic') {
-      return this.matchContractorsWithClaude(transactions, candidatesPerTransaction, sharedPool);
+      return this.matchContractorsWithClaude(transactions, candidatesPerTransaction, pool);
     } else if (this.config.aiProvider === 'openai') {
-      return this.matchContractorsWithOpenAI(transactions, candidatesPerTransaction, sharedPool);
+      return this.matchContractorsWithOpenAI(transactions, candidatesPerTransaction, pool);
     } else {
       throw new Error('No AI provider configured');
     }
@@ -848,8 +848,8 @@ Example 3 (lettered apartment — the letter must survive):
   private async matchContractorsWithClaude(
     transactions: AITransaction[],
     candidatesPerTransaction: CandidateContractor[][],
-    sharedPool?: CandidateContractor[]
-  ): Promise<Array<{ contractor: any | null; confidence: number; matchedIn: 'desc-opt' | 'desc-base' | 'none'; matchedText?: string; reasoning?: string }>> {
+    pool: CandidateContractor[] = []
+  ): Promise<ContractorAnswer[]> {
     if (!this.anthropic) {
       throw new Error('Anthropic client not initialized');
     }
@@ -857,25 +857,15 @@ Example 3 (lettered apartment — the letter must survive):
     const systemPrompt = this.getContractorMatchingSystemPrompt();
     const userPrompt = this.getContractorMatchingUserPrompt(
       transactions,
-      candidatesPerTransaction,
-      !!sharedPool?.length
+      candidatesPerTransaction
     );
 
-    // Both stable blocks get their own cache breakpoint: the instructions are
-    // identical on every call, and the pool is identical on every call that
-    // needs it. Keeping them separate lets a request without a pool still read
-    // the instructions entry. Volatile per-transaction text stays in `messages`,
-    // after both breakpoints, so it never invalidates them.
-    const systemBlocks: Array<Record<string, unknown>> = [
-      { type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } },
-    ];
-    if (sharedPool?.length) {
-      systemBlocks.push({
-        type: 'text',
-        text: renderContractorPool(sharedPool),
-        cache_control: { type: 'ephemeral' },
-      });
-    }
+    // The instructions and the contractor book are identical on every call, so each
+    // gets its own cache breakpoint. Volatile per-transaction text stays in
+    // `messages`, after both, so it never invalidates them.
+    const systemBlocks: Array<Record<string, unknown>> = [systemPrompt, renderContractorPool(pool)].map(
+      (text) => ({ type: 'text', text, cache_control: { type: 'ephemeral' } }),
+    );
 
     return this.retryWithBackoff(async () => {
       try {
@@ -898,7 +888,7 @@ Example 3 (lettered apartment — the letter must survive):
         logCacheUsage('match', message.usage);
 
         const response = this.parseJsonResponse(text);
-        return this.processContractorMatchingResponse(response, candidatesPerTransaction, sharedPool);
+        return this.processContractorMatchingResponse(response, candidatesPerTransaction, pool);
       } catch (error) {
         logger.error('Claude API error (contractor matching):', error);
         
@@ -942,21 +932,18 @@ Example 3 (lettered apartment — the letter must survive):
   private async matchContractorsWithOpenAI(
     transactions: AITransaction[],
     candidatesPerTransaction: CandidateContractor[][],
-    sharedPool?: CandidateContractor[]
-  ): Promise<Array<{ contractor: any | null; confidence: number; matchedIn: 'desc-opt' | 'desc-base' | 'none'; matchedText?: string; reasoning?: string }>> {
+    pool: CandidateContractor[] = []
+  ): Promise<ContractorAnswer[]> {
     if (!this.openai) {
       throw new Error('OpenAI client not initialized');
     }
 
     // No prompt caching here — OpenAI has no cache_control equivalent — but the
     // pool still goes in once instead of once per transaction.
-    const systemPrompt = sharedPool?.length
-      ? `${this.getContractorMatchingSystemPrompt()}\n\n${renderContractorPool(sharedPool)}`
-      : this.getContractorMatchingSystemPrompt();
+    const systemPrompt = `${this.getContractorMatchingSystemPrompt()}\n\n${renderContractorPool(pool)}`;
     const userPrompt = this.getContractorMatchingUserPrompt(
       transactions,
-      candidatesPerTransaction,
-      !!sharedPool?.length
+      candidatesPerTransaction
     );
 
     return this.retryWithBackoff(async () => {
@@ -978,7 +965,7 @@ Example 3 (lettered apartment — the letter must survive):
         }
 
         const response = this.parseJsonResponse(content);
-        return this.processContractorMatchingResponse(response, candidatesPerTransaction, sharedPool);
+        return this.processContractorMatchingResponse(response, candidatesPerTransaction, pool);
       } catch (error) {
         logger.error('OpenAI API error (contractor matching):', error);
         
@@ -1020,62 +1007,44 @@ Example 3 (lettered apartment — the letter must survive):
    * Get system prompt for contractor matching
    */
   private getContractorMatchingSystemPrompt(): string {
-    return `Dopasuj transakcje bankowe do kontrahentów z BAZY UŻYTKOWNIKA.
+    return `Jesteś księgową wspólnot mieszkaniowych. Dla każdego WYDATKU z wyciągu bankowego wskaż wpis z bazy kontrahentów, na którego KONTO trzeba go zaksięgować. Człowiek zatwierdza każdą odpowiedź: trafna oszczędza mu szukania, błędna kosztuje więcej niż brak odpowiedzi.
 
-🔒 KRYTYCZNE: Lista kandydatów dla każdej transakcji to PRE-FILTROWANE kontrahenty z bazy użytkownika.
-- MOŻESZ TYLKO wybrać ID z dostarczonych kandydatów lub zwrócić null
-- NIE WOLNO Ci wymyślać/sugerować innych kontrahentów
-- Jeśli żaden kandydat nie pasuje → zwróć null
-- ℹ️ Lista kandydatów zawiera: exact matches + podobne nazwy (fuzzy match) - może zawierać typo/literówki
+DESC-BASE to tytuł przelewu (za co), DESC-OPT to odbiorca (komu). Banki sklejają i ucinają pola, gubią spacje, ogonki i końcówki nazw: "URZĄDDZIELNICY", "KA NCELARIA", "UZĄD".
 
-ZASADY DOPASOWANIA:
-1. Analizuj DESC-BASE i DESC-OPT (DESC-OPT priorytet)
-2. PRIORYTET DOPASOWANIA (od najwyższego):
-   a) NIP - jeśli NIP kontrahenta jest zawarty W CAŁOŚCI w opisie = 100% confidence
-   b) Nazwa główna ORAZ nazwy alternatywne - traktuj RÓWNORZĘDNIE, TEN SAM confidence
-   c) Podobne nazwy (typo/literówki) - jeśli nazwa jest bardzo podobna do opisu (np. "Guntarek" vs "Gontarek")
-3. Dopasowanie NIP: NIP musi być W CAŁOŚCI zawarty w opisie (ignoruj spacje i myślniki)
-   - Przykład: opis "Zapłata NIP:1234567890" + NIP "1234567890" = DOPASOWANE ✓ (confidence: 100)
-   - Przykład: opis "Zapłata NIP 123-456-78-90" + NIP "1234567890" = DOPASOWANE ✓ (confidence: 100)
-   - Przykład: opis "Zapłata NIP:123456789" + NIP "1234567890" = NIE dopasowane ✗
-4. Dopasowanie nazwa: nazwa główna LUB którakolwiek alternatywna nazwa musi być W CAŁOŚCI zawarta w opisie
-   - WAŻNE: Nazwa główna i alternatywna mają IDENTYCZNY confidence - nie preferuj jednej nad drugą!
-   - Przykład: opis "Zapłata dla MPWIK" + nazwa główna "Miejskie Przedsiębiorstwo Wodociągów i Kanalizacji" = NIE dopasowane ✗
-   - Przykład: opis "Zapłata dla MPWIK" + alternatywna nazwa "MPWIK" = DOPASOWANE ✓ (confidence: 95)
-   - Przykład: opis "Zapłata dla MPWI" + alternatywna nazwa "MPWIK" = NIE dopasowane ✗
-5. Dopasowanie fuzzy (podobne nazwy):
-   - Jeśli nazwa kontrahenta jest BARDZO PODOBNA do nazwy w opisie (1-2 litery różnicy), uznaj za dopasowanie
-   - Przykład: opis "Jolanta Gontarek" + nazwa "Jolanta Guntarek" = DOPASOWANE (typo: o→u) ✓ (confidence: 90-95)
-   - Przykład: opis "MPWIK Warszawa" + nazwa "MPWICK Warszawa" = DOPASOWANE (typo: I→IC) ✓ (confidence: 90-95)
-6. Wielkość liter ignoruj
-7. Confidence (0-100):
-   - 100: Pełny NIP w opisie
-   - 95-99: Pełna nazwa główna LUB pełna alt. nazwa w opisie (TEN SAM poziom!)
-   - 90-94: Bardzo podobna nazwa (fuzzy match z 1-2 literami różnicy)
-   - 70-89: Częściowa nazwa/akronim
-   - 50-69: Prawdopodobne
-   - <50: Zwróć null
+WYBÓR WPISU — zastosuj pierwszy krok, który pasuje:
+1. NIP albo konto wpisu stoi w tekście (konto bez myślnika: "20100026" = 201-00026). To rozstrzyga, także wbrew nazwie.
+2. Odbiorcą jest OSOBA PRYWATNA. O koncie decyduje TYTUŁ, nie nazwisko. Większości osób nie ma w bazie i to jest normalne: brak wpisu z nazwiskiem NIE jest powodem null.
+   - wynagrodzenie, pobory, wypłata, prace zlecone lub porządkowe → rozrachunki bezosobowe (umowy zlecenia); rozrachunki osobowe tylko wtedy, gdy tekst mówi o umowie o pracę lub etacie
+   - koszty zarządu, dieta lub ryczałt członka zarządu → "Rozrachunki - Koszty Zarządu"
+   - zwrot za zakupy, klucze, badania, premia, ekwiwalent i inne wypłaty dla osoby → "Indywidualne konto"
+   Wpis z nazwiskiem wybierz tylko wtedy, gdy zgadza się i imię, i nazwisko (w dowolnej kolejności). Samo nazwisko, samo imię albo ten sam adres to INNA osoba.
+3. Odbiorcą jest URZĄD, ZUS, sąd, komornik lub bank:
+   - urząd miasta lub dzielnicy → wpis tego URZĘDU na koncie 201-, także za dzierżawę i podatek; nie konto kosztowe 4xx. Gdy urząd ma kilka wpisów, weź ten, którego nazwa wymienia cel (odpady), a bez takiego wpisu ten, który najdokładniej nazywa odbiorcę (dzielnica przed miastem; bez nazwy dzielnicy → miasto)
+   - składki ZUS, także egzekwowane przez dyrektora oddziału ZUS → wpis ZUS
+   - rata lub kapitał kredytu → "Kredyt Bankowy" na koncie 138-, także gdy brak odbiorcy albo jest nim sama wspólnota; nie "Rachunek Kredytowy" i nie konto 85x; odsetki od kredytu → wpis odsetek od kredytu
+   - opłaty i prowizje pobrane przez bank → prowizja bankowa. Dotyczy to też niewielkiej kwoty bez odbiorcy, gdy tytuł to sama nazwa lub skrót operacji bankowej ("Przelew wychodzący krajowy")
+   - lokata overnight → wpis lokaty overnight; inna lokata → null
+4. Odbiorcą jest WSPÓLNOTA MIESZKANIOWA. Tytuł mówi "przelew własny", "przelew", "przelew środków", zasilenie → "Środki pieniężne w drodze" (to jej własny drugi rachunek). Tytuł mówi o zwrocie, mylnej wpłacie, nocie lub fakturze → "Rozrachunki ze wspólnotami".
+5. Odbiorcą jest FIRMA. Dopasuj po nazwie lub nazwie alternatywnej (ALT znaczy tyle samo co nazwa):
+   - różnice w formie prawnej, kolejności słów, spacjach, myślnikach, literówki i ucięty koniec nie przeszkadzają
+   - wspólne muszą być słowa, które firmę WYRÓŻNIAJĄ (nazwisko, nazwa własna). Sama branża ("usługi hydrauliczne", "dezynfekcja"), miasto lub słowo "wspólnota" nie wystarcza
+   - nazwa firmy wymieniona w tytule jako temat rozliczenia nie jest odbiorcą
 
-📝 REASONING:
-- Maksymalnie 150 znaków
-- Zwięzłe, bez powtarzania opisu transakcji
-- Załóż że czytający widzi już opis transakcji i kandydatów
+KIEDY null:
+- żaden wpis nie pasuje według kroków 1-5; nie wybieraj wpisu "najbliższego"
+- dwa wpisy pasują tak samo i nic ich nie rozróżnia
+- musiałabyś wskazać "Kwoty do wyjaśnienia": to decyzja człowieka
+Konta kosztowe (4xx) wybieraj tylko dla prowizji bankowych i drobnych kosztów bez dostawcy; faktura idzie na konto dostawcy.
 
-JSON format:
-{
-  "results": [
-    {
-      "index": 0,
-      "contractorId": 123 lub null,
-      "confidence": 85,
-      "matchedIn": "desc-opt" | "desc-base" | "none",
-      "reasoning": "Krótkie wyjaśnienie"
-    }
-  ]
-}
+CONFIDENCE: 95-100 NIP, konto lub pełna nazwa; 80-94 pewna mimo zniekształceń albo cel jednoznaczny; 60-79 prawdopodobna; poniżej 60 zwróć null.
 
-Pole "index" jest WYMAGANE w każdym wyniku: to numer N z nagłówka "=== Transakcja N ===".
-Dokładnie jeden wynik na transakcję. Wynik bez "index" (albo z powtórzonym) jest odrzucany.`;
+Wybierz ID z listy kontrahentów poniżej. PODOBNE NAZWY przy transakcji to tylko podpowiedź automatu, który szuka podobnych słów; często żadna nie jest właściwa.
+
+"reasoning": po polsku, do 150 znaków, co rozstrzygnęło; bez numerów ID.
+
+Odpowiedz samym JSON:
+{"results":[{"index":0,"contractorId":123,"confidence":85,"matchedIn":"desc-opt","reasoning":"..."}]}
+"index" to N z nagłówka "=== Transakcja N ===", dokładnie jeden wynik na transakcję. "contractorId" to liczba albo null. "matchedIn": "desc-opt", "desc-base" albo "none".`;
   }
 
   /**
@@ -1083,8 +1052,7 @@ Dokładnie jeden wynik na transakcję. Wynik bez "index" (albo z powtórzonym) j
    */
   private getContractorMatchingUserPrompt(
     transactions: AITransaction[],
-    candidatesPerTransaction: CandidateContractor[][],
-    hasSharedPool: boolean
+    candidatesPerTransaction: CandidateContractor[][]
   ): string {
     let prompt = '';
 
@@ -1094,31 +1062,14 @@ Dokładnie jeden wynik na transakcję. Wynik bez "index" (albo z powtórzonym) j
       prompt += `\n=== Transakcja ${idx} ===\n`;
       prompt += `DESC-BASE: "${t.descBase}"\n`;
       prompt += `DESC-OPT: "${t.descOpt || '(brak)'}"\n`;
-
-      if (candidates.length > 0) {
-        prompt += `\n🏦 DOSTĘPNI KONTRAHENCI (z bazy użytkownika - pre-filtrowane top ${candidates.length}):\n`;
-        candidates.forEach((c, i) => {
-          prompt += `${renderContractorLine(c, `${i + 1}. `)}\n`;
-        });
-        prompt += `\n⚠️ Wybierz TYLKO z powyższej listy (ID) lub null jeśli żaden nie pasuje\n`;
-      } else if (hasSharedPool) {
-        // Pre-filtering surfaced nothing (typically a name mangled by line
-        // wrapping), so this transaction draws from the shared pool that was
-        // sent once at the top of the request instead of being inlined here.
-        prompt += `\n🏦 KANDYDACI: PEŁNA LISTA — wstępne filtrowanie nie znalazło kandydatów.\n`;
-        prompt += `⚠️ Wybierz ID z PEŁNEJ LISTY KONTRAHENTÓW (podanej w instrukcji) lub null\n`;
-      } else {
-        prompt += `\n❌ Brak kandydatów dla tej transakcji - zwróć contractorId: null\n`;
-      }
+      prompt += `KWOTA: ${Math.abs(t.value).toFixed(2)}\n`;
+      prompt += candidates.length > 0
+        ? `PODOBNE NAZWY:\n${candidates.map(c => renderContractorLine(c, '')).join('\n')}\n`
+        : 'PODOBNE NAZWY: brak\n';
     });
 
-    prompt += '\n\n📋 PODSUMOWANIE:';
-    prompt += '\n- Zwróć JSON z "results" zawierającym dokładnie ' + transactions.length + ' elementów';
-    prompt += '\n- Każdy element MUSI mieć pole "index" = numer N transakcji ("=== Transakcja N ===", od 0 do ' + (transactions.length - 1) + ')';
-    prompt += '\n- Dla każdej transakcji: wybierz ID z listy kandydatów LUB null (jeśli żaden nie pasuje)';
-    prompt += '\n- NIE wymyślaj nowych kontrahentów - tylko ID z listy!';
-    prompt += '\n- W "reasoning" wyjaśnij ZWIĘŹLE dlaczego wybrałeś tego kontrahenta lub dlaczego null';
-    
+    prompt += `\nZwróć JSON z "results": dokładnie ${transactions.length} elementów, "index" od 0 do ${transactions.length - 1}.`;
+
     return prompt;
   }
 
@@ -1131,8 +1082,8 @@ Dokładnie jeden wynik na transakcję. Wynik bez "index" (albo z powtórzonym) j
   private processContractorMatchingResponse(
     response: any,
     candidatesPerTransaction: CandidateContractor[][],
-    sharedPool?: CandidateContractor[]
-  ): Array<{ contractor: any | null; confidence: number; matchedIn: 'desc-opt' | 'desc-base' | 'none'; matchedText?: string; reasoning?: string }> {
+    pool: CandidateContractor[] = []
+  ): ContractorAnswer[] {
     const placed = placeByIndex(response?.results, candidatesPerTransaction.length, 'match');
     return placed.map((result: any, idx: number) => {
       const confidence = result ? score(result.confidence) : null;
@@ -1156,21 +1107,10 @@ Dokładnie jeden wynik na transakcję. Wynik bez "index" (albo z powtórzonym) j
         };
       }
 
-      // A transaction with pre-filtered candidates must pick from them; one
-      // without them was told to pick from the shared pool, so resolve there.
-      const candidates = candidatesPerTransaction[idx] || [];
-      const allowed = candidates.length > 0 ? candidates : (sharedPool ?? []);
-      const contractor = allowed.find(c => c.id === result.contractorId);
+      const contractor = pool.find(c => c.id === result.contractorId);
 
       if (!contractor) {
         logger.warn(`[AI-EXTRACTOR] AI returned contractorId ${result.contractorId} for transaction ${idx}, but it's NOT in candidate list! Returning null.`);
-        logger.warn(
-          `[AI-EXTRACTOR] Allowed IDs: ${
-            candidates.length > 0
-              ? candidates.map(c => c.id).join(', ')
-              : `(pełna lista, ${allowed.length} pozycji)`
-          }`,
-        );
         return {
           contractor: null,
           confidence: 0,

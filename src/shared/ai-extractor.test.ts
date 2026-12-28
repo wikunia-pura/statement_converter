@@ -134,7 +134,7 @@ describe('AIExtractor.matchContractorsBatch — placement by index', () => {
   const ENERGIA = { id: 11, nazwa: 'Energia Testowa Sp. z o.o.', kontoKontrahenta: '201-11' };
   const WODA = { id: 12, nazwa: 'Wodociagi Testowe', kontoKontrahenta: '201-12' };
 
-  it('answers in any order reach their own transaction; an id outside the candidates is refused', async () => {
+  it('answers in any order reach their own transaction; an id outside the contractor book is refused', async () => {
     reply({
       results: [
         { index: 1, contractorId: WODA.id, confidence: 95, matchedIn: 'desc-base' },
@@ -146,7 +146,7 @@ describe('AIExtractor.matchContractorsBatch — placement by index', () => {
       [ENERGIA],
       [WODA],
       [ENERGIA],
-    ]);
+    ], [ENERGIA, WODA]);
     expect(out.map((r) => r.contractor?.id ?? null)).toEqual([ENERGIA.id, WODA.id, null]);
     expect(out[2].confidence).toBe(0);
   });
@@ -162,7 +162,18 @@ describe('AIExtractor.matchContractorsBatch — placement by index', () => {
       [ENERGIA, WODA],
       [WODA],
       [ENERGIA],
-    ]);
+    ], [ENERGIA, WODA]);
     expect(out.map((r) => r.contractor)).toEqual([null, null, null]);
+  });
+
+  it('offers the whole book with accounts, so an entry no name points to can be the answer', async () => {
+    const PAY = { id: 13, nazwa: 'Rozrachunki bezosobowe', kontoKontrahenta: '231-2' };
+    reply({ results: [{ index: 0, contractorId: PAY.id, confidence: 85, matchedIn: 'desc-base' }] });
+    const [first] = await new AIExtractor(CONFIG).matchContractorsBatch([TXS[0]], [[ENERGIA]], [ENERGIA, PAY]);
+    expect(first.contractor?.id).toBe(PAY.id);
+    const book: string = create.mock.calls[0][0].system[1].text;
+    const [byPurpose, byName] = book.split('DOSTAWCY');
+    expect(byPurpose).toContain('[KONTO: 231-2]');
+    expect(byName).toContain('[KONTO: 201-11]');
   });
 });

@@ -185,8 +185,8 @@ export const APP_ERRORS = {
     en: 'The destination folder does not exist',
   },
   outputFolderNotSet: {
-    pl: 'Folder wyjściowy nie jest ustawiony (Ustawienia → Folder wyjściowy).',
-    en: 'The output folder is not set (Settings → Output folder).',
+    pl: 'Nie wybrano folderu, do którego trafiają pliki z konwersji. Wskaż go w Ustawienia → Foldery → „Folder wyjściowy” i spróbuj jeszcze raz.',
+    en: 'The folder for converted files is not set. Pick it in Settings → Folders → “Output folder” and try again.',
   },
   xlsxInvalid: {
     pl: 'Nie udało się otworzyć pliku — to nie jest prawidłowy skoroszyt Excela (.xlsx).',
@@ -205,6 +205,14 @@ export const APP_ERRORS = {
   statementCloudCopyFailed: {
     pl: 'Wyciągu „{file}” nie ma na tym komputerze, a jego kopii z chmury nie udało się pobrać. Sprawdź internet i spróbuj ponownie.',
     en: 'The statement “{file}” is not on this computer, and its cloud copy could not be downloaded. Check the internet connection and try again.',
+  },
+  conversionBankGone: {
+    pl: 'Banku wybranego dla tego pliku nie ma już na liście — ktoś go usunął. Sprawdź listę w Bankach, a potem wybierz bank przy pliku jeszcze raz.',
+    en: 'The bank picked for this file is no longer on the list — somebody deleted it. Check the list in Banks, then pick the bank for the file again.',
+  },
+  conversionBothFailed: {
+    pl: 'Nie udało się przeczytać wyciągu — ani z pomocą AI, ani bez niej. Sprawdź, czy to plik do importu pobrany z tego banku (np. XML albo MT940, nie PDF). Szczegóły: {reason}',
+    en: 'The statement could not be read, with AI or without it. Check that it is an import file downloaded from this bank (e.g. XML or MT940, not a PDF). Details: {reason}',
   },
   converterNotFound: {
     pl: "Konwerter '{converter}' nie został znaleziony. Bank: '{bank}'. Dostępne konwertery: {available}",
@@ -627,6 +635,10 @@ export const APP_ERRORS = {
   asystentBrakTabel: {
     pl: 'Pan Funky (asystent AI) nie ma jeszcze swoich tabel w bazie — trzeba uruchomić w Supabase plik supabase/asystent.sql (i ponownie restore-transakcja.sql).',
     en: 'Pan Funky (the AI assistant) has no tables in the database yet — run supabase/asystent.sql in Supabase (and restore-transakcja.sql again).',
+  },
+  asystentBrakPoprawione: {
+    pl: 'Baza nie ma jeszcze miejsca na oznaczenie „Poprawione” — trzeba uruchomić w Supabase plik supabase/asystent-poprawione.sql.',
+    en: 'The database cannot store the "Fixed" mark yet — run supabase/asystent-poprawione.sql in Supabase.',
   },
   asystentRozmowaNieznana: {
     pl: 'Tej rozmowy nie ma albo nie należy do Ciebie.',

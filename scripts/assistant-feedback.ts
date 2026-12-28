@@ -8,12 +8,16 @@
  *   npm run assistant:feedback -- --days 7
  *   npm run assistant:feedback -- --all         # every rated or "don't know" answer, any age
  *   npm run assistant:feedback -- --conversation 42   # one whole conversation, in order
+ *   npm run assistant:feedback -- --with-fixed  # also those marked "Poprawione" in Administracja
  *   npm run assistant:feedback -- --json        # machine-readable
  *
  * READ-ONLY, against the office's production database, with the access token the
  * desktop app keeps for the signed-in person (never printed, never refreshed:
  * refreshing would rotate the session and sign the app out). When the token has
  * expired, open the app once — it renews the session — and run this again.
+ *
+ * Once an answer is dealt with, mark it "Poprawione" in Ustawienia → Administracja →
+ * "Pan Funky" (this script cannot: it only reads) — the next run then leaves it out.
  *
  * The output holds real office conversations: read it, do not paste it into
  * commits, tickets or the repo. The regression questions it leads to
@@ -89,6 +93,17 @@ const flaga = (nazwa: string) => process.argv.includes(`--${nazwa}`);
 
 const KOLUMNY = 'id,rozmowa_id,rola,tresc,sprawdzenia,nie_wiem,ocena,ocena_komentarz,model,koszt_usd,created_at';
 
+/** Whether supabase/asystent-poprawione.sql has been run there; without it nothing can be marked as fixed. */
+async function maPoprawione(jwt: string): Promise<boolean> {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/asystent_wiadomosci?select=poprawione_at&limit=1`, {
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${jwt}` },
+  });
+  if (res.ok) return true;
+  const tresc = await res.text();
+  if (/does not exist/i.test(tresc)) return false;
+  throw new Error(`asystent_wiadomosci: HTTP ${res.status} ${tresc.slice(0, 200)}`);
+}
+
 async function main(): Promise<void> {
   const jwt = token();
   const rozmowa = argument('conversation');
@@ -98,9 +113,10 @@ async function main(): Promise<void> {
   } else {
     const dni = flaga('all') ? null : Number(argument('days') ?? 30);
     const od = dni === null ? '' : `&created_at=gte.${new Date(Date.now() - dni * 86_400_000).toISOString()}`;
+    const bezPoprawionych = !flaga('with-fixed') && (await maPoprawione(jwt)) ? '&poprawione_at=is.null' : '';
     doPoprawy = await pobierz<Wiadomosc>(
       'asystent_wiadomosci',
-      `select=${KOLUMNY}&rola=eq.assistant&or=(ocena.eq.-1,nie_wiem.eq.true)${od}&order=created_at.desc`,
+      `select=${KOLUMNY}&rola=eq.assistant&or=(ocena.eq.-1,nie_wiem.eq.true)${od}${bezPoprawionych}&order=created_at.desc`,
       jwt,
     );
   }

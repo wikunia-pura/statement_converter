@@ -9,6 +9,7 @@ export const CZAT: PomocModul = {
     {
       id: 'rozmowa',
       tytul: 'Jak napisać na Czacie: do osoby, do grupy, do wszystkich',
+      pytania: ['Jak napisać do koleżanki z biura?', 'Jak wysłać wiadomość do wszystkich?', 'Jak założyć grupę na czacie?', 'Kto widzi moje wiadomości?'],
       tresc: `
 **Czat** otwierasz pozycją „Czat” w menu bocznym, zaraz pod Panem Funky. W prawym dolnym rogu pojawia się małe okno z listą rozmów; zamyka je krzyżyk, Esc albo ponowne kliknięcie „Czat”. Przycisk „Powiększ okno” obok krzyżyka robi okno dużym; aplikacja to pamięta, a „Pomniejsz okno” wraca do małego. Na Czacie odpowiadają ludzie, a Pan Funky tych rozmów nie czyta. Oba okna dzielą to samo miejsce, więc otwarcie jednego chowa drugie.
 
@@ -19,6 +20,7 @@ export const CZAT: PomocModul = {
     {
       id: 'pisanie',
       tytul: 'Pisanie, oznaczanie @, emotki i usuwanie wiadomości na Czacie',
+      pytania: ['Jak wysłać koledze zdjęcie albo plik?', 'Jak kogoś oznaczyć w wiadomości?', 'Jak usunąć wysłaną wiadomość?', 'Jak wstawić emotkę?'],
       tresc: `
 - **Pisanie**: Enter wysyła, Shift+Enter robi nową linię. Jedna wiadomość ma najwyżej 2000 znaków. Niewysłany tekst i wybrane pliki czekają w swojej rozmowie do zamknięcia aplikacji.
 - **Oznaczanie osoby**: wpisz @ i pierwsze litery imienia, wybierz z listy (strzałki i Enter albo kliknięcie). Lista podpowiada tylko osoby, które widzą tę rozmowę. Oznaczona osoba dostaje powiadomienie „Oznaczono Cię na Czacie”; kliknięcie otwiera tę rozmowę. Kto zdążył już przeczytać wiadomość, powiadomienia nie dostaje. Nie ma oznaczenia wszystkich naraz.
@@ -31,6 +33,7 @@ export const CZAT: PomocModul = {
     {
       id: 'nowe-wiadomosci',
       tytul: 'Nieprzeczytane wiadomości na Czacie, powiadomienia i kopia zapasowa',
+      pytania: ['Co znaczy kropka przy Czacie?', 'Dlaczego nie dostałam powiadomienia o wiadomości?', 'Skąd wiem, że ktoś do mnie napisał?'],
       tresc: `
 - **Nowe wiadomości**: gdy masz nieprzeczytane, przy „Czat” w menu świeci kropka (odświeża się co ok. 20 sekund), a na liście rozmów nieprzeczytana rozmowa ma czerwoną kropkę obok godziny. W otwartej rozmowie nowe wiadomości pojawiają się po kilku sekundach.
 - **Powiadomienie systemowe** wysyła tylko oznaczenie @. Zwykła wiadomość, także prywatna, zapala samą kropkę — gdy coś jest pilne, oznacz osobę.

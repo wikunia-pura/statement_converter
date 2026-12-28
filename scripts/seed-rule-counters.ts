@@ -17,7 +17,7 @@
  * events the app sends (the database function `reguly_lokali_zdarzenia`), skips a
  * rule that already has a record for its current phrases and apartment (so a second
  * run changes nothing). It never marks a rule certain itself: the app does that
- * (`applyAutoCertainty`) when it next records the answers of the rule's address, for
+ * (`applyAutoCertainty`) at the next conversion the rule decides a payment of, for
  * every rule whose record shows enough months without an exception.
  *
  * The data comes through the access token the desktop app keeps for the signed-in
@@ -40,6 +40,7 @@ import { mappingPhrases, mappingTargets, ruleFingerprint, sanitizeApartmentMappi
 import { readFileWithEncoding, readStatementText } from '../src/shared/encoding';
 import { indexRules, plainRuleHit, statementMonthOf } from '../src/shared/rule-trust';
 import {
+  bookedToRuleApartment,
   parseAccountingIncomes,
   seedEvents,
   seedFromHits,
@@ -324,9 +325,11 @@ async function main(): Promise<void> {
           if (!regula) continue;
           licznik.platnosci += 1;
           const [wlasny] = parseAccountingIncomes(konwerter.exportToCsv([trn]));
-          const kandydat = wlasny
-            ? zaksiegowane.get(`${wlasny.date}|${wlasny.amount}`)?.find((c) => !c.wziety && toSamaPlatnosc(c.income.title, jakWPliku(wlasny.title)))
-            : undefined;
+          const pasujace = wlasny
+            ? (zaksiegowane.get(`${wlasny.date}|${wlasny.amount}`) ?? []).filter((c) => !c.wziety && toSamaPlatnosc(c.income.title, jakWPliku(wlasny.title)))
+            : [];
+          // Two bookings that look the same (equal amounts, one title): the one on the rule's own account is this payment's.
+          const kandydat = pasujace.find((c) => bookedToRuleApartment(c.income.account, regula)) ?? pasujace[0];
           if (!wlasny || !kandydat) { licznik.niezestawione += 1; continue; }
           kandydat.wziety = true;
           // The same payment seen in another statement file keeps one identity: date, amount, the title's beginning.
@@ -406,7 +409,7 @@ async function main(): Promise<void> {
   console.log(
     zapis
       ? `Zapisano liczniki dla reguł: ${zapisane}.`
-      : `Do zapisania po ${'`--zapisz`'}: ${doZapisu} reguł, z czego ${doPropozycji} spełnia już próg „pewna” (≥3 miesiące bez odstępstw) — aplikacja sama oznaczy je jako pewne przy najbliższej konwersji adresu; skrypt niczego nie oznacza.`,
+      : `Do zapisania po ${'`--zapisz`'}: ${doZapisu} reguł, z czego ${doPropozycji} spełnia już próg „pewna” (≥3 miesiące bez odstępstw) — aplikacja sama oznaczy je jako pewne przy najbliższej konwersji z wpłatą z tej reguły; skrypt niczego nie oznacza.`,
   );
 }
 

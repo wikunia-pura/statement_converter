@@ -291,7 +291,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
             if (e.target === e.currentTarget) dismissError();
           }}
         >
-          <div className="modal notification-dialog">
+          <div className="modal notification-dialog notification-dialog--error">
             <ModalHeader
               icon="alert-circle"
               tone="danger"
@@ -305,7 +305,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
             {/* OK stays the answer Enter gives; the restart sits apart on the left. */}
             <ModalFooter
               note={
-                <>
+                <div className="notification-dialog__side">
                   <RestartAppButton label={restartLabel} busyLabel={restartingLabel} />
                   {askAssistantLabel && askAssistantQuestion && (
                     <button
@@ -322,7 +322,7 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
                       {askAssistantLabel}
                     </button>
                   )}
-                </>
+                </div>
               }
               onCancel={dismissError}
               cancelLabel={okLabel}

@@ -17,7 +17,7 @@
  * the transfer's text, so taking something out of the middle would break the rule.
  */
 
-import { phraseNeedle } from './apartment-mapping';
+import { phraseNeedle, phraseOccursIn } from './apartment-mapping';
 
 /** Shorter than this, what is left after cutting is no longer a payer's name. */
 const MIN_LEFT = 5;
@@ -63,6 +63,25 @@ const INTERMEDIARIES: ReadonlyArray<readonly [name: string, pattern: RegExp]> = 
 export function paymentIntermediary(phrase: string): string | null {
   const needle = phraseNeedle(phrase).replace(/\s+/g, ' ');
   return INTERMEDIARIES.find(([, pattern]) => pattern.test(needle))?.[0] ?? null;
+}
+
+/**
+ * Payers who usually pay for many people at once: a district office for its flats, a
+ * bailiff for debtors, a parcel-locker company for its machines. Unlike an operator
+ * they are the payer, and in one community may pay for one apartment only — so a
+ * rule on them is questioned, not refused. "\S{1,3}" is a Polish letter some banks'
+ * files damage ("URZ¤D").
+ */
+const PAY_FOR_MANY: ReadonlyArray<readonly [name: string, pattern: RegExp]> = [
+  ['Urząd dzielnicy', /\burz\S{1,3}d dzielnicy\b/],
+  ['Komornik sądowy', /\bkomornik s\S{1,3}d/],
+  ['InPost', /\binpost\b/],
+];
+
+/** The payer of many the phrase names, or null when it names none. */
+export function paysForMany(phrase: string): string | null {
+  const needle = phraseNeedle(phrase).replace(/\s+/g, ' ');
+  return PAY_FOR_MANY.find(([, pattern]) => pattern.test(needle))?.[0] ?? null;
 }
 
 /**
@@ -112,4 +131,34 @@ export function namesNoPayer(phrase: string, communityName = ''): boolean {
   const words = (text: string) => phraseNeedle(text).split(/[^a-z]+/).filter((word) => word.length > 1);
   const known = new Set(words(communityName));
   return !words(phrase).some((word) => !NOT_A_PAYER.has(word) && !known.has(word));
+}
+
+/** The transfer a phrase is asked for (main/rulePhraseAi.ts). */
+export interface RulePhraseQuestion {
+  community: string;
+  apartment: string;
+  payer: string;
+  title: string;
+}
+
+/** 'off' = AI is switched off in Settings; 'unavailable' = no key, no network, no answer. */
+export type RulePhraseAnswer =
+  | { status: 'found'; phrase: string }
+  | { status: 'none' | 'off' | 'unavailable' };
+
+/**
+ * A phrase the model proposed, held to the fixed checks: it stands in the transfer,
+ * names a payer and not an operator, and holds nothing that changes with the month.
+ * Null when it fails any of them — then the user types the phrase.
+ */
+export function acceptProposedPhrase(proposed: string, { community, payer, title }: RulePhraseQuestion): string | null {
+  const phrase = cleanRulePhrase(proposed);
+  const usable =
+    phrase.length >= MIN_LEFT
+    && phraseOccursIn({ original: { counterparty: payer, description: title } }, [phrase])
+    && !paymentIntermediary(phrase)
+    && !hasDate(phrase)
+    && !namesMonth(phrase)
+    && !namesNoPayer(phrase, community);
+  return usable ? phrase : null;
 }

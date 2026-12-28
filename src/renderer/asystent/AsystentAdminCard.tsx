@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ASYSTENT_MODELE } from '../../shared/asystent/modele';
-import type { AsystentAdminStan, AsystentDoPoprawy } from '../../shared/asystent/typy';
+import { MAX_POPRAWIONYCH, type AsystentAdminStan, type AsystentDoPoprawy } from '../../shared/asystent/typy';
+import { formatDateTime } from '../../shared/format';
 import { FormField, FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
 import Loader from '../components/Loader';
+import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import { useNotify } from '../components/Notifications';
 import Select from '../components/Select';
 import TableScroll from '../components/TableScroll';
 import { ipcErrorMessage } from '../ipcError';
 import { translations, Language } from '../translations';
+import TrescMarkdown from './TrescMarkdown';
 
 /** How many "do poprawy" answers show before "Pokaż więcej". */
 const NA_STRONE = 10;
@@ -16,33 +20,106 @@ const NA_STRONE = 10;
 const usd = (v: number, locale: string) =>
   v.toLocaleString(locale, { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const DoPoprawy: React.FC<{ wpis: AsystentDoPoprawy; language: Language; locale: string }> = ({ wpis, language, locale }) => {
+/** Why the answer is on the list: rated 👎, "I don't know", or both. */
+const Powody: React.FC<{ wpis: AsystentDoPoprawy; language: Language }> = ({ wpis, language }) => (
+  <>
+    {wpis.ocena === -1 && <span className="asy-admin-fix__badge is-bad">👎</span>}
+    {wpis.nieWiem && <span className="asy-admin-fix__badge">{translations[language].asyAdminNieWiem}</span>}
+  </>
+);
+
+/** One row: the answer (opens it in full) and, beside it, the mark — "Poprawione", or "Przywróć" on a fixed one. */
+const DoPoprawy: React.FC<{
+  wpis: AsystentDoPoprawy;
+  language: Language;
+  locale: string;
+  busy: boolean;
+  onOpen: () => void;
+  onOznacz: () => void;
+}> = ({ wpis, language, locale, busy, onOpen, onOznacz }) => (
+  <li className="asy-admin-fix-row">
+    <button type="button" className="asy-admin-fix" onClick={onOpen} aria-haspopup="dialog">
+      <Powody wpis={wpis} language={language} />
+      <span className="asy-admin-fix__q">{wpis.pytanie || '—'}</span>
+      <span className="asy-admin-fix__meta">
+        {wpis.autorEmail} · {new Date(wpis.createdAt).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}
+      </span>
+      <Icon name="chevron-right" size={14} />
+    </button>
+    <button
+      type="button"
+      className="button button-small button-subtle"
+      onClick={onOznacz}
+      disabled={busy}
+      data-tip={wpis.poprawioneAt ? undefined : translations[language].asyAdminPoprawioneHint}
+    >
+      <Icon name={wpis.poprawioneAt ? 'undo' : 'check'} size={13} />{' '}
+      {wpis.poprawioneAt ? translations[language].asyAdminPrzywroc : translations[language].asyAdminPoprawione}
+    </button>
+  </li>
+);
+
+/** One answer to look at, in full: the question, what the person said was wrong, and the answer as the chat showed it. */
+const DoPoprawyModal: React.FC<{
+  wpis: AsystentDoPoprawy;
+  language: Language;
+  busy: boolean;
+  onClose: () => void;
+  onOznacz: () => void;
+}> = ({ wpis, language, busy, onClose, onOznacz }) => {
   const t = translations[language];
-  const [otwarty, setOtwarty] = useState(false);
-  return (
-    <li className={`asy-admin-fix${otwarty ? ' is-open' : ''}`}>
-      <button type="button" className="asy-admin-fix__head" onClick={() => setOtwarty((o) => !o)} aria-expanded={otwarty}>
-        <span className={`asy-admin-fix__badge${wpis.ocena === -1 ? ' is-bad' : ''}`}>
-          {wpis.ocena === -1 ? '👎' : t.asyAdminNieWiem}
-        </span>
-        <span className="asy-admin-fix__q">{wpis.pytanie || '—'}</span>
-        <span className="asy-admin-fix__meta">
-          {wpis.autorEmail} · {new Date(wpis.createdAt).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}
-        </span>
-        <Icon name={otwarty ? 'chevron-down' : 'chevron-right'} size={14} />
-      </button>
-      {otwarty && (
-        <div className="asy-admin-fix__body">
+  // On the body: the card's section is a size container, which would hold a fixed overlay inside it.
+  return createPortal(
+    <div
+      className="modal-overlay"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div className="modal modal--lg" onClick={(e) => e.stopPropagation()}>
+        <ModalDismiss onClose={onClose} ariaLabel={t.close} />
+        <ModalHeader
+          icon="bot"
+          title={t.asyAdminFixTytul}
+          subtitle={
+            <span className="asy-admin-fix-modal__meta">
+              <Powody wpis={wpis} language={language} />
+              {[wpis.autorEmail, formatDateTime(wpis.createdAt, language)].filter(Boolean).join(' · ')}
+            </span>
+          }
+        />
+        <div className="modal-body modal-body--sectioned">
+          <FormSection icon="message-square" title={t.asyAdminPytanie}>
+            <div className="asy-admin-fix-modal__text">{wpis.pytanie || '—'}</div>
+          </FormSection>
           {wpis.ocenaKomentarz && (
-            <p className="asy-admin-fix__comment">
-              <strong>{t.asyAdminKomentarz}:</strong> {wpis.ocenaKomentarz}
-            </p>
+            <FormSection icon="alert-circle" title={t.asyAdminKomentarz}>
+              <div className="asy-admin-fix-modal__text">{wpis.ocenaKomentarz}</div>
+            </FormSection>
           )}
-          <p className="asy-admin-fix__label">{t.asyAdminOdpowiedz}</p>
-          <pre className="asy-admin-fix__answer">{wpis.odpowiedz}</pre>
+          <FormSection icon="bot" title={t.asyAdminOdpowiedz}>
+            <TrescMarkdown tekst={wpis.odpowiedz || '—'} />
+          </FormSection>
         </div>
-      )}
-    </li>
+        <ModalFooter
+          onCancel={onClose}
+          cancelLabel={t.close}
+          onSubmit={onOznacz}
+          submitLabel={wpis.poprawioneAt ? t.asyAdminPrzywroc : t.asyAdminPoprawione}
+          submitIcon={wpis.poprawioneAt ? 'undo' : 'check'}
+          busy={busy}
+          note={
+            wpis.poprawioneAt
+              ? t.asyAdminPoprawioneKto
+                  .replace('{date}', formatDateTime(wpis.poprawioneAt, language))
+                  .replace('{who}', wpis.poprawioneBy || '—')
+              : undefined
+          }
+        />
+      </div>
+    </div>,
+    document.body,
   );
 };
 
@@ -61,6 +138,10 @@ const AsystentAdminCard: React.FC<{ language: Language }> = ({ language }) => {
   const [busy, setBusy] = useState(false);
   const [limit, setLimit] = useState('');
   const [ileWidac, setIleWidac] = useState(NA_STRONE);
+  /** The "do poprawy" answer opened in full. */
+  const [wybrany, setWybrany] = useState<AsystentDoPoprawy | null>(null);
+  /** The ones already marked as fixed, under the list. */
+  const [widacPoprawione, setWidacPoprawione] = useState(false);
 
   /** Reads the state again; false when it failed (the error is shown in the card). */
   const odswiez = useCallback(async (): Promise<boolean> => {
@@ -90,6 +171,22 @@ const AsystentAdminCard: React.FC<{ language: Language }> = ({ language }) => {
       // The write landed, but the card shows the old values until the state is read again — say so
       // instead of announcing a success next to stale numbers.
       if (await odswiez()) notify.success(t.asyAdminZapisano);
+      else notify.error(t.asyBlad);
+    } catch (err) {
+      notify.error(ipcErrorMessage(err, t.asyBlad));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** "Poprawione" on an open answer, "Przywróć" on a fixed one. */
+  const oznacz = async (wpis: AsystentDoPoprawy) => {
+    const poprawione = !wpis.poprawioneAt;
+    setBusy(true);
+    try {
+      await window.electronAPI.asystentPoprawione(wpis.wiadomoscId, poprawione);
+      setWybrany(null);
+      if (await odswiez()) notify.success(poprawione ? t.asyAdminOznaczono : t.asyAdminPrzywrocono);
       else notify.error(t.asyBlad);
     } catch (err) {
       notify.error(ipcErrorMessage(err, t.asyBlad));
@@ -221,7 +318,15 @@ const AsystentAdminCard: React.FC<{ language: Language }> = ({ language }) => {
               <>
                 <ul>
                   {stan.doPoprawy.slice(0, ileWidac).map((w) => (
-                    <DoPoprawy key={w.wiadomoscId} wpis={w} language={language} locale={locale} />
+                    <DoPoprawy
+                      key={w.wiadomoscId}
+                      wpis={w}
+                      language={language}
+                      locale={locale}
+                      busy={busy}
+                      onOpen={() => setWybrany(w)}
+                      onOznacz={() => void oznacz(w)}
+                    />
                   ))}
                 </ul>
                 {stan.doPoprawy.length > ileWidac && (
@@ -235,7 +340,48 @@ const AsystentAdminCard: React.FC<{ language: Language }> = ({ language }) => {
                 )}
               </>
             )}
+            {stan.poprawione.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className="button button-small button-subtle asy-admin-fixes__toggle"
+                  aria-expanded={widacPoprawione}
+                  onClick={() => setWidacPoprawione((v) => !v)}
+                >
+                  <Icon name={widacPoprawione ? 'chevron-down' : 'chevron-right'} size={13} />{' '}
+                  {(widacPoprawione ? t.asyAdminUkryjPoprawione : t.asyAdminPokazPoprawione).replace(
+                    '{count}',
+                    // The list is cut at the limit; the number says so.
+                    `${stan.poprawione.length}${stan.poprawione.length >= MAX_POPRAWIONYCH ? '+' : ''}`,
+                  )}
+                </button>
+                {widacPoprawione && (
+                  <ul className="asy-admin-fixes__done">
+                    {stan.poprawione.map((w) => (
+                      <DoPoprawy
+                        key={w.wiadomoscId}
+                        wpis={w}
+                        language={language}
+                        locale={locale}
+                        busy={busy}
+                        onOpen={() => setWybrany(w)}
+                        onOznacz={() => void oznacz(w)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
           </div>
+          {wybrany && (
+            <DoPoprawyModal
+              wpis={wybrany}
+              language={language}
+              busy={busy}
+              onClose={() => setWybrany(null)}
+              onOznacz={() => void oznacz(wybrany)}
+            />
+          )}
         </>
       )}
     </FormSection>

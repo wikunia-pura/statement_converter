@@ -9,6 +9,7 @@ export const ZALICZKI: PomocModul = {
     {
       id: 'jak',
       tytul: 'Jak zrobić podsumowanie zaliczek',
+      pytania: ['Jak zrobić podsumowanie zaliczek?', 'Jak zestawić zaliczki z PDF-ów?'],
       tresc: `
 1. Wrzuć PDF-y z zaliczkami na pole w „Podsumowaniu zaliczek” (duplikaty są pomijane).
 2. Uruchom OCR („Uruchom OCR”, „OCR dla wszystkich”). AI (Claude) czyta każdą stronę osobno — w statusie widać „strona 7/15 · 2 z pamięci”.
@@ -19,6 +20,7 @@ export const ZALICZKI: PomocModul = {
     {
       id: 'pamiec',
       tytul: 'Pamięć odczytów',
+      pytania: ['Dlaczego podsumowanie pamięta stary odczyt PDF?', 'Jak odczytać PDF zaliczek jeszcze raz?'],
       tresc: `
 Raz odczytana strona zapisuje się lokalnie, więc ponowne dodanie tego samego pliku jest natychmiastowe i darmowe. Tylko „OCR ponownie” przy pliku pomija pamięć i pyta model jeszcze raz. Karta „Pamięć odczytów” pokazuje liczbę i rozmiar zapamiętanych stron; „Wyczyść pamięć odczytów” niczego nie psuje (następny odczyt znów pójdzie do modelu). Pamięć nie jest w kopii zapasowej. Nieudana strona nie blokuje pliku — kolejny OCR dopyta tylko o brakujące strony.`,
     },
@@ -34,6 +36,7 @@ export const NOTY: PomocModul = {
     {
       id: 'jak',
       tytul: 'Jak zrobić noty',
+      pytania: ['Jak zrobić noty za świadczenia?', 'Jak przygotować notę świadczenia?'],
       tresc: `
 1. Przeciągnij PDF-y (korekty rozliczeń świadczeń) na pole w „Noty Świadczenia”.
 2. „Konwertuj wszystkie” (albo „Konwertuj” w wierszu) i wskaż folder. Dla każdego PDF-a powstaje plik .xlsx o tej samej nazwie (istniejący plik nie jest nadpisywany — dostaje końcówkę -1, -2).
@@ -53,6 +56,7 @@ export const SCALANIE: PomocModul = {
     {
       id: 'jak',
       tytul: 'Jak scalić wpłaty',
+      pytania: ['Jak scalić wpłaty SWRK?', 'Jak połączyć pliki wpłat w jeden?', 'Co zrobić z wpłatami z rachunków wirtualnych?'],
       tresc: `
 Wpłaty mieszkańców na indywidualne rachunki wirtualne (SWRK) nie idą przez Konwerter — rozlicza je ten moduł. Wrzuć pliki dziennych wpłat: aplikacja odczyta datę każdego pliku (z nazwy albo z treści) i liczbę linii. „Scal wszystkie” skleja je w **jeden plik**, w kolejności dat, z zakresem dat w nazwie. Folder zapisu: Ustawienia → Foldery → „Domyślny folder zapisu dla scalonych plików (Scalanie wpłat)” (bez niego aplikacja pyta przy każdym scalaniu). Po udanym scaleniu scalone pliki znikają z listy, żeby nie scalić ich drugi raz. Obciążenia SWRK (np. zwroty) nie są tu obejmowane — Konwerter wstrzymuje je do przeglądu.`,
     },
@@ -68,6 +72,7 @@ export const HOMEBANKING: PomocModul = {
     {
       id: 'jak',
       tytul: 'Jak scalić pliki Homebanking',
+      pytania: ['Jak połączyć pliki z Homebanking?', 'Do czego służy Homebanking?'],
       tresc: `
 Wrzuć pliki Homebanking z różnych dni i banków. Bank każdej linii aplikacja rozpoznaje po **rachunku nadawcy**: najpierw szuka go w Adresach, a gdy go tam nie ma — po prefiksie z Banków („Prefixy rachunku”). Potem „Scal wszystkie” zapisuje jeden plik na bank, w kolejności dat. Przełącznik „Podziel adresami” zapisuje osobny plik dla każdego adresu.
 
@@ -87,6 +92,7 @@ export const ODCZYTY: PomocModul = {
     {
       id: 'jak',
       tytul: 'Jak przekonwertować odczyty',
+      pytania: ['Jak wczytać odczyty liczników?', 'Jak przerobić plik z odczytami wodomierzy?'],
       tresc: `
 1. Odczyty liczników → zakładka Konwersja. Przeciągnij pliki .xlsx / .xls od dostawcy. Aplikacja sama rozpoznaje dostawcę (PIASKAN, TECHEM — trzy układy, w tym ręcznie wypełniany — METRONA, ISTA) po nagłówkach kolumn, a potem pokazuje wspólnoty, datę odczytu i liczbę odczytów.
 2. Sprawdź „Pominięte wiersze bez odczytu” → „Zobacz szczegóły” (wiersz i arkusz jak w Excelu, powód; przy pustej komórce — ostatni niepusty odczyt urządzenia).

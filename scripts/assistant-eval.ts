@@ -18,7 +18,11 @@
  * base does not describe (an invented button, a setting that does not exist).
  *
  * Run it after every change to the knowledge base, the persona or the tools —
- * and add a question for every answer someone rated 👎.
+ * and add a question for every answer someone rated 👎. Word it the way people in the
+ * office talk ("szara kropka", "jak wrzucić wyciąg"), not the way the knowledge base
+ * does, and give the everyday ones `takzeZ`: until 2026-12-28 nearly every question here
+ * was asked in the app's own terms from the matching screen, so the set stayed green
+ * while the simplest real questions went unanswered.
  *
  * `--recall` costs nothing and calls no model: for every question it checks that each
  * expected fact that is somewhere in the knowledge base is also in what the model is
@@ -45,12 +49,14 @@ import type { Adres, Bank, Kontrahent } from '../src/shared/types';
 interface Pytanie {
   id: string;
   kontekst: AsystentKontekst;
+  /** `--recall` asks it from these views too: a person asks from wherever they happen to be. */
+  takzeZ?: AsystentKontekst['widok'][];
   pytanie: string;
   /** Every fact must appear; a fact is a list of alternative wordings. */
   fakty: string[][];
   /** None of these may appear. */
   zakazane?: string[];
-  /** The answer must be marked "I don't know". */
+  /** true: the answer must be marked "I don't know"; false: it must not be (the feature is missing, and the base says so). */
   nieWiem?: boolean;
   /** The answer must have used this tool. */
   narzedzie?: string;
@@ -468,6 +474,12 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['wyłącz przegląd', 'pomiń przegląd'],
   },
   {
+    id: 'regula-pewna-od-razu',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Reguła lokalu ma już potwierdzenia z trzech miesięcy. Czy przy tej konwersji muszę jeszcze raz zaakceptować jej wpłatę?',
+    fakty: [['pewn'], ['nie musisz', 'nie trzeba', 'bez akceptacji', 'księgują się same', 'księguje się sama', 'od razu']],
+  },
+  {
     id: 'regula-zapisz-mimo-to',
     kontekst: { widok: 'adresy' },
     pytanie: 'Przy zapisie reguły lokalu wyskoczyło ostrzeżenie i przycisk zmienił się na „Zapisz mimo to”. O co chodzi?',
@@ -483,6 +495,20 @@ const PYTANIA: Pytanie[] = [
     pytanie: 'Chcę zapisać regułę lokalu na „AUTOPAY SPÓŁKA AKCYJNA”, ale aplikacja nie pozwala. Dlaczego?',
     fakty: [['pośrednik', 'różne osoby', 'różnych osób'], ['nazwisk', 'numer lokalu']],
     zakazane: ['nie wiem', 'zapisz mimo to'],
+  },
+  {
+    id: 'regula-inny-lokal-wczesniej',
+    kontekst: { widok: 'adresy' },
+    pytanie: 'Zapisuję regułę lokalu, a aplikacja ostrzega, że wpłaty z tą frazą były już księgowane na inny lokal. Co mam zrobić?',
+    fakty: [['kilka lokali', 'dwa lokale', 'więcej niż jeden lokal'], ['dodaj', 'dodać', 'dopisz'], ['mimo to', 'pomyłk']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'regula-fraza-z-ai',
+    kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
+    pytanie: 'W „Powiąż lokal” przy wpłacie z Autopay pole frazy samo się wypełniło nazwiskiem. Skąd ono jest i czy mogę mu ufać?',
+    fakty: [['AI'], ['tytuł'], ['sprawdź', 'sprawdzić', 'upewnij']],
+    zakazane: ['nie wiem'],
   },
   {
     id: 'import-adresow-reguly-odrzucone',
@@ -783,6 +809,92 @@ const PYTANIA: Pytanie[] = [
     pytanie: 'Kominiarz przyjdzie do wspólnoty w innym terminie niż wynika z ostatniego przeglądu. Jak to ustawić i co się stanie z tym terminem po dodaniu nowego przeglądu?',
     fakty: [['ręczn', 'reczn'], ['nowego przeglądu', 'nowy przegląd', 'dodanie przeglądu', 'dodaniu przeglądu'], ['kasuj', 'usuw', 'znika', 'zastąp', 'nadpis']],
   },
+  // --- Everyday questions in everyday words, asked from any screen (the "poradnik") ---
+  {
+    id: 'potocznie-konwersja',
+    kontekst: { widok: 'pulpit' },
+    takzeZ: ['converter', 'kalendarz', 'settings', 'poczta'],
+    pytanie: 'jak przerobić wyciąg z banku na plik do doma?',
+    fakty: [['Znajdź pliki księgowe'], ['Księgowania'], ['„K”', '**K**', 'Konwertuj']],
+  },
+  {
+    id: 'potocznie-plik-z-maila',
+    kontekst: { widok: 'pulpit' },
+    takzeZ: ['converter', 'poczta'],
+    pytanie: 'dostałam wyciąg mailem, gdzie go wrzucić?',
+    fakty: [['Księgowania'], ['przy wspólnocie']],
+  },
+  {
+    id: 'potocznie-szara-kropka',
+    kontekst: { widok: 'pulpit' },
+    takzeZ: ['converter', 'adresy', 'kalendarz'],
+    pytanie: 'co to za szara kropka obok nazwy wspólnoty',
+    fakty: [['nie ma jeszcze żadnego pliku', 'nic nie skonwertowano', 'brakuje wyciągu', 'brak wyciągu', 'brak pliku'], ['nieksięgowaln', 'Znajdź pliki księgowe']],
+  },
+  {
+    id: 'potocznie-urlop',
+    kontekst: { widok: 'kalendarz' },
+    takzeZ: ['pulpit', 'zadania', 'settings'],
+    pytanie: 'Jak zaznaczyć w programie, że w piątek mnie nie będzie?',
+    fakty: [['Kalendarz'], ['Nowe spotkanie', 'dwuklik'], ['całe biuro', 'wszyscy']],
+  },
+  {
+    id: 'potocznie-nie-widzi-pliku',
+    kontekst: { widok: 'converter' },
+    takzeZ: ['pulpit'],
+    pytanie: 'ściągnęłam wyciąg a program go nie widzi',
+    fakty: [['folder'], ['Znajdź pliki księgowe', 'numer rachunku', 'numeru rachunku', 'numerze rachunku']],
+  },
+  {
+    id: 'potocznie-cofnij',
+    kontekst: { widok: 'pulpit' },
+    takzeZ: ['converter', 'history', 'zadania'],
+    pytanie: 'kliknęłam Z przez pomyłkę, da się to odkręcić?',
+    fakty: [['✓', 'Zdejmij', 'ptaszek']],
+  },
+  {
+    id: 'potocznie-zle-konto',
+    kontekst: { widok: 'converter' },
+    takzeZ: ['pulpit', 'history'],
+    pytanie: 'zrobiłam wyciąg na złe konto, co teraz?',
+    fakty: [['Odrzuć'], ['jeszcze raz', 'ponownie', 'typem konta']],
+  },
+  {
+    id: 'potocznie-haslo',
+    kontekst: { widok: 'settings' },
+    takzeZ: ['pulpit', 'poczta'],
+    pytanie: 'gdzie zmienię swoje hasło?',
+    fakty: [['administrator']],
+    nieWiem: false,
+  },
+  {
+    id: 'potocznie-bank-sam',
+    kontekst: { widok: 'pulpit' },
+    takzeZ: ['converter', 'settings'],
+    pytanie: 'czy to samo ściąga wyciągi z banku?',
+    fakty: [['Nie łączy się z bankiem', 'nie pobiera', 'sam pobierasz', 'sama pobierasz', 'pobierasz z bankowości', 'pobierz']],
+    nieWiem: false,
+  },
+  {
+    id: 'potocznie-nowa-wspolnota',
+    kontekst: { widok: 'pulpit' },
+    takzeZ: ['converter', 'kontrahenci', 'zebrania'],
+    pytanie: 'mamy nową wspólnotę, gdzie ją dopisać?',
+    fakty: [['Dodaj adres'], ['rachunk']],
+  },
+  {
+    id: 'potocznie-zadanie-dla-kogos',
+    kontekst: { widok: 'pulpit' },
+    takzeZ: ['kalendarz', 'poczta'],
+    pytanie: 'jak komuś przekazać, żeby coś zrobił do piątku?',
+    fakty: [['Zadania'], ['Dodaj zadanie'], ['termin']],
+  },
+  {
+    id: 'asystent-poprawione',
+    kontekst: { widok: 'settings' },
+    pytanie: 'Poprawiliśmy już ten temat, jak zdjąć pytanie z listy „Do poprawy”?',
+    fakty: [['Poprawione'], ['Przywróć', 'cofn', 'Pokaż poprawione']],
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -868,24 +980,34 @@ async function sedzia(client: Anthropic, p: Pytanie, odpowiedz: string): Promise
 
 /** Offline: which expected facts of the base reach the model without any tool call? */
 function sprawdzDostepnoscFaktow(pytania: Pytanie[], args: Args): void {
+  if (args.only && !pytania.some((q) => args.only!.has(q.id))) {
+    throw new Error('--only: nie ma pytania o takim id.');
+  }
   const baza = norm(POMOC.map(tekstModulu).join('\n'));
   let stracone = 0;
   let razem = 0;
   let znakow = 0;
+  let promptow = 0;
   for (const p of pytania.filter((q) => !args.only || args.only.has(q.id))) {
-    // Not the persona and the contents (block 0): they name nearly every button and would hide a miss.
-    const kontekst = norm(
-      [...promptSystemowy(p.kontekst).slice(1).map((b) => b.text), trescPytania(p.pytanie, p.kontekst, new Date())].join('\n'),
-    );
-    znakow += kontekst.length;
-    const zBazy = p.fakty.filter((f) => f.some((alt) => baza.includes(norm(alt))));
-    razem += zBazy.length;
-    const brakuje = zBazy.filter((f) => !f.some((alt) => kontekst.includes(norm(alt))));
-    stracone += brakuje.length;
-    if (brakuje.length > 0) console.log(`✗ ${p.id}: poza promptem ${brakuje.map((f) => `[${f.join(' | ')}]`).join(' ')}`);
+    for (const widok of [undefined, ...(p.takzeZ ?? [])]) {
+      const skad: AsystentKontekst = widok ? { widok } : p.kontekst;
+      // Not the persona and the contents (block 0): they name nearly every button and would hide a miss.
+      const kontekst = norm(
+        [...promptSystemowy(skad).slice(1).map((b) => b.text), trescPytania(p.pytanie, skad, new Date())].join('\n'),
+      );
+      promptow++;
+      znakow += kontekst.length;
+      const zBazy = p.fakty.filter((f) => f.some((alt) => baza.includes(norm(alt))));
+      razem += zBazy.length;
+      const brakuje = zBazy.filter((f) => !f.some((alt) => kontekst.includes(norm(alt))));
+      stracone += brakuje.length;
+      if (brakuje.length > 0) {
+        console.log(`✗ ${p.id}${widok ? ` (z widoku ${widok})` : ''}: poza promptem ${brakuje.map((f) => `[${f.join(' | ')}]`).join(' ')}`);
+      }
+    }
   }
   console.log(
-    `\nFakty z bazy dostępne bez narzędzia: ${razem - stracone}/${razem} (${pytania.length} pytań, średnio ${Math.round(znakow / pytania.length)} znaków promptu).`,
+    `\nFakty z bazy dostępne bez narzędzia: ${razem - stracone}/${razem} (${pytania.length} pytań, ${promptow} promptów, średnio ${Math.round(znakow / promptow)} znaków).`,
   );
   process.exitCode = stracone > 0 ? 1 : 0;
 }
@@ -924,6 +1046,7 @@ async function main() {
     const zakazane = (p.zakazane ?? []).filter((z) => tekst.includes(norm(z)));
     const uwagi: string[] = [];
     if (p.nieWiem && !wynik.nieWiem) uwagi.push('brak oznaczenia „nie wiem”');
+    if (p.nieWiem === false && wynik.nieWiem) uwagi.push('oznaczone „nie wiem”, a odpowiedź jest w bazie');
     if (p.narzedzie && !narzedzia.includes(p.narzedzie)) uwagi.push(`nie użyto narzędzia ${p.narzedzie}`);
     if (!wynik.tekst.trim()) uwagi.push(`pusta odpowiedź (${wynik.koniec})`);
     const ocena: Ocena = {

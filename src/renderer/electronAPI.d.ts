@@ -14,6 +14,8 @@ import type {
   PocztaWiadomosc,
 } from '../shared/poczta';
 import type { UpdateErrorEvent } from '../shared/update-errors';
+import type { PastBooking } from '../shared/payer-history';
+import type { RulePhraseAnswer, RulePhraseQuestion } from '../shared/rule-phrase';
 import type { PitDane, PodatekPit } from '../shared/podatki-pit';
 import type { PodatekZusPlatnik, PodatekZusRozliczenie, ZusPlatnikDane, ZusRozliczenieDane } from '../shared/podatki-zus';
 import type { ZusSrodowisko, ZusWysylka } from '../shared/zus-ewd';
@@ -464,6 +466,8 @@ interface ElectronAPI {
   asystentAdminStan: () => Promise<AsystentAdminStan>;
   /** Administracja: the office's monthly limit and/or the assistant's model. */
   asystentUstaw: (zmiana: { limitUsd?: number; model?: string }) => Promise<AsystentUstawienia>;
+  /** "Do poprawy": mark an answer as dealt with, or put it back on the list. */
+  asystentPoprawione: (wiadomoscId: number, poprawione: boolean) => Promise<boolean>;
   /** An answer being written; returns the unsubscribe. */
   onAsystentZdarzenie: (callback: (zdarzenie: AsystentZdarzenie) => void) => () => void;
   backupOpenFolder: () => Promise<{ success: boolean }>;
@@ -546,6 +550,10 @@ interface ElectronAPI {
    * as stored, or null when the rule is gone or cannot be certain.
    */
   setRuleCertain: (adresId: number, ruleId: string, certain: boolean) => Promise<ApartmentMapping | null>;
+  /** Where the community's earlier payments were booked; null when it could not be read. */
+  rulePastBookings: (adresNazwa: string) => Promise<PastBooking[] | null>;
+  /** The phrase AI proposes for a transfer the fixed rules offer none for. Never rejects. */
+  rulePhraseAi: (question: RulePhraseQuestion) => Promise<RulePhraseAnswer>;
   /** Every community's documents, and whether the feature is there (false while its SQL has not been run). */
   adresyDokumenty: () => Promise<AdresDokumentyStan>;
   /** Pick a file to add; the path stays in the main process, the renderer gets a token. null = cancelled. */

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Adres, ApartmentMapping } from '../../../shared/types';
 import { translations, Language } from '../../translations';
@@ -31,6 +31,7 @@ import { foldText } from '../../../shared/text';
 import { RuleWarning, ruleWarnings, ruleWarningsKey } from '../../../shared/rule-quality';
 import { paymentIntermediary } from '../../../shared/rule-phrase';
 import RuleWarningsCallout from '../RuleWarnings';
+import { usePastBookings } from '../../hooks/usePastBookings';
 
 const newMappingId = () =>
   (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
@@ -79,13 +80,22 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
   const [submitted, setSubmitted] = useState(false);
   /** Warnings shown on the first click; the same warnings again on the next click save. */
   const [warnings, setWarnings] = useState<RuleWarning[]>([]);
+  /** Save was clicked and the past bookings are still being read. */
+  const [checking, setChecking] = useState(false);
+  const pastBookings = usePastBookings(communityName, true);
+  /** Closing the form while it is checking means "do not save". */
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
   /** Any change to the rule makes the user look at its warnings afresh. */
   const touched = () => {
     if (error) setError(null);
     if (warnings.length) setWarnings([]);
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     // The phrase list commits a typed-in phrase when the field loses focus, which
     // happens before this click, so `phrases` already holds it.
     if (phrases.every(phrase => !phrase.trim())) {
@@ -116,11 +126,15 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
       setError(targetsError);
       return;
     }
+    setChecking(true);
+    const history = await pastBookings();
+    if (!open.current) return;
+    setChecking(false);
     const found = ruleWarnings(
       existing,
       { phrases, recognizedApartment, targets: apartmentTargetsFromDrafts(targets) },
       editing?.id,
-      { communityName },
+      { communityName, pastBookings: history },
     );
     if (found.length && ruleWarningsKey(found) !== ruleWarningsKey(warnings)) {
       setWarnings(found);
@@ -157,6 +171,8 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
           subtitle={editing ? editing.matchText : undefined}
         />
         <div className="modal-body modal-body--sectioned">
+          {/* What is being checked and saved is what was there when Save was clicked. */}
+          <fieldset className="form-lock" disabled={isSaving || checking}>
           <FormSection icon="search" title={t.apartmentMappingSectionMatch} description={t.apartmentMappingSectionMatchDesc}>
             <FormField label={t.apartmentMappingPhrases} htmlFor="apt-rule-match" hint={t.apartmentMappingPhrasesHint} required>
               <TagInput
@@ -208,6 +224,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
               onReplacePhrase={(from, to) => { setPhrases(phrases.map((phrase) => (phrase === from ? to : phrase))); touched(); }}
             />
           )}
+          </fieldset>
         </div>
         <ModalFooter
           error={error ?? (submitted ? saveError : null)}
@@ -219,7 +236,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
           submitIcon={editing ? 'save' : 'plus'}
           submitDisabled={apartmentTargetsFromDrafts(targets).length === 0}
           submitTitle={t.fillAllFields}
-          busy={isSaving}
+          busy={isSaving || checking}
         />
       </div>
     </div>

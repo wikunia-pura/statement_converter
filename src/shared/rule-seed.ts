@@ -8,8 +8,9 @@
  * file the user's answers produced. So the script runs the real converter on the
  * statement with today's rules, takes every payment a single-apartment rule decided
  * on its own, and looks up where the accounting file booked that same payment: to
- * the rule's apartment is a confirmation, anywhere else (or left unrecognized) an
- * overruling. Matching is the converter's own, name field included — nothing here
+ * the rule's apartment is a confirmation, to another account an overruling. A
+ * payment left unrecognized says nothing: nobody booked it elsewhere, the rule may
+ * simply not have existed yet. Matching is the converter's own, name field included — nothing here
  * re-implements it.
  *
  * What this is NOT: a record of what the rules did back then — it judges the rules
@@ -17,8 +18,8 @@
  * fingerprint and starts again anyway). A rule that decided no payment of the
  * archived statements gets no record — never a wrong one. A deviation only holds
  * back the app's marking of the rule as certain. The seed never marks anything
- * certain — the app does, from the record, the next time it records an address's
- * answers; the output is read by the user before anything is written.
+ * certain — the app does, from the record, at the next conversion the rule decides
+ * a payment of; the output is read by the user before anything is written.
  */
 
 import type { ApartmentMapping } from './types';
@@ -33,9 +34,11 @@ export interface BookedIncome {
   amount: string;
   /** The account credited; null for a row booked as unrecognized. */
   account: string | null;
+  /** For an unrecognized row, its number among the statement's incomes ("#n"); null for a booked one. */
+  incomeNo: number | null;
 }
 
-const UNRECOGNIZED = /^NIEROZPOZNANE #\d+ /;
+const UNRECOGNIZED = /^NIEROZPOZNANE #(\d+) /;
 
 /**
  * The incomes of one accounting file (tab-separated: nr_dok, nr_poz, data_p,
@@ -61,8 +64,9 @@ export function parseAccountingIncomes(text: string): BookedIncome[] {
     const debit = cols[5].trim();
     const credit = cols[6].trim();
 
-    if (UNRECOGNIZED.test(title)) {
-      out.push({ date, title: title.replace(UNRECOGNIZED, ''), amount, account: null });
+    const unrecognized = UNRECOGNIZED.exec(title);
+    if (unrecognized) {
+      out.push({ date, title: title.replace(UNRECOGNIZED, ''), amount, account: null, incomeNo: Number(unrecognized[1]) });
       bankLine = null;
     } else if (debit !== NONE && credit === NONE) {
       bankLine = { date, title, amount, bank: debit };
@@ -75,7 +79,7 @@ export function parseAccountingIncomes(text: string): BookedIncome[] {
       bankLine.amount === amount &&
       bankLine.bank !== credit
     ) {
-      out.push({ date, title, amount, account: credit });
+      out.push({ date, title, amount, account: credit, incomeNo: null });
       bankLine = null;
     } else {
       bankLine = null;
@@ -131,7 +135,8 @@ export interface StatementHit {
 /**
  * The counters the archive gives each rule. `statements` are the hits of one
  * archived statement each, newest first: when two statements hold the same
- * payment (a statement converted again), the newest one's booking counts.
+ * payment (a statement converted again), the newest one's booking counts. A payment left
+ * unrecognized is passed over, so an older statement that has it booked still counts.
  */
 export function seedFromHits(rules: ReadonlyArray<ApartmentMapping>, statements: ReadonlyArray<ReadonlyArray<StatementHit>>): RuleSeed[] {
   const seeds = new Map<string, RuleSeed>();
@@ -143,7 +148,7 @@ export function seedFromHits(rules: ReadonlyArray<ApartmentMapping>, statements:
   for (const hits of statements) {
     for (const hit of hits) {
       const seed = seeds.get(hit.rule.id);
-      if (!seed) continue;
+      if (!seed || hit.account === null) continue;
       const key = `${hit.rule.id}|${hit.month}|${hit.key}`;
       if (seen.has(key)) continue;
       seen.add(key);

@@ -10,6 +10,7 @@ export const DASHBOARD: PomocModul = {
     {
       id: 'uklad',
       tytul: 'Układ Pulpitu',
+      pytania: ['Co widać na Pulpicie?', 'Jak działa Pulpit?', 'Co jest na pierwszym ekranie po uruchomieniu?'],
       tresc: `
 Pulpit to pierwszy ekran po uruchomieniu (także klik w logo FF). Pokazuje, co wymaga Twojej uwagi we wszystkich modułach naraz — nie jest jedynym miejscem pracy, ale najczęstsze akcje zrobisz bez wychodzenia z niego. Od góry:
 - powitanie, dzisiejsza data, przełącznik **Zespół / Moje**, przycisk **„Widżety”** i kółeczko odświeżania (dane odświeżają się też same co 5 minut);
@@ -25,6 +26,7 @@ Pełna lista wspólnot miesiąca (kafelki, filtry, K / Z / ✓) jest w menu Ksi�
     {
       id: 'liczniki',
       tytul: 'Liczniki',
+      pytania: ['Co znaczą liczby u góry Pulpitu?', 'Co to jest „Zaległe w DOM”?', 'Skąd się bierze liczba nieoznaczonych w DOM?'],
       tresc: `
 - **Nieoznaczone w DOM** — wspólnoty bieżącego miesiąca z plikiem księgowym, który nie jest jeszcze oznaczony w DOM (w trybie Moje — tylko te, które księgujesz Ty). Klik w ten kafel przewija do widżetu Księgowania (pasek stanu miesiąca). Osobny czerwony kafel **„Zaległe w DOM”** (widoczny, gdy są takie wspólnoty) liczy je z **3 poprzednich miesięcy**; klik w niego filtruje „Wymaga uwagi”, ponowny klik pokazuje wszystko.
 - **Zadania po terminie**, **Zadania długo wiszą**, **Spotkania dziś**, **Materiały po terminie** (pokazywany tylko, gdy jest coś po terminie), **Maile do obsłużenia**, **Przeglądy po terminie** — klik filtruje listę „Wymaga uwagi” do tej rzeczy, ponowny klik (albo krzyżyk przy nazwie filtra) pokazuje wszystko.
@@ -33,6 +35,7 @@ Pełna lista wspólnot miesiąca (kafelki, filtry, K / Z / ✓) jest w menu Ksi�
     {
       id: 'wymaga-uwagi',
       tytul: 'Lista „Wymaga uwagi” i kolejność',
+      pytania: ['Co to jest lista „Wymaga uwagi”?', 'Dlaczego to zadanie jest w „Długo wiszą”?', 'Co mam dziś do zrobienia?'],
       tresc: `
 Lista zbiera rzeczy z modułów w grupach, w tej kolejności:
 1. **Po terminie** — zadania z terminem w przeszłości, spotkania z materiałami po terminie, przeglądy po terminie.
@@ -46,9 +49,10 @@ W każdej grupie na górze jest to, co czeka najdłużej. W trybie Zespół przy
     {
       id: 'akcje',
       tytul: 'Akcje na Pulpicie',
+      pytania: ['Co mogę zrobić bezpośrednio na Pulpicie?', 'Co znaczą kolory paska na Pulpicie?', 'Dlaczego nie ma mojej wspólnoty na liście na Pulpicie?'],
       tresc: `
 - **Księgowania** („Księgowania · miesiąc”) nie powtarza listy z Księgowań. Ma dwie części:
-  - **pasek stanu miesiąca** — każda wspólnota w jednym kolorze: **W DOM** (zielony), **Do oznaczenia (Z)** (przekonwertowane, czekają na DOM), **Do konwersji (K)** (wyciąg czeka na konwersję), **Błędy** (konwersja się nie udała), **Brak wyciągu** (szary) i **Nieksięgowalne**. Pod paskiem legenda z liczbami. Klik w kawałek paska albo w pozycję legendy otwiera na Pulpicie to samo okienko co klik w nazwę wspólnoty, tylko z wierszami wszystkich wspólnot w tym stanie (jak w Księgowaniach: rozwijane, z notatkami, plikami, konwersją i „Kto księguje”). Przycisk „Pokaż w Księgowaniach” na dole okienka przechodzi do Księgowań na tym miesiącu z włączonym filtrem tego stanu (np. „Oczekujące na DOM”). Nad paskiem: „X z Y oznaczonych w DOM”.
+  - **pasek stanu miesiąca** — każda wspólnota w jednym kolorze: **W DOM** (zielony), **Do oznaczenia (Z)** (przekonwertowane, czekają na DOM), **Do konwersji (K)** (wyciąg czeka na konwersję), **Błędy** (konwersja się nie udała), **Brak wyciągu** (szary — dla wspólnoty nie ma w tym miesiącu ani wyciągu, ani pliku księgowego; to samo co szare kółko z zerem w Księgowaniach) i **Nieksięgowalne**. Pod paskiem legenda z liczbami. Klik w kawałek paska albo w pozycję legendy otwiera na Pulpicie to samo okienko co klik w nazwę wspólnoty, tylko z wierszami wszystkich wspólnot w tym stanie (jak w Księgowaniach: rozwijane, z notatkami, plikami, konwersją i „Kto księguje”). Przycisk „Pokaż w Księgowaniach” na dole okienka przechodzi do Księgowań na tym miesiącu z włączonym filtrem tego stanu (np. „Oczekujące na DOM”). Nad paskiem: „X z Y oznaczonych w DOM”.
   - **„Do konwersji i oznaczenia w DOM”** — tylko wspólnoty, przy których da się teraz coś zrobić: wyciąg czeka na konwersję (**K**) albo przekonwertowany plik czeka na oznaczenie w DOM (**Z**). Kolejność: najpierw Z (zostało tylko oznaczenie w DOM), potem K; w każdej części kolejka priorytetów miesiąca, potem alfabetycznie. Nie ma tu wspólnot skończonych, bez wyciągu, z samym błędem konwersji ani nieksięgowalnych — te widać w pasku (klik w jego kawałek pokazuje je w okienku). Pusta lista = „Nic do konwersji ani do oznaczenia w DOM”.
   Zaległe miesiące są w „Wymaga uwagi”. Przy wspólnocie z tej listy (i z zaległych w „Wymaga uwagi”), jak w Księgowaniach, przycisk w wierszu zależy od stanu wspólnoty: **K** (są pliki do konwersji — otwiera okienko wspólnoty), **Z** („Zaksięgowane” — oznacza w DOM wszystkie nieoznaczone pliki księgowe wspólnoty z tego miesiąca; przekonwertowane, czekają na DOM), ✓ (wszystko już w DOM) albo **„nieksięgowalna”** (nie ma jeszcze żadnego pliku). Pulpit nie oferuje akcji, której nie ma w Księgowaniach. Klik w nazwę wspólnoty otwiera jej wiersz z Księgowań (notatki, pliki, konwersja, „Kto księguje”) w okienku na Pulpicie, bez przechodzenia do Księgowań; „Pokaż w Księgowaniach” na dole okienka otwiera tę wspólnotę w pełnym widoku. Menu „⋯”: oznaczenie wyciągu bez konwersji jako zaksięgowanego (z potwierdzeniem), dodanie / zdjęcie priorytetu, notatka priorytetu, uwaga do wspólnoty (z tagowaniem @) i „Pokaż w Księgowaniach”.
 - **Zadania**: status (klik w plakietkę statusu), termin (klik w datę otwiera kalendarzyk) i osoba (lista osób) zmieniasz w wierszu, a zielony przycisk ✓ na końcu przenosi zadanie do „Gotowe”; klik w tytuł otwiera kartę zadania w okienku (z „Edytuj”).
@@ -59,12 +63,14 @@ W każdej grupie na górze jest to, co czeka najdłużej. W trybie Zespół przy
     {
       id: 'powiadomienia',
       tytul: 'Powiadomienia na Pulpicie',
+      pytania: ['Jak usunąć powiadomienie z Pulpitu?', 'Czym różnią się powiadomienia na Pulpicie od dzwonka?'],
       tresc: `
 Kolumna „Powiadomienia” to ta sama lista co pod dzwonkiem, tylko większa: nieprzeczytane na górze (pogrubione), podział na „Dziś” i „Wcześniej”. Klik otwiera rzecz (zadanie i spotkanie w okienku na Pulpicie — zawsze w aktualnej wersji, z ostatnimi zmianami; mail w module Poczta, księgowanie w Księgowania → „Księgowania”); przy wierszu są „Oznacz jako przeczytane” i „Usuń”. Powiadomienia są osobiste — zapisane na tym komputerze, jak w dzwonku.`,
     },
     {
       id: 'tryby-widzety',
       tytul: 'Moje / Zespół i widżety',
+      pytania: ['Jak zobaczyć tylko swoje rzeczy na Pulpicie?', 'Jak ukryć widżet?', 'Czym się różni Moje od Zespół?'],
       tresc: `
 - **Zespół** (pierwszy i domyślny) — wszystko, z osobą przy pozycji, i tabela z licznikami na każdą osobę (wiersz „Bez osoby” dla nieprzypisanych; osoby bez niczego do zrobienia się nie pokazują).
 - **Moje** — tylko Twoje rzeczy: wspólnoty, które księgujesz w danym miesiącu (przypisanie „Kto księguje”), Twoje zadania, spotkania, w których jesteś uczestnikiem (i te bez uczestników), maile przypisane do Ciebie; przeglądy są wspólne, więc widać je w obu trybach. Widżet Księgowania liczy pasek i listę do konwersji / oznaczenia tylko z Twoich wspólnot („Moje wspólnoty: X z Y oznaczonych w DOM”); w trybie Zespół — ze wszystkich.

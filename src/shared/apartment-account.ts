@@ -37,7 +37,7 @@ const ACCOUNT_SYMBOL = /^\d{2,4}-[0-9A-Za-z]+(?:-[0-9A-Za-z]+)*$/;
  * Years are excluded, because "za m-c VII/2026r." is a date and not apartment 2026r.
  */
 const LETTERED_APARTMENT_IN_TEXT =
-  /(?:\/|\bm\.?\s*|\blok\.?\s*|\bloc\.?\s*|\blokal\s*|\blokalu[:\s]*|\bmieszkanie\s*)(?!(?:19|20)\d{2})(\d{1,4}[A-Za-z])(?![A-Za-z])/i;
+  /(?:\/|\bm\.?\s*|\blok\.?\s*|\bloc\.?\s*|\blokal\s*|\blokalu[:\s]*|\bmieszkanie\s*)(?!(?:19|20)\d{2})(\d{1,4}[A-Za-z])(?![A-Za-z])/gi;
 
 /**
  * True for an apartment number that carries a letter (17A) — i.e. a real
@@ -68,10 +68,29 @@ function isPlainApartment(value: string): boolean {
  * not depend on any extractor getting the letter right. Whoever produced the
  * number — regex, AI, or the cache — a missed letter looks exactly like a correct
  * plain number, so the evidence has to be re-read from the text itself.
+ *
+ * One reading is not a letter at all: behind a building numbered "5/7", the "M" of
+ * "5/7M143" (or "5/7m.98", "5/7M 85") is the marker "mieszkanie", and "7M" is the
+ * end of the building number. It is told from a real apartment 7M only by
+ * `apartmentNumber`: the mention is skipped when the number right behind the M is
+ * exactly the apartment that was recognized. Without that number, with another one,
+ * or with a letter of its own ("5/7M143A"), the mention stands — and so does any
+ * other lettered mention in the text.
  */
-export function letteredApartmentInText(text: string | null | undefined): string | null {
-  const match = (text ?? '').match(LETTERED_APARTMENT_IN_TEXT);
-  return match ? match[1].toUpperCase() : null;
+export function letteredApartmentInText(
+  text: string | null | undefined,
+  apartmentNumber?: string | null
+): string | null {
+  const apartment = (apartmentNumber ?? '').trim();
+  const markerTail = /^\d+$/.test(apartment) ? new RegExp(`^\\.?\\s*${apartment}(?!\\d|[A-Za-z](?![A-Za-z]))`) : null;
+  const source = text ?? '';
+  for (const match of source.matchAll(LETTERED_APARTMENT_IN_TEXT)) {
+    const rest = source.slice(match.index + match[0].length);
+    // Address codes come out first: "7M14302-692" is apartment 143 glued to 02-692.
+    if (markerTail && /m$/i.test(match[1]) && markerTail.test(stripAddressCodes(rest))) continue;
+    return match[1].toUpperCase();
+  }
+  return null;
 }
 
 /**
@@ -333,7 +352,7 @@ export function needsExplicitAccount(
   // A dashed answer such as "12-14" passes for an account symbol by its shape
   // alone, which is exactly why it may not reach resolveApartmentAccount unasked.
   if (!isPlainApartment(apartment)) return true;
-  return letteredApartmentInText(text) !== null;
+  return letteredApartmentInText(text, apartment) !== null;
 }
 
 /**

@@ -26,6 +26,8 @@ const IPC_CHANNELS = {
   ADD_ADRES: 'db:add-adres',
   UPDATE_ADRES: 'db:update-adres',
   SET_RULE_CERTAIN: 'db:set-rule-certain',
+  RULE_PAST_BOOKINGS: 'rules:past-bookings',
+  RULE_PHRASE_AI: 'rules:phrase-ai',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
   ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',
   ADRESY_DOKUMENT_PICK: 'adresy:dokument-pick',
@@ -437,6 +439,7 @@ const IPC_CHANNELS = {
   ASYSTENT_LIMIT: 'asystent:limit',
   ASYSTENT_ADMIN_STAN: 'asystent:admin-stan',
   ASYSTENT_USTAW: 'asystent:ustaw',
+  ASYSTENT_POPRAWIONE: 'asystent:poprawione',
 } as const;
 
 /** True only when both objects have the same keys with the same literal values. */
@@ -668,6 +671,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   asystentLimit: () => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_LIMIT),
   asystentAdminStan: () => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_ADMIN_STAN),
   asystentUstaw: (zmiana: { limitUsd?: number; model?: string }) => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_USTAW, zmiana),
+  asystentPoprawione: (wiadomoscId: number, poprawione: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_POPRAWIONE, wiadomoscId, poprawione),
   onAsystentZdarzenie: (callback: (zdarzenie: unknown) => void) => {
     const listener = (_event: unknown, zdarzenie: unknown) => callback(zdarzenie);
     ipcRenderer.on('asystent:zdarzenie', listener);
@@ -737,6 +742,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.SET_ADRES_ZARZAD, id, zarzad),
   setRuleCertain: (adresId: number, ruleId: string, certain: boolean) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_RULE_CERTAIN, adresId, ruleId, certain),
+  rulePastBookings: (adresNazwa: string) => ipcRenderer.invoke(IPC_CHANNELS.RULE_PAST_BOOKINGS, adresNazwa),
+  rulePhraseAi: (question: unknown) => ipcRenderer.invoke(IPC_CHANNELS.RULE_PHRASE_AI, question),
   adresyDokumenty: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENTY_GET),
   adresDokumentPick: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_PICK),
   adresDokumentAdd: (token: string, adresId: number, opis: unknown) =>

@@ -9,6 +9,7 @@ export const SLOWNIK: PomocModul = {
     {
       id: 'ksiegowosc',
       tytul: 'Księgowość i systemy biura',
+      pytania: ['Co to jest DOM?', 'Co znaczy SWRK?', 'Co to jest vDom?'],
       tresc: `
 - **DOM** — program księgowy biura, do którego trafiają pliki z Konwertera. „Zaksięgowane w DOM” w Księgowaniach = ktoś wczytał plik do DOM-u i zaznaczył to w aplikacji.
 - **vDom** — program, z którego pochodzą sprawozdania finansowe wspólnot (Excel); numer wspólnoty z vDom (nr wsp.) łączy sprawozdanie z planem gospodarczym.
@@ -26,6 +27,7 @@ export const SLOWNIK: PomocModul = {
     {
       id: 'urzedy',
       tytul: 'Urzędy, podatki, podpis',
+      pytania: ['Co to jest UPO?', 'Co to jest XAdES?', 'Co znaczy korekta deklaracji?'],
       tresc: `
 - **ZGN** — Zarząd Gospodarowania Nieruchomościami, jednostka miejska będąca członkiem wspólnoty; w aplikacji: Adresy → „ZGN” (jednostki z e-mailem i pełnomocnicy), adresaci Mailingu i uczestnicy spotkań.
 - **DN-1 / ZDN-1** — deklaracja i załącznik do deklaracji na podatek od nieruchomości.
@@ -43,9 +45,10 @@ export const SLOWNIK: PomocModul = {
     {
       id: 'aplikacja',
       tytul: 'Pojęcia z samej aplikacji',
+      pytania: ['Co to jest nieksięgowalna i niepełny miesiąc?', 'Czym różni się uwaga od priorytetu?'],
       tresc: `
 - **Pulpit** — pierwszy ekran: liczniki, „Wymaga uwagi”, powiadomienia i widżety (moduł „Pulpit — dashboard”).
-- **Księgowania** — zakładka „Księgowania” w menu Księgowania (dawniej Konwerter): lista wspólnot na wybrany miesiąc ze stanem pracy (szare kółko, zielone, błąd…). Dawniej nazywana Pulpitem. Pełne znaczenie oznaczeń: moduł „Księgowania (lista wspólnot w miesiącu)”.
+- **Księgowania** — zakładka „Księgowania” w menu Księgowania (dawniej Konwerter): lista wspólnot na wybrany miesiąc ze stanem pracy (szare kółko, zielone, błąd…). Dawniej nazywana Pulpitem. **Szare kółko (szara kropka)** przy wspólnocie = brak pliku księgowego w tym miesiącu. Pełne znaczenie oznaczeń: moduł „Księgowania (lista wspólnot w miesiącu)”.
 - **Przegląd transakcji** — ekran, na którym akceptujesz lub poprawiasz wstrzymane wpłaty przed wygenerowaniem pliku. Strażniki (np. ucięte pole, sklejona nazwa) wstrzymują transakcję do przeglądu.
 - **Nieksięgowalna** — wspólnota oznaczona na jeden miesiąc jako „nic do księgowania” (np. bank nie przysłał wyciągu).
 - **Niepełny miesiąc** — pliki wspólnoty nie pokrywają wszystkich dni miesiąca.

@@ -5,7 +5,7 @@ import { useNotify } from '../components/Notifications';
 import { ipcErrorMessage, shownText } from '../ipcError';
 import { translations, Language } from '../translations';
 import { modulPomocy, szukajWPomocy, type WynikPomocy } from '../../shared/asystent/pomoc';
-import { parsujMarkdown, type Blok, type CelLinku, type Wstawka } from '../../shared/asystent/markdown';
+import type { CelLinku } from '../../shared/asystent/markdown';
 import {
   MAX_PYTANIE,
   MAX_ZDJEC,
@@ -18,6 +18,7 @@ import {
 } from '../../shared/asystent/typy';
 import { useAsystentStan } from './AsystentContext';
 import { podpowiedziWidoku } from './podpowiedzi';
+import TrescMarkdown from './TrescMarkdown';
 
 interface Props {
   language: Language;
@@ -90,75 +91,6 @@ interface Szkic {
 
 /** Above this share of the limit the panel says how much is left. */
 const PROG_OSTRZEZENIA = 0.8;
-
-// ---------------------------------------------------------------------------
-// The answer's markdown, drawn as elements
-// ---------------------------------------------------------------------------
-
-const Wstawki: React.FC<{ wstawki: Wstawka[]; onNawiguj: (cel: CelLinku) => void }> = ({ wstawki, onNawiguj }) => (
-  <>
-    {wstawki.map((w, i) => {
-      switch (w.typ) {
-        case 'tekst':
-          return <React.Fragment key={i}>{w.tekst}</React.Fragment>;
-        case 'pogrubienie':
-          return (
-            <strong key={i}>
-              <Wstawki wstawki={w.dzieci} onNawiguj={onNawiguj} />
-            </strong>
-          );
-        case 'kursywa':
-          return (
-            <em key={i}>
-              <Wstawki wstawki={w.dzieci} onNawiguj={onNawiguj} />
-            </em>
-          );
-        case 'kod':
-          return <code key={i}>{w.tekst}</code>;
-        case 'link':
-          return (
-            <button key={i} type="button" className="asy-link" onClick={() => onNawiguj(w.cel)}>
-              {w.tekst}
-              <Icon name="arrow-right" size={13} />
-            </button>
-          );
-        default:
-          return null;
-      }
-    })}
-  </>
-);
-
-export const TrescMarkdown: React.FC<{ tekst: string; onNawiguj: (cel: CelLinku) => void }> = ({ tekst, onNawiguj }) => {
-  const bloki: Blok[] = useMemo(() => parsujMarkdown(tekst), [tekst]);
-  return (
-    <div className="asy-md">
-      {bloki.map((b, i) =>
-        b.typ === 'akapit' ? (
-          <p key={i}>
-            <Wstawki wstawki={b.wstawki} onNawiguj={onNawiguj} />
-          </p>
-        ) : b.numerowana ? (
-          <ol key={i} start={b.start}>
-            {b.punkty.map((p, j) => (
-              <li key={j}>
-                <Wstawki wstawki={p} onNawiguj={onNawiguj} />
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <ul key={i}>
-            {b.punkty.map((p, j) => (
-              <li key={j}>
-                <Wstawki wstawki={p} onNawiguj={onNawiguj} />
-              </li>
-            ))}
-          </ul>
-        ),
-      )}
-    </div>
-  );
-};
 
 // ---------------------------------------------------------------------------
 // Pieces of the conversation

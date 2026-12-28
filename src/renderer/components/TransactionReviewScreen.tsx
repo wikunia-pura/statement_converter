@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { ConversionReviewData, ReviewDecision, TransactionForReview, Kontrahent, KontrahentTyp, ApartmentMapping, ApartmentMappingTarget, ContractorSortOrder, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine, ReviewHoldReason } from '../../shared/types';
 import { composeApartmentAccount, isLetteredApartment, resolveApartmentAccount } from '../../shared/apartment-account';
 import { RuleContext, RuleWarning, accountWidthDoubt, knownAccountWidths, ruleWarnings, ruleWarningsKey } from '../../shared/rule-quality';
-import { paymentIntermediary, suggestRulePhrase } from '../../shared/rule-phrase';
+import { RulePhraseAnswer, paymentIntermediary, suggestRulePhrase } from '../../shared/rule-phrase';
+import { usePastBookings } from '../hooks/usePastBookings';
 import RuleWarningsCallout from './RuleWarnings';
 import {
   buildApartmentMapping,
@@ -686,6 +687,37 @@ const TransactionCard = React.memo(function TransactionCard({
     [trn.original.counterparty, trn.original.description],
   );
 
+  /**
+   * What AI says of a transfer the fixed rules offer no phrase for; null until asked.
+   * Asked once per row, when the form opens for a new rule.
+   */
+  const [phraseAdvice, setPhraseAdvice] = useState<RulePhraseAnswer | { status: 'searching' } | null>(null);
+  /** The mode the form is in when the answer comes, not when it was asked. */
+  const ruleModeRef = useRef(ruleMode);
+  ruleModeRef.current = ruleMode;
+  /** The advice is worth showing while it is about what the form holds. */
+  const showPhraseAdvice =
+    !existingRule && phraseAdvice !== null && phraseAdvice.status !== 'off'
+    && (phraseAdvice.status !== 'found' || rulePhrases.includes(phraseAdvice.phrase));
+  const offeredPhrase = rowPhrase || (phraseAdvice?.status === 'found' ? phraseAdvice.phrase : '');
+  const askForPhrase = async () => {
+    if (rowPhrase || (phraseAdvice && phraseAdvice.status !== 'unavailable')) return;
+    setPhraseAdvice({ status: 'searching' });
+    const answer = await window.electronAPI
+      .rulePhraseAi({
+        community: adresName ?? '',
+        apartment: trn.extracted.apartmentNumber ?? '',
+        payer: trn.original.counterparty || '',
+        title: trn.original.description || '',
+      })
+      .catch((): RulePhraseAnswer => ({ status: 'unavailable' }));
+    setPhraseAdvice(answer);
+    // Only an empty field is filled: what the user typed meanwhile is theirs.
+    if (answer.status === 'found' && ruleModeRef.current === 'new') {
+      setRulePhrases((current) => (current.length ? current : [answer.phrase]));
+    }
+  };
+
   /** Load a rule into the form — the matched one, or the one the phrase is added to. */
   const loadRule = (rule: ApartmentMapping, extraPhrase?: string) => {
     setRulePhrases(mappingPhrases({
@@ -703,6 +735,7 @@ const TransactionCard = React.memo(function TransactionCard({
       loadRule(existingRule);
     } else {
       loadNewRule();
+      void askForPhrase();
     }
     setRuleError(null);
     setRuleWarningList([]);
@@ -712,7 +745,7 @@ const TransactionCard = React.memo(function TransactionCard({
 
   /** A rule of this row's own, from what the row and the user already say. */
   const loadNewRule = () => {
-    setRulePhrases(rowPhrase ? [rowPhrase] : []);
+    setRulePhrases(offeredPhrase ? [offeredPhrase] : []);
     // What the user already stated for this row — the apartment they typed or
     // picked, or the account — so "assign it once, then make it stick" needs no
     // retyping.
@@ -751,7 +784,7 @@ const TransactionCard = React.memo(function TransactionCard({
     setRuleAppendId(rule ? id : '');
     setRuleError(null);
     setRuleWarningList([]);
-    if (rule) loadRule(rule, rowPhrase || undefined);
+    if (rule) loadRule(rule, offeredPhrase || undefined);
   };
 
   /** Account widths this community's rules use — what a typed "Konto lokalu" is held against. */
@@ -776,6 +809,8 @@ const TransactionCard = React.memo(function TransactionCard({
     }),
     [addressMappings, t],
   );
+
+  const pastBookings = usePastBookings(adresName, ruleFormOpen);
 
   const submitRule = async () => {
     const phrases = rulePhrases.map((phrase) => phrase.trim()).filter(Boolean);
@@ -819,19 +854,19 @@ const TransactionCard = React.memo(function TransactionCard({
       setRuleError(targetsError);
       return;
     }
-    const found = ruleWarnings(
-      addressMappings,
-      { phrases, recognizedApartment, targets: apartmentTargetsFromDrafts(ruleTargetDrafts) },
-      editId || undefined,
-      { communityName: adresName, payments: getOtherReadPayments(trn) },
-    );
-    if (found.length && ruleWarningsKey(found) !== ruleWarningsKey(ruleWarningList)) {
-      setRuleWarningList(found);
-      return;
-    }
     setRuleSaving(true);
     setRuleError(null);
     try {
+      const found = ruleWarnings(
+        addressMappings,
+        { phrases, recognizedApartment, targets: apartmentTargetsFromDrafts(ruleTargetDrafts) },
+        editId || undefined,
+        { communityName: adresName, payments: getOtherReadPayments(trn), pastBookings: await pastBookings() },
+      );
+      if (found.length && ruleWarningsKey(found) !== ruleWarningsKey(ruleWarningList)) {
+        setRuleWarningList(found);
+        return;
+      }
       const saved = await onSaveApartmentMapping(
         trn.index,
         phrases,
@@ -1415,7 +1450,7 @@ const TransactionCard = React.memo(function TransactionCard({
               <button
                 type="button"
                 onClick={() => (ruleFormOpen ? setRuleFormOpen(false) : openRuleForm())}
-                disabled={adresId == null}
+                disabled={adresId == null || ruleSaving}
                 className={`button button-info${ruleFormOpen ? ' is-selected' : ''}`}
                 data-tip={adresId == null ? t.apartmentMappingNeedsAddress : (existingRule ? t.editApartmentLink : t.saveApartmentMappingRule)}
               >
@@ -1575,11 +1610,25 @@ const TransactionCard = React.memo(function TransactionCard({
                   </FormField>
                 )}
                 {!awaitingPick && (
-                  <>
+                  // What is being checked and saved is what was there when Save was clicked.
+                  <fieldset className="form-lock" disabled={ruleSaving}>
                     {!existingRule && rowIntermediary && (
                       <div className="review-card__manual-hint review-card__manual-hint--warning">
                         <Icon name="alert-triangle" size={12} />{' '}
-                        {(rowPhrase ? t.ruleIntermediaryPayer : t.ruleIntermediary).replace('{name}', rowIntermediary)}
+                        {(offeredPhrase ? t.ruleIntermediaryPayer : t.ruleIntermediary).replace('{name}', rowIntermediary)}
+                      </div>
+                    )}
+                    {showPhraseAdvice && phraseAdvice && (
+                      <div className="review-card__manual-hint">
+                        <Icon
+                          name={phraseAdvice.status === 'searching' ? 'loader' : 'info'}
+                          size={12}
+                          className={phraseAdvice.status === 'searching' ? 'icon-spin' : undefined}
+                        />{' '}
+                        {phraseAdvice.status === 'searching' ? t.rulePhraseSearching
+                          : phraseAdvice.status === 'found' ? t.rulePhraseFound
+                            : phraseAdvice.status === 'none' ? t.rulePhraseNone
+                              : t.rulePhraseUnavailable}
                       </div>
                     )}
                     <FormField label={t.apartmentMappingPhrases} hint={t.apartmentMappingPhrasesHint}>
@@ -1612,7 +1661,7 @@ const TransactionCard = React.memo(function TransactionCard({
                         disabled={ruleSaving}
                       />
                     </FormField>
-                  </>
+                  </fieldset>
                 )}
                 {!ruleError && (
                   <RuleWarningsCallout

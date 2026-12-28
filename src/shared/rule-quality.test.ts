@@ -135,3 +135,47 @@ describe('ruleWarnings — saveable rules that probably are not what was meant',
     });
   });
 });
+
+describe('ruleWarnings — who else the payer pays for', () => {
+  const booking = (apartment: string, month: string) => ({
+    text: 'CZYNSZ ANNA TESTOWA',
+    account: `204-${apartment.padStart(6, '0')}`,
+    apartment,
+    month,
+    payment: `${month}|${apartment}`,
+  });
+  const candidate = { phrases: ['ANNA TESTOWA'], targets: [{ apartmentNumber: '7' }] };
+
+  it('warns when earlier payments went to another apartment', () => {
+    const pastBookings = [booking('7', '2026-09'), booking('15', '2026-10'), booking('15', '2026-11')];
+    expect(ruleWarnings([], candidate, undefined, { pastBookings })).toEqual([
+      {
+        kind: 'booked-elsewhere',
+        phrase: 'ANNA TESTOWA',
+        apartments: [{ apartment: '15', account: '204-000015', count: 2, lastMonth: '2026-11' }],
+      },
+    ]);
+  });
+
+  it('is quiet when the rule books to every apartment the payer had', () => {
+    const both = { ...candidate, targets: [{ apartmentNumber: '7' }, { apartmentNumber: '15' }] };
+    expect(ruleWarnings([], both, undefined, { pastBookings: [booking('7', '2026-09'), booking('15', '2026-10')] })).toEqual([]);
+  });
+
+  it('does not hold the history against a rule for one recognized reading', () => {
+    const narrowed = { ...candidate, recognizedApartment: '1' };
+    expect(ruleWarnings([], narrowed, undefined, { pastBookings: [booking('15', '2026-10')] })).toEqual([]);
+  });
+
+  it('asks again when another apartment turns up', () => {
+    const key = (apartment: string) =>
+      ruleWarningsKey(ruleWarnings([], candidate, undefined, { pastBookings: [booking(apartment, '2026-10')] }));
+    expect(key('15')).not.toBe(key('16'));
+  });
+
+  it('questions a payer who usually pays for many', () => {
+    expect(ruleWarnings([], { ...candidate, phrases: ['KOMORNIK SĄDOWY PRZY SR'] })).toEqual([
+      { kind: 'pays-for-many', phrase: 'KOMORNIK SĄDOWY PRZY SR', name: 'Komornik sądowy' },
+    ]);
+  });
+});

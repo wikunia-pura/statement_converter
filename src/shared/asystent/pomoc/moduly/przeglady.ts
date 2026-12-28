@@ -9,6 +9,7 @@ export const PRZEGLADY: PomocModul = {
     {
       id: 'typy',
       tytul: 'Typy przeglądów i zakładki',
+      pytania: ['Jak dodać typ przeglądu?', 'Gdzie są przeglądy budynków?', 'Jak ustawić, co ile miesięcy jest przegląd?'],
       tresc: `
 Moduł Przeglądy w menu bocznym (pod Pozwami sądowymi). Każdy **typ przeglądu** (np. kominiarski, gazowy, elektryczny) to osobna zakładka; ostatnia zakładka, **„Typy przeglądów”**, to słownik typów.
 
@@ -20,6 +21,7 @@ Moduł Przeglądy w menu bocznym (pod Pozwami sądowymi). Każdy **typ przegląd
     {
       id: 'lista',
       tytul: 'Lista wspólnot, statusy, wyszukiwarka i filtry',
+      pytania: ['Które wspólnoty mają przegląd po terminie?', 'Wspólnota nie ma gazu, jak wyłączyć przegląd?'],
       tresc: `
 Zakładka typu pokazuje **wszystkie wspólnoty z Adresów** (nowa wspólnota w Adresach pojawia się sama). Każdy wiersz ma kafelek z terminem, ostatni przegląd z wykonawcą, liczbę plików i status:
 
@@ -31,6 +33,7 @@ Zakładka typu pokazuje **wszystkie wspólnoty z Adresów** (nowa wspólnota w A
     {
       id: 'przeglad',
       tytul: 'Ekran wspólnoty: termin, nowy przegląd, załączniki',
+      pytania: ['Jak dodać przegląd kominiarski?', 'Jak wgrać protokół z przeglądu?', 'Jak zmienić termin następnego przeglądu?'],
       tresc: `
 Kliknięcie wspólnoty otwiera jej ekran dla danego typu.
 

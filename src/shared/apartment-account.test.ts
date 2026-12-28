@@ -115,6 +115,23 @@ describe('letter guard', () => {
     expect(needsExplicitAccount('', null, 'TESTOWA 1/17A')).toBe(false);
   });
 
+  it('the M of "5/7M143" is the apartment marker, not a letter of the building number', () => {
+    expect(needsExplicitAccount('143', null, 'testowa 5/7 m 143 KOWALSKI JAN 00-001 WARSZAWA UL TESTOWA 5/7M143')).toBe(false);
+    expect(needsExplicitAccount('98', null, 'TESTOWA 5/7m.98 00-001 WARSZAWA')).toBe(false);
+    expect(needsExplicitAccount('85', null, 'TESTOWA 5/7M 85')).toBe(false);
+    expect(needsExplicitAccount('143', null, 'TESTOWA 5/7M14300-001 WARSZAWA')).toBe(false);
+  });
+
+  it('a real letter still holds the row, next to an M marker or without one', () => {
+    // Apartment 17M read as 17, and as the number of the postal code behind it.
+    expect(needsExplicitAccount('17', null, 'TESTOWA 5/17M 02-692 WARSZAWA')).toBe(true);
+    expect(needsExplicitAccount('2', null, 'TESTOWA 5/17M 02-692 WARSZAWA')).toBe(true);
+    // The number behind the M is another apartment than the recognized one.
+    expect(needsExplicitAccount('14', null, 'TESTOWA 5/7M143')).toBe(true);
+    expect(needsExplicitAccount('143', null, 'TESTOWA 5/7M143A')).toBe(true);
+    expect(needsExplicitAccount('143', null, 'TESTOWA 5/7M143 LOK 17A')).toBe(true);
+  });
+
   it('an explicit account answers the question', () => {
     expect(needsExplicitAccount('17', '204-00017A', 'CZYNSZ TESTOWA 1/17A')).toBe(false);
   });

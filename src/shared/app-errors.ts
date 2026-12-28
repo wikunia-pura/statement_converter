@@ -430,6 +430,10 @@ export const APP_ERRORS = {
     pl: 'Do jednej wiadomości można dołączyć najwyżej {max} plików.',
     en: 'One message takes at most {max} files.',
   },
+  czatBezPolaczenia: {
+    pl: 'Brak połączenia z serwerem — nie udało się wysłać wiadomości. Tekst i pliki czekają w tej rozmowie: sprawdź internet i kliknij „Wyślij” jeszcze raz.',
+    en: 'Cannot reach the server — the message could not be sent. The text and files are waiting in this conversation: check the internet connection and click “Send” again.',
+  },
   czatNotDeletable: {
     pl: 'Tej wiadomości nie można usunąć — już jej nie ma albo nie jest Twoja.',
     en: 'This message cannot be deleted — it no longer exists or it is not yours.',

@@ -225,6 +225,12 @@ const PYTANIA: Pytanie[] = [
     fakty: [['spinacz', 'przeciągn', 'Przeciągn', 'wklej'], ['5 MB']],
   },
   {
+    id: 'czat-nieudane-wyslanie',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Wysłałam wiadomość na czacie i wyskoczył błąd. Czy muszę pisać ją od nowa?',
+    fakty: [['nie', 'Nie'], ['rozmow', 'pol'], ['Wyślij', 'wyślij', 'jeszcze raz', 'ponownie']],
+  },
+  {
     id: 'asystent-podglad-zdjecia',
     kontekst: { widok: 'converter' },
     pytanie: 'Wysłałem Ci zrzut ekranu. Jak go teraz zobaczyć w większym rozmiarze?',

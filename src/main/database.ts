@@ -186,6 +186,7 @@ import {
 } from '../shared/zebrania';
 import { randomUUID } from 'crypto';
 import { AppError, type AppErrorCode } from '../shared/app-errors';
+import { isServerUnreachable } from './adminPassword';
 import {
   CZAT_MAX_LENGTH,
   CZAT_OGOLNY_ID,
@@ -4404,6 +4405,12 @@ class DatabaseService {
 
     const zalaczniki: CzatZalacznik[] = [];
     const usunWgrane = () => removeAttachments(zalaczniki.map((z) => z.sciezka));
+    // No connection is the one failure worth wording: the rest stays technical.
+    const bezPolaczenia = (message: string): AppError | null => {
+      if (!isServerUnreachable(message)) return null;
+      log.warn(`[CZAT] message not sent, server unreachable: ${message}`);
+      return new AppError('czatBezPolaczenia');
+    };
     try {
       for (const plik of pliki) {
         const nazwa = String(plik.nazwa ?? '').trim().slice(0, 255) || 'plik';
@@ -4411,7 +4418,7 @@ class DatabaseService {
       }
     } catch (error) {
       await usunWgrane();
-      throw error;
+      throw bezPolaczenia(error instanceof Error ? error.message : String(error)) ?? error;
     }
 
     const { data, error } = await getSupabase()
@@ -4428,6 +4435,8 @@ class DatabaseService {
     // Only a refusal by the server: a lost connection may have lost just the
     // answer, and a message must not be left pointing at files that are gone.
     if (error?.code) await usunWgrane();
+    const brakSieci = error && bezPolaczenia(error.message);
+    if (brakSieci) throw brakSieci;
     return unwrap(data, error, 'addCzatWiadomosc') as unknown as CzatWiadomosc;
   }
 

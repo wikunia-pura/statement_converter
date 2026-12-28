@@ -20,13 +20,14 @@ export const CZAT: PomocModul = {
     {
       id: 'pisanie',
       tytul: 'Pisanie, oznaczanie @, emotki i usuwanie wiadomości na Czacie',
-      pytania: ['Jak wysłać koledze zdjęcie albo plik?', 'Jak kogoś oznaczyć w wiadomości?', 'Jak usunąć wysłaną wiadomość?', 'Jak wstawić emotkę?'],
+      pytania: ['Jak wysłać koledze zdjęcie albo plik?', 'Jak kogoś oznaczyć w wiadomości?', 'Jak usunąć wysłaną wiadomość?', 'Jak wstawić emotkę?', 'Wiadomość na czacie się nie wysłała — czy przepadła?'],
       tresc: `
 - **Pisanie**: Enter wysyła, Shift+Enter robi nową linię. Jedna wiadomość ma najwyżej 2000 znaków. Niewysłany tekst i wybrane pliki czekają w swojej rozmowie do zamknięcia aplikacji.
 - **Oznaczanie osoby**: wpisz @ i pierwsze litery imienia, wybierz z listy (strzałki i Enter albo kliknięcie). Lista podpowiada tylko osoby, które widzą tę rozmowę. Oznaczona osoba dostaje powiadomienie „Oznaczono Cię na Czacie”; kliknięcie otwiera tę rozmowę. Kto zdążył już przeczytać wiadomość, powiadomienia nie dostaje. Nie ma oznaczenia wszystkich naraz.
 - **Pliki i zdjęcia**: spinacz obok pola, przeciągnięcie pliku na rozmowę albo wklejenie zrzutu ekranu (Ctrl+V / Cmd+V). Wybrane pliki czekają nad polem (krzyżyk usuwa) i idą razem z tekstem po „Wyślij”; można wysłać same pliki. Najwyżej 10 plików po 5 MB, folderu nie da się dołączyć.
 - **Oglądanie i pobieranie**: zdjęcie widać jako miniaturę, kliknięcie otwiera je na całe okno (powiększanie, strzałki do kolejnych, pobieranie). Inny plik: kliknięcie jego nazwy pozwala zapisać go na komputerze. Pliki widzą tylko osoby, które widzą rozmowę.
 - **Emotki**: przycisk 🙂 obok pola otwiera listę; kliknięcie wstawia emotkę w miejscu kursora. Wpisane osobno :) ;) :D :( :P <3 zamieniają się w emotki przy wysłaniu.
+- **Gdy wiadomość nie wyjdzie** (np. brak internetu): pojawia się okno z błędem, a tekst i pliki czekają w tej samej rozmowie — nie trzeba pisać od nowa. Zamknij okno, sprawdź internet i kliknij „Wyślij” jeszcze raz.
 - **Usuwanie**: najedź na swoją wiadomość → kosz → „Usuń”. Znika u wszystkich (u innych najpóźniej po minucie). Razem z wiadomością znikają jej pliki. Cudzych wiadomości nie usuniesz, a wysłanej nie da się poprawić.
 - **Starsze wiadomości**: okno pokazuje 100 ostatnich; „Pokaż starsze” na górze rozmowy dociąga kolejne.`,
     },

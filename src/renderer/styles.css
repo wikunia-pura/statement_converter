@@ -4259,6 +4259,10 @@ body.dark-mode .loading-overlay {
 
 /* Error and confirm dialogs (Notifications.tsx) — short, centred questions. */
 .modal.notification-dialog { width: min(480px, 94vw); min-width: 0; }
+/* Wide enough for restart, ask Pan Funky and OK in one row. */
+.modal.notification-dialog--error { width: min(540px, 94vw); }
+/* The error's left buttons; on a narrow window they wrap and keep the gap. */
+.notification-dialog__side { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .notification-dialog__message {
   margin: 0;
   padding: var(--s-4) var(--s-5);

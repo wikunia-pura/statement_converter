@@ -83,9 +83,9 @@ Ręczny eksport i **przywrócenie** kopii są w tej samej sekcji. Przywrócenie 
     {
       id: 'otwieranie-plikow',
       tytul: 'Otwieranie plików PDF',
-      pytania: ['Dlaczego PDF nie otwiera się w Adobe?', 'Jak wydrukować otwarty PDF?', 'Jak zapisać kopię PDF-a z podglądu?'],
+      pytania: ['Jak otworzyć PDF w Adobe zamiast w aplikacji?', 'Dlaczego PDF nie otwiera się w Adobe?', 'Jak zamknąć otwarty PDF?', 'Jak wydrukować otwarty PDF?', 'Jak zapisać kopię PDF-a z podglądu?'],
       tresc: `
-Każdy PDF otwierany z aplikacji (wyciąg, załącznik, wygenerowany dokument, plik z historii) pokazuje się w **podglądzie w aplikacji** — osobnym oknie nad nią, nie w Adobe Readerze ani w przeglądarce. W pasku podglądu można plik wydrukować i zapisać kopię. Pozostałe pliki (tekstowe, Excel, Word, pliki banku) otwierają się w programie ustawionym w systemie.`,
+Każdy PDF otwierany z aplikacji (wyciąg, załącznik, wygenerowany dokument, plik z historii) pokazuje się w **podglądzie w aplikacji** — w tym samym oknie co aplikacja, nie w Adobe Readerze ani w przeglądarce. Zamyka go „Zamknij” w prawym górnym rogu albo klawisz Esc. Żeby otworzyć go w Adobe Readerze czy innym programie ustawionym w systemie, kliknij **„Otwórz w innym programie”** na pasku nad plikiem. W pasku samego PDF-a można go wydrukować i zapisać kopię. Pozostałe pliki (tekstowe, Excel, Word, pliki banku) otwierają się w programie ustawionym w systemie.`,
     },
     {
       id: 'chmura-plikow',

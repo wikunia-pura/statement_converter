@@ -207,6 +207,13 @@ const PYTANIA: Pytanie[] = [
     fakty: [['podgląd'], ['druk']],
   },
   {
+    id: 'pdf-w-innym-programie',
+    kontekst: { widok: 'converter' },
+    takzeZ: ['history', 'pulpit', 'adresy'],
+    pytanie: 'Wolę Adobe — jak otworzyć ten PDF poza aplikacją?',
+    fakty: [['Otwórz w innym programie']],
+  },
+  {
     id: 'czat-ze-wspolpracownikami',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Jak napisać na czacie do koleżanki z biura? Czy zobaczy to tylko ona?',

@@ -1,8 +1,9 @@
 // First, before anything opens a store or takes the single-instance lock: a run
 // on the test database moves to its own data folder (testDatabaseMode.ts).
 import './testDatabaseMode';
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net } from 'electron';
 import { showOpenDialog } from './dialogs';
+import { closePreview, showPreview as showPreviewOver } from './previewWindow';
 import { autoUpdater } from 'electron-updater';
 import log from 'electron-log';
 import path from 'path';
@@ -2804,36 +2805,16 @@ function setupIpcHandlers() {
     return openLocalFile(copyPath);
   });
 
-  /**
-   * A small window over the app showing a checked local file — a PDF in
-   * Chromium's own viewer, a picture as it is. Falls back to the system's
-   * viewer when the window cannot show it.
-   */
-  const showPreviewWindow = async (filePath: string, title: string): Promise<boolean> => {
-    const fileUrl = pathToFileURL(filePath).toString();
-    // It is where every PDF opens, so it has to fit a laptop screen too.
-    const area = (mainWindow ? screen.getDisplayMatching(mainWindow.getBounds()) : screen.getPrimaryDisplay())
-      .workAreaSize;
-    const preview = new BrowserWindow({
-      parent: mainWindow ?? undefined,
-      width: Math.min(920, area.width),
-      height: Math.min(1080, area.height),
-      title,
-      autoHideMenuBar: true,
-      webPreferences: { plugins: true, contextIsolation: true, nodeIntegration: false, sandbox: true },
+  /** The preview inside the app window, in its language and theme. */
+  const showPreview = (filePath: string, title: string): Promise<boolean> => {
+    // Stored as the string 'false' once switched off — see `boolSetting` in GET_SETTINGS.
+    const dark = database.getSetting('darkMode') as unknown;
+    return showPreviewOver(filePath, title, {
+      parent: mainWindow,
+      language: database.getSettings().language === 'en' ? 'en' : 'pl',
+      dark: dark === true || dark === 'true',
+      lockNavigation,
     });
-    // The window keeps the file's name, not the one a PDF carries inside.
-    preview.on('page-title-updated', (e) => e.preventDefault());
-    // A PDF can carry links: the window stays on the file it was opened for.
-    lockNavigation(preview.webContents, (url) => url.split('#')[0] === fileUrl);
-    try {
-      await preview.loadURL(fileUrl);
-      return true;
-    } catch (error: unknown) {
-      log.warn('[PREVIEW] viewer failed, opening with the system viewer:', getErrorMessage(error));
-      if (!preview.isDestroyed()) preview.destroy();
-      return (await shell.openPath(filePath)) === '';
-    }
   };
 
   /** Open a checked local path: a PDF in the app's preview, the rest in the system's program. */
@@ -2847,7 +2828,7 @@ function setupIpcHandlers() {
         return true;
       }
       if (path.extname(filePath).toLowerCase() === '.pdf' && fs.statSync(filePath).isFile()) {
-        return showPreviewWindow(filePath, path.basename(filePath));
+        return showPreview(filePath, path.basename(filePath));
       }
       const result = await shell.openPath(filePath);
       // shell.openPath returns empty string on success, error message on failure
@@ -6274,7 +6255,7 @@ function setupIpcHandlers() {
     const filePath = checkOpenablePath(requestedPath, { networkRoots: configuredFolders() });
     if (!filePath || !/\.pdf$/i.test(filePath)) return false;
     if (!fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) return false;
-    return showPreviewWindow(filePath, path.basename(filePath));
+    return showPreview(filePath, path.basename(filePath));
   });
 
   /* ---------------- Adresy — documents (resolutions electing a board) ---------------- */
@@ -6357,7 +6338,7 @@ function setupIpcHandlers() {
     if (!dokument) throw new AppError('adresDokumentNieMa');
     const copy = checkOpenablePath(await localDokumentCopy(dokument.obiekt));
     if (!copy) return false;
-    return showPreviewWindow(copy, dokument.nazwa);
+    return showPreview(copy, dokument.nazwa);
   });
 
   ipcMain.handle(IPC_CHANNELS.ADRESY_DOKUMENT_DOWNLOAD, async (_, id: number) => {
@@ -6387,7 +6368,7 @@ function setupIpcHandlers() {
     database,
     who: zebraniaWho,
     sprawdzSciezke: (sciezka) => checkOpenablePath(sciezka),
-    pokaz: showPreviewWindow,
+    pokaz: showPreview,
   });
 
   /* ------------------------- Meeting locations ------------------------- */
@@ -6596,6 +6577,8 @@ function setupAutoUpdater() {
 function setupSessionWatch() {
   onSessionLost(() => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
+    // The message is a modal of the page, which a preview would cover.
+    closePreview();
     const notify = () => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('auth:session-expired', { message: SESSION_EXPIRED_MESSAGE });
@@ -6721,6 +6704,8 @@ app.whenReady().then(() => {
       // in the last minute may not have yet.
       database.invalidateAllCaches();
       showMainWindow();
+      // What the notification is about is on the page, under an open preview.
+      closePreview();
       if (target.view === 'ksiegowania') mainWindow?.webContents.send('ksiegowania:open');
       else if (target.view === 'poczta') mainWindow?.webContents.send('poczta:open');
       else if (target.view === 'czat') mainWindow?.webContents.send('czat:open', target.rozmowaId);

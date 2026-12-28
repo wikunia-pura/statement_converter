@@ -118,6 +118,14 @@ export function zlozCzat(
   return [...poId.values()].sort((a, b) => a.id - b.id);
 }
 
+/**
+ * A read of everything from `od` on, put in place of that stretch of the screen:
+ * a message missing from it was deleted, however old it is.
+ */
+export function zastapOd(naEkranie: CzatWiadomosc[], odczyt: CzatWiadomosc[], od: number): CzatWiadomosc[] {
+  return zlozCzat(naEkranie.filter((w) => w.id < od), odczyt);
+}
+
 /** Mailboxes are compared, and stored among a conversation's people, in this form. */
 export const kluczOsoby = (email: string): string => email.trim().toLowerCase();
 

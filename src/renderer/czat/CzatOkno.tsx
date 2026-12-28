@@ -4,13 +4,13 @@ import { personLabel } from '../../shared/app-users';
 import { inniWRozmowie, nazwaRozmowy } from '../../shared/czat';
 import { translations, Language } from '../translations';
 import Icon from '../components/Icon';
-import type { MentionValue } from '../components/MentionEditor';
+import type { MentionEditorHandle, MentionValue } from '../components/MentionEditor';
 import { Spinner } from '../components/Loader';
 import { useCzat } from './CzatContext';
 import CzatAwatar from './CzatAwatar';
 import CzatGrupa from './CzatGrupa';
 import CzatLista from './CzatLista';
-import CzatRozmowaOkno, { PUSTY_SZKIC } from './CzatRozmowaOkno';
+import CzatRozmowaOkno, { PUSTY_SZKIC, type CzatWysylane } from './CzatRozmowaOkno';
 import type { CzatDoWyslania } from './CzatPliki';
 
 /** Where this computer remembers that the window is enlarged. */
@@ -39,6 +39,10 @@ const CzatOkno: React.FC<{ language: Language; userEmail: string }> = ({ languag
   const [szkice, setSzkice] = useState<Record<number, MentionValue>>({});
   /** Unsent files by conversation. */
   const [doWyslania, setDoWyslania] = useState<Record<number, CzatDoWyslania[]>>({});
+  /** Messages on their way, by conversation. */
+  const [wysylane, setWysylane] = useState<Record<number, CzatWysylane | undefined>>({});
+  /** The message field of each conversation: a send that fails puts its text back into the one on screen. */
+  const pola = useRef<Record<number, ReturnType<typeof React.createRef<MentionEditorHandle>>>>({});
   const [powiekszony, setPowiekszony] = useState(wczytajPowiekszenie);
   const przelaczPowiekszenie = () => {
     const nowy = !powiekszony;
@@ -192,6 +196,9 @@ const CzatOkno: React.FC<{ language: Language; userEmail: string }> = ({ languag
           setSzkic={(zmien) => setSzkic(rozmowa.id, zmien)}
           pliki={doWyslania[rozmowa.id] ?? BEZ_PLIKOW}
           setPliki={(zmien) => setPliki(rozmowa.id, zmien)}
+          pole={(pola.current[rozmowa.id] ??= React.createRef<MentionEditorHandle>())}
+          wysylane={wysylane[rozmowa.id]}
+          setWysylane={(stan) => setWysylane((prev) => ({ ...prev, [rozmowa.id]: stan }))}
         />
       ) : (
         <div className="czat-pusto">

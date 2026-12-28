@@ -25,7 +25,8 @@ const CzatGrupa: React.FC<Props> = ({ language, userEmail, osoby, rozmowa, onGot
   // Who was in when the form opened: only the differences are sent.
   const [byli] = useState(() => new Set(rozmowa ? inniWRozmowie(rozmowa, userEmail, []).map((o) => o.email) : []));
   const [wybrani, setWybrani] = useState<ReadonlySet<string>>(byli);
-  const [nazwa, setNazwa] = useState(rozmowa?.nazwa ?? '');
+  const [nazwaByla] = useState(rozmowa?.nazwa ?? '');
+  const [nazwa, setNazwa] = useState(nazwaByla);
   const [zapisuje, setZapisuje] = useState(false);
   const [opuszcza, setOpuszcza] = useState(false);
 
@@ -49,7 +50,8 @@ const CzatGrupa: React.FC<Props> = ({ language, userEmail, osoby, rozmowa, onGot
     try {
       const id = await window.electronAPI.czatGrupa({
         id: rozmowa?.id ?? null,
-        nazwa: nazwa.trim(),
+        // Untouched is not sent, so a rename made meanwhile by somebody else stays.
+        nazwa: rozmowa && nazwa.trim() === nazwaByla ? null : nazwa.trim(),
         dodaj: [...wybrani].filter((e) => !byli.has(e)),
         usun: [...byli].filter((e) => !wybrani.has(e)),
       });

@@ -249,6 +249,14 @@ begin
       raise exception 'restore_apply: tabela % nie ma kolumn: % (uruchom brakującą migrację SQL)',
         tabela, array_to_string(array(select k from unnest(kolumny) k where not k = any(w_tabeli)), ', ');
     end if;
+    -- A backup from another database: private chat messages here may hold some of
+    -- the channel's ids. The whole channel then gets new ones, in the same order.
+    if tabela = 'czat_wiadomosci' and exists (
+      select 1 from public.czat_wiadomosci c
+      where c.id in (select (e->>'id')::bigint from jsonb_array_elements(wiersze) e)
+    ) then
+      kolumny := array_remove(kolumny, 'id');
+    end if;
     lista := (select string_agg(format('%I', k), ', ') from unnest(kolumny) k);
     -- A NOT NULL column with a default takes the default for a null, as an
     -- insert leaving it out would (a field an older backup did not have yet).

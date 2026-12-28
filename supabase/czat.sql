@@ -31,6 +31,9 @@ create table if not exists public.czat_rozmowy (
   utworzyl_email  text        not null default '',
   created_at      timestamptz not null default now()
 );
+-- Set when the last person leaves a group: the empty row stays so that they, and
+-- nobody else, can still remove its files (see czat_opusc and the policies).
+alter table public.czat_rozmowy add column if not exists porzucil_email text not null default '';
 
 -- The channel everybody is in. The app knows it by this id (CZAT_OGOLNY_ID).
 insert into public.czat_rozmowy (id, rodzaj, nazwa) values (1, 'ogolny', 'Biuro INTER-EJ')
@@ -69,6 +72,9 @@ alter table public.czat_wiadomosci add column if not exists rozmowa_id bigint no
 alter table public.czat_wiadomosci add column if not exists mentions text[] not null default '{}';
 -- The message's files: id, name, size, storage key. The bytes are in the bucket.
 alter table public.czat_wiadomosci add column if not exists zalaczniki jsonb not null default '[]'::jsonb;
+alter table public.czat_wiadomosci drop constraint if exists czat_wiadomosci_zalaczniki_tablica;
+alter table public.czat_wiadomosci add constraint czat_wiadomosci_zalaczniki_tablica
+  check (jsonb_typeof(zalaczniki) = 'array');
 create index if not exists czat_wiadomosci_rozmowa_idx on public.czat_wiadomosci (rozmowa_id, id);
 
 -- ============================================================
@@ -95,6 +101,20 @@ as $$
   select id from public.czat_rozmowy where rodzaj = 'ogolny' and public.czat_ja() <> ''
   union
   select rozmowa_id from public.czat_uczestnicy where email = public.czat_ja() and email <> '';
+$$;
+
+-- Groups the person signed in was the last to leave. Their files are still to be
+-- removed, and by then the person is in the group no more.
+create or replace function public.czat_porzucone_rozmowy()
+returns setof bigint
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select r.id from public.czat_rozmowy r
+  where r.porzucil_email = public.czat_ja() and r.porzucil_email <> ''
+    and not exists (select 1 from public.czat_uczestnicy u where u.rozmowa_id = r.id);
 $$;
 
 alter table public.czat_rozmowy enable row level security;
@@ -127,6 +147,11 @@ drop policy if exists "czat_usuwanie" on public.czat_wiadomosci;
 create policy "czat_usuwanie" on public.czat_wiadomosci
   for delete to authenticated
   using (rozmowa_id in (select public.czat_moje_rozmowy()) and lower(autor_email) = public.czat_ja());
+
+-- A message's id and time are the database's to give: the unread counter and the
+-- list go by them.
+revoke insert on public.czat_wiadomosci from anon, authenticated;
+grant insert (rozmowa_id, autor_email, tresc, mentions, zalaczniki) on public.czat_wiadomosci to authenticated;
 
 -- ============================================================
 -- 3. The list of conversations, with what is unread
@@ -235,7 +260,7 @@ $$;
 
 -- A new group (p_id null) or a change to one the person is in: its name, who
 -- joins, who goes. Differences rather than the whole list, so two people
--- changing a group at once do not undo each other.
+-- changing a group at once do not undo each other. p_nazwa null = the name stays.
 create or replace function public.czat_grupa(p_id bigint, p_nazwa text, p_dodaj text[], p_usun text[])
 returns bigint
 language plpgsql
@@ -255,7 +280,7 @@ begin
     values ('grupa', left(btrim(coalesce(p_nazwa, '')), 80), ja) returning id into wynik;
     insert into public.czat_uczestnicy (rozmowa_id, email) values (wynik, ja);
   else
-    update public.czat_rozmowy r set nazwa = left(btrim(coalesce(p_nazwa, '')), 80)
+    update public.czat_rozmowy r set nazwa = left(btrim(coalesce(p_nazwa, r.nazwa)), 80)
     where r.id = wynik and r.rodzaj = 'grupa'
       and exists (select 1 from public.czat_uczestnicy u where u.rozmowa_id = r.id and u.email = ja);
     if not found then
@@ -278,13 +303,17 @@ begin
 end;
 $$;
 
--- Leaving a group. The last person out takes the conversation with them.
-create or replace function public.czat_opusc(p_id bigint)
-returns void
+-- Leaving a group. The last person out takes the conversation with them, and gets
+-- back the storage keys of its files, to remove now that the group is gone.
+drop function if exists public.czat_opusc(bigint);
+create function public.czat_opusc(p_id bigint)
+returns text[]
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
+declare
+  klucze text[];
 begin
   -- Locked, so two people leaving at once cannot each see the other still in.
   perform 1 from public.czat_rozmowy r where r.id = p_id and r.rodzaj = 'grupa' for update;
@@ -295,8 +324,17 @@ begin
   if not found then
     raise exception 'czat: nie ma takiej grupy';
   end if;
-  delete from public.czat_rozmowy r
-  where r.id = p_id and not exists (select 1 from public.czat_uczestnicy u where u.rozmowa_id = p_id);
+  if exists (select 1 from public.czat_uczestnicy u where u.rozmowa_id = p_id) then
+    return '{}';
+  end if;
+  klucze := array(
+    select z ->> 'sciezka'
+    from public.czat_wiadomosci w, jsonb_array_elements(w.zalaczniki) z
+    where w.rozmowa_id = p_id and z ->> 'sciezka' is not null
+  );
+  delete from public.czat_wiadomosci w where w.rozmowa_id = p_id;
+  update public.czat_rozmowy r set nazwa = '', porzucil_email = public.czat_ja() where r.id = p_id;
+  return klucze;
 end;
 $$;
 
@@ -315,7 +353,10 @@ create policy "czat_pliki_czytanie" on storage.objects
   for select to authenticated
   using (
     bucket_id = 'czat-zalaczniki'
-    and (storage.foldername(name))[1] in (select m::text from public.czat_moje_rozmowy() as m)
+    and (
+      (storage.foldername(name))[1] in (select m::text from public.czat_moje_rozmowy() as m)
+      or (storage.foldername(name))[1] in (select p::text from public.czat_porzucone_rozmowy() as p)
+    )
   );
 
 drop policy if exists "czat_pliki_wgrywanie" on storage.objects;
@@ -327,28 +368,24 @@ create policy "czat_pliki_wgrywanie" on storage.objects
   );
 
 -- One's own file (with the message it came in), a thumbnail, or — for the last
--- person leaving a group — everything the group held.
+-- person who left a group — everything the group held.
 drop policy if exists "czat_pliki_usuwanie" on storage.objects;
 create policy "czat_pliki_usuwanie" on storage.objects
   for delete to authenticated
   using (
     bucket_id = 'czat-zalaczniki'
-    and (storage.foldername(name))[1] in (select m::text from public.czat_moje_rozmowy() as m)
     and (
-      owner_id = auth.uid()::text
-      or (storage.foldername(name))[2] = 'miniatury'
-      or exists (
-        select 1 from public.czat_rozmowy r
-        where r.id::text = (storage.foldername(name))[1] and r.rodzaj = 'grupa'
-          and not exists (
-            select 1 from public.czat_uczestnicy u where u.rozmowa_id = r.id and u.email <> public.czat_ja()
-          )
+      (
+        (storage.foldername(name))[1] in (select m::text from public.czat_moje_rozmowy() as m)
+        and (owner_id = auth.uid()::text or (storage.foldername(name))[2] = 'miniatury')
       )
+      or (storage.foldername(name))[1] in (select p::text from public.czat_porzucone_rozmowy() as p)
     )
   );
 
 revoke all on function public.czat_ja() from public, anon;
 revoke all on function public.czat_moje_rozmowy() from public, anon;
+revoke all on function public.czat_porzucone_rozmowy() from public, anon;
 revoke all on function public.czat_lista() from public, anon;
 revoke all on function public.czat_przeczytano(bigint, bigint) from public, anon;
 revoke all on function public.czat_z_osoba(text) from public, anon;
@@ -356,6 +393,7 @@ revoke all on function public.czat_grupa(bigint, text, text[], text[]) from publ
 revoke all on function public.czat_opusc(bigint) from public, anon;
 grant execute on function public.czat_ja() to authenticated;
 grant execute on function public.czat_moje_rozmowy() to authenticated;
+grant execute on function public.czat_porzucone_rozmowy() to authenticated;
 grant execute on function public.czat_lista() to authenticated;
 grant execute on function public.czat_przeczytano(bigint, bigint) to authenticated;
 grant execute on function public.czat_z_osoba(text) to authenticated;

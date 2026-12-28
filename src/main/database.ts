@@ -4368,26 +4368,12 @@ class DatabaseService {
   }
 
   async opuscCzatGrupe(id: number): Promise<void> {
-    // The last person out takes the conversation with them, so its files go
-    // first: after leaving, the bucket no longer lets them be touched.
-    const { data: ludzie, error: blad } = await getSupabase()
-      .from('czat_uczestnicy')
-      .select('email')
-      .eq('rozmowa_id', id);
-    if (blad) throw new Error(`opuscCzatGrupe: ${blad.message}`);
-    if (ludzie?.length === 1) {
-      const wiadomosci = await fetchAllPaged<{ zalaczniki: unknown }>('opuscCzatGrupe', (from, to) =>
-        getSupabase()
-          .from('czat_wiadomosci')
-          .select('zalaczniki')
-          .eq('rozmowa_id', id)
-          .order('id', { ascending: true })
-          .range(from, to),
-      );
-      await removeAttachments(wiadomosci.flatMap((w) => DatabaseService.czatKlucze(id, w.zalaczniki)));
-    }
-    const { error } = await getSupabase().rpc('czat_opusc', { p_id: id });
+    // The last person out gets the group's file keys back: they are removed only
+    // once the database has confirmed the group is gone.
+    const { data, error } = await getSupabase().rpc('czat_opusc', { p_id: id });
     if (error) throw new Error(`opuscCzatGrupe: ${error.message}`);
+    const klucze = Array.isArray(data) ? (data as string[]) : [];
+    await removeAttachments(DatabaseService.czatKlucze(id, klucze.map((sciezka) => ({ sciezka }))));
   }
 
   /** The storage keys a message of this conversation holds — nothing outside its folder is ever deleted by it. */

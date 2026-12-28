@@ -3027,7 +3027,8 @@ export interface CzatZakres {
 /** A new group (`id` null) or a change to one: differences, so two people changing it at once both count. */
 export interface CzatGrupaInput {
   id: number | null;
-  nazwa: string;
+  /** null = the name stays as it is. */
+  nazwa: string | null;
   dodaj: string[];
   usun: string[];
 }

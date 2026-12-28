@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CZAT_EMOTY, CZAT_STORAGE_KEY, CZAT_STRONA, buzkiNaEmoty, czatMiniaturaKey, doOznaczenia, listaCzatu, nazwaRozmowy, przerwaWCzacie, samaEmota, zlozCzat } from './czat';
+import { CZAT_EMOTY, CZAT_STORAGE_KEY, CZAT_STRONA, buzkiNaEmoty, czatMiniaturaKey, doOznaczenia, listaCzatu, nazwaRozmowy, przerwaWCzacie, samaEmota, zastapOd, zlozCzat } from './czat';
 import type { CzatRozmowa, CzatWiadomosc } from './types';
 
 const w = (id: number, tresc = `w${id}`): CzatWiadomosc => ({
@@ -36,6 +36,18 @@ describe('samaEmota', () => {
 
   it('is not fooled by digits, text or a long row', () => {
     for (const tekst of ['', '   ', '123', '#', 'ok 👍', '👍'.repeat(20)]) expect(samaEmota(tekst), tekst).toBe(false);
+  });
+});
+
+describe('zastapOd', () => {
+  it('drops a deleted message however far back it is, and keeps what lies below the read', () => {
+    const naEkranie = Array.from({ length: CZAT_STRONA + 50 }, (_, i) => w(i + 1));
+    const odczyt = naEkranie.slice(10).filter((x) => x.id !== 20);
+    const po = ids(zastapOd(naEkranie, odczyt, 11));
+    expect(po).not.toContain(20);
+    expect(po).toContain(1);
+    expect(po).toHaveLength(naEkranie.length - 1);
+    expect(zastapOd([w(3), w(4)], [], 3)).toEqual([]);
   });
 });
 

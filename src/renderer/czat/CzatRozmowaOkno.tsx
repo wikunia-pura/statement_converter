@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import type { AppUser, CzatRozmowa, CzatWiadomosc } from '../../shared/types';
 import { personColor, personLabel } from '../../shared/app-users';
 import { ZADANIE_ATTACHMENT_MAX_BYTES } from '../../shared/zadania';
-import { CZAT_EMOTY, CZAT_MAX_LENGTH, CZAT_STRONA, CZAT_ZALACZNIKI_MAX, buzkiNaEmoty, doOznaczenia, kluczOsoby, przerwaWCzacie, samaEmota, zlozCzat } from '../../shared/czat';
+import { CZAT_EMOTY, CZAT_MAX_LENGTH, CZAT_STRONA, CZAT_ZALACZNIKI_MAX, buzkiNaEmoty, doOznaczenia, kluczOsoby, przerwaWCzacie, samaEmota, zastapOd, zlozCzat } from '../../shared/czat';
 import { translations, Language } from '../translations';
 import { pollWhileVisible } from '../hooks/pollWhileVisible';
 import { ipcErrorMessage } from '../ipcError';
@@ -15,7 +15,7 @@ import { CzatDoWyslania, CzatWybrane, CzatZalaczniki } from './CzatPliki';
 
 /** While the window is open: how often it asks for what is newer than the last message it read. */
 const NOWE_MS = 4_000;
-/** Every this many rounds the newest page is read whole — that is how a deleted message disappears. */
+/** Every this many rounds everything on screen is read again — that is how a deleted message disappears. */
 const CO_ILE_CALOSC = 15;
 /** Within this many pixels of the end the list follows new messages. */
 const PRZY_KONCU_PX = 60;
@@ -33,7 +33,14 @@ interface Props {
   /** Chosen files not sent yet, kept by the window like the text. */
   pliki: CzatDoWyslania[];
   setPliki: (zmien: (teraz: CzatDoWyslania[]) => CzatDoWyslania[]) => void;
+  /** This conversation's field, whichever mounting of it is on screen; empty when none is. */
+  pole: ReturnType<typeof React.createRef<MentionEditorHandle>>;
+  /** A message on its way, kept by the window: a look at another conversation does not forget it. */
+  wysylane: CzatWysylane | undefined;
+  setWysylane: (stan: CzatWysylane | undefined) => void;
 }
+
+export type CzatWysylane = 'tekst' | 'pliki';
 
 /** A dropped folder looks like a file until it is read. */
 const czytelny = (plik: File) =>
@@ -44,7 +51,7 @@ const czytelny = (plik: File) =>
     .catch(() => false);
 
 /** One conversation: its messages and the field to write in. Mounted anew (by key) for each. */
-const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby, szkic, setSzkic, pliki, setPliki }) => {
+const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby, szkic, setSzkic, pliki, setPliki, pole, wysylane, setWysylane }) => {
   const t = translations[language];
   const notify = useNotify();
   const czat = useCzat();
@@ -56,15 +63,13 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
   const [zaladowane, setZaladowane] = useState(false);
   const [blad, setBlad] = useState(false);
   const [starsze, setStarsze] = useState<'sa' | 'laduje' | 'brak'>('brak');
-  const [wysyla, setWysyla] = useState(false);
-  const [wysylaPliki, setWysylaPliki] = useState(false);
+  const wysyla = wysylane !== undefined;
   const [emoty, setEmoty] = useState(false);
   const [doUsuniecia, setDoUsuniecia] = useState<number | null>(null);
   const [przeciaganie, setPrzeciaganie] = useState(false);
   const wybieranie = useRef<HTMLInputElement>(null);
 
   const lista = useRef<HTMLDivElement>(null);
-  const pole = useRef<MentionEditorHandle>(null);
   /** Follow the end of the conversation — until the person scrolls up to read. */
   const przyKoncu = useRef(true);
   /** The list's height before older messages went on top, so the reading place can be kept. */
@@ -78,15 +83,17 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
   const naEkranie = useRef(wiadomosci);
   naEkranie.current = wiadomosci;
 
-  const odswiez = useCallback(async (calosc: boolean) => {
+  /** `strona` = the newest page, `ekran` = everything on screen again, `nowe` = what came since. */
+  const odswiez = useCallback(async (tryb: 'strona' | 'ekran' | 'nowe') => {
     if (wToku.current) return;
     wToku.current = true;
     const zapisyPrzed = zapisy.current;
-    const od = calosc ? null : kursor.current;
+    const najstarsza = tryb === 'ekran' ? naEkranie.current[0]?.id : undefined;
+    const po = najstarsza !== undefined ? najstarsza - 1 : tryb === 'nowe' ? kursor.current : null;
     try {
-      const odczyt = await window.electronAPI.czatWiadomosci(od === null ? { rozmowaId } : { rozmowaId, poId: od });
+      const odczyt = await window.electronAPI.czatWiadomosci(po === null ? { rozmowaId } : { rozmowaId, poId: po });
       if (zapisy.current !== zapisyPrzed) return;
-      if (od === null) {
+      if (po === null) {
         // Only the first read (or one that starts the list over) says whether there
         // is anything older; the others must not bring the button back after
         // everything has been loaded.
@@ -94,8 +101,9 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
         kursor.current = 0;
       }
       kursor.current = odczyt.reduce((max, w) => Math.max(max, w.id), kursor.current ?? 0);
+      if (najstarsza !== undefined) setWiadomosci((prev) => zastapOd(prev, odczyt, najstarsza));
       // Nothing new: the state stays the same object and nothing is drawn again.
-      if (od === null || odczyt.length > 0) setWiadomosci((prev) => zlozCzat(prev, odczyt, od === null));
+      else if (po === null || odczyt.length > 0) setWiadomosci((prev) => zlozCzat(prev, odczyt, po === null));
       setZaladowane(true);
       setBlad(false);
     } catch {
@@ -109,18 +117,20 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
     if (!otwarty) return undefined;
     runda.current = 0;
     przyKoncu.current = true;
-    void odswiez(true);
+    void odswiez('strona');
     pole.current?.focus();
     return pollWhileVisible(() => {
       runda.current += 1;
-      void odswiez(runda.current % CO_ILE_CALOSC === 0);
+      void odswiez(runda.current % CO_ILE_CALOSC === 0 ? 'ekran' : 'nowe');
     }, NOWE_MS);
-  }, [otwarty, odswiez]);
+  }, [otwarty, odswiez, pole]);
 
-  const ostatniaId = wiadomosci.length > 0 ? wiadomosci[wiadomosci.length - 1].id : null;
+  // Read up to what a read has brought, not up to one's own message just sent:
+  // somebody's earlier one may still be unseen below it.
   useEffect(() => {
-    if (otwarty && ostatniaId !== null) przeczytano?.(rozmowaId, ostatniaId);
-  }, [otwarty, rozmowaId, ostatniaId, przeczytano]);
+    if (!otwarty || wiadomosci.length === 0) return;
+    przeczytano?.(rozmowaId, Math.min(wiadomosci[wiadomosci.length - 1].id, kursor.current ?? 0));
+  }, [otwarty, rozmowaId, wiadomosci, przeczytano]);
 
   useLayoutEffect(() => {
     const el = lista.current;
@@ -168,8 +178,7 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
     const zalaczane = pliki;
     const tresc = buzkiNaEmoty(wpisane.text.trim());
     if ((!tresc && zalaczane.length === 0) || wysyla || zaDlugi) return;
-    setWysyla(true);
-    setWysylaPliki(zalaczane.length > 0);
+    setWysylane(zalaczane.length > 0 ? 'pliki' : 'tekst');
     setEmoty(false);
     // Cleared at once, so the next sentence can already be typed.
     pole.current?.set(PUSTY_SZKIC);
@@ -192,13 +201,12 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
               mentions: [...new Set([...wpisane.mentions, ...teraz.mentions])],
             }
           : wpisane;
-      // The box may be gone by now (another conversation is on screen): then only the draft.
+      // Another conversation may be on screen: then only the draft.
       if (pole.current) pole.current.set(przywroc(pole.current.value()));
       else setSzkic(przywroc);
       notify.error(ipcErrorMessage(err, t.czatBladWysylki));
     } finally {
-      setWysyla(false);
-      setWysylaPliki(false);
+      setWysylane(undefined);
     }
   };
 
@@ -359,7 +367,7 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
               .replace('{max}', String(CZAT_MAX_LENGTH))}
           </div>
         )}
-        {wysylaPliki && <div className="czat-uwaga">{t.czatWysylanie}</div>}
+        {wysylane === 'pliki' && <div className="czat-uwaga">{t.czatWysylanie}</div>}
         {emoty && (
           <div className="czat-emoty">
             {CZAT_EMOTY.map((emota) => (

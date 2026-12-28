@@ -14,3 +14,9 @@ export function normalizeRecipientAccount(raw: string | null | undefined): strin
 export function formatRecipientAccount(account: string): string {
   return account.length === 26 ? `${account.slice(0, 2)} ${account.slice(2).replace(/(\d{4})(?=\d)/g, '$1 ')}` : account;
 }
+
+/** Whether the check digits of a normalized account fit the rest — a mistyped digit breaks them. */
+export function hasValidCheckDigits(account: string): boolean {
+  // IBAN: the country code (PL = 2521) and the check digits go to the end, the whole mod 97 is 1.
+  return BigInt(`${account.slice(2)}2521${account.slice(0, 2)}`) % 97n === 1n;
+}

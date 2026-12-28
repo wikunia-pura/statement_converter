@@ -18,7 +18,7 @@ import {
   expenseRuleWarningsKey,
 } from '../../shared/expense-rule-quality';
 import { paymentIntermediary } from '../../shared/rule-phrase';
-import { formatRecipientAccount, normalizeRecipientAccount } from '../../shared/recipient-account';
+import { formatRecipientAccount, hasValidCheckDigits, normalizeRecipientAccount } from '../../shared/recipient-account';
 import { expenseRuleChangeQuestion, expenseRuleTargetText, fill } from '../ruleTrustText';
 import { translations, Language } from '../translations';
 import { ipcErrorMessage } from '../ipcError';
@@ -159,7 +159,11 @@ const ExpenseRuleForm: React.FC<ExpenseRuleFormProps> = ({
   }, [warnings]);
 
   const problem = (rule: ExpenseRule | null): string | null => {
-    if (account.trim() && !normalizeRecipientAccount(account)) return t.expRuleAccountInvalid;
+    if (account.trim()) {
+      const typed = normalizeRecipientAccount(account);
+      // The number the form opened with came from a transfer; only a typed one can hold a typo.
+      if (!typed || (typed !== draft.account && !hasValidCheckDigits(typed))) return t.expRuleAccountInvalid;
+    }
     if (!rule) return t.expRuleEmpty;
     if (!owner) return t.expRuleNoContractor;
     if (!owner.kontoKontrahenta.trim()) return t.expRuleNoContractorAccount;

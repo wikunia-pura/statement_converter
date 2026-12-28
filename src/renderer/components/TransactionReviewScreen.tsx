@@ -20,6 +20,7 @@ import {
   shouldAskBeforeDeviating,
   shouldSuggestCertain,
 } from '../../shared/apartment-mapping';
+import { acceptDecision, isAcceptance, savedRuleDecision } from '../../shared/review-decision';
 import { answerAgreesWithRule } from '../../shared/rule-trust';
 import { fill, monthsLabel, ruleChangeQuestion, ruleHistoryText, ruleTargetText } from '../ruleTrustText';
 import ApartmentTargetsEditor, {
@@ -480,7 +481,7 @@ interface TransactionCardProps {
   contractorOptions: SearchableOption[];
   incomeOptions: SearchableOption[];
   costOptions: SearchableOption[];
-  handleDecision: (index: number, action: 'accept' | 'reject' | 'clarify') => void;
+  handleDecision: (decision: ReviewDecision) => void;
   handleManualInput: (index: number, value: string) => void;
   handleManualAccountInput: (index: number, value: string) => void;
   handleManualContractorSelect: (index: number, contractorId: number | null) => void;
@@ -982,9 +983,10 @@ const TransactionCard = React.memo(function TransactionCard({
 
   // The card's frame says where the decision stands — undecided, accepted,
   // rejected / to clarify, or resolved by hand.
+  const accepted = isAcceptance(trn, currentDecision);
   const decisionTone = !currentDecision
     ? ''
-    : currentDecision.action === 'accept'
+    : accepted
       ? ' is-accepted'
       : currentDecision.action === 'reject'
         ? ' is-rejected'
@@ -1422,16 +1424,16 @@ const TransactionCard = React.memo(function TransactionCard({
               || (trn.transactionType === 'income' && trn.extracted.apartmentNumber && trn.extracted.needsAccount !== true && !cutChoiceShown)) && (
               <button
                 type="button"
-                onClick={() => handleDecision(trn.index, 'accept')}
+                onClick={() => handleDecision(acceptDecision(trn))}
                 disabled={hasManualOverride}
-                className={`button button-success${currentDecision?.action === 'accept' ? ' is-selected' : ''}`}
+                className={`button button-success${accepted ? ' is-selected' : ''}`}
               >
                 <Icon name="check" size={14} /> {t.revAccept}
               </button>
             )}
             <button
               type="button"
-              onClick={() => handleDecision(trn.index, 'reject')}
+              onClick={() => handleDecision({ index: trn.index, action: 'reject' })}
               disabled={hasManualOverride}
               className={`button button-danger${currentDecision?.action === 'reject' ? ' is-selected' : ''}`}
             >
@@ -1439,7 +1441,7 @@ const TransactionCard = React.memo(function TransactionCard({
             </button>
             <button
               type="button"
-              onClick={() => handleDecision(trn.index, 'clarify')}
+              onClick={() => handleDecision({ index: trn.index, action: 'clarify' })}
               disabled={hasManualOverride}
               className={`button button-warning${currentDecision?.action === 'clarify' ? ' is-selected' : ''}`}
               data-tip={t.revClarifyHint}
@@ -2167,8 +2169,9 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
 
   // Every handler below is handed to the memoized cards, so each keeps one
   // identity for the screen's life and reads state only through updaters.
-  const handleDecision = useCallback((index: number, action: 'accept' | 'reject' | 'clarify') => {
-    setDecisions(prev => new Map(prev).set(index, { index, action }));
+  const handleDecision = useCallback((decision: ReviewDecision) => {
+    const { index } = decision;
+    setDecisions(prev => new Map(prev).set(index, decision));
     // Clear manual input if switching away from manual
     setManualInputs(prev => withoutKey(prev, index));
     // Accept/reject/clarify replace the destination outright, so a pick from a
@@ -2561,6 +2564,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
               },
               // The server's verdict was about the rule as it stood before this edit.
               ruleHitOnly: false,
+              ruleSavedInReview: true,
             }
           : trn,
       ),
@@ -2582,9 +2586,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
       // after the conversion ran, so the main process still holds the pre-rule
       // extraction for this row; 'accept' would book that, not what was just
       // defined — and for a lettered apartment there would be nothing to book.
-      m.set(index, single.kontoLokalu
-        ? { index, action: 'manual', manualApartmentAccount: single.kontoLokalu }
-        : { index, action: 'manual', manualApartmentNumber: single.apartmentNumber });
+      m.set(index, savedRuleDecision(index, single));
       return m;
     });
     return true;

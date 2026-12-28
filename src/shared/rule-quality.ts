@@ -22,7 +22,9 @@
  *    "LOKAL NR 11"),
  *  - a payer who pays for two apartments: the rule would book both to one,
  *  - a payer whose earlier payments were booked to another apartment,
- *  - an office, a bailiff or a company that usually pays for many apartments.
+ *  - an office, a bailiff or a company that usually pays for many apartments,
+ *  - a whole account typed for an apartment the app numbers itself (205-000040 for
+ *    40): the account fixes the fund, so rent and the renovation fund land on one.
  */
 
 import { ApartmentMapping, ApartmentMappingTarget } from './types';
@@ -41,6 +43,9 @@ export const SHORT_PHRASE_MIN = 8;
  */
 export const APARTMENT_ACCOUNT_WIDTH = 6;
 
+/** Accounts of the renovation fund; rent is booked to 204. */
+const RENOVATION_FUND_PREFIX = '205-';
+
 export type RuleWarning =
   | { kind: 'short-phrase'; phrase: string }
   /** The phrase and another rule's phrase contain one another, and the rules point elsewhere. */
@@ -58,7 +63,12 @@ export type RuleWarning =
   | { kind: 'pays-for-many'; phrase: string; name: string }
   /** Payments the phrase fits were booked to apartments the rule does not point at. */
   | { kind: 'booked-elsewhere'; phrase: string; apartments: OtherApartment[] }
-  | { kind: 'account-width'; account: string; width: number; expected: number[] };
+  | { kind: 'account-width'; account: string; width: number; expected: number[] }
+  /**
+   * The rule fixes the whole account, and with it the fund. `derivable` when the app
+   * builds the same account from the apartment number, so the field is better empty.
+   */
+  | { kind: 'fixed-account'; account: string; apartment: string; derivable: boolean };
 
 /** The candidate rule as the forms hold it before saving. */
 export interface RuleCandidate {
@@ -121,6 +131,22 @@ export function accountWidthDoubt(
   if (!suffix) return null;
   if (expected.includes(suffix.length)) return null;
   return { width: suffix.length, expected: [...expected] };
+}
+
+/**
+ * The warning about an account that takes the fund out of the app's hands, or null.
+ * With the field empty the statement decides: 204 on a rent statement, 205 on a
+ * renovation fund one. A 204 account the app would not build itself (204-001087 for
+ * apartment 87) is a community's own numbering and is left alone.
+ */
+function fixedAccount(target: ApartmentMappingTarget): Extract<RuleWarning, { kind: 'fixed-account' }> | null {
+  const account = (target.kontoLokalu ?? '').trim();
+  const apartment = target.apartmentNumber.trim();
+  const suffix = accountSuffix(account);
+  if (!suffix) return null;
+  const derivable = /^\d+$/.test(apartment) && suffix === apartment.padStart(APARTMENT_ACCOUNT_WIDTH, '0');
+  if (!derivable && !account.startsWith(RENOVATION_FUND_PREFIX)) return null;
+  return { kind: 'fixed-account', account, apartment, derivable };
 }
 
 /** Levenshtein distance, given up as soon as it exceeds `limit`. */
@@ -238,6 +264,8 @@ export function ruleWarnings(
   for (const target of candidate.targets) {
     const doubt = accountWidthDoubt(target.kontoLokalu, widths);
     if (doubt) warnings.push({ kind: 'account-width', account: (target.kontoLokalu ?? '').trim(), ...doubt });
+    const fixed = fixedAccount(target);
+    if (fixed) warnings.push(fixed);
   }
   return warnings;
 }
@@ -249,7 +277,7 @@ export function ruleWarnings(
 export function ruleWarningsKey(warnings: ReadonlyArray<RuleWarning>): string {
   return warnings
     .map((w) => {
-      if (w.kind === 'account-width') return `${w.kind}:${w.account}`;
+      if (w.kind === 'account-width' || w.kind === 'fixed-account') return `${w.kind}:${w.account}`;
       const about =
         'other' in w ? w.other.id
           : 'others' in w ? w.others.length

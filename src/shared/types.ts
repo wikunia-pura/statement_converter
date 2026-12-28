@@ -419,6 +419,12 @@ export interface TransactionForReview {
    * reguł"), and it is the kind a rule marked certain books on its own.
    */
   ruleHitOnly?: boolean;
+  /**
+   * Set on the review screen only, when an apartment rule was saved on this row: the
+   * apartment shown is the rule's, while the main process still holds the reading
+   * from before it. See review-decision.ts.
+   */
+  ruleSavedInReview?: boolean;
   // For expenses
   matchedContractor?: {
     contractorName: string | null;

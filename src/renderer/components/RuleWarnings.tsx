@@ -67,6 +67,11 @@ export function ruleWarningText(warning: RuleWarning, language: Language): strin
         .replace('{account}', warning.account)
         .replace('{width}', String(warning.width))
         .replace('{expected}', warning.expected.join(t.ruleWarnOr));
+    case 'fixed-account':
+      return fill(warning.derivable ? t.ruleWarnFixedAccount : t.ruleWarnFixedFund, {
+        account: warning.account,
+        apartment: warning.apartment,
+      });
   }
 }
 

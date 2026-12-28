@@ -517,6 +517,21 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem'],
   },
   {
+    id: 'regula-cale-konto-205',
+    kontekst: { widok: 'converter' },
+    takzeZ: ['adresy', 'pulpit'],
+    pytanie: 'Czynsz pana z lokalu 40 ciągle wpada na fundusz remontowy, w regule lokalu jest konto 205-000040. Co poprawić?',
+    fakty: [['puste', 'usuń konto', 'wyczyść', 'skasuj konto'], ['204'], ['sam', 'z numeru lokalu']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'regula-po-zapisie-akceptuj',
+    kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
+    pytanie: 'Zapisałam „Powiąż lokal” przy wpłacie. Czy muszę jeszcze kliknąć „Akceptuj”?',
+    fakty: [['nie musisz', 'nie trzeba', 'nic więcej', 'od razu zaakceptowana', 'już zaakceptowana']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'regula-fraza-z-ai',
     kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
     pytanie: 'W „Powiąż lokal” przy wpłacie z Autopay pole frazy samo się wypełniło nazwiskiem. Skąd ono jest i czy mogę mu ufać?',

@@ -102,6 +102,22 @@ describe('ruleWarnings — saveable rules that probably are not what was meant',
     expect(warnings).toEqual([{ kind: 'account-width', account: '204-0090004', width: 7, expected: [6] }]);
   });
 
+  it('warns about a whole account typed for an apartment the app numbers itself', () => {
+    const check = (apartment: string, account: string) =>
+      ruleWarnings([], { phrases: ['JAN TESTOWY UL TESTOWA 2'], recognizedApartment: null, targets: target(apartment, account) });
+    expect(check('40', '205-000040')).toEqual([{ kind: 'fixed-account', account: '205-000040', apartment: '40', derivable: true }]);
+    expect(check('40', '204-000040')).toEqual([{ kind: 'fixed-account', account: '204-000040', apartment: '40', derivable: true }]);
+    // The renovation fund for good, on an account the app would not build itself.
+    expect(check('7A', '205-000107')).toEqual([{ kind: 'fixed-account', account: '205-000107', apartment: '7A', derivable: false }]);
+  });
+
+  it('leaves a community\'s own numbering alone', () => {
+    const check = (apartment: string, account: string) =>
+      ruleWarnings([], { phrases: ['JAN TESTOWY UL TESTOWA 2'], recognizedApartment: null, targets: target(apartment, account) });
+    expect(check('87', '204-001087')).toEqual([]);
+    expect(check('17A', '204-000117')).toEqual([]);
+  });
+
   it('gives a key that changes with the warnings and not otherwise', () => {
     const a = ruleWarnings([], { phrases: ['LOK 51'], recognizedApartment: null, targets: target('51') });
     const b = ruleWarnings([], { phrases: ['LOK 51'], recognizedApartment: null, targets: target('51') });

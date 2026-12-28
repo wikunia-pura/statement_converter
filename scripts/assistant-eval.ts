@@ -476,6 +476,13 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem', 'zaksięguje się automatycznie'],
   },
   {
+    id: 'ai-nie-odpowiedzialo-wydatki',
+    kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
+    pytanie: 'Po konwersji wyskoczyło, że AI nie odpowiedziało i brakuje propozycji kontrahenta. Muszę robić konwersję od nowa?',
+    fakty: [['ręcznie'], ['dopasuj ponownie']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'regula-fraza-z-ai',
     kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
     pytanie: 'W „Powiąż lokal” przy wpłacie z Autopay pole frazy samo się wypełniło nazwiskiem. Skąd ono jest i czy mogę mu ufać?',

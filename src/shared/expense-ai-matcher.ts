@@ -1,4 +1,4 @@
-import { throwIfCancelled } from './conversion-cancel';
+import { isConversionCancelled, throwIfCancelled } from './conversion-cancel';
 /**
  * AI contractor matching for expenses — the batching/fallback/caching policy in
  * one place.
@@ -50,6 +50,12 @@ export interface ExpenseAiMatchOptions {
   batchSize?: number;
   concurrency?: number;
   onProgress?: (event: ExpenseAiProgressEvent) => void;
+  /**
+   * Given, a batch the AI fails on is reported here and its transactions come back
+   * unmatched, while the other batches keep their answers. Without it one failing
+   * batch rejects the whole call.
+   */
+  onBatchError?: (error: unknown) => void;
   /** Stops starting new batches once aborted ("Anuluj"). */
   signal?: AbortSignal;
 }
@@ -95,9 +101,7 @@ export function createBatches<T>(items: T[], batchSize: number): T[][] {
  *
  * Returns one result per input transaction, in input order. Batches are
  * contiguous slices and their results are concatenated, so index alignment is
- * preserved. A failing batch rejects the whole call — the caller decides
- * whether that means "fall back to a non-AI conversion" or "leave the rows
- * as they were".
+ * preserved. For a failing batch see `onBatchError`.
  */
 export async function matchExpensesWithAI(
   transactions: AITransaction[],
@@ -110,6 +114,7 @@ export async function matchExpensesWithAI(
     batchSize = DEFAULT_EXPENSE_AI_BATCH_SIZE,
     concurrency = DEFAULT_EXPENSE_AI_CONCURRENCY,
     onProgress,
+    onBatchError,
     signal,
   } = options;
 
@@ -184,7 +189,10 @@ export async function matchExpensesWithAI(
         return matchedContractors;
       } catch (error) {
         console.error(`   ❌ Expense batch ${batchIdx + 1} failed:`, error);
-        throw error;
+        if (!onBatchError || isConversionCancelled(error)) throw error;
+        onBatchError(error);
+        onProgress?.({ type: 'completed' });
+        return batch.map((): MatchedContractor => ({ contractor: null, confidence: 0, matchedIn: 'none' }));
       }
     },
     signal

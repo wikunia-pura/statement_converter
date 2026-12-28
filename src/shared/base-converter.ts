@@ -14,7 +14,7 @@
  *   - createCsvExporter(): return the format-specific CsvExporter
  */
 
-import { ConversionCancelledError, isConversionCancelled, throwIfCancelled } from './conversion-cancel';
+import { ConversionCancelledError, throwIfCancelled } from './conversion-cancel';
 import { AppError } from './app-errors';
 import * as path from 'path';
 import { AIExtractor } from './ai-extractor';
@@ -235,6 +235,8 @@ export interface BaseImportResult<TRaw> {
   dropped: DroppedStatementLine[];
   /** Same list as `dropped`, kept under the older name. */
   errors: DroppedStatementLine[];
+  /** Why the AI gave no answer for some or all of the expenses it was asked about. */
+  expenseAiError?: unknown;
 }
 
 /**
@@ -328,6 +330,7 @@ export abstract class BaseConverter<TRaw> {
   protected contractorMatcher?: ContractorMatcher;
   /** Contractors by the account code a title may quote (shared/title-account.ts). */
   private titleAccounts: ReadonlyMap<string, Kontrahent> = new Map();
+  private expenseAiError: unknown;
   /** The community's own streets, for the foreign-address re-check of income rows. */
   private addressMatcher: AddressMatcher;
   private onProgress?: ConversionProgressCallback;
@@ -1044,7 +1047,8 @@ export abstract class BaseConverter<TRaw> {
     needsAI: Array<{ transaction: TRaw; index: number }>,
     processed: BaseProcessedTransaction<TRaw>[]
   ): Promise<void> {
-    const leaveUnmatched = (): void => {
+    if (!this.aiExtractor || !this.contractorMatcher) {
+      console.warn('   ⚠️  AI not available, marking expenses as unrecognized');
       for (const { transaction } of needsAI) {
         const extracted = this.buildExpenseExtracted(transaction, 'manual', [
           'No contractor matched - needs manual assignment',
@@ -1057,16 +1061,10 @@ export abstract class BaseConverter<TRaw> {
           })
         );
       }
-    };
-    if (!this.aiExtractor || !this.contractorMatcher) {
-      console.warn('   ⚠️  AI not available, marking expenses as unrecognized');
-      leaveUnmatched();
       return;
     }
 
-    let matchedContractors: MatchedContractor[];
-    try {
-      matchedContractors = await matchExpensesWithAI(
+    const matchedContractors = await matchExpensesWithAI(
       needsAI.map((item) => this.normalize(item.transaction)),
       {
         aiExtractor: this.aiExtractor,
@@ -1075,6 +1073,9 @@ export abstract class BaseConverter<TRaw> {
         batchSize: this.config.useBatchProcessing ? DEFAULT_EXPENSE_AI_BATCH_SIZE : 1,
         concurrency: this.config.aiConcurrency ?? 3,
         signal: this.signal,
+        // The AI only proposes here: without it the expenses wait for a person, as they
+        // would have anyway. The conversion goes on, and the result says why they are empty.
+        onBatchError: (error) => { this.expenseAiError ??= error; },
         onProgress: (event) => {
           if (event.type === 'planned') {
             this.aiBatchesTotal += event.batches;
@@ -1096,15 +1097,7 @@ export abstract class BaseConverter<TRaw> {
           );
         },
       }
-      );
-    } catch (error) {
-      if (isConversionCancelled(error)) throw error;
-      // The AI only proposes here: without it the expenses wait for a person, as they
-      // would have anyway, and "Dopasuj ponownie" asks it again.
-      console.warn('   ⚠️  AI failed on expenses, leaving them unmatched:', error);
-      leaveUnmatched();
-      return;
-    }
+    );
 
     needsAI.forEach(({ transaction }, i) => {
       const matchedContractor = matchedContractors[i];
@@ -1338,6 +1331,7 @@ export abstract class BaseConverter<TRaw> {
       },
       dropped,
       errors: dropped,
+      ...(this.expenseAiError ? { expenseAiError: this.expenseAiError } : {}),
     };
   }
 

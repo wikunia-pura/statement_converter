@@ -166,6 +166,17 @@ describe('AIExtractor.matchContractorsBatch — placement by index', () => {
     expect(out.map((r) => r.contractor)).toEqual([null, null, null]);
   });
 
+  it('does not show a pick below the confidence the prompt asks for', async () => {
+    reply({
+      results: [
+        { index: 0, contractorId: ENERGIA.id, confidence: 59, matchedIn: 'desc-opt' },
+        { index: 1, contractorId: WODA.id, confidence: 60, matchedIn: 'desc-opt' },
+      ],
+    });
+    const out = await new AIExtractor(CONFIG).matchContractorsBatch([TXS[0], TXS[1]], [[], []], [ENERGIA, WODA]);
+    expect(out.map((r) => r.contractor?.id ?? null)).toEqual([null, WODA.id]);
+  });
+
   it('offers the whole book with accounts, so an entry no name points to can be the answer', async () => {
     const PAY = { id: 13, nazwa: 'Rozrachunki bezosobowe', kontoKontrahenta: '231-2' };
     reply({ results: [{ index: 0, contractorId: PAY.id, confidence: 85, matchedIn: 'desc-base' }] });

@@ -145,6 +145,9 @@ function renderContractorPool(pool: CandidateContractor[]): string {
   );
 }
 
+/** Below this the model is told to answer null, and an answer it gives anyway is not shown. */
+const MIN_MATCH_CONFIDENCE = 60;
+
 type ContractorAnswer = { contractor: any | null; confidence: number; matchedIn: 'desc-opt' | 'desc-base' | 'none'; matchedText?: string; reasoning?: string };
 
 export class AIExtractor {
@@ -1036,7 +1039,7 @@ KIEDY null:
 - musiałabyś wskazać "Kwoty do wyjaśnienia": to decyzja człowieka
 Konta kosztowe (4xx) wybieraj tylko dla prowizji bankowych i drobnych kosztów bez dostawcy; faktura idzie na konto dostawcy.
 
-CONFIDENCE: 95-100 NIP, konto lub pełna nazwa; 80-94 pewna mimo zniekształceń albo cel jednoznaczny; 60-79 prawdopodobna; poniżej 60 zwróć null.
+CONFIDENCE: 95-100 NIP, konto lub pełna nazwa; 80-94 pewna mimo zniekształceń albo cel jednoznaczny; ${MIN_MATCH_CONFIDENCE}-79 prawdopodobna; poniżej ${MIN_MATCH_CONFIDENCE} zwróć null.
 
 Wybierz ID z listy kontrahentów poniżej. PODOBNE NAZWY przy transakcji to tylko podpowiedź automatu, który szuka podobnych słów; często żadna nie jest właściwa.
 
@@ -1098,7 +1101,7 @@ Odpowiedz samym JSON:
         };
       }
 
-      if (result.contractorId === null || result.contractorId === undefined || confidence < 50) {
+      if (result.contractorId === null || result.contractorId === undefined || confidence < MIN_MATCH_CONFIDENCE) {
         return {
           contractor: null,
           confidence: 0,

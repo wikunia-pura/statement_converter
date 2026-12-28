@@ -59,6 +59,8 @@ export interface ConvertResult {
    * conversion — shown in the summary, listed in the preview file.
    */
   autoRuleCount?: number;
+  /** Why the AI gave no answer for some or all expenses; the conversion itself went through. */
+  expenseAiError?: unknown;
   error?: string;
 }
 
@@ -68,6 +70,10 @@ let dbInstance: DatabaseService | null = null;
 export function setDatabaseInstance(db: DatabaseService) {
   dbInstance = db;
 }
+
+/** Contractors by the accounting symbol a transfer's title may quote. */
+const expenseTitleAccounts = (contractors: ReadonlyArray<Kontrahent>): ReadonlyMap<string, Kontrahent> =>
+  titleAccountIndex(contractors.filter(k => k.typy.some(typ => EXPENSE_MATCH_TYPES.includes(typ))));
 
 /**
  * Helper function to save accounting file to IMPEX folder if configured
@@ -837,10 +843,7 @@ class ConverterRegistry {
     rules: RuleIndex,
     contractors: ReadonlyArray<Kontrahent>,
   ): { review: TransactionForReview[]; autoRule: TransactionForReview[] } {
-    // Contractors by the accounting symbol a transfer's title may quote.
-    const titleAccounts = titleAccountIndex(
-      contractors.filter(k => k.typy.some(typ => EXPENSE_MATCH_TYPES.includes(typ))),
-    );
+    const titleAccounts = expenseTitleAccounts(contractors);
     const review: TransactionForReview[] = [];
     const autoRule: TransactionForReview[] = [];
 
@@ -1080,9 +1083,13 @@ class ConverterRegistry {
       }
     );
 
+    const titleAccounts = expenseTitleAccounts(contractors);
     let matchedCount = 0;
     targets.forEach(({ index, trn }, i) => {
       const match = matches[i];
+      const quoted = contractorFromTitle(trn.normalized.descBase ?? '', titleAccounts);
+      const titleDisagrees = quoted !== null
+        && quoted.kontoKontrahenta.trim() !== match?.contractor?.kontoKontrahenta?.trim();
       if (match?.contractor) matchedCount++;
 
       trn.matchedContractor = match;
@@ -1093,7 +1100,7 @@ class ConverterRegistry {
         warnings: match?.contractor ? [] : ['AI could not match contractor'],
         // As during the conversion: what the AI picked is a proposal (a row held
         // for another reason keeps that label).
-        ...(match?.contractor && !trn.extracted.holdReason ? { holdReason: 'ai-guess' as const } : {}),
+        ...(match?.contractor && !trn.extracted.holdReason ? { holdReason: titleDisagrees ? 'title-account' as const : 'ai-guess' as const } : {}),
       };
       // Mirror createProcessedTransaction's thresholds so the finalize-time
       // summary counts a re-matched row the same as one matched during conversion
@@ -1111,7 +1118,7 @@ class ConverterRegistry {
 
     return {
       updated: targets.map(({ index }) =>
-        this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId)
+        this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId, undefined, titleAccounts)
       ),
       matchedCount,
       processedCount: targets.length,
@@ -1485,6 +1492,7 @@ class ConverterRegistry {
           const convertResult: ConvertResult = {
             success: true,
             needsReview: true,
+            ...(result.expenseAiError ? { expenseAiError: result.expenseAiError } : {}),
             reviewData: {
               needsReview: true,
               tempConversionId,

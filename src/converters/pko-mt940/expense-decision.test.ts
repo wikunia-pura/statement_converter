@@ -66,7 +66,8 @@ describe('PKO BP MT940 — how an expense is decided', () => {
     const withAI = async (answer: () => Promise<unknown>) => {
       const converter = new PKOBPMT940Converter({ aiProvider: 'none', useCache: false, contractors, addresses: [] });
       (converter as unknown as { aiExtractor: unknown }).aiExtractor = { matchContractorsBatch: answer };
-      return (await converter.convert(statement(['FV 12/2026']))).processed[0];
+      const result = await converter.convert(statement(['FV 12/2026']));
+      return { ...result.processed[0], aiError: result.expenseAiError };
     };
 
     it('keeps its pick for a person to accept, however sure it is', async () => {
@@ -80,6 +81,8 @@ describe('PKO BP MT940 — how an expense is decided', () => {
       const trn = await withAI(async () => { throw new Error('overloaded'); });
       expect(trn.matchedContractor?.contractor ?? null).toBeNull();
       expect(trn.extracted.holdReason ?? null).toBeNull();
+      // The conversion went through, but the user has to hear why the row is empty.
+      expect((trn.aiError as Error).message).toBe('overloaded');
     });
   });
 });

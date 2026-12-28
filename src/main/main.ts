@@ -293,6 +293,16 @@ const AI_AUTH_FALLBACK_MESSAGE =
   'Klucz API do AI jest nieprawidłowy lub wygasł — AI niedostępne. ' +
   'Przeprowadzono standardową konwersję.';
 
+/** What to tell the user when the AI failed on expenses only: the conversion went on without it. */
+function expenseAiWarning(error: unknown): string {
+  const reason = isBillingError(error)
+    ? 'Skończyły się środki na AI'
+    : isAuthError(error)
+      ? 'Klucz API do AI jest nieprawidłowy lub wygasł'
+      : 'AI nie odpowiedziało';
+  return `${reason} — przy części wydatków brakuje propozycji kontrahenta. Wybierz go ręcznie albo później kliknij „Dopasuj ponownie”.`;
+}
+
 /**
  * Extract error message from any error type (Error instance, object with message, etc.)
  */
@@ -2546,9 +2556,13 @@ function setupIpcHandlers() {
 
           // Check if review is needed
           if (result.needsReview && result.reviewData) {
+            if (result.expenseAiError) {
+              log.warn('[AI Error - expenses left unmatched]:', getErrorMessage(result.expenseAiError));
+            }
             return {
               needsReview: true,
               reviewData: result.reviewData,
+              ...(result.expenseAiError ? { warningMessage: expenseAiWarning(result.expenseAiError) } : {}),
             };
           }
 

@@ -81,17 +81,6 @@ export function contractorFingerprint(c: MatchCacheContractor): string {
   return crypto.createHash('sha1').update(JSON.stringify(canonical)).digest('hex').slice(0, 16);
 }
 
-/**
- * The whole-set fingerprint files written before per-entry fingerprints carried
- * (count and highest id: it changed whenever a contractor was added). Read only
- * to decide whether such a file's entries are still as valid as they were.
- */
-function legacySetFingerprint(contractors: MatchCacheContractor[]): string {
-  let maxId = 0;
-  for (const c of contractors) if (c.id > maxId) maxId = c.id;
-  return `${contractors.length}:${maxId}`;
-}
-
 interface MatchCacheEntry extends MatchCacheValue {
   key: string;
   timestamp: Date;
@@ -117,9 +106,6 @@ export class MatchCache {
   private saveTimer?: NodeJS.Timeout;
   /** contractorFingerprint by contractor id; undefined when no list was given. */
   private fingerprints?: Map<number, string>;
-  private legacyFingerprint?: string;
-  /** The whole-set fingerprint the file was read with (see legacySetFingerprint). */
-  private storedLegacyFingerprint?: string;
 
   /**
    * @param contractors The current contractor list. An entry is served only while
@@ -130,7 +116,6 @@ export class MatchCache {
     this.persistPath = persistPath;
     if (contractors) {
       this.fingerprints = new Map(contractors.map((c) => [c.id, contractorFingerprint(c)]));
-      this.legacyFingerprint = legacySetFingerprint(contractors);
     }
     if (persistPath) {
       this.loadFromDisk();
@@ -222,21 +207,15 @@ export class MatchCache {
       const parsed = JSON.parse(fs.readFileSync(this.persistPath, 'utf-8'));
 
       // A bare array is a pre-fingerprint file: treat its provenance as unknown.
-      const stored: { fingerprint?: string; entries?: unknown } = Array.isArray(parsed)
+      const stored: { entries?: unknown } = Array.isArray(parsed)
         ? { entries: parsed }
         : parsed;
       const entries = stored.entries;
       if (!Array.isArray(entries)) return;
-      this.storedLegacyFingerprint = stored.fingerprint;
 
-      // Entries written before per-entry fingerprints (no `fp`) were valid as long
-      // as the file's whole-set fingerprint matched — no contractor added since.
-      // When it still does, they are adopted with their contractor's current
-      // fingerprint; otherwise only they are dropped, as that version would have
-      // dropped them. Without a contractor list nothing can be decided, and they
-      // are kept as they are.
-      const adoptLegacy = !!this.fingerprints && stored.fingerprint === this.legacyFingerprint;
-
+      // Entries written before per-entry fingerprints (no `fp`) come from the first
+      // instructions the AI had (see ANSWERS_VERSION), so they are asked again.
+      // Without a contractor list nothing can be decided, and they are kept.
       const now = Date.now();
       let loaded = 0;
       let expired = 0;
@@ -248,13 +227,10 @@ export class MatchCache {
           expired++;
           continue;
         }
-        let fp: string | undefined = typeof entry.fp === 'string' ? entry.fp : undefined;
+        const fp: string | undefined = typeof entry.fp === 'string' ? entry.fp : undefined;
         if (fp === undefined && this.fingerprints) {
-          fp = adoptLegacy ? this.fingerprints.get(entry.contractorId) : undefined;
-          if (fp === undefined) {
-            legacyDropped++;
-            continue;
-          }
+          legacyDropped++;
+          continue;
         }
         this.cache.set(entry.key, {
           key: entry.key,
@@ -310,13 +286,7 @@ export class MatchCache {
       const tmp = `${this.persistPath}.tmp`;
       fs.writeFileSync(
         tmp,
-        // `fingerprint` is the legacy whole-set one, kept only for entries still
-        // without `fp` — which only a cache opened without a contractor list has.
-        JSON.stringify(
-          { fingerprint: this.fingerprints ? undefined : this.storedLegacyFingerprint, entries },
-          null,
-          2,
-        ),
+        JSON.stringify({ entries }, null, 2),
         'utf-8',
       );
       fs.renameSync(tmp, this.persistPath);

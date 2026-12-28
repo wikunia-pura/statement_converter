@@ -2097,6 +2097,10 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         return;
       }
 
+      // The button is for after a contractor was added: the pick-lists and the
+      // account quoted in a title need it here too. Should it not load, the old list stays.
+      void window.electronAPI.getKontrahenci().then(setKontrahenci, () => undefined);
+
       // Merge the refreshed rows as new row objects, matching how the
       // apartment-mapping rule flow updates this screen. Indices are stable, so
       // all per-row local state (decisions, manual picks) stays aligned.
@@ -2106,7 +2110,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
           prev.map((trn) => {
             const updated = updatedByIndex.get(trn.index);
             return updated
-              ? { ...trn, extracted: updated.extracted, matchedContractor: updated.matchedContractor }
+              ? { ...trn, extracted: updated.extracted, matchedContractor: updated.matchedContractor, titleContractorId: updated.titleContractorId }
               : trn;
           }),
         );

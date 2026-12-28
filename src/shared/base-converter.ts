@@ -30,6 +30,7 @@ import {
   runWithConcurrency,
 } from './expense-ai-matcher';
 import { Kontrahent, Adres, KontrahentTyp, DroppedStatementLine, MatchedRuleRef, ReviewHoldReason } from './types';
+import { contractorFromTitle, titleAccountIndex } from './title-account';
 import {
   needsExplicitAccount,
   apartmentGlueInText,
@@ -59,6 +60,8 @@ const HOLD_WARNINGS: Record<ReviewHoldReason, string> = {
   'foreign-address': 'Apartment number taken from an address on another street (the payer\'s own home?) - confirm the apartment',
   'virtual-account-debit': 'Debit marked as a virtual-account (SWRK) movement - check it before booking',
   'truncated-field': 'The apartment number ends where the bank cut the field off at its length limit - it may be longer, check the PDF statement',
+  'ai-guess': 'The AI picked this contractor - confirm it',
+  'title-account': 'The title quotes the account of another contractor than the one matched - check which is right',
 };
 
 /**
@@ -129,7 +132,6 @@ export interface BaseConverterConfig {
   useCache: boolean;
   useRegexFirst: boolean;
   skipNegativeAmounts: boolean;
-  useAIForExpenses?: boolean;
   contractors?: Kontrahent[];
   addresses?: Adres[];
   language?: 'pl' | 'en';
@@ -233,6 +235,8 @@ export interface BaseImportResult<TRaw> {
   dropped: DroppedStatementLine[];
   /** Same list as `dropped`, kept under the older name. */
   errors: DroppedStatementLine[];
+  /** Why the AI gave no answer for some or all of the expenses it was asked about. */
+  expenseAiError?: unknown;
 }
 
 /**
@@ -324,6 +328,9 @@ export abstract class BaseConverter<TRaw> {
   protected matchCache: MatchCache;
   protected config: BaseConverterConfig;
   protected contractorMatcher?: ContractorMatcher;
+  /** Contractors by the account code a title may quote (shared/title-account.ts). */
+  private titleAccounts: ReadonlyMap<string, Kontrahent> = new Map();
+  private expenseAiError: unknown;
   /** The community's own streets, for the foreign-address re-check of income rows. */
   private addressMatcher: AddressMatcher;
   private onProgress?: ConversionProgressCallback;
@@ -348,9 +355,6 @@ export abstract class BaseConverter<TRaw> {
       useCache: config.useCache ?? true,
       useRegexFirst: config.useRegexFirst ?? true,
       skipNegativeAmounts: config.skipNegativeAmounts ?? false,
-      // Opt-in only — see shouldUseAIForExpenses(). Conversions leave it unset
-      // and expenses the matcher can't resolve come to acceptance unmatched.
-      useAIForExpenses: config.useAIForExpenses,
       contractors: config.contractors,
       addresses: config.addresses,
       language: config.language,
@@ -380,6 +384,8 @@ export abstract class BaseConverter<TRaw> {
 
     if (this.config.contractors && this.config.contractors.length > 0) {
       this.contractorMatcher = new ContractorMatcher(this.config.contractors);
+      const forExpenses = this.contractorMatcher.getAllByTypes(EXPENSE_MATCH_TYPES);
+      this.titleAccounts = titleAccountIndex(forExpenses);
     }
   }
 
@@ -457,25 +463,6 @@ export abstract class BaseConverter<TRaw> {
    */
   protected holdReason(_transaction: TRaw): ReviewHoldReason | null {
     return null;
-  }
-
-  /**
-   * Whether AI is allowed for expense matching *during a conversion* — opt-in,
-   * and off unless a caller explicitly asks for it.
-   *
-   * Income is different: there, AI resolves an address the user cannot supply
-   * any other way, so it runs automatically. An expense only ever fails to match
-   * because the contractor is missing from the database or spelled differently
-   * there — something the user fixes in the acceptance screen, and re-matching
-   * before that fix is a call that can only return the same null. So the expense
-   * side is driven from the "Dopasuj ponownie" button instead, once the
-   * contractor list has actually changed.
-   *
-   * Note this does not disable the deterministic matcher or the MatchCache:
-   * recurring vendors still match during conversion without any AI call.
-   */
-  protected shouldUseAIForExpenses(): boolean {
-    return this.config.useAIForExpenses === true;
   }
 
   // ============================================================
@@ -802,7 +789,8 @@ export abstract class BaseConverter<TRaw> {
   }
 
   /**
-   * Process expense transactions: contractor matcher → AI → manual fallback.
+   * Process expense transactions: contractor matcher → match cache → AI →
+   * manual fallback.
    */
   private async processExpenseTransactions(
     transactions: TRaw[]
@@ -914,24 +902,7 @@ export abstract class BaseConverter<TRaw> {
 
     // Phase 2: AI matching
     if (needsAI.length > 0) {
-      if (this.shouldUseAIForExpenses()) {
-        await this.processExpensesWithAI(needsAI, processed);
-      } else {
-        console.log('   ⚠️  AI disabled/unavailable for expenses, marking as unrecognized');
-        for (const { transaction } of needsAI) {
-          const extracted = this.buildExpenseExtracted(transaction, 'manual', [
-            'No contractor matched - needs manual assignment',
-          ]);
-          const unrecognized = {
-            contractor: null,
-            confidence: 0,
-            matchedIn: 'none' as const,
-          };
-          processed.push(
-            this.createProcessedTransaction(transaction, extracted, 'expense', unrecognized)
-          );
-        }
-      }
+      await this.processExpensesWithAI(needsAI, processed);
     }
 
     const finalMatchedCount = processed.filter(
@@ -940,6 +911,12 @@ export abstract class BaseConverter<TRaw> {
     console.log(`   ✅ Total matched contractors: ${finalMatchedCount}/${transactions.length}`);
 
     return processed;
+  }
+
+  /** Whether the title quotes the account of another contractor than this one. */
+  private titleNamesOther(norm: NormalizedTransaction, contractor: Kontrahent): boolean {
+    const quoted = contractorFromTitle(norm.descBase, this.titleAccounts);
+    return quoted !== null && quoted.kontoKontrahenta.trim() !== contractor.kontoKontrahenta.trim();
   }
 
   /**
@@ -1076,13 +1053,12 @@ export abstract class BaseConverter<TRaw> {
         const extracted = this.buildExpenseExtracted(transaction, 'manual', [
           'No contractor matched - needs manual assignment',
         ]);
-        const unrecognized = {
-          contractor: null,
-          confidence: 0,
-          matchedIn: 'none' as const,
-        };
         processed.push(
-          this.createProcessedTransaction(transaction, extracted, 'expense', unrecognized)
+          this.createProcessedTransaction(transaction, extracted, 'expense', {
+            contractor: null,
+            confidence: 0,
+            matchedIn: 'none' as const,
+          })
         );
       }
       return;
@@ -1097,6 +1073,9 @@ export abstract class BaseConverter<TRaw> {
         batchSize: this.config.useBatchProcessing ? DEFAULT_EXPENSE_AI_BATCH_SIZE : 1,
         concurrency: this.config.aiConcurrency ?? 3,
         signal: this.signal,
+        // The AI only proposes here: without it the expenses wait for a person, as they
+        // would have anyway. The conversion goes on, and the result says why they are empty.
+        onBatchError: (error) => { this.expenseAiError ??= error; },
         onProgress: (event) => {
           if (event.type === 'planned') {
             this.aiBatchesTotal += event.batches;
@@ -1244,6 +1223,37 @@ export abstract class BaseConverter<TRaw> {
       }
     }
 
+    // Whoever matched the contractor — name, cache or AI.
+    if (
+      transactionType === 'expense'
+      && !extracted.holdReason
+      && this.holdReason(transaction) === null
+      && matchedContractor?.contractor
+      && this.titleNamesOther(normalized, matchedContractor.contractor)
+    ) {
+      extracted = {
+        ...extracted,
+        holdReason: 'title-account',
+        warnings: [...(extracted.warnings ?? []), HOLD_WARNINGS['title-account']],
+      };
+    }
+
+    // A contractor the AI picked is a proposal, never a booking. The match cache
+    // is written by the AI alone, so a replayed pick is the same guess.
+    if (
+      transactionType === 'expense'
+      && !extracted.holdReason
+      && this.holdReason(transaction) === null
+      && matchedContractor?.contractor
+      && (extracted.extractionMethod === 'ai' || extracted.extractionMethod === 'cache')
+    ) {
+      extracted = {
+        ...extracted,
+        holdReason: 'ai-guess',
+        warnings: [...(extracted.warnings ?? []), HOLD_WARNINGS['ai-guess']],
+      };
+    }
+
     const holdReason = extracted.holdReason ?? this.holdReason(transaction);
     if (holdReason && !extracted.holdReason) {
       extracted = {
@@ -1321,6 +1331,7 @@ export abstract class BaseConverter<TRaw> {
       },
       dropped,
       errors: dropped,
+      ...(this.expenseAiError ? { expenseAiError: this.expenseAiError } : {}),
     };
   }
 

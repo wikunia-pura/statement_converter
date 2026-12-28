@@ -1,4 +1,4 @@
-import { throwIfCancelled } from './conversion-cancel';
+import { isConversionCancelled, throwIfCancelled } from './conversion-cancel';
 /**
  * AI contractor matching for expenses — the batching/fallback/caching policy in
  * one place.
@@ -15,6 +15,7 @@ import { AIExtractor } from './ai-extractor';
 import { AITransaction, MatchedContractor } from './ai-types';
 import { ContractorMatcher } from './contractor-matcher';
 import { MatchCache } from './match-cache';
+import { contractorFromTitle, titleAccountIndex } from './title-account';
 import { KontrahentTyp } from './types';
 import logger from './logger';
 
@@ -24,7 +25,8 @@ export const EXPENSE_MATCH_TYPES: KontrahentTyp[] = ['Kontrahent', 'Pozostałe k
 /** How many pre-filtered candidates are offered per transaction. */
 const CANDIDATES_PER_TRANSACTION = 10;
 
-export const DEFAULT_EXPENSE_AI_BATCH_SIZE = 50;
+/** The size the prompt was measured with on past bookings. */
+export const DEFAULT_EXPENSE_AI_BATCH_SIZE = 25;
 export const DEFAULT_EXPENSE_AI_CONCURRENCY = 3;
 
 /**
@@ -48,6 +50,12 @@ export interface ExpenseAiMatchOptions {
   batchSize?: number;
   concurrency?: number;
   onProgress?: (event: ExpenseAiProgressEvent) => void;
+  /**
+   * Given, a batch the AI fails on is reported here and its transactions come back
+   * unmatched, while the other batches keep their answers. Without it one failing
+   * batch rejects the whole call.
+   */
+  onBatchError?: (error: unknown) => void;
   /** Stops starting new batches once aborted ("Anuluj"). */
   signal?: AbortSignal;
 }
@@ -93,9 +101,7 @@ export function createBatches<T>(items: T[], batchSize: number): T[][] {
  *
  * Returns one result per input transaction, in input order. Batches are
  * contiguous slices and their results are concatenated, so index alignment is
- * preserved. A failing batch rejects the whole call — the caller decides
- * whether that means "fall back to a non-AI conversion" or "leave the rows
- * as they were".
+ * preserved. For a failing batch see `onBatchError`.
  */
 export async function matchExpensesWithAI(
   transactions: AITransaction[],
@@ -108,10 +114,14 @@ export async function matchExpensesWithAI(
     batchSize = DEFAULT_EXPENSE_AI_BATCH_SIZE,
     concurrency = DEFAULT_EXPENSE_AI_CONCURRENCY,
     onProgress,
+    onBatchError,
     signal,
   } = options;
 
   if (transactions.length === 0) return [];
+
+  const everyone = contractorMatcher.getAllByTypes(EXPENSE_MATCH_TYPES);
+  const titleAccounts = titleAccountIndex(everyone);
 
   const batches = createBatches(transactions, Math.max(1, batchSize));
   onProgress?.({ type: 'planned', batches: batches.length });
@@ -127,53 +137,33 @@ export async function matchExpensesWithAI(
       try {
         onProgress?.({ type: 'started' });
 
-        // Full type-filtered catalog, used only as a fallback for transactions
-        // where fuzzy pre-filtering surfaces nothing (e.g. names corrupted by
-        // 35-char line wrapping that injects spaces — "La skowski", "GON TAREK").
-        // Without this the AI would receive an empty list and be forced to null.
-        //
-        // Such transactions get an empty candidate list and the catalog is passed
-        // separately, so it is rendered once per request (and prompt-cached)
-        // instead of being inlined under every fallback transaction — that
-        // duplication was ~14k tokens per fallback and dominated the AI bill.
-        const fullCatalog = contractorMatcher.getAllByTypes(EXPENSE_MATCH_TYPES);
-        let needsFullCatalog = false;
+        // Names that resemble the text. Only hints: the whole book goes with every
+        // request (once, prompt-cached), because an account chosen by what a transfer
+        // is for resembles nothing in its text.
         const candidatesPerTransaction = batch.map((t) => {
           const top = contractorMatcher.getTopCandidates(
             t,
             CANDIDATES_PER_TRANSACTION,
             EXPENSE_MATCH_TYPES
           );
-          if (top.length > 0) return top;
-          needsFullCatalog = true;
-          return [];
+          // The account the title quotes comes first; it needs no resemblance of names.
+          const quoted = contractorFromTitle(t.descBase, titleAccounts);
+          return quoted ? [quoted, ...top.filter((c) => c.id !== quoted.id)] : top;
         });
 
         const matchedContractors = await aiExtractor.matchContractorsBatch(
           batch,
           candidatesPerTransaction,
-          needsFullCatalog && fullCatalog.length > 0 ? fullCatalog : undefined
+          everyone
         );
 
-        // Diagnostic logging: for every transaction, record what the AI was
-        // given (candidate IDs+names, whether the full-catalog fallback kicked
-        // in) and what it returned (matched contractor / null + confidence +
-        // reasoning). This makes "AI ran but didn't match X" inspectable in
-        // main.log instead of a black box.
+        // Diagnostic logging: what the AI was hinted at and what it answered, so that
+        // "AI ran but didn't match X" can be read in main.log.
         batch.forEach((t, j) => {
-          const cands = candidatesPerTransaction[j] || [];
-          // Empty candidates now means "drew from the shared full list".
-          const usedFallback = cands.length === 0 && needsFullCatalog;
           const mc = matchedContractors[j];
-          const candStr = cands.length
-            ? cands.slice(0, 12).map((c) => `#${c.id}:${c.nazwa}`).join(' | ') +
-              (cands.length > 12 ? ` …(+${cands.length - 12})` : '')
-            : usedFallback
-              ? `pełna lista (${fullCatalog.length} poz., wysłana raz na zapytanie)`
-              : '(brak)';
+          const hints = candidatesPerTransaction[j].map((c) => `#${c.id}:${c.nazwa}`).join(' | ') || '(brak)';
           logger.info(
-            `[EXPENSE-AI] desc-opt="${t.descOpt || ''}" desc-base="${t.descBase}" | ` +
-              `kandydaci(${usedFallback ? fullCatalog.length : cands.length}${usedFallback ? ', FALLBACK=pełna lista' : ''}): ${candStr} | ` +
+            `[EXPENSE-AI] desc-opt="${t.descOpt || ''}" desc-base="${t.descBase}" | podobne: ${hints} | ` +
               `AI => ${mc.contractor ? `MATCH #${mc.contractor.id} "${mc.contractor.nazwa}" (conf ${mc.confidence})` : 'NULL'}` +
               `${mc.reasoning ? ` | reasoning: ${mc.reasoning}` : ''}`
           );
@@ -199,7 +189,10 @@ export async function matchExpensesWithAI(
         return matchedContractors;
       } catch (error) {
         console.error(`   ❌ Expense batch ${batchIdx + 1} failed:`, error);
-        throw error;
+        if (!onBatchError || isConversionCancelled(error)) throw error;
+        onBatchError(error);
+        onProgress?.({ type: 'completed' });
+        return batch.map((): MatchedContractor => ({ contractor: null, confidence: 0, matchedIn: 'none' }));
       }
     },
     signal

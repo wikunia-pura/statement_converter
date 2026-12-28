@@ -940,6 +940,16 @@ body.dark-mode .welcome__rule {
   gap: 5px;
 }
 
+.review-card__suggestion {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The icon stays next to a text that takes the whole line; the buttons wrap below. */
+.review-card__suggestion > span {
+  max-width: calc(100% - 20px);
+}
+
 .review-card__manual-hint--warning {
   color: var(--warning);
 }

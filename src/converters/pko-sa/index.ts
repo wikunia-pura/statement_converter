@@ -45,7 +45,6 @@ export class PKOSAConverter extends BaseConverter<PKOSATransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new PKOSAParser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);

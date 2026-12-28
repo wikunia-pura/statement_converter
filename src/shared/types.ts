@@ -446,6 +446,8 @@ export interface TransactionForReview {
     confidence: number;
     manuallySelectedId?: number; // ID of contractor manually selected by user
   };
+  /** The contractor whose accounting symbol the title quotes, when the row is not booked to it — offered with one click. */
+  titleContractorId?: number;
 }
 
 /**
@@ -473,7 +475,11 @@ export const CLARIFICATION_ACCOUNT = '235-1';
  *  - virtual-account-debit: a PKO MT940 debit marked as a virtual-account (SWRK)
  *    movement — money leaving such an account, e.g. a returned payment;
  *  - truncated-field: the apartment number ends exactly where the bank cut the
- *    field off at its length limit, so it may be the head of a longer number.
+ *    field off at its length limit, so it may be the head of a longer number;
+ *  - title-account: the transfer's title quotes the accounting symbol of another
+ *    contractor than the one matched by name;
+ *  - ai-guess: the AI picked the contractor of an expense (during the conversion,
+ *    or replayed from the match cache) — a proposal until a person accepts it.
  */
 export type ReviewHoldReason =
   | 'reversal'
@@ -484,7 +490,9 @@ export type ReviewHoldReason =
   | 'short-name'
   | 'foreign-address'
   | 'virtual-account-debit'
-  | 'truncated-field';
+  | 'truncated-field'
+  | 'title-account'
+  | 'ai-guess';
 
 /**
  * A statement line the parser could not turn into a transaction. Such a line is

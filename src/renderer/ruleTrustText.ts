@@ -4,7 +4,7 @@
  * same in both.
  */
 
-import { ApartmentMapping } from '../shared/types';
+import { ApartmentMapping, Kontrahent } from '../shared/types';
 import { isRuleCertain, mappingPhrases, mappingTargets, ruleTrustStats } from '../shared/apartment-mapping';
 import { translations, Language } from './translations';
 import { plural } from './plural';
@@ -44,6 +44,10 @@ export const ruleHistoryText = (rule: ApartmentMapping, t: Strings, language: La
   if (deviated > 0) parts.push(fill(t.ruleHistoryDeviated, { times: timesLabel(deviated, language) }));
   return parts.join(' ');
 };
+
+/** "Hydro Serwis (201-00026)" — a contractor with the account it books to. */
+export const contractorText = (owner: Pick<Kontrahent, 'nazwa' | 'kontoKontrahenta'>): string =>
+  owner.kontoKontrahenta.trim() ? `${owner.nazwa} (${owner.kontoKontrahenta.trim()})` : owner.nazwa;
 
 /** A rule on one line: "phrase; phrase → apartment 14, apartment 15 (account …)". */
 const ruleLine = (rule: ApartmentMapping, t: Strings): string => {

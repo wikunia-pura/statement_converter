@@ -26,7 +26,14 @@ import {
 import { acceptDecision, isAcceptance, savedRuleDecision } from '../../shared/review-decision';
 import { answerAgreesWithRule } from '../../shared/rule-trust';
 import { apartmentKey } from '../../shared/payer-history';
-import { fill, monthsLabel, ruleChangeQuestion, ruleHistoryText, ruleTargetText } from '../ruleTrustText';
+import {
+  contractorText,
+  fill,
+  monthsLabel,
+  ruleChangeQuestion,
+  ruleHistoryText,
+  ruleTargetText,
+} from '../ruleTrustText';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
   apartmentTargetDrafts,
@@ -65,6 +72,8 @@ const HOLD_REASON_KEYS = {
   'foreign-address': 'revHoldForeignAddress',
   'virtual-account-debit': 'revHoldVirtualAccountDebit',
   'truncated-field': 'revHoldTruncatedField',
+  'title-account': 'revHoldTitleAccount',
+  'ai-guess': 'revHoldAiGuess',
 } as const satisfies Record<ReviewHoldReason, string>;
 
 /** Why a statement line could not be read, as listed above the review. */
@@ -520,6 +529,8 @@ interface TransactionCardProps {
   /** Expense counterpart of the apartment rule: teach a contractor the spelling
    *  this bank uses, so the deterministic matcher catches it next time — no AI. */
   onSaveAlternativeName: (index: number, contractorId: number, alternativeName: string) => Promise<void>;
+  /** Every contractor expenses can be booked to, "Pozostałe koszty" included. */
+  expenseContractors: Kontrahent[];
   /** "Zapytaj asystenta o tę transakcję"; absent outside the app's assistant. */
   onAskAssistant?: (trn: TransactionForReview, position: number) => void;
   /** "Zgłoś złe rozpoznanie": a task about how this row was recognised. The form's state
@@ -581,6 +592,7 @@ const TransactionCard = React.memo(function TransactionCard({
   mappingChoice,
   onChooseMappingTarget,
   onSaveAlternativeName,
+  expenseContractors,
   onAskAssistant,
   report,
   onReportChange,
@@ -704,6 +716,14 @@ const TransactionCard = React.memo(function TransactionCard({
     () => suggestRulePhrase(trn.original.counterparty || '', trn.original.description || ''),
     [trn.original.counterparty, trn.original.description],
   );
+
+  const titleContractor = trn.titleContractorId != null
+    ? expenseContractors.find((entry) => entry.id === trn.titleContractorId)
+    : undefined;
+  const pickContractor = (contractor: Kontrahent) =>
+    hasTyp(contractor, 'Kontrahent')
+      ? handleManualContractorSelect(trn.index, contractor.id)
+      : handleManualRemainingCostSelect(trn.index, contractor.id);
 
   /**
    * What AI says of a transfer the fixed rules offer no phrase for; null until asked.
@@ -1636,6 +1656,16 @@ const TransactionCard = React.memo(function TransactionCard({
             )}
           </div>
 
+          {!hasManualOverride && !currentDecision && titleContractor && (
+            <div className="review-card__manual-hint review-card__suggestion">
+              <Icon name="file-text" size={12} />
+              <span>{fill(t.revTitleAccount, { target: contractorText(titleContractor) })}</span>
+              <button type="button" className="button button-small button-secondary" onClick={() => pickContractor(titleContractor)}>
+                <Icon name="check" size={12} /> {t.revSuggestionPick}
+              </button>
+            </div>
+          )}
+
           {certainSuggested && existingRule && (
             <div className="review-card__manual-hint review-card__manual-hint--ok">
               <Icon name="shield" size={12} />{' '}
@@ -2136,6 +2166,10 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Pozostałe koszty')), contractorSortOrder),
     [kontrahenci, contractorSortOrder],
   );
+  const expenseContractors = useMemo(
+    () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Kontrahent') || hasTyp(k, 'Pozostałe koszty')), contractorSortOrder),
+    [kontrahenci, contractorSortOrder],
+  );
   // The same lists as pick-list options, once for every card.
   const contractorOptions = useMemo(() => contractorEntries.map(contractorOption), [contractorEntries]);
   const incomeOptions = useMemo(() => remainingIncomeEntries.map(contractorOption), [remainingIncomeEntries]);
@@ -2234,6 +2268,10 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         return;
       }
 
+      // The button is for after a contractor was added: the pick-lists and the
+      // account quoted in a title need it here too. Should it not load, the old list stays.
+      void window.electronAPI.getKontrahenci().then(setKontrahenci, () => undefined);
+
       // Merge the refreshed rows as new row objects, matching how the
       // apartment-mapping rule flow updates this screen. Indices are stable, so
       // all per-row local state (decisions, manual picks) stays aligned.
@@ -2243,7 +2281,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
           prev.map((trn) => {
             const updated = updatedByIndex.get(trn.index);
             return updated
-              ? { ...trn, extracted: updated.extracted, matchedContractor: updated.matchedContractor }
+              ? { ...trn, extracted: updated.extracted, matchedContractor: updated.matchedContractor, titleContractorId: updated.titleContractorId }
               : trn;
           }),
         );
@@ -2973,6 +3011,9 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
       newManualInputs.delete(trn.index);
     });
     setManualInputs(newManualInputs);
+    // Only expenses have these; a pick left behind would show an answer the row no longer has.
+    setManualContractorIds(new Map());
+    setManualRemainingCostIds(new Map());
   };
 
   const allDecided = decisions.size === transactions.length;
@@ -3023,6 +3064,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         mappingChoice={mappingChoices.get(trn.index)}
         onChooseMappingTarget={handleMappingChoice}
         onSaveAlternativeName={handleSaveAlternativeName}
+        expenseContractors={expenseContractors}
         onAskAssistant={asystent ? askAssistant : undefined}
         report={reports.get(trn.index)}
         onReportChange={changeReport}

@@ -73,7 +73,6 @@ export class INGConverter extends BaseConverter<INGTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new INGMT940Parser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);

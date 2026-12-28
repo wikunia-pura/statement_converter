@@ -43,7 +43,6 @@ export interface ConverterConfig {
   useCache: boolean;
   useRegexFirst: boolean;
   skipNegativeAmounts: boolean;
-  useAIForExpenses: boolean;
   contractors?: import('../../shared/types').Kontrahent[];
   addresses?: import('../../shared/types').Adres[];
   language?: 'pl' | 'en';

@@ -57,7 +57,6 @@ export class PocztowyConverter extends BaseConverter<PocztowyTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new PocztowyMT940Parser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);

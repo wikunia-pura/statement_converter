@@ -58,7 +58,6 @@ export class PKOBiznesConverter extends BaseConverter<PKOBiznesTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new PKOBiznesParser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);

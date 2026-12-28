@@ -53,7 +53,6 @@ export class SantanderXmlConverter extends BaseConverter<XmlTransaction> {
     // Keep Santander-specific config field
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new SantanderXmlParser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);

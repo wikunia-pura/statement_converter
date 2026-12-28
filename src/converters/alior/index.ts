@@ -65,7 +65,6 @@ export class AliorConverter extends BaseConverter<AliorTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new AliorMT940Parser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);

@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
 import { app } from 'electron';
-import { Adres, Converter, TransactionForReview, ConversionReviewData, CLARIFICATION_ACCOUNT, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine } from '../shared/types';
+import { Adres, Converter, Kontrahent, TransactionForReview, ConversionReviewData, CLARIFICATION_ACCOUNT, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine } from '../shared/types';
 import { readFileWithEncoding, readStatementText, writeFileWin1250 } from '../shared/encoding';
 import { isAccountSymbol, isLetteredApartment } from '../shared/apartment-account';
 import type { BaseConverterConfig, BaseImportResult, BaseProcessedTransaction, ConversionProgressCallback, ConvertOptions } from '../shared/base-converter';
@@ -19,9 +19,9 @@ import { PKOSAConverter } from '../converters/pko-sa';
 import { INGConverter } from '../converters/ing';
 import { PocztowyConverter } from '../converters/pocztowy';
 import { AIExtractor } from '../shared/ai-extractor';
-import { ContractorMatcher } from '../shared/contractor-matcher';
+import { ContractorMatcher, EXPENSE_BOOKING_CONFIDENCE } from '../shared/contractor-matcher';
 import { MatchCache } from '../shared/match-cache';
-import { matchExpensesWithAI } from '../shared/expense-ai-matcher';
+import { EXPENSE_MATCH_TYPES, matchExpensesWithAI } from '../shared/expense-ai-matcher';
 import DatabaseService from './database';
 import { conversionCache } from './conversionCache';
 import { AppError } from '../shared/app-errors';
@@ -43,6 +43,7 @@ import {
 } from '../shared/rule-trust';
 import { applyAutoCertainty } from '../shared/apartment-mapping';
 import { markStatedApartments } from '../shared/rule-stated-apartment';
+import { contractorFromTitle, titleAccountIndex } from '../shared/title-account';
 
 export interface ConvertResult {
   success: boolean;
@@ -61,6 +62,8 @@ export interface ConvertResult {
    * conversion — shown in the summary, listed in the preview file.
    */
   autoRuleCount?: number;
+  /** Why the AI gave no answer for some or all expenses; the conversion itself went through. */
+  expenseAiError?: unknown;
   error?: string;
 }
 
@@ -70,6 +73,10 @@ let dbInstance: DatabaseService | null = null;
 export function setDatabaseInstance(db: DatabaseService) {
   dbInstance = db;
 }
+
+/** Contractors by the accounting symbol a transfer's title may quote. */
+const expenseTitleAccounts = (contractors: ReadonlyArray<Kontrahent>): ReadonlyMap<string, Kontrahent> =>
+  titleAccountIndex(contractors.filter(k => k.typy.some(typ => EXPENSE_MATCH_TYPES.includes(typ))));
 
 /**
  * Helper function to save accounting file to IMPEX folder if configured
@@ -837,7 +844,9 @@ class ConverterRegistry {
     transactions: any[], // ProcessedTransaction from either converter
     converterId: string,
     rules: RuleIndex,
+    contractors: ReadonlyArray<Kontrahent>,
   ): { review: TransactionForReview[]; autoRule: TransactionForReview[] } {
+    const titleAccounts = expenseTitleAccounts(contractors);
     const review: TransactionForReview[] = [];
     const autoRule: TransactionForReview[] = [];
 
@@ -865,7 +874,7 @@ class ConverterRegistry {
       const expenseConfident =
         trn.transactionType === 'expense' &&
         !trn.extracted.holdReason &&
-        (trn.matchedContractor?.confidence || 0) >= 70;
+        (trn.matchedContractor?.confidence || 0) >= EXPENSE_BOOKING_CONFIDENCE;
       const certainHit = certainRuleHit(trn, rules) !== null;
       const needsReview = (trn.status !== 'auto-approved' && !expenseConfident)
         || (trn.transactionType === 'income' && !trn.extracted.apartmentNumber)
@@ -873,9 +882,9 @@ class ConverterRegistry {
         || (trn.transactionType === 'income' && this.needsAccountDecision(trn));
 
       if (needsReview) {
-        review.push(this.toReviewTransaction(trn, index, converterId, rules));
+        review.push(this.toReviewTransaction(trn, index, converterId, rules, titleAccounts));
       } else if (certainHit) {
-        autoRule.push(this.toReviewTransaction(trn, index, converterId, rules));
+        autoRule.push(this.toReviewTransaction(trn, index, converterId, rules, titleAccounts));
       }
     });
 
@@ -941,6 +950,7 @@ class ConverterRegistry {
     index: number,
     converterId: string,
     rules?: RuleIndex,
+    titleAccounts: ReadonlyMap<string, Kontrahent> = new Map(),
   ): TransactionForReview {
     // The same figure the review gate reads, so the card shows why it is here.
     const confidence = trn.transactionType === 'income'
@@ -984,6 +994,12 @@ class ConverterRegistry {
     const stated = rule ? unfamiliarApartments(trn, rule) : [];
     if (stated.length) review.extracted.statedApartments = stated;
     if (rules && bulkRuleHit(trn, rules)) review.ruleHitOnly = true;
+
+    if (trn.transactionType === 'expense') {
+      const quoted = contractorFromTitle(trn.normalized.descBase ?? '', titleAccounts);
+      const bookedTo = trn.matchedContractor?.contractor?.kontoKontrahenta?.trim();
+      if (quoted && quoted.kontoKontrahenta.trim() !== bookedTo) review.titleContractorId = quoted.id;
+    }
 
     // Add contractor info for expenses
     if (trn.transactionType === 'expense' && trn.matchedContractor) {
@@ -1074,9 +1090,13 @@ class ConverterRegistry {
       }
     );
 
+    const titleAccounts = expenseTitleAccounts(contractors);
     let matchedCount = 0;
     targets.forEach(({ index, trn }, i) => {
       const match = matches[i];
+      const quoted = contractorFromTitle(trn.normalized.descBase ?? '', titleAccounts);
+      const titleDisagrees = quoted !== null
+        && quoted.kontoKontrahenta.trim() !== match?.contractor?.kontoKontrahenta?.trim();
       if (match?.contractor) matchedCount++;
 
       trn.matchedContractor = match;
@@ -1085,6 +1105,9 @@ class ConverterRegistry {
         extractionMethod: 'ai',
         reasoning: match?.reasoning,
         warnings: match?.contractor ? [] : ['AI could not match contractor'],
+        // As during the conversion: what the AI picked is a proposal (a row held
+        // for another reason keeps that label).
+        ...(match?.contractor && !trn.extracted.holdReason ? { holdReason: titleDisagrees ? 'title-account' as const : 'ai-guess' as const } : {}),
       };
       // Mirror createProcessedTransaction's thresholds so the finalize-time
       // summary counts a re-matched row the same as one matched during conversion
@@ -1102,7 +1125,7 @@ class ConverterRegistry {
 
     return {
       updated: targets.map(({ index }) =>
-        this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId)
+        this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId, undefined, titleAccounts)
       ),
       matchedCount,
       processedCount: targets.length,
@@ -1322,6 +1345,7 @@ class ConverterRegistry {
           // Use user-selected "Pozostałe koszty" entry (for expense)
           const selectedEntry = contractors.find(k => k.id === decision.manualRemainingCostId);
           if (selectedEntry) {
+            const original = trn.matchedContractor.contractor;
             trn.matchedContractor.contractor = selectedEntry;
             trn.matchedContractor.confidence = 100;
             trn.matchedContractor.matchedIn = 'manual' as any;
@@ -1330,8 +1354,8 @@ class ConverterRegistry {
               ...trn.reviewedByUser,
               action: 'manual',
               originalContractorValue: {
-                name: trn.matchedContractor.contractor?.nazwa || null,
-                account: trn.matchedContractor.contractor?.kontoKontrahenta || null
+                name: original?.nazwa || null,
+                account: original?.kontoKontrahenta || null
               },
               manualRemainingCostId: decision.manualRemainingCostId
             };
@@ -1442,7 +1466,7 @@ class ConverterRegistry {
         const rules = await this.rulesWithEarnedCertainty(addresses, result.processed);
         markStatedApartments(result.processed, addresses, rules);
         const { review: reviewTransactions, autoRule: autoRuleRows } =
-          this.extractReviewTransactions(result.processed, converterId, rules);
+          this.extractReviewTransactions(result.processed, converterId, rules, contractors);
 
         // Lines the parser could not read force the review screen too: the
         // file must not be written before the user has seen them.
@@ -1476,6 +1500,7 @@ class ConverterRegistry {
           const convertResult: ConvertResult = {
             success: true,
             needsReview: true,
+            ...(result.expenseAiError ? { expenseAiError: result.expenseAiError } : {}),
             reviewData: {
               needsReview: true,
               tempConversionId,
@@ -1680,7 +1705,7 @@ class ConverterRegistry {
               }
               
               // Show the manually selected contractor
-              if (trn.reviewedByUser.manualContractorId && trn.matchedContractor?.contractor) {
+              if ((trn.reviewedByUser.manualContractorId || trn.reviewedByUser.manualRemainingCostId) && trn.matchedContractor?.contractor) {
                 newPreviewOutput += `     Ręcznie wybrano: ${trn.matchedContractor.contractor.nazwa}\n`;
                 newPreviewOutput += `     Konto kontrahenta: ${trn.matchedContractor.contractor.kontoKontrahenta}\n`;
                 newPreviewOutput += `     NIP: ${trn.matchedContractor.contractor.nip || 'N/A'}\n`;

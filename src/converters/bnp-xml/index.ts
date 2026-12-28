@@ -37,7 +37,6 @@ export class BnpXmlConverter extends BaseConverter<BnpTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new BnpXmlParser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);

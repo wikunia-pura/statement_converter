@@ -635,6 +635,9 @@ export const translations = {
     ruleUndoCertainDone: 'Reguła „{phrase}” nie jest już pewna.',
     ruleCertainMarked: 'Oznaczona: {who}.',
     ruleCertainMarkedAuto: 'Aplikacja oznaczyła ją sama {date}, po potwierdzeniach w kolejnych miesiącach bez wyjątku. Przy pierwszej odpowiedzi innej niż reguła zdejmie to oznaczenie.',
+    // Acceptance: hints next to an unmatched row
+    revTitleAccount: 'Konto z tytułu przelewu: {target}.',
+    revSuggestionPick: 'Wybierz',
     editApartmentLink: 'Edytuj powiązanie',
     saveApartmentMappingRule: 'Zapisz regułę lokalu',
     apartmentMappingSaved: 'Zapisano regułę lokalu',
@@ -4943,6 +4946,8 @@ export const translations = {
     revHoldVirtualAccountDebit:
       'Obciążenie oznaczone jako ruch na rachunku wirtualnym (SWRK), np. zwrot wpłaty mieszkańcowi. Wpłaty SWRK rozlicza moduł Scalanie wpłat, ale obciążeń nie obejmuje — sprawdź, czego dotyczy, zanim je zaksięgujesz.',
     // E-perf: error boundary and load failures
+    revHoldTitleAccount: 'W tytule przelewu jest konto innego kontrahenta niż dopasowany — sprawdź, które jest właściwe.',
+    revHoldAiGuess: 'Kontrahenta wskazało AI — sprawdź, czy się zgadza, i zaakceptuj albo wybierz innego.',
     revHoldTruncatedField:
       'Numer lokalu stoi na samym końcu pola, które bank uciął na limicie długości — może być dłuższy.',
     revCutTitle: 'Pole ucięte przez bank',
@@ -6396,6 +6401,9 @@ export const translations = {
     ruleUndoCertainDone: 'The rule “{phrase}” is no longer certain.',
     ruleCertainMarked: 'Marked: {who}.',
     ruleCertainMarkedAuto: 'The app marked it by itself on {date}, after confirmations in several months without an exception. It takes the mark away at the first answer that differs from the rule.',
+    // Acceptance: hints next to an unmatched row
+    revTitleAccount: 'Account from the transfer title: {target}.',
+    revSuggestionPick: 'Choose',
     editApartmentLink: 'Edit link',
     saveApartmentMappingRule: 'Save apartment rule',
     apartmentMappingSaved: 'Apartment rule saved',
@@ -10690,6 +10698,8 @@ export const translations = {
     revHoldVirtualAccountDebit:
       'A debit marked as a virtual-account (SWRK) movement, e.g. a payment returned to a resident. “Merge deposits” settles SWRK payments in, but not debits — check what it refers to before booking it.',
     // E-perf: error boundary and load failures
+    revHoldTitleAccount: 'The transfer title names the account of another contractor than the matched one — check which is right.',
+    revHoldAiGuess: 'The AI picked this contractor — check that it is right, then accept it or choose another.',
     revHoldTruncatedField:
       'The apartment number stands at the very end of a field the bank cut off at its length limit — it may be longer.',
     revCutTitle: 'Field cut off by the bank',

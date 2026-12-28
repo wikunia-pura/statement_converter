@@ -888,15 +888,9 @@ export const SpotkanieFormModal: React.FC<FormProps> = ({
               }}
             />
           </FormSection>
-
-          {errorText && (
-            <div className="callout callout--danger" role="alert">
-              <Icon name="alert-triangle" size={16} />
-              <div className="callout__body">{errorText}</div>
-            </div>
-          )}
         </div>
         <ModalFooter
+          error={errorText}
           note={
             editing && onClone ? (
               <button

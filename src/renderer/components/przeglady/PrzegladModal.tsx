@@ -229,14 +229,9 @@ const PrzegladModal: React.FC<Props> = ({ language, typ, adresId, adresNazwa, ed
               </button>
             </div>
           </FormSection>
-          {error && (
-            <div className="callout callout--danger" role="alert">
-              <Icon name="alert-triangle" size={16} />
-              <div className="callout__body">{error}</div>
-            </div>
-          )}
         </div>
         <ModalFooter
+          error={error}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}

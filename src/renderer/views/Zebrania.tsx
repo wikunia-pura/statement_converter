@@ -252,7 +252,7 @@ const ZebranieFormModal: React.FC<{
             title={t.zebraniaSectionEntry}
             description={t.zebraniaSectionEntryDesc}
           >
-            <FormField label={t.zebraniaFieldName} htmlFor="zeb-name" required error={shownError}>
+            <FormField label={t.zebraniaFieldName} htmlFor="zeb-name" required>
               <input
                 id="zeb-name"
                 type="text"
@@ -335,6 +335,7 @@ const ZebranieFormModal: React.FC<{
           </FormSection>
         </div>
         <ModalFooter
+          error={shownError}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}

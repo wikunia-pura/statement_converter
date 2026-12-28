@@ -4,6 +4,7 @@ import { translations, Language } from '../../translations';
 import { useNotify } from '../Notifications';
 import CheckList, { CheckListItem } from '../CheckList';
 import { FormField, FormRow, FormSection, RequiredNote } from '../FormSection';
+import ErrorCallout from '../ErrorCallout';
 import Icon from '../Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { plural } from '../../plural';
@@ -153,7 +154,6 @@ const ZgnUnitFormModal: React.FC<ZgnUnitFormModalProps> = ({
                 htmlFor="zgn-unit-email"
                 required
                 hint={t.zgnUnitEmailHint}
-                error={localError}
               >
                 <div className="input-icon">
                   <Icon name="mail" size={15} />
@@ -266,16 +266,9 @@ const ZgnUnitFormModal: React.FC<ZgnUnitFormModalProps> = ({
               emptyLabel={t.zgnPickEmpty}
             />
           </FormSection>
-
-          {/* Under the sections, not in a field: the section it concerns may be folded. */}
-          {error && (
-            <div className="callout callout--danger" role="alert">
-              <Icon name="alert-triangle" size={16} />
-              <div className="callout__body">{error}</div>
-            </div>
-          )}
         </div>
         <ModalFooter
+          error={localError || error}
           note={
             assignmentChanged ? (
               <span className="change-summary">
@@ -381,7 +374,6 @@ const ZgnProxyFormModal: React.FC<ZgnProxyFormModalProps> = ({
                 label={t.zgnUnitEmail}
                 htmlFor="zgn-proxy-email"
                 hint={t.zgnProxyEmailHint}
-                error={localError || error}
               >
                 <div className="input-icon">
                   <Icon name="mail" size={15} />
@@ -399,6 +391,7 @@ const ZgnProxyFormModal: React.FC<ZgnProxyFormModalProps> = ({
           </FormSection>
         </div>
         <ModalFooter
+          error={localError || error}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}
@@ -602,12 +595,7 @@ export const ZgnUnitsPanel: React.FC<ZgnUnitsPanelProps> = ({
         {jednostki.length === 0 && addButton}
       </div>
 
-      {error && !formState && !proxyForm && (
-        <div className="form-field__error" role="alert">
-          <Icon name="alert-circle" size={13} />
-          {error}
-        </div>
-      )}
+      {error && !formState && !proxyForm && <ErrorCallout message={error} />}
 
       {jednostki.length > 0 && (
         <div className="list-filter">

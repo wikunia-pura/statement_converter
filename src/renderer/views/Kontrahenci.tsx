@@ -331,7 +331,7 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                     />
                   </FormField>
                   <FormRow>
-                    <FormField label={t.kontoKontrahenta} htmlFor="kontrahent-konto" required error={kontoError ?? undefined}>
+                    <FormField label={t.kontoKontrahenta} htmlFor="kontrahent-konto" required>
                       <input
                         id="kontrahent-konto"
                         type="text"
@@ -380,6 +380,7 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                 </FormSection>
               </div>
               <ModalFooter
+                error={kontoError}
                 note={<RequiredNote label={t.formRequiredNote} />}
                 onCancel={handleCancelEdit}
                 cancelLabel={t.cancel}

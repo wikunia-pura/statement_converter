@@ -594,15 +594,9 @@ const MailingSzablony: React.FC<Props> = ({ language }) => {
             />
           </FormSection>
 
-          {error && (
-            <div className="callout callout--danger" role="alert">
-              <Icon name="alert-triangle" size={16} />
-              <div className="callout__body">{error}</div>
-            </div>
-          )}
-
           <ModalFooter
             className="page-action-bar"
+            error={error}
             note={
               <>
                 <RequiredNote label={t.formRequiredNote} />

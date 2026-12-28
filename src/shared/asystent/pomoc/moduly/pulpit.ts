@@ -141,7 +141,7 @@ Dobrze jest też zostawić uwagę do księgowania albo @oznaczyć osobę, która
       id: 'priorytety-uwagi',
       tytul: 'Priorytety, notatki, uwagi do księgowania, @',
       tresc: `
-- **Priorytet**: flaga przy wspólnocie — „Priorytet N”, wspólnota idzie na górę. Dotyczy jednego miesiąca. Kolejność zmieniasz przeciągając wiersz w kolejce priorytetów. Do priorytetu można dodać notatkę („Dodaj notatkę”). Priorytet zdejmuje się sam, gdy wspólnota ma wszystko w DOM i nic więcej do zrobienia. Zdjęcie flagi usuwa notatkę.
+- **Priorytet**: flaga przy wspólnocie — „Priorytet N”, wspólnota idzie na górę. Dotyczy jednego miesiąca. Kolejność zmieniasz przeciągając wiersz w kolejce priorytetów. Po oznaczeniu flagą od razu otwiera się pole „Notatka do priorytetu” — wpisz, dlaczego ta wspólnota jest przed innymi (albo Anuluj). Priorytet bez notatki nie pokazuje pustego pola pod wierszem (także po rozwinięciu wiersza); notatkę dopiszesz później na Pulpicie: menu „⋯” przy wspólnocie → „Notatka do priorytetu…”. Priorytet zdejmuje się sam, gdy wspólnota ma wszystko w DOM i nic więcej do zrobienia. Zdjęcie flagi usuwa notatkę.
 - **Uwaga do księgowania**: ikona uwagi przy wspólnocie → treść → „Dodaj uwagę”. Uwaga nie jest związana z miesiącem — wisi, aż ktoś kliknie „Sprawa rozwiązana” („Otwórz ponownie” przywraca). Konwerter przypomina o niej, gdy wrzucisz wyciąg tej wspólnoty.
 - **@**: w notatce i uwadze wpisz „@” i wybierz osobę — dostanie powiadomienie „Oznaczono Cię w Księgowaniach”.`,
     },

@@ -2324,7 +2324,12 @@ const CommunityRow = React.memo(function CommunityRow({
   const openUwagi = group.uwagi.filter((u) => !u.resolvedAt);
   const resolvedUwagi = group.uwagi.filter((u) => u.resolvedAt);
   const canNote = !group.unassigned;
-  const showExtras = canNote && (group.priority !== null || openUwagi.length > 0 || composing);
+  // The priority's note box only when there is something to read or write: a
+  // note, or the editor open. A bare flag already says "priority" in its badge —
+  // an empty box adds nothing, expanded row or not.
+  const showPrioNote =
+    group.priority !== null && (group.priority.notatka.trim() !== '' || editingPrioNote);
+  const showExtras = canNote && (showPrioNote || openUwagi.length > 0 || composing);
   // Who marked it and when — the chip's hint.
   const excludedMeta = excluded
     ? excluded.createdBy
@@ -2619,7 +2624,11 @@ const CommunityRow = React.memo(function CommunityRow({
               type="button"
               className={`ksieg-tool ksieg-tool--flag${group.priority ? ' is-on' : ''}`}
               disabled={notes.busy}
-              onClick={() => void notes.togglePriority()}
+              onClick={() => {
+                // A fresh flag opens its note at once: the reason is best written now.
+                const flagging = group.priority === null;
+                void notes.togglePriority().then(() => setEditingPrioNote(flagging));
+              }}
               data-tip={group.priority ? t.ksPrioUnflag : t.ksPrioFlag}
               aria-label={group.priority ? t.ksPrioUnflag : t.ksPrioFlag}
               aria-pressed={group.priority !== null}
@@ -2747,7 +2756,7 @@ const CommunityRow = React.memo(function CommunityRow({
         <div className="ksieg-row__extras">
           {/* The reason this community is in the queue, written for whoever does
               the posting — in its own field so it is read without a click. */}
-          {group.priority && (
+          {group.priority && showPrioNote && (
             <div className={`ksieg-prionote${editingPrioNote ? ' is-editing' : ''}`}>
               <span className="ksieg-prionote__label">
                 <Icon name="flag" size={13} />

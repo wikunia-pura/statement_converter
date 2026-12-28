@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ApartmentMapping } from '../../shared/types';
 import { RuleWarning } from '../../shared/rule-quality';
 import { mappingTargets } from '../../shared/apartment-mapping';
@@ -77,13 +77,19 @@ interface RuleWarningsCalloutProps {
  */
 const RuleWarningsCallout: React.FC<RuleWarningsCalloutProps> = ({ language, warnings, onAppendTo, onReplacePhrase }) => {
   const t = translations[language];
+  // Shown by a click on Save, often below the fold of a long form: without this
+  // the button just changes its label and nothing says why.
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [warnings]);
   if (warnings.length === 0) return null;
   const appendTarget = onAppendTo
     ? warnings.find((w): w is Extract<RuleWarning, { kind: 'near-duplicate' }> => w.kind === 'near-duplicate' && w.sameTargets)
     : undefined;
   const dated = warnings.find((w): w is Extract<RuleWarning, { kind: 'dated' }> => w.kind === 'dated' && w.cleaned !== null);
   return (
-    <div className="callout callout--warning" role="alert">
+    <div ref={ref} className="callout callout--warning" role="alert">
       <Icon name="alert-triangle" size={16} />
       <div className="callout__body">
         <div className="callout__title">{t.ruleWarnTitle}</div>

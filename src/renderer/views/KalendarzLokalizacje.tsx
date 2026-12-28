@@ -6,6 +6,7 @@ import { ipcErrorMessage } from '../ipcError';
 import { useNotify } from '../components/Notifications';
 import Loader from '../components/Loader';
 import { FormField, FormSection, RequiredNote } from '../components/FormSection';
+import ErrorCallout from '../components/ErrorCallout';
 import Icon from '../components/Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import TableScroll from '../components/TableScroll';
@@ -85,7 +86,7 @@ const LokalizacjaFormModal: React.FC<FormModalProps> = ({
         />
         <div className="modal-body modal-body--sectioned">
           <FormSection icon="map-pin" title={t.kalLokSection} description={t.kalLokSectionDesc}>
-            <FormField label={t.kalLokName} htmlFor="lok-nazwa" required error={message}>
+            <FormField label={t.kalLokName} htmlFor="lok-nazwa" required>
               <input
                 id="lok-nazwa"
                 type="text"
@@ -124,6 +125,7 @@ const LokalizacjaFormModal: React.FC<FormModalProps> = ({
           </FormSection>
         </div>
         <ModalFooter
+          error={message}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}
@@ -264,12 +266,7 @@ const KalendarzLokalizacje: React.FC<Props> = ({ language }) => {
           </button>
         }
       >
-        {error && !formState && (
-          <div className="callout callout--danger" role="alert">
-            <Icon name="alert-triangle" size={16} />
-            <div className="callout__body">{error}</div>
-          </div>
-        )}
+        {error && !formState && <ErrorCallout message={error} />}
 
         {lokalizacje.length > 0 ? (
           <TableScroll>

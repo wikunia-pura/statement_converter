@@ -366,10 +366,9 @@ export const PodpisKartaModal: React.FC<PodpisKartaModalProps> = ({
               </>
             )}
           </FormSection>
-
-          {error && <Callout tone="danger">{error}</Callout>}
         </div>
         <ModalFooter
+          error={error}
           onCancel={close}
           cancelLabel={t.cancel}
           onSubmit={() => void podpisz()}

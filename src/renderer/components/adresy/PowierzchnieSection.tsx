@@ -5,7 +5,6 @@ import { normalizePowierzchnie } from '../../../shared/adres-powierzchnie';
 import { formatKwota } from '../../../shared/format';
 import { translations } from '../../translations';
 import { FormField, FormRow, FormSection } from '../FormSection';
-import Icon from '../Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { LiczbaInput } from '../../views/PodatkiNieruchomosci';
 import { ipcErrorMessage } from '../../ipcError';
@@ -175,14 +174,9 @@ export const PowierzchnieModal: React.FC<{
         <ModalHeader icon="home" title={t.adresSectionPow} subtitle={adres.nazwa} />
         <div className="modal-body modal-body--sectioned">
           <PowierzchnieSection t={t} value={value} onChange={setValue} editing={false} />
-          {error && (
-            <div className="callout callout--danger" role="alert">
-              <Icon name="alert-triangle" size={16} />
-              <div className="callout__body">{error}</div>
-            </div>
-          )}
         </div>
         <ModalFooter
+          error={error}
           onCancel={onClose}
           cancelLabel={t.cancel}
           onSubmit={() => void save()}

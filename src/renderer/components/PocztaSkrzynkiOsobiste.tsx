@@ -223,12 +223,6 @@ const PocztaSkrzynkiOsobiste: React.FC<{ language: Language }> = ({ language }) 
             />
             <div className="modal-body modal-body--sectioned">
               <FormSection icon="mail" title={t.pocztaBoxesSection} description={t.pocztaBoxesSectionDesc}>
-                {blad && (
-                  <div className="callout callout--danger" role="alert">
-                    <Icon name="alert-triangle" size={16} />
-                    <div className="callout__body">{blad}</div>
-                  </div>
-                )}
                 <FormField label={t.pocztaBoxesName} htmlFor="poczta-box-name" required hint={t.pocztaBoxesNameHint}>
                   <input
                     id="poczta-box-name"
@@ -310,6 +304,7 @@ const PocztaSkrzynkiOsobiste: React.FC<{ language: Language }> = ({ language }) 
               </FormSection>
             </div>
             <ModalFooter
+              error={blad}
               note={<RequiredNote label={t.formRequiredNote} />}
               onCancel={() => close()}
               cancelLabel={t.cancel}

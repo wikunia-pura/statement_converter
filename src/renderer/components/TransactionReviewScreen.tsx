@@ -515,7 +515,7 @@ interface TransactionCardProps {
   onSaveAlternativeName: (index: number, contractorId: number, alternativeName: string) => Promise<void>;
   /** "Zapytaj asystenta o tę transakcję"; absent outside the app's assistant. */
   onAskAssistant?: (trn: TransactionForReview, position: number) => void;
-  /** "Zgłoś problem": a task about how this row was recognised. The form's state
+  /** "Zgłoś złe rozpoznanie": a task about how this row was recognised. The form's state
    *  is the screen's, so it outlives a card a filter takes off the list. */
   report: ReportState | undefined;
   onReportChange: (index: number, patch: Partial<ReportState>) => void;

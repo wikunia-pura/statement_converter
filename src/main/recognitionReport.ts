@@ -1,5 +1,5 @@
 /**
- * "Zgłoś problem" on the review screen: a task on the Zadania board with
+ * "Zgłoś złe rozpoznanie" on the review screen: a task on the Zadania board with
  * everything needed to reproduce a recognition problem — the collected facts,
  * the row as JSON and the statement file. Who reports comes from the session,
  * and the files attached are only those the conversion itself holds.

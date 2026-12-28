@@ -132,6 +132,11 @@ interface ModalFooterProps {
   secondaryAction?: React.ReactNode;
   /** Which button takes the focus when the modal opens (dialogs answered by Enter). */
   autoFocus?: 'cancel' | 'submit';
+  /**
+   * Why the submit did not go through. Sits above the buttons, outside the
+   * scrolling body — at the end of the body a long form hid it below the fold.
+   */
+  error?: React.ReactNode;
   /** Left side: the required-field note, or a summary of what the save will do. */
   note?: React.ReactNode;
   /** `page-action-bar` makes it the sticky action bar at the bottom of a page form. */
@@ -157,8 +162,15 @@ export const ModalFooter: React.FC<ModalFooterProps> = ({
   submitTone = 'success',
   secondaryAction,
   autoFocus,
+  error,
 }) => (
-  <div className={`modal-footer${className ? ` ${className}` : ''}`}>
+  <div className={`modal-footer${error ? ' modal-footer--error' : ''}${className ? ` ${className}` : ''}`}>
+    {error && (
+      <div className="callout callout--danger modal-footer__error" role="alert">
+        <Icon name="alert-triangle" size={16} />
+        <div className="callout__body">{error}</div>
+      </div>
+    )}
     {note && <div className="modal-footer__note">{note}</div>}
     {onCancel && (
       <button

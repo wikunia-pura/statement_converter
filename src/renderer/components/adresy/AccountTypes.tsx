@@ -3,6 +3,7 @@ import { KontoTyp } from '../../../shared/types';
 import { translations, Language } from '../../translations';
 import { useNotify } from '../Notifications';
 import { FormField, FormRow, FormSection, RequiredNote } from '../FormSection';
+import ErrorCallout from '../ErrorCallout';
 import Icon from '../Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { ipcErrorMessage } from '../../ipcError';
@@ -111,15 +112,10 @@ const AccountTypeFormModal: React.FC<AccountTypeFormModalProps> = ({
                 <span className="toggle-slider"></span>
               </span>
             </label>
-            {(localError || error) && (
-              <div className="callout callout--danger" role="alert">
-                <Icon name="alert-triangle" size={16} />
-                <div className="callout__body">{localError || error}</div>
-              </div>
-            )}
           </FormSection>
         </div>
         <ModalFooter
+          error={localError || error}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}
@@ -256,12 +252,7 @@ export const AccountTypesPanel: React.FC<AccountTypesPanelProps> = ({ language, 
         </div>
       }
     >
-      {error && !formState && (
-        <div className="callout callout--danger" role="alert">
-          <Icon name="alert-triangle" size={16} />
-          <div className="callout__body">{error}</div>
-        </div>
-      )}
+      {error && !formState && <ErrorCallout message={error} />}
 
       {kontoTypy.length > 0 ? (
         <TableScroll>

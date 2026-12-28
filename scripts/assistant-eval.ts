@@ -183,6 +183,24 @@ const PYTANIA: Pytanie[] = [
     fakty: [['zespół', 'zespol'], ['zapamięt', 'zapamiet', 'pamięta', 'pamieta']],
   },
   {
+    id: 'priorytet-notatka-pozniej',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Oznaczyłem wspólnotę priorytetem bez notatki i pole notatki zniknęło. Jak teraz dopisać notatkę do priorytetu?',
+    fakty: [['Pulpit'], ['⋯', 'menu', 'trzy kropki'], ['Notatka do priorytetu', 'notatka priorytetu']],
+  },
+  {
+    id: 'wylacz-ai-konwersji',
+    kontekst: { widok: 'settings' },
+    pytanie: 'Gdzie wyłączę AI przy konwersji wyciągów?',
+    fakty: [['Administracj'], ['Model AI'], ['Używaj AI', 'używaj AI']],
+  },
+  {
+    id: 'pdf-w-podgladzie',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Kliknąłem PDF i otworzył się w okienku aplikacji, a nie w Adobe. Jak go teraz wydrukować?',
+    fakty: [['podgląd'], ['druk']],
+  },
+  {
     id: 'czat-ze-wspolpracownikami',
     kontekst: { widok: 'pulpit' },
     pytanie: 'Jak napisać na czacie do koleżanki z biura? Czy zobaczy to tylko ona?',
@@ -433,7 +451,7 @@ const PYTANIA: Pytanie[] = [
     id: 'zglos-problem-rozpoznania',
     kontekst: { widok: 'converter' },
     pytanie: 'W przeglądzie aplikacja przypisała wpłatę do złego lokalu. Jak to zgłosić i czy muszę dołączyć wyciąg?',
-    fakty: [['Zgłoś problem'], ['Zadania', 'zadanie'], ['same', 'sam się', 'automatycznie', 'nie musisz']],
+    fakty: [['Zgłoś złe rozpoznanie'], ['Zadania', 'zadanie'], ['same', 'sam się', 'automatycznie', 'nie musisz']],
   },
   {
     id: 'regula-zmiana-sprawdzonej',

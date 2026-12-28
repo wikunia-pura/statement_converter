@@ -1,7 +1,7 @@
 // First, before anything opens a store or takes the single-instance lock: a run
 // on the test database moves to its own data folder (testDatabaseMode.ts).
 import './testDatabaseMode';
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net, screen } from 'electron';
 import { showOpenDialog } from './dialogs';
 import { autoUpdater } from 'electron-updater';
 import log from 'electron-log';
@@ -2757,7 +2757,39 @@ function setupIpcHandlers() {
     return openLocalFile(copyPath);
   });
 
-  /** Open a checked local path in the program the system has for it. */
+  /**
+   * A small window over the app showing a checked local file — a PDF in
+   * Chromium's own viewer, a picture as it is. Falls back to the system's
+   * viewer when the window cannot show it.
+   */
+  const showPreviewWindow = async (filePath: string, title: string): Promise<boolean> => {
+    const fileUrl = pathToFileURL(filePath).toString();
+    // It is where every PDF opens, so it has to fit a laptop screen too.
+    const area = (mainWindow ? screen.getDisplayMatching(mainWindow.getBounds()) : screen.getPrimaryDisplay())
+      .workAreaSize;
+    const preview = new BrowserWindow({
+      parent: mainWindow ?? undefined,
+      width: Math.min(920, area.width),
+      height: Math.min(1080, area.height),
+      title,
+      autoHideMenuBar: true,
+      webPreferences: { plugins: true, contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    // The window keeps the file's name, not the one a PDF carries inside.
+    preview.on('page-title-updated', (e) => e.preventDefault());
+    // A PDF can carry links: the window stays on the file it was opened for.
+    lockNavigation(preview.webContents, (url) => url.split('#')[0] === fileUrl);
+    try {
+      await preview.loadURL(fileUrl);
+      return true;
+    } catch (error: unknown) {
+      log.warn('[PREVIEW] viewer failed, opening with the system viewer:', getErrorMessage(error));
+      if (!preview.isDestroyed()) preview.destroy();
+      return (await shell.openPath(filePath)) === '';
+    }
+  };
+
+  /** Open a checked local path: a PDF in the app's preview, the rest in the system's program. */
   const openLocalFile = async (filePath: string): Promise<boolean> => {
     try {
       // Opening an archive unpacks it beside itself (macOS Archive Utility), and
@@ -2766,6 +2798,9 @@ function setupIpcHandlers() {
       if (path.extname(filePath).toLowerCase() === '.zip') {
         shell.showItemInFolder(filePath);
         return true;
+      }
+      if (path.extname(filePath).toLowerCase() === '.pdf' && fs.statSync(filePath).isFile()) {
+        return showPreviewWindow(filePath, path.basename(filePath));
       }
       const result = await shell.openPath(filePath);
       // shell.openPath returns empty string on success, error message on failure
@@ -6185,35 +6220,6 @@ function setupIpcHandlers() {
     await database.deleteKsiegowaniePlik(id);
     return true;
   });
-
-  /**
-   * A small window over the app showing a checked local file — a PDF in
-   * Chromium's own viewer, a picture as it is. Falls back to the system's
-   * viewer when the window cannot show it.
-   */
-  const showPreviewWindow = async (filePath: string, title: string): Promise<boolean> => {
-    const fileUrl = pathToFileURL(filePath).toString();
-    const preview = new BrowserWindow({
-      parent: mainWindow ?? undefined,
-      width: 920,
-      height: 1080,
-      title,
-      autoHideMenuBar: true,
-      webPreferences: { plugins: true, contextIsolation: true, nodeIntegration: false, sandbox: true },
-    });
-    // The window keeps the file's name, not the one a PDF carries inside.
-    preview.on('page-title-updated', (e) => e.preventDefault());
-    // A PDF can carry links: the window stays on the file it was opened for.
-    lockNavigation(preview.webContents, (url) => url.split('#')[0] === fileUrl);
-    try {
-      await preview.loadURL(fileUrl);
-      return true;
-    } catch (error: unknown) {
-      log.warn('[PREVIEW] viewer failed, opening with the system viewer:', getErrorMessage(error));
-      if (!preview.isDestroyed()) preview.destroy();
-      return (await shell.openPath(filePath)) === '';
-    }
-  };
 
   // A PDF's preview from the scan report — so a file the scan could not place
   // can be read without leaving the dialog.

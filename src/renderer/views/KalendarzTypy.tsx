@@ -5,6 +5,7 @@ import { ipcErrorMessage } from '../ipcError';
 import { useNotify } from '../components/Notifications';
 import Loader from '../components/Loader';
 import { FormField, FormSection, RequiredNote } from '../components/FormSection';
+import ErrorCallout from '../components/ErrorCallout';
 import Icon from '../components/Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import {
@@ -107,7 +108,7 @@ const TypFormModal: React.FC<TypFormModalProps> = ({
         />
         <div className="modal-body modal-body--sectioned">
           <FormSection icon="calendar" title={t.kalTypSection} description={t.kalTypSectionDesc}>
-            <FormField label={t.kalTypName} htmlFor="kal-typ-name" required error={localError || error}>
+            <FormField label={t.kalTypName} htmlFor="kal-typ-name" required>
               <input
                 id="kal-typ-name"
                 type="text"
@@ -192,6 +193,7 @@ const TypFormModal: React.FC<TypFormModalProps> = ({
           </FormSection>
         </div>
         <ModalFooter
+          error={localError || error}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}
@@ -336,12 +338,7 @@ const KalendarzTypy: React.FC<Props> = ({ language }) => {
           </button>
         }
       >
-        {error && !formState && (
-          <div className="callout callout--danger" role="alert">
-            <Icon name="alert-triangle" size={16} />
-            <div className="callout__body">{error}</div>
-          </div>
-        )}
+        {error && !formState && <ErrorCallout message={error} />}
 
         {typy.length > 0 ? (
           <TableScroll>

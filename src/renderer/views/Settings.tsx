@@ -697,19 +697,6 @@ const Settings: React.FC<SettingsProps> = ({
             <div className="settings-row">
               <div className="settings-label">
                 <span className="settings-label-main settings-label-main--icon">
-                  <Icon name="bot" size={14} /> {t.alwaysUseAI}
-                </span>
-                <span className="settings-label-sub">{t.alwaysUseAIDesc}</span>
-              </div>
-              <label className="toggle-switch">
-                <input type="checkbox" checked={alwaysUseAI} onChange={handleAlwaysUseAIToggle} aria-label={t.alwaysUseAI} />
-                <span className="toggle-slider"></span>
-              </label>
-            </div>
-
-            <div className="settings-row">
-              <div className="settings-label">
-                <span className="settings-label-main settings-label-main--icon">
                   <Icon name="calendar" size={14} /> {t.calendarHoverCard}
                 </span>
                 <span className="settings-label-sub">{t.calendarHoverCardDesc}</span>
@@ -932,6 +919,17 @@ const Settings: React.FC<SettingsProps> = ({
           <UsersCard language={language} currentEmail={userEmail} onNamesChanged={onUserNamesChanged} />
 
           <FormSection collapsible defaultCollapsed icon="bot" title={t.aiModel} description={t.aiModelDesc}>
+            {/* Whether the converter calls the API at all — set once, with the model. */}
+            <label className="switch-row">
+              <span className="switch-row__text">
+                <span className="switch-row__label">{t.alwaysUseAI}</span>
+                <span className="switch-row__hint">{t.alwaysUseAIDesc}</span>
+              </span>
+              <span className="toggle-switch">
+                <input type="checkbox" checked={alwaysUseAI} onChange={handleAlwaysUseAIToggle} aria-label={t.alwaysUseAI} />
+                <span className="toggle-slider"></span>
+              </span>
+            </label>
             <Select
               value={aiModel}
               onChange={handleAiModelChange}

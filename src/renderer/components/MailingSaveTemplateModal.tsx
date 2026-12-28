@@ -203,16 +203,10 @@ const MailingSaveTemplateModal: React.FC<MailingSaveTemplateModalProps> = ({
                 </div>
               </div>
             )}
-
-            {error && (
-              <div className="callout callout--danger" role="alert">
-                <Icon name="alert-triangle" size={16} />
-                <div className="callout__body">{error}</div>
-              </div>
-            )}
           </FormSection>
         </div>
         <ModalFooter
+          error={error}
           note={mode === 'new' ? <RequiredNote label={t.formRequiredNote} /> : undefined}
           onCancel={close}
           cancelLabel={t.cancel}

@@ -120,9 +120,9 @@ Wydatek trafia na konto kontrahenta albo do pozostałych kosztów:
     },
     {
       id: 'zglos-problem',
-      tytul: 'Zgłoś problem z rozpoznaniem',
+      tytul: 'Zgłoś złe rozpoznanie',
       tresc: `
-Gdy aplikacja rozpoznała transakcję źle (inny lokal, inny kontrahent, niepotrzebnie wstrzymała), na karcie tej transakcji kliknij **Zgłoś problem**, w polu „Co jest nie tak?” napisz, czego się spodziewałeś, i **Wyślij zgłoszenie**. Powstaje zadanie na tablicy **Zadania**, przypisane do osoby utrzymującej aplikację. Nie trzeba niczego przepisywać ani dołączać: dane transakcji, wynik rozpoznania, Twój wybór na karcie, pasujące reguły lokali, fragment PDF i plik wyciągu dołączają się same (plik większy niż 5 MB nie — zadanie to odnotuje). Zgłoszenie nie zmienia konwersji: decyzję przy pozycji i tak trzeba podjąć.`,
+Gdy aplikacja rozpoznała transakcję źle (inny lokal, inny kontrahent, niepotrzebnie wstrzymała), na karcie tej transakcji kliknij **Zgłoś złe rozpoznanie** (u góry karty, obok pewności), w polu „Co jest nie tak?” napisz, czego się spodziewałeś, i **Wyślij zgłoszenie**. Powstaje zadanie na tablicy **Zadania**, przypisane do osoby utrzymującej aplikację. Nie trzeba niczego przepisywać ani dołączać: dane transakcji, wynik rozpoznania, Twój wybór na karcie, pasujące reguły lokali, fragment PDF i plik wyciągu dołączają się same (plik większy niż 5 MB nie — zadanie to odnotuje). Zgłoszenie nie zmienia konwersji: decyzję przy pozycji i tak trzeba podjąć.`,
     },
     {
       id: 'wstrzymane',

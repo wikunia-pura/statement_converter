@@ -4,6 +4,7 @@ import { Adres, ZarzadOsoba } from '../../../shared/types';
 import { translations, Language } from '../../translations';
 import { useNotify } from '../Notifications';
 import { FormField, FormRow, FormSection, RequiredNote } from '../FormSection';
+import ErrorCallout from '../ErrorCallout';
 import Icon from '../Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { ipcErrorMessage } from '../../ipcError';
@@ -17,6 +18,8 @@ interface ZarzadPersonFormModalProps {
   /** Person being edited, or null when adding one. */
   editing: ZarzadOsoba | null;
   isSaving: boolean;
+  /** Why the last save was refused — shown here, not on the list behind the form. */
+  saveError?: string | null;
   onSubmit: (data: { imieNazwisko: string; email: string }) => void;
   onCancel: () => void;
 }
@@ -27,6 +30,7 @@ const ZarzadPersonFormModal: React.FC<ZarzadPersonFormModalProps> = ({
   adresNazwa,
   editing,
   isSaving,
+  saveError,
   onSubmit,
   onCancel,
 }) => {
@@ -34,6 +38,8 @@ const ZarzadPersonFormModal: React.FC<ZarzadPersonFormModalProps> = ({
   const [imieNazwisko, setImieNazwisko] = useState(editing?.imieNazwisko || '');
   const [email, setEmail] = useState(editing?.email || '');
   const [localError, setLocalError] = useState<string | null>(null);
+  /** `saveError` counts only after a save from this form: an older one is not about it. */
+  const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = () => {
     const n = imieNazwisko.trim();
@@ -46,6 +52,7 @@ const ZarzadPersonFormModal: React.FC<ZarzadPersonFormModalProps> = ({
       setLocalError(t.zgnEmailInvalid);
       return;
     }
+    setSubmitted(true);
     onSubmit({ imieNazwisko: n, email: e });
   };
 
@@ -86,7 +93,6 @@ const ZarzadPersonFormModal: React.FC<ZarzadPersonFormModalProps> = ({
                 label={t.zgnUnitEmail}
                 htmlFor="zarzad-email"
                 hint={t.zarzadEmailHint}
-                error={localError}
               >
                 <div className="input-icon">
                   <Icon name="mail" size={15} />
@@ -104,6 +110,7 @@ const ZarzadPersonFormModal: React.FC<ZarzadPersonFormModalProps> = ({
           </FormSection>
         </div>
         <ModalFooter
+          error={localError ?? (submitted ? saveError : null)}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}
@@ -184,12 +191,7 @@ export const ZarzadEditor: React.FC<ZarzadEditorProps> = ({
     <>
       {!inForm && <div className="panel-intro panel-intro--end">{addButton}</div>}
 
-      {error && (
-        <div className="callout callout--danger" role="alert">
-          <Icon name="alert-triangle" size={16} />
-          <div className="callout__body">{error}</div>
-        </div>
-      )}
+      {error && <ErrorCallout message={error} />}
 
       {members.length > 0 ? (
         <ul className="record-list">
@@ -245,6 +247,7 @@ export const ZarzadEditor: React.FC<ZarzadEditorProps> = ({
             adresNazwa={adresNazwa}
             editing={formState.editing}
             isSaving={isSaving}
+            saveError={error}
             onSubmit={(data) => void handleFormSubmit(data)}
             onCancel={() => setFormState(null)}
           />,

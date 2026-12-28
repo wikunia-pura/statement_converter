@@ -22,6 +22,7 @@ import ApartmentTargetsEditor, {
   validateApartmentTargets,
 } from '../ApartmentTargetsEditor';
 import { FormField, FormSection, RequiredNote } from '../FormSection';
+import ErrorCallout from '../ErrorCallout';
 import Icon from '../Icon';
 import TagInput from '../TagInput';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
@@ -45,6 +46,8 @@ interface ApartmentMappingFormModalProps {
   /** The community the rules belong to, so a phrase that is only its address is noticed. */
   communityName?: string;
   isSaving: boolean;
+  /** Why the last save was refused — shown here, not on the list behind the form. */
+  saveError?: string | null;
   onSubmit: (entry: ApartmentMapping) => void;
   onCancel: () => void;
 }
@@ -59,6 +62,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
   existing,
   communityName,
   isSaving,
+  saveError,
   onSubmit,
   onCancel,
 }) => {
@@ -71,6 +75,8 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
   const [recognized, setRecognized] = useState(editing?.recognizedApartment || '');
   const [note, setNote] = useState(editing?.note || '');
   const [error, setError] = useState<string | null>(null);
+  /** `saveError` counts only after a save from this form: an older one is not about it. */
+  const [submitted, setSubmitted] = useState(false);
   /** Warnings shown on the first click; the same warnings again on the next click save. */
   const [warnings, setWarnings] = useState<RuleWarning[]>([]);
   /** Any change to the rule makes the user look at its warnings afresh. */
@@ -136,6 +142,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
       setError(t.fillAllFields);
       return;
     }
+    setSubmitted(true);
     onSubmit(mapping);
   };
 
@@ -194,12 +201,6 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
             <div className="form-field__hint">{t.apartmentMappingApartmentsHint}</div>
             <div className="form-field__hint">{t.apartmentMappingAccountHint}</div>
           </FormSection>
-          {error && (
-            <div className="callout callout--danger" role="alert">
-              <Icon name="alert-triangle" size={16} />
-              <div className="callout__body">{error}</div>
-            </div>
-          )}
           {!error && (
             <RuleWarningsCallout
               language={language}
@@ -209,6 +210,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
           )}
         </div>
         <ModalFooter
+          error={error ?? (submitted ? saveError : null)}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}
@@ -347,12 +349,7 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
     <>
       {!inForm && mappings.length === 0 && <div className="panel-intro panel-intro--end">{addButton}</div>}
 
-      {error && (
-        <div className="callout callout--danger" role="alert">
-          <Icon name="alert-triangle" size={16} />
-          <div className="callout__body">{error}</div>
-        </div>
-      )}
+      {error && <ErrorCallout message={error} />}
 
       {mappings.length > 0 && (
         <div className="list-filter">
@@ -492,6 +489,7 @@ export const ApartmentMappingsEditor: React.FC<ApartmentMappingsEditorProps> = (
             editing={formState.editing}
             existing={mappings}
             isSaving={isSaving}
+            saveError={error}
             onSubmit={(entry) => void handleFormSubmit(entry)}
             onCancel={() => setFormState(null)}
           />,

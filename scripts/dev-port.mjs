@@ -52,10 +52,31 @@ async function check() {
   process.exit(1);
 }
 
+/**
+ * macOS refuses notifications (UNErrorDomain error 1) from an app without a
+ * sealed signature, and Electron from node_modules has only the linker's one.
+ * An ad-hoc signature is enough; a reinstall of Electron drops it, hence here.
+ */
+function signForNotifications(binary) {
+  if (process.platform !== 'darwin') return;
+  const bundle = binary.slice(0, binary.indexOf('.app/') + 4);
+  try {
+    execFileSync('codesign', ['--verify', '--deep', bundle], { stdio: 'ignore' });
+  } catch {
+    try {
+      execFileSync('codesign', ['--force', '--deep', '--sign', '-', bundle], { stdio: 'inherit' });
+    } catch (error) {
+      console.warn(`Electron not signed, no system notifications: ${error.message}`);
+    }
+  }
+}
+
 async function electron() {
   const waitOn = require('wait-on');
   await waitOn({ resources: [`http-get://localhost:${port}`], timeout: 120000 });
-  const child = spawn(require('electron'), ['.'], {
+  const binary = require('electron');
+  signForNotifications(binary);
+  const child = spawn(binary, ['.'], {
     stdio: 'inherit',
     env: { ...process.env, FF_DEV_PORT: String(port) },
   });

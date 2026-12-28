@@ -5,6 +5,7 @@ import { ipcErrorMessage } from '../ipcError';
 import { useNotify } from '../components/Notifications';
 import Loader from '../components/Loader';
 import { FormField, FormSection, RequiredNote } from '../components/FormSection';
+import ErrorCallout from '../components/ErrorCallout';
 import Icon from '../components/Icon';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
 import SearchableSelect, { SearchableOption } from '../components/SearchableSelect';
@@ -145,7 +146,7 @@ const FieldFormModal: React.FC<FieldFormModalProps> = ({
         />
         <div className="modal-body modal-body--sectioned">
           <FormSection icon="sparkles" title={t.mailingFieldSection} description={t.mailingFieldSectionDesc}>
-            <FormField label={t.mailingFieldName} htmlFor="pole-name" required error={errorText}>
+            <FormField label={t.mailingFieldName} htmlFor="pole-name" required>
               <input
                 id="pole-name"
                 type="text"
@@ -234,6 +235,7 @@ const FieldFormModal: React.FC<FieldFormModalProps> = ({
           )}
         </div>
         <ModalFooter
+          error={errorText}
           note={<RequiredNote label={t.formRequiredNote} />}
           onCancel={onCancel}
           cancelLabel={t.cancel}
@@ -372,12 +374,7 @@ const MailingPola: React.FC<Props> = ({ language }) => {
           <div className="callout__body">{t.mailingFieldPlaceholderPartsHint}</div>
         </div>
 
-        {error && !formState && (
-          <div className="callout callout--danger" role="alert">
-            <Icon name="alert-triangle" size={16} />
-            <div className="callout__body">{error}</div>
-          </div>
-        )}
+        {error && !formState && <ErrorCallout message={error} />}
 
         {pola.length > 0 ? (
           <TableScroll>

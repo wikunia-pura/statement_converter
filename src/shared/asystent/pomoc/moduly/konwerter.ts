@@ -168,7 +168,7 @@ export const HISTORIA: PomocModul = {
     {
       id: 'os-czasu',
       tytul: 'Oś czasu historii',
-      pytania: ['Gdzie zobaczę wcześniejsze konwersje?', 'Jak znaleźć starą konwersję?', 'Kiedy konwertowałam ten plik?'],
+      pytania: ['Gdzie zobaczę wcześniejsze konwersje?', 'Gdzie jest historia konwersji?', 'Jak znaleźć starą konwersję?', 'Kiedy konwertowałam ten plik?'],
       tresc: `
 Księgowania → zakładka Historia: konwersje pogrupowane w dni, a w każdym dniu — w banki. Kliknięcie dnia go rozwija, przełącznik przy dniu rozwija wszystkie banki naraz. Wyszukiwarka po nazwie pliku. Ikona zegara „Pokaż w historii” przy konwersji w Księgowaniach otwiera historię z wpisaną nazwą pliku. Każda konwersja zapisuje wspólnotę, bank, typ konta, pliki i ewentualny błąd.`,
     },

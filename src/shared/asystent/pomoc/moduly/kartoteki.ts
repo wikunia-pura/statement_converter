@@ -16,7 +16,7 @@ Adresy mają trzy zakładki: **Adresy wspólnot** (lista wspólnot), **Typy kont
     {
       id: 'dodawanie-usuwanie',
       tytul: 'Dodawanie, usuwanie i import wspólnot',
-      pytania: ['Jak dodać nową wspólnotę?', 'Jak usunąć wspólnotę?', 'Czy mogę wczytać wspólnoty z Excela?'],
+      pytania: ['Jak dodać nową wspólnotę?', 'Jak dodać adres?', 'Jak usunąć wspólnotę?', 'Czy mogę wczytać wspólnoty z Excela?'],
       tresc: `
 - **Dodanie wspólnoty**: na liście Adresów „Dodaj adres” otwiera formularz z sekcjami (dane podstawowe, rachunki, reguły lokali, zarząd i in.).
 - **Usunięcie jednej wspólnoty**: ikona kosza przy wierszu, po potwierdzeniu „Czy na pewno chcesz usunąć ten adres?”. **„Usuń wszystkie”** kasuje całą listę i też prosi o potwierdzenie — używaj z rozwagą, to dane wspólne dla całego biura (przed takim krokiem zrób kopię w Ustawieniach).

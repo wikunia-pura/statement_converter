@@ -9,7 +9,7 @@ export const KALENDARZ: PomocModul = {
     {
       id: 'widok',
       tytul: 'Widok kalendarza',
-      pytania: ['Jak znaleźć spotkanie?', 'Jak pokazać spotkania jako listę?', 'Czy inni widzą mój kalendarz?'],
+      pytania: ['Jak znaleźć spotkanie?', 'Gdzie jest kalendarz?', 'Jak pokazać spotkania jako listę?', 'Czy inni widzą mój kalendarz?'],
       tresc: `
 Zakładki: **Kalendarz**, **Typy spotkań**, **Lokalizacje**. Siatka miesiąca (tydzień od poniedziałku) i panel wybranego dnia; przełącznik „Miesiąc” / „Lista”. W kratce dnia najwyżej trzy spotkania, reszta „+N więcej”. Na dole panelu „Najbliższe”. Nad kalendarzem: wyszukiwarka (nazwa, wspólnota, notatka, typ, lokalizacja, e-mail uczestnika), kolorowe filtry typów (najedź — liczba spotkań w miesiącu i roku), filtr „Materiały”, „PDF”, odświeżanie. Kalendarz jest wspólny dla całego biura.`,
     },

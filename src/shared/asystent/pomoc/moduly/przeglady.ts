@@ -9,7 +9,7 @@ export const PRZEGLADY: PomocModul = {
     {
       id: 'typy',
       tytul: 'Typy przeglądów i zakładki',
-      pytania: ['Jak dodać typ przeglądu?', 'Jak ustawić, co ile miesięcy jest przegląd?'],
+      pytania: ['Jak dodać typ przeglądu?', 'Gdzie są przeglądy budynków?', 'Jak ustawić, co ile miesięcy jest przegląd?'],
       tresc: `
 Moduł Przeglądy w menu bocznym (pod Pozwami sądowymi). Każdy **typ przeglądu** (np. kominiarski, gazowy, elektryczny) to osobna zakładka; ostatnia zakładka, **„Typy przeglądów”**, to słownik typów.
 

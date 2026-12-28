@@ -9,7 +9,7 @@ export const MAILING: PomocModul = {
     {
       id: 'zakladki',
       tytul: 'Zakładki Mailingu i skrzynka',
-      pytania: ['Jak ustawić skrzynkę do wysyłki maili?', 'Dlaczego nie mogę wysłać mailingu?', 'Gdzie jest kopia wysłanego maila?'],
+      pytania: ['Jak ustawić skrzynkę do wysyłki maili?', 'Gdzie jest mailing?', 'Dlaczego nie mogę wysłać mailingu?', 'Gdzie jest kopia wysłanego maila?'],
       tresc: `
 Zakładki: **Wysyłka**, **Szablony**, **Typy mailingu**, **Pola dynamiczne**, **Historia**. Przed pierwszą wysyłką ustaw skrzynkę: Ustawienia → Administracja → „Skrzynka do wysyłki” (dla home.pl: serwer poczta.home.pl, port 465, hasło to hasło konta pocztowego, nie panelu klienta). „Testuj połączenie” sprawdza logowanie. Dane skrzynki zostają na tym komputerze (nie ma ich w kopii). Wysyłka SMTP nie zostawia kopii w „Wysłanych” — włącz „Wysyłaj kopię do siebie (BCC)”, jeśli chcesz ślad w skrzynce. Bez skrzynki moduł pokazuje czerwony pasek i nie wysyła.`,
     },

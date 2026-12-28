@@ -180,7 +180,7 @@ export const USTAWIENIA: PomocModul = {
     {
       id: 'sekcje',
       tytul: 'Sekcje Ustawień',
-      pytania: ['Gdzie ustawić folder z wyciągami?', 'Jak zmienić folder, w którym zapisują się pliki?', 'Jak zmienić język aplikacji?'],
+      pytania: ['Gdzie ustawić folder z wyciągami?', 'Gdzie są ustawienia?', 'Jak zmienić motyw na ciemny?', 'Jak zmienić folder, w którym zapisują się pliki?', 'Jak zmienić język aplikacji?'],
       tresc: `
 - **Wygląd i działanie**: tryb ciemny, język, „Zmień kolejność menu”, „Zmień kolejność filtrów” (kafelki Księgowań), „Podpowiedź spotkania w kalendarzu”.
 - **Powiadomienia**: przełączniki powiadomień (przypisane do konta).

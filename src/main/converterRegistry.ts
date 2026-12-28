@@ -21,7 +21,7 @@ import { PocztowyConverter } from '../converters/pocztowy';
 import { AIExtractor } from '../shared/ai-extractor';
 import { ContractorMatcher, EXPENSE_BOOKING_CONFIDENCE } from '../shared/contractor-matcher';
 import { MatchCache } from '../shared/match-cache';
-import { matchExpensesWithAI } from '../shared/expense-ai-matcher';
+import { EXPENSE_MATCH_TYPES, matchExpensesWithAI } from '../shared/expense-ai-matcher';
 import DatabaseService from './database';
 import { conversionCache } from './conversionCache';
 import { AppError } from '../shared/app-errors';
@@ -40,37 +40,7 @@ import {
   type RuleTrustRow,
 } from '../shared/rule-trust';
 import { applyAutoCertainty } from '../shared/apartment-mapping';
-import {
-  applyExpenseAutoCertainty,
-  autoExpenseRulePreviewSection,
-  certainExpenseRuleHit,
-  expenseRuleEventsAfterReview,
-  expenseRuleKey,
-  indexExpenseRules,
-  plainExpenseRuleHit,
-  snapshotExpenseRuleHits,
-  takesExpenses,
-  type ExpenseRuleEvent,
-  type ExpenseRuleIndex,
-  type ExpenseTrustRow,
-} from '../shared/expense-rules';
-import { loanPartOf } from '../shared/loan-instalment';
-import { normalizeRecipientAccount } from '../shared/recipient-account';
 import { contractorFromTitle, titleAccountIndex } from '../shared/title-account';
-
-/** What the acceptance gate and its cards read besides the processed rows. */
-interface ReviewRules {
-  incomes: RuleIndex;
-  expenses: ExpenseRuleIndex;
-  /** Contractors by the accounting symbol a title may quote. */
-  titleAccounts: ReadonlyMap<string, Kontrahent>;
-}
-
-const reviewRules = (incomes: RuleIndex, contractors: ReadonlyArray<Kontrahent>): ReviewRules => ({
-  incomes,
-  expenses: indexExpenseRules(contractors),
-  titleAccounts: titleAccountIndex(contractors.filter(takesExpenses)),
-});
 
 export interface ConvertResult {
   success: boolean;
@@ -559,7 +529,7 @@ class ConverterRegistry {
       const contractors = dbInstance ? await dbInstance.getAllKontrahenci() : [];
       const addresses = dbInstance ? await dbInstance.getAllAdresy() : [];
       const matchingData = JSON.stringify([
-        contractors.map((k) => [k.id, k.nazwa, k.kontoKontrahenta, k.nip ?? '', k.alternativeNames ?? [], k.typy ?? [], k.reguly ?? []]),
+        contractors.map((k) => [k.id, k.nazwa, k.kontoKontrahenta, k.nip ?? '', k.alternativeNames ?? [], k.typy ?? []]),
         addresses.map((a) => [a.id, a.nazwa, a.alternativeNames ?? [], a.apartmentMappings ?? []]),
       ]);
       const fingerprint = crypto.createHash('sha1').update(matchingData).digest('hex').slice(0, 16);
@@ -864,8 +834,13 @@ class ConverterRegistry {
   private extractReviewTransactions(
     transactions: any[], // ProcessedTransaction from either converter
     converterId: string,
-    rules: ReviewRules,
+    rules: RuleIndex,
+    contractors: ReadonlyArray<Kontrahent>,
   ): { review: TransactionForReview[]; autoRule: TransactionForReview[] } {
+    // Contractors by the accounting symbol a transfer's title may quote.
+    const titleAccounts = titleAccountIndex(
+      contractors.filter(k => k.typy.some(typ => EXPENSE_MATCH_TYPES.includes(typ))),
+    );
     const review: TransactionForReview[] = [];
     const autoRule: TransactionForReview[] = [];
 
@@ -888,24 +863,21 @@ class ConverterRegistry {
       // Expenses keep 10.1.0's gate — a contractor matched from 70 up is booked
       // unseen; whole-word matching and the minimum name length are what now keep
       // a stray "FR" out — unless the row is held. Incomes keep the status gate:
-      // a payment booked to the wrong apartment is the costly mistake. A contractor
-      // rule's hit waits as an apartment rule's does (3), until the rule is certain.
+      // a payment booked to the wrong apartment is the costly mistake.
       const expenseConfident =
         trn.transactionType === 'expense' &&
         !trn.extracted.holdReason &&
         (trn.matchedContractor?.confidence || 0) >= EXPENSE_BOOKING_CONFIDENCE;
-      const certainHit = trn.transactionType === 'expense'
-        ? certainExpenseRuleHit(trn, rules.expenses) !== null
-        : certainRuleHit(trn, rules.incomes) !== null;
+      const certainHit = certainRuleHit(trn, rules) !== null;
       const needsReview = (trn.status !== 'auto-approved' && !expenseConfident)
         || (trn.transactionType === 'income' && !trn.extracted.apartmentNumber)
-        || ((trn.extracted.matchedByManualMapping === true || !!trn.extracted.matchedExpenseRule) && !certainHit)
+        || (trn.extracted.matchedByManualMapping === true && !certainHit)
         || (trn.transactionType === 'income' && this.needsAccountDecision(trn));
 
       if (needsReview) {
-        review.push(this.toReviewTransaction(trn, index, converterId, rules));
+        review.push(this.toReviewTransaction(trn, index, converterId, rules, titleAccounts));
       } else if (certainHit) {
-        autoRule.push(this.toReviewTransaction(trn, index, converterId, rules));
+        autoRule.push(this.toReviewTransaction(trn, index, converterId, rules, titleAccounts));
       }
     });
 
@@ -934,23 +906,6 @@ class ConverterRegistry {
     } catch (error) {
       console.warn('Rule certainty could not be updated before the review:', error);
       return indexRules(addresses);
-    }
-  }
-
-  /** The same for the contractor rules that decided the statement's expenses. */
-  private async contractorsWithEarnedCertainty(contractors: Kontrahent[], processed: ReadonlyArray<ExpenseTrustRow>): Promise<Kontrahent[]> {
-    if (!dbInstance) return contractors;
-    const hit = new Set(processed.flatMap((trn) => trn.extracted?.matchedExpenseRule?.kontrahentId ?? []));
-    const pending = contractors.filter(
-      (k) => hit.has(k.id) && applyExpenseAutoCertainty(k, k.reguly ?? []).changes.length > 0,
-    );
-    if (pending.length === 0) return contractors;
-    try {
-      for (const kontrahent of pending) await dbInstance.syncExpenseRuleCertainty(kontrahent.id);
-      return await dbInstance.getAllKontrahenci();
-    } catch (error) {
-      console.warn('Expense rule certainty could not be updated before the review:', error);
-      return contractors;
     }
   }
 
@@ -987,7 +942,8 @@ class ConverterRegistry {
     trn: any,
     index: number,
     converterId: string,
-    rules: ReviewRules,
+    rules?: RuleIndex,
+    titleAccounts: ReadonlyMap<string, Kontrahent> = new Map(),
   ): TransactionForReview {
     // The same figure the review gate reads, so the card shows why it is here.
     const confidence = trn.transactionType === 'income'
@@ -1019,7 +975,6 @@ class ConverterRegistry {
         reasoning: trn.extracted.reasoning,
         matchedByManualMapping: trn.extracted.matchedByManualMapping === true,
         ...(trn.extracted.matchedRule ? { matchedRule: trn.extracted.matchedRule } : {}),
-        ...(trn.extracted.matchedExpenseRule ? { matchedExpenseRule: trn.extracted.matchedExpenseRule } : {}),
         accountOverride: trn.extracted.accountOverride ?? null,
         needsAccount: this.needsAccountDecision(trn),
         holdReason: trn.extracted.holdReason ?? null,
@@ -1028,13 +983,10 @@ class ConverterRegistry {
       },
     };
 
-    if (plainRuleHit(trn, rules.incomes) || plainExpenseRuleHit(trn, rules.expenses)) review.ruleHitOnly = true;
+    if (rules && plainRuleHit(trn, rules)) review.ruleHitOnly = true;
 
     if (trn.transactionType === 'expense') {
-      review.original.recipientAccount = normalizeRecipientAccount(trn.normalized.counterpartyAccount);
-      const loanPart = loanPartOf(`${trn.normalized.descBase} ${trn.normalized.descOpt}`, amount);
-      if (loanPart) review.loanPart = loanPart;
-      const quoted = contractorFromTitle(trn.normalized.descBase ?? '', rules.titleAccounts);
+      const quoted = contractorFromTitle(trn.normalized.descBase ?? '', titleAccounts);
       const bookedTo = trn.matchedContractor?.contractor?.kontoKontrahenta?.trim();
       if (quoted && quoted.kontoKontrahenta.trim() !== bookedTo) review.titleContractorId = quoted.id;
     }
@@ -1139,6 +1091,9 @@ class ConverterRegistry {
         extractionMethod: 'ai',
         reasoning: match?.reasoning,
         warnings: match?.contractor ? [] : ['AI could not match contractor'],
+        // As during the conversion: what the AI picked is a proposal (a row held
+        // for another reason keeps that label).
+        ...(match?.contractor && !trn.extracted.holdReason ? { holdReason: 'ai-guess' as const } : {}),
       };
       // Mirror createProcessedTransaction's thresholds so the finalize-time
       // summary counts a re-matched row the same as one matched during conversion
@@ -1154,11 +1109,9 @@ class ConverterRegistry {
 
     conversionCache.updateProcessedTransactions(tempConversionId, cached.processedTransactions);
 
-    // Unmatched rows only, so no apartment rule can be behind any of them.
-    const rules = reviewRules(new Map(), contractors);
     return {
       updated: targets.map(({ index }) =>
-        this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId, rules)
+        this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId)
       ),
       matchedCount,
       processedCount: targets.length,
@@ -1169,23 +1122,14 @@ class ConverterRegistry {
    * The preview-file section for the rows `indexes` of `transactions` — what certain
    * rules booked without the acceptance screen. Empty when there are none.
    */
-  private autoRuleSection(transactions: any[], indexes: number[], rules: ReviewRules): string {
-    const isExpense = (index: number) => transactions[index]?.transactionType === 'expense';
-    const incomes = autoRulePreviewSection(
-      indexes.filter(index => !isExpense(index)).map(index => {
+  private autoRuleSection(transactions: any[], indexes: number[], rules: RuleIndex): string {
+    return autoRulePreviewSection(
+      indexes.map(index => {
         const trn = transactions[index];
         const ref = trn?.extracted?.matchedRule;
-        return { index, trn, rule: (ref && rules.incomes.get(`${ref.adresId}:${ref.ruleId}`)) || null };
+        return { index, trn, rule: (ref && rules.get(`${ref.adresId}:${ref.ruleId}`)) || null };
       }),
     );
-    const expenses = autoExpenseRulePreviewSection(
-      indexes.filter(isExpense).map(index => {
-        const trn = transactions[index];
-        const ref = trn.extracted?.matchedExpenseRule;
-        return { index, trn, hit: (ref && rules.expenses.get(expenseRuleKey(ref))) || null };
-      }),
-    );
-    return incomes + expenses;
   }
 
   /**
@@ -1194,15 +1138,11 @@ class ConverterRegistry {
    * already written, and a slow network must not hold the "finish" button — the call
    * goes on in the background and a failure is only noted.
    */
-  private async recordRuleEvents(incomes: RuleEvent[], expenses: ExpenseRuleEvent[]): Promise<void> {
-    if (!dbInstance || incomes.length + expenses.length === 0) return;
-    const noted = (count: number) => (err: unknown) => {
-      console.warn(`[rules] could not record ${count} rule confirmation(s): ${err instanceof Error ? err.message : err}`);
-    };
-    const sent = Promise.all([
-      incomes.length > 0 ? dbInstance.recordRuleEvents(incomes).catch(noted(incomes.length)) : undefined,
-      expenses.length > 0 ? dbInstance.recordExpenseRuleEvents(expenses).catch(noted(expenses.length)) : undefined,
-    ]).then(() => undefined);
+  private async recordRuleEvents(events: RuleEvent[]): Promise<void> {
+    if (!dbInstance || events.length === 0) return;
+    const sent = dbInstance.recordRuleEvents(events).catch((err: unknown) => {
+      console.warn(`[rules] could not record ${events.length} rule confirmation(s): ${err instanceof Error ? err.message : err}`);
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = new Promise<void>(resolve => {
       timer = setTimeout(resolve, RULE_EVENTS_WAIT_MS);
@@ -1509,12 +1449,9 @@ class ConverterRegistry {
         // Check if transactions need review. Rules are read from the addresses just
         // loaded, never from what the rows carried: a rule's certainty is decided
         // now, so un-marking it takes effect at once.
-        const rules = reviewRules(
-          await this.rulesWithEarnedCertainty(addresses, result.processed),
-          await this.contractorsWithEarnedCertainty(contractors, result.processed),
-        );
+        const rules = await this.rulesWithEarnedCertainty(addresses, result.processed);
         const { review: reviewTransactions, autoRule: autoRuleRows } =
-          this.extractReviewTransactions(result.processed, converterId, rules);
+          this.extractReviewTransactions(result.processed, converterId, rules, contractors);
 
         // Lines the parser could not read force the review screen too: the
         // file must not be written before the user has seen them.
@@ -1621,10 +1558,12 @@ class ConverterRegistry {
       
       // What the answers will say about the rules is read from the rows as they
       // stand now, before the answers change them.
-      const rules = reviewRules(indexRules(adresy), kontrahenci);
-      const answered = decisions.map(decision => decision.index);
-      const ruleHits = snapshotRuleHits(cached.processedTransactions, answered, rules.incomes);
-      const expenseRuleHits = snapshotExpenseRuleHits(cached.processedTransactions, answered, rules.expenses);
+      const rules = indexRules(adresy);
+      const ruleHits = snapshotRuleHits(
+        cached.processedTransactions,
+        decisions.map(decision => decision.index),
+        rules,
+      );
 
       // Apply user decisions to transactions
       const updatedTransactions = this.applyReviewDecisions(cached.processedTransactions, decisions, kontrahenci);
@@ -1776,10 +1715,8 @@ class ConverterRegistry {
       // that cannot be written (no network, the database function not installed yet)
       // costs the rule a confirmation, never the conversion.
       if (!options.unattended) {
-        const month = statementMonthOf(updatedTransactions);
         await this.recordRuleEvents(
-          ruleEventsAfterReview(ruleHits, updatedTransactions, rules.incomes, month),
-          expenseRuleEventsAfterReview(expenseRuleHits, updatedTransactions, rules.expenses, month),
+          ruleEventsAfterReview(ruleHits, updatedTransactions, rules, statementMonthOf(updatedTransactions)),
         );
       }
 

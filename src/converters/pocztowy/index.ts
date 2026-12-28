@@ -57,7 +57,6 @@ export class PocztowyConverter extends BaseConverter<PocztowyTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new PocztowyMT940Parser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);
@@ -104,7 +103,6 @@ export class PocztowyConverter extends BaseConverter<PocztowyTransaction> {
       // The description chunks are cuts of one string — join without a separator.
       descBase: transaction.details.description.join(''),
       descOpt: transaction.details.counterpartyName,
-      counterpartyAccount: transaction.details.counterpartyIBAN,
       cutFields: cutFieldsOf(transaction),
       exeDate: transaction.valueDate,
       creatDate: transaction.entryDate,

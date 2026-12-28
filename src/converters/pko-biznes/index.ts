@@ -58,7 +58,6 @@ export class PKOBiznesConverter extends BaseConverter<PKOBiznesTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new PKOBiznesParser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);
@@ -124,7 +123,6 @@ export class PKOBiznesConverter extends BaseConverter<PKOBiznesTransaction> {
     return {
       descBase: transaction.description,
       descOpt,
-      counterpartyAccount: transaction.counterpartyIBAN,
       cutFields: cutFieldsOf(transaction),
       exeDate: formattedDate,
       creatDate: formattedDate, // PKO Biznes doesn't distinguish execution vs creation date

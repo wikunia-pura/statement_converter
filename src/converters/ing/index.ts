@@ -73,7 +73,6 @@ export class INGConverter extends BaseConverter<INGTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new INGMT940Parser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);
@@ -121,7 +120,6 @@ export class INGConverter extends BaseConverter<INGTransaction> {
     return {
       descBase: transaction.details.description.join(' '),
       descOpt,
-      counterpartyAccount: transaction.details.counterpartyIBAN || transaction.details.counterpartyAccount,
       // ~32 and ~33 are glued into one name (see the parser); kept apart here for
       // contractor matching only, so a name ending at the seam is a whole word.
       descOptParts: [

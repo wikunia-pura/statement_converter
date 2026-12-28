@@ -1,5 +1,5 @@
 /**
- * Where a community's payers and recipients were booked before, read from the files its past
+ * Where a community's payers were booked before, read from the files its past
  * conversions left behind (shared/payer-history.ts lays each pair side by side).
  *
  * Read-only and best effort: a file this computer does not have comes from the
@@ -10,7 +10,7 @@ import log from 'electron-log';
 import type DatabaseService from './database';
 import { toBookingRows } from '../shared/bookings';
 import { accountingOutputPath, podgladOutputPath } from '../shared/outputPaths';
-import { pastBookings, pastExpenses, PastPayments } from '../shared/payer-history';
+import { PastBooking, pastBookings } from '../shared/payer-history';
 import { normalizeName } from '../shared/text';
 import { tekstZChmury } from './cloudText';
 import { czytajTekst, DOMYSLNE_KONTA_LOKALI, KontaLokali, lokalKonta } from './pozwy/ksiegowania';
@@ -19,13 +19,12 @@ import { czytajTekst, DOMYSLNE_KONTA_LOKALI, KontaLokali, lokalKonta } from './p
 const CONVERSIONS_READ = 24;
 /** Conversions read at once; each is two files, possibly two downloads. */
 const AT_ONCE = 4;
-/** How long a community's answer is reused while its conversions stay the same. */
+/** How long a community's answer is reused, so that saving several rules reads the files once. */
 const FRESH_MS = 10 * 60 * 1000;
 
 /** What each conversion said, for the session: its files do not change once written. */
-const read = new Map<string, PastPayments>();
-const answers = new Map<string, { at: number; conversions: string; payments: Promise<PastPayments> }>();
-const NONE: PastPayments = { incomes: [], expenses: [] };
+const read = new Map<string, PastBooking[]>();
+const answers = new Map<string, { at: number; bookings: Promise<PastBooking[]> }>();
 
 export interface PayerHistoryDeps {
   database: DatabaseService;
@@ -38,7 +37,7 @@ async function fileText(file: string, deps: PayerHistoryDeps): Promise<string | 
   return (local ? czytajTekst(local) : null) ?? (await tekstZChmury(file).catch(() => null));
 }
 
-async function conversionPayments(outputPath: string, konta: KontaLokali, deps: PayerHistoryDeps): Promise<PastPayments> {
+async function conversionBookings(outputPath: string, konta: KontaLokali, deps: PayerHistoryDeps): Promise<PastBooking[]> {
   const known = read.get(outputPath);
   if (known) return known;
   const [preview, accounting] = await Promise.all([
@@ -46,29 +45,14 @@ async function conversionPayments(outputPath: string, konta: KontaLokali, deps: 
     fileText(accountingOutputPath(outputPath), deps),
   ]);
   // Not remembered: the file may be there, or the network back, the next time.
-  if (preview === null || accounting === null) return NONE;
-  const payments: PastPayments = {
-    incomes: pastBookings(preview, accounting, (account) => lokalKonta(account, konta)) ?? [],
-    expenses: pastExpenses(preview, accounting) ?? [],
-  };
-  read.set(outputPath, payments);
-  return payments;
+  if (preview === null || accounting === null) return [];
+  const bookings = pastBookings(preview, accounting, (account) => lokalKonta(account, konta)) ?? [];
+  read.set(outputPath, bookings);
+  return bookings;
 }
 
-/** A statement converted again repeats its payments: the newest conversion's word stands. */
-function newestOnly<P extends { payment: string }>(perConversion: P[][]): P[] {
-  const seen = new Set<string>();
-  const out: P[] = [];
-  for (const payments of perConversion) {
-    const fresh = payments.filter(({ payment }) => !seen.has(payment));
-    for (const { payment } of fresh) seen.add(payment);
-    out.push(...fresh);
-  }
-  return out;
-}
-
-/** The output files of a community's newest conversions, and how its accounts are numbered. */
-async function newestConversions(adresNazwa: string, { database }: PayerHistoryDeps) {
+async function load(adresNazwa: string, deps: PayerHistoryDeps): Promise<PastBooking[]> {
+  const { database } = deps;
   const [konwersje, historia, adresy, typy] = await Promise.all([
     database.getKsiegowaniaKonwersje(),
     database.getAllHistory(),
@@ -85,34 +69,34 @@ async function newestConversions(adresNazwa: string, { database }: PayerHistoryD
       .sort((a, b) => b.entry.convertedAt.localeCompare(a.entry.convertedAt))
       .map((row) => row.entry.outputPath),
   )].slice(0, CONVERSIONS_READ);
-  return { paths, konta };
-}
 
-async function load(adresNazwa: string, paths: string[], konta: KontaLokali, deps: PayerHistoryDeps): Promise<PastPayments> {
-  const perConversion: PastPayments[] = new Array(paths.length).fill(NONE);
+  const perConversion: PastBooking[][] = new Array(paths.length).fill([]);
   let next = 0;
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     while (next < paths.length) {
       const at = next++;
-      perConversion[at] = await conversionPayments(paths[at], konta, deps);
+      perConversion[at] = await conversionBookings(paths[at], konta, deps);
     }
   }));
 
-  const incomes = newestOnly(perConversion.map((payments) => payments.incomes));
-  const expenses = newestOnly(perConversion.map((payments) => payments.expenses));
-  log.info(`[RULES] ${incomes.length} past incomes and ${expenses.length} expenses read from ${paths.length} conversions of ${adresNazwa}`);
-  return { incomes, expenses };
+  // A statement converted again repeats its payments: the newest conversion's word stands.
+  const seen = new Set<string>();
+  const out: PastBooking[] = [];
+  for (const bookings of perConversion) {
+    const fresh = bookings.filter((booking) => !seen.has(booking.payment));
+    for (const { payment } of fresh) seen.add(payment);
+    out.push(...fresh);
+  }
+  log.info(`[RULES] ${out.length} past bookings read from ${paths.length} conversions of ${adresNazwa}`);
+  return out;
 }
 
-/** The past payments of a community, from its newest conversions. */
-export async function payerHistory(adresNazwa: string, deps: PayerHistoryDeps): Promise<PastPayments> {
-  // Listed every time: the month converted a minute ago is what the next review asks about.
-  const { paths, konta } = await newestConversions(adresNazwa, deps);
-  const conversions = paths.join('\n');
+/** The past bookings of a community, from its newest conversions. */
+export function payerHistory(adresNazwa: string, deps: PayerHistoryDeps): Promise<PastBooking[]> {
   const known = answers.get(adresNazwa);
-  if (known && known.conversions === conversions && Date.now() - known.at < FRESH_MS) return known.payments;
-  const payments = load(adresNazwa, paths, konta, deps);
-  answers.set(adresNazwa, { at: Date.now(), conversions, payments });
-  payments.catch(() => answers.delete(adresNazwa));
-  return payments;
+  if (known && Date.now() - known.at < FRESH_MS) return known.bookings;
+  const bookings = load(adresNazwa, deps);
+  answers.set(adresNazwa, { at: Date.now(), bookings });
+  bookings.catch(() => answers.delete(adresNazwa));
+  return bookings;
 }

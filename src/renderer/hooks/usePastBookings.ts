@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { PastPayments } from '../../shared/payer-history';
+import type { PastBooking } from '../../shared/payer-history';
 
 /** The longest a save waits for the files; past it the rule is saved without this check. */
 const WAIT_MS = 8000;
@@ -12,10 +12,10 @@ const WAIT_MS = 8000;
 export function usePastBookings(
   adresName: string | null | undefined,
   active: boolean,
-): () => Promise<PastPayments | undefined> {
-  const pending = useRef<{ name: string; load: Promise<PastPayments | undefined> } | null>(null);
+): () => Promise<PastBooking[] | undefined> {
+  const pending = useRef<{ name: string; load: Promise<PastBooking[] | undefined> } | null>(null);
 
-  const start = useCallback((): Promise<PastPayments | undefined> => {
+  const start = useCallback((): Promise<PastBooking[] | undefined> => {
     if (!adresName) return Promise.resolve(undefined);
     if (pending.current?.name === adresName) return pending.current.load;
     const load = window.electronAPI.rulePastBookings(adresName).then(

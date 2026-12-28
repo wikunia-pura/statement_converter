@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ExpenseRule, Kontrahent, KontrahentTyp } from '../../shared/types';
+import { Kontrahent, KontrahentTyp } from '../../shared/types';
 import { isAccountSymbol } from '../../shared/apartment-account';
-import { expenseRuleLabel, takesExpenses } from '../../shared/expense-rules';
 import { translations, Language } from '../translations';
 import { ipcErrorMessage } from '../ipcError';
 import { useNotify } from '../components/Notifications';
-import ExpenseRulesSection from '../components/ExpenseRulesSection';
 import ChoiceCards from '../components/ChoiceCards';
 import { FormField, FormRow, FormSection, RequiredNote } from '../components/FormSection';
 import Icon from '../components/Icon';
@@ -36,12 +34,6 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
   const [newNip, setNewNip] = useState('');
   const [newTypy, setNewTypy] = useState<KontrahentTyp[]>(['Kontrahent']);
   const [newAlternativeNames, setNewAlternativeNames] = useState<string[]>([]);
-  /**
-   * The rules as edited here, null until something about them changes: a save that only
-   * touches the name must not write back a list that may be minutes old.
-   */
-  const [newReguly, setNewReguly] = useState<ExpenseRule[] | null>(null);
-  const [isRuleFormOpen, setIsRuleFormOpen] = useState(false);
   /**
    * Set when a save was refused because the account is not a chart-of-accounts
    * symbol. A bare "760" used to be accepted, and a "Pozostałe przychody" entry
@@ -75,32 +67,12 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     return false;
   };
 
-  /** False when a rule form is still open — its content would be lost with the save. */
-  const rulesApplied = (): boolean => {
-    if (!isRuleFormOpen) return true;
-    notify.warning(t.expRulesFormOpen);
-    return false;
-  };
-
-  const resetRules = () => {
-    setNewReguly(null);
-    setIsRuleFormOpen(false);
-  };
-
-  /** A certainty change is stored at once; the open form and the list only follow it. */
-  const handleCertaintySaved = (rule: ExpenseRule) => {
-    const follow = (rules: ExpenseRule[] = []) => rules.map(other => (other.id === rule.id ? rule : other));
-    setNewReguly(prev => prev && follow(prev));
-    setEditingKontrahent(prev => prev && { ...prev, reguly: follow(prev.reguly) });
-    setKontrahenci(prev => prev.map(k => (k.id === editingKontrahent?.id ? { ...k, reguly: follow(k.reguly) } : k)));
-  };
-
   const handleAddKontrahent = async () => {
     if (!newNazwa || !newKontoKontrahenta) {
       notify.warning(t.fillAllFields);
       return;
     }
-    if (!validateKonto() || !rulesApplied()) return;
+    if (!validateKonto()) return;
 
     // Check for duplicate name (case-insensitive)
     const duplicateExists = kontrahenci.some(
@@ -112,13 +84,12 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     }
 
     try {
-      await window.electronAPI.addKontrahent(newNazwa, newKontoKontrahenta.trim(), newNip || undefined, newAlternativeNames, newTypy, newReguly ?? undefined);
+      await window.electronAPI.addKontrahent(newNazwa, newKontoKontrahenta.trim(), newNip || undefined, newAlternativeNames, newTypy);
       setNewNazwa('');
       setNewKontoKontrahenta('');
       setNewNip('');
       setNewTypy(['Kontrahent']);
       setNewAlternativeNames([]);
-      resetRules();
       setShowAddKontrahent(false);
       loadData();
     } catch (error: unknown) {
@@ -137,7 +108,7 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     // be blocked by it.
     const kontoChanged =
       newKontoKontrahenta.trim() !== (editingKontrahent.kontoKontrahenta ?? '').trim();
-    if ((kontoChanged && !validateKonto()) || !rulesApplied()) return;
+    if (kontoChanged && !validateKonto()) return;
 
     // Check for duplicate name (case-insensitive), excluding current kontrahent
     const duplicateExists = kontrahenci.some(
@@ -149,13 +120,12 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     }
 
     try {
-      await window.electronAPI.updateKontrahent(editingKontrahent.id, newNazwa, newKontoKontrahenta.trim(), newNip || undefined, newAlternativeNames, newTypy, newReguly ?? undefined);
+      await window.electronAPI.updateKontrahent(editingKontrahent.id, newNazwa, newKontoKontrahenta.trim(), newNip || undefined, newAlternativeNames, newTypy);
       setNewNazwa('');
       setNewKontoKontrahenta('');
       setNewNip('');
       setNewTypy(['Kontrahent']);
       setNewAlternativeNames([]);
-      resetRules();
       setEditingKontrahent(null);
       loadData();
     } catch (error: unknown) {
@@ -184,7 +154,6 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     setNewNip(kontrahent.nip || '');
     setNewTypy(kontrahent.typy && kontrahent.typy.length > 0 ? kontrahent.typy : ['Kontrahent']);
     setNewAlternativeNames(kontrahent.alternativeNames || []);
-    resetRules();
   };
 
   const handleCancelEdit = () => {
@@ -196,7 +165,6 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     setNewNip('');
     setNewTypy(['Kontrahent']);
     setNewAlternativeNames([]);
-    resetRules();
   };
 
   const handleToggleTyp = (typ: KontrahentTyp) => {
@@ -285,14 +253,6 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
       (k.nip && k.nip.toLowerCase().includes(q))
     );
   }, [kontrahenci, searchTerm]);
-
-  const ruleOwner = useMemo(
-    () => ({ id: editingKontrahent?.id ?? 0, nazwa: newNazwa, kontoKontrahenta: newKontoKontrahenta, typy: newTypy }),
-    [editingKontrahent?.id, newNazwa, newKontoKontrahenta, newTypy],
-  );
-  const reguly = newReguly ?? editingKontrahent?.reguly ?? [];
-  // Without the column in the database there is nowhere to keep them.
-  const rulesAvailable = kontrahenci.some(k => k.reguly !== undefined);
 
   if (isLoading) {
     return (
@@ -418,19 +378,6 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                     />
                   </FormField>
                 </FormSection>
-
-                {rulesAvailable && (takesExpenses(ruleOwner) || reguly.length > 0) && (
-                  <ExpenseRulesSection
-                    language={language}
-                    owner={ruleOwner}
-                    stored={editingKontrahent ?? undefined}
-                    contractors={kontrahenci}
-                    rules={reguly}
-                    onChange={setNewReguly}
-                    onCertaintySaved={handleCertaintySaved}
-                    onEditingChange={setIsRuleFormOpen}
-                  />
-                )}
               </div>
               <ModalFooter
                 note={<RequiredNote label={t.formRequiredNote} />}
@@ -490,17 +437,6 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                           >
                             {kontrahent.nazwa}
                           </span>
-                          {!!kontrahent.reguly?.length && (
-                            <>
-                              {' '}
-                              <span
-                                className="form-section__badge is-neutral"
-                                data-tip={`${t.expRulesSection}:\n${kontrahent.reguly.map(expenseRuleLabel).join('\n')}`}
-                              >
-                                <Icon name="clipboard" size={11} /> {kontrahent.reguly.length}
-                              </span>
-                            </>
-                          )}
                         </td>
                         <td className="cell-mono">{kontrahent.kontoKontrahenta}</td>
                         <td className="cell-mono">

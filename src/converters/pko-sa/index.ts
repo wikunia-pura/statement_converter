@@ -45,7 +45,6 @@ export class PKOSAConverter extends BaseConverter<PKOSATransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new PKOSAParser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);
@@ -90,7 +89,6 @@ export class PKOSAConverter extends BaseConverter<PKOSATransaction> {
     return {
       descBase: transaction.description,
       descOpt,
-      counterpartyAccount: transaction.accountNumber,
       cutFields: [
         ...cutAtCapacity(transaction.raw.fields[2], COUNTERPARTY_CAPACITY),
         ...cutAtCapacity(transaction.raw.fields[1], ELIXIR_TEXT_CAPACITY),

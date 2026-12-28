@@ -82,7 +82,7 @@ Kopie plików z historii (konwersji, folderu wyciągów, odczytów, załącznik�
       id: 'ai-w-aplikacji',
       tytul: 'AI w aplikacji',
       tresc: `
-AI (Claude) pomaga w: dopasowaniu kontrahentów i lokali przy konwersji (tylko pozycje, których nie rozpoznały reguły, pamięć i wzorce), odczycie PDF-ów w Podsumowaniu zaliczek, propozycjach połączeń i podkategorii w sprawozdaniu, akapicie wstępnym, stawce zaliczki w planie, słowniku CIT. AI zawsze tylko proponuje — wynik zatwierdzasz Ty. Model AI wybiera administrator w Ustawienia → Administracja → „Model AI”. Raz dopasowany kontrahent jest zapamiętywany, więc kolejny wyciąg rozpoznaje go bez pytania AI; dopasowania reguł lokali nie są zapamiętywane, więc poprawiona reguła działa od najbliższej konwersji. Pan Funky (asystent AI w tym czacie) ma własny model i miesięczny limit — „Model Pana Funky” i „Limit Pana Funky” w tej samej sekcji Administracji.`,
+AI (Claude) pomaga w: dopasowaniu kontrahentów i lokali przy konwersji (tylko pozycje, których nie rozpoznały reguły, pamięć i wzorce), odczycie PDF-ów w Podsumowaniu zaliczek, propozycjach połączeń i podkategorii w sprawozdaniu, akapicie wstępnym, stawce zaliczki w planie, słowniku CIT. AI zawsze tylko proponuje — wynik zatwierdzasz Ty. Model AI wybiera administrator w Ustawienia → Administracja → „Model AI”. Raz dopasowany kontrahent jest zapamiętywany, więc przy kolejnym wyciągu aplikacja podpowiada go bez pytania AI (nadal do Twojej akceptacji); dopasowania reguł lokali nie są zapamiętywane, więc poprawiona reguła działa od najbliższej konwersji. Pan Funky (asystent AI w tym czacie) ma własny model i miesięczny limit — „Model Pana Funky” i „Limit Pana Funky” w tej samej sekcji Administracji.`,
     },
   ],
 };

@@ -126,7 +126,7 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
       return;
     }
     setChecking(true);
-    const history = (await pastBookings())?.incomes;
+    const history = await pastBookings();
     if (!open.current) return;
     setChecking(false);
     const found = ruleWarnings(

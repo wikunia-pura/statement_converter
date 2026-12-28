@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { ConversionReviewData, ReviewDecision, TransactionForReview, Kontrahent, KontrahentTyp, ExpenseRule, ApartmentMapping, ApartmentMappingTarget, ContractorSortOrder, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine, ReviewHoldReason } from '../../shared/types';
+import { ConversionReviewData, ReviewDecision, TransactionForReview, Kontrahent, KontrahentTyp, ApartmentMapping, ApartmentMappingTarget, ContractorSortOrder, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine, ReviewHoldReason } from '../../shared/types';
 import { composeApartmentAccount, isLetteredApartment, resolveApartmentAccount } from '../../shared/apartment-account';
 import { RuleContext, RuleWarning, accountWidthDoubt, knownAccountWidths, ruleWarnings, ruleWarningsKey } from '../../shared/rule-quality';
 import { RulePhraseAnswer, paymentIntermediary, suggestRulePhrase } from '../../shared/rule-phrase';
@@ -22,32 +22,13 @@ import {
 } from '../../shared/apartment-mapping';
 import { answerAgreesWithRule } from '../../shared/rule-trust';
 import {
-  ExpenseRuleHit,
-  answerAgreesWithExpenseRule,
-  expenseRuleKey,
-  expenseRuleLabel,
-  expenseRuleStats,
-  indexExpenseRules,
-  isExpenseRuleCertain,
-  isSuspenseContractor,
-  shouldAskBeforeDeviatingExpense,
-  takesExpenses,
-} from '../../shared/expense-rules';
-import { ExpenseReading } from '../../shared/expense-rule-quality';
-import { PastPayments } from '../../shared/payer-history';
-import { previousExpenseChoice, previousIncomeChoice } from '../../shared/previous-choice';
-import { RULE_TRUST_MONTHS } from '../../shared/apartment-mapping';
-import {
-  expenseRuleHistoryText,
-  expenseRuleTargetText,
+  contractorText,
   fill,
   monthsLabel,
   ruleChangeQuestion,
   ruleHistoryText,
   ruleTargetText,
 } from '../ruleTrustText';
-import ExpenseRuleForm, { ExpenseRuleDraft } from './ExpenseRuleForm';
-import { dismissRuleProposal, isRuleProposalDismissed } from '../ruleProposals';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
   apartmentTargetDrafts,
@@ -87,7 +68,7 @@ const HOLD_REASON_KEYS = {
   'virtual-account-debit': 'revHoldVirtualAccountDebit',
   'truncated-field': 'revHoldTruncatedField',
   'title-account': 'revHoldTitleAccount',
-  'loan-choice': 'revHoldLoanChoice',
+  'ai-guess': 'revHoldAiGuess',
 } as const satisfies Record<ReviewHoldReason, string>;
 
 /** Why a statement line could not be read, as listed above the review. */
@@ -481,12 +462,6 @@ const ApartmentChoicePanel: React.FC<ApartmentChoicePanelProps> = ({
   );
 };
 
-/** "listopad 2026" for `2026-11`. */
-const monthName = (month: string, language: Language): string => {
-  const [year, number] = month.split('-').map(Number);
-  return new Date(year, number - 1, 1).toLocaleDateString(language === 'pl' ? 'pl-PL' : 'en-GB', { month: 'long', year: 'numeric' });
-};
-
 // TransactionCard sub-component
 interface TransactionCardProps {
   trn: TransactionForReview;
@@ -550,14 +525,6 @@ interface TransactionCardProps {
   onSaveAlternativeName: (index: number, contractorId: number, alternativeName: string) => Promise<void>;
   /** Every contractor expenses can be booked to, "Pozostałe koszty" included. */
   expenseContractors: Kontrahent[];
-  /** The community's past bookings, once read; the source of "Poprzednio wybrano". */
-  past: PastPayments | undefined;
-  /** The same, awaited — for a check that must not run before they are read. */
-  loadPast: () => Promise<PastPayments | undefined>;
-  getOtherExpenses: (trn: TransactionForReview) => ExpenseReading[];
-  /** Save an expense rule and book this row by it; `movedFrom` is the contractor an edited rule belonged to. */
-  onSaveExpenseRule: (index: number, contractorId: number, rule: ExpenseRule, movedFrom?: number) => Promise<void>;
-  onMarkExpenseRuleCertain: (hit: ExpenseRuleHit) => void;
   /** "Zapytaj asystenta o tę transakcję"; absent outside the app's assistant. */
   onAskAssistant?: (trn: TransactionForReview, position: number) => void;
   /** "Zgłoś problem": a task about how this row was recognised. The form's state
@@ -620,11 +587,6 @@ const TransactionCard = React.memo(function TransactionCard({
   onChooseMappingTarget,
   onSaveAlternativeName,
   expenseContractors,
-  past,
-  loadPast,
-  getOtherExpenses,
-  onSaveExpenseRule,
-  onMarkExpenseRuleCertain,
   onAskAssistant,
   report,
   onReportChange,
@@ -675,10 +637,6 @@ const TransactionCard = React.memo(function TransactionCard({
   const [altSaving, setAltSaving] = useState(false);
   const [altSaved, setAltSaved] = useState(false);
   const [altError, setAltError] = useState<string | null>(null);
-
-  // Expense-rule form; `saveAtOnce` when it opens from the proposal's "Zapisz regułę"
-  const [expenseRuleForm, setExpenseRuleForm] = useState<{ saveAtOnce: boolean } | null>(null);
-  const [expenseRuleSaved, setExpenseRuleSaved] = useState(false);
 
   const {
     open: reportOpen,
@@ -741,39 +699,6 @@ const TransactionCard = React.memo(function TransactionCard({
     [trn.original.counterparty, trn.original.description],
   );
 
-  const isExpense = trn.transactionType === 'expense';
-  /** The expense rule that decided this row, while it still exists. */
-  const expenseHit = React.useMemo<ExpenseRuleHit | null>(() => {
-    const ref = trn.extracted.matchedExpenseRule;
-    if (!isExpense || !ref) return null;
-    const contractor = expenseContractors.find((entry) => entry.id === ref.kontrahentId);
-    const rule = contractor?.reguly?.find((entry) => entry.id === ref.ruleId);
-    return contractor && rule ? { contractor, rule } : null;
-  }, [isExpense, trn, expenseContractors]);
-  const expenseRuleCertain = !!expenseHit && isExpenseRuleCertain(expenseHit.rule, expenseHit.contractor);
-  const expenseHitStats = expenseHit ? expenseRuleStats(expenseHit.rule, expenseHit.contractor) : null;
-  const expenseCertainSuggested = !expenseRuleCertain && !!expenseHitStats
-    && expenseHitStats.confirmed >= RULE_TRUST_MONTHS && expenseHitStats.deviated === 0;
-  /** Without the database column (its SQL not run yet) contractors carry no list of rules at all. */
-  const expenseRulesInstalled = expenseContractors.some((entry) => entry.reguly !== undefined);
-
-  /** Where this payer or recipient went last time, when the past gives one answer. */
-  const previousChoice = React.useMemo(() => {
-    if (!past) return null;
-    const text = `${trn.original.counterparty || ''} ${trn.original.description || ''}`.trim();
-    return isExpense
-      ? previousExpenseChoice({ text, recipient: trn.original.recipientAccount, loanPart: trn.loanPart }, past.expenses)
-      : previousIncomeChoice(text, past.incomes);
-  }, [past, isExpense, trn.original, trn.loanPart]);
-  const previousContractor = React.useMemo(() => {
-    if (!isExpense || !previousChoice) return undefined;
-    const sharing = expenseContractors.filter((entry) => entry.kontoKontrahenta.trim() === previousChoice.account);
-    if (sharing.length < 2) return sharing[0];
-    // One account, several contractors: the one this transfer names.
-    const text = phraseNeedle(`${trn.original.counterparty} ${trn.original.description}`);
-    return sharing.find((entry) => [entry.nazwa, ...(entry.alternativeNames ?? [])]
-      .some((name) => name.trim() !== '' && text.includes(phraseNeedle(name)))) ?? sharing[0];
-  }, [isExpense, previousChoice, expenseContractors, trn.original]);
   const titleContractor = trn.titleContractorId != null
     ? expenseContractors.find((entry) => entry.id === trn.titleContractorId)
     : undefined;
@@ -781,10 +706,6 @@ const TransactionCard = React.memo(function TransactionCard({
     hasTyp(contractor, 'Kontrahent')
       ? handleManualContractorSelect(trn.index, contractor.id)
       : handleManualRemainingCostSelect(trn.index, contractor.id);
-  const pickedContractorId = manualContractorId ?? manualRemainingCostId;
-  const pickedContractor = isExpense && pickedContractorId !== undefined
-    ? expenseContractors.find((entry) => entry.id === pickedContractorId)
-    : undefined;
 
   /**
    * What AI says of a transfer the fixed rules offer no phrase for; null until asked.
@@ -827,43 +748,6 @@ const TransactionCard = React.memo(function TransactionCard({
     setRuleRecognized(rule.recognizedApartment ?? '');
   };
 
-  /** What a rule made from this row goes by: the recipient's account, or the name when the bank gives none. */
-  const expenseDraft: ExpenseRuleDraft = expenseHit
-    ? { ...expenseHit.rule, kontrahentId: expenseHit.contractor.id }
-    : {
-        account: trn.original.recipientAccount ?? undefined,
-        phrases: trn.original.recipientAccount || !rowPhrase ? [] : [rowPhrase],
-        kontrahentId: pickedContractor?.id
-          ?? expenseContractors.find((entry) => entry.nazwa === trn.matchedContractor?.contractorName
-            && entry.kontoKontrahenta === trn.matchedContractor?.contractorAccount)?.id,
-      };
-  const openExpenseRuleForm = (saveAtOnce: boolean) => {
-    setAltFormOpen(false);
-    setExpenseRuleSaved(false);
-    setExpenseRuleForm({ saveAtOnce });
-  };
-
-  /**
-   * The rule proposal: the user has just given the same answer as every time before.
-   * Never where earlier answers differed — a rule would then be wrong part of the time.
-   */
-  const proposalKey = isExpense
-    ? trn.original.recipientAccount || phraseNeedle(rowPhrase)
-    : adresId != null && rowPhrase ? `${adresId}|${phraseNeedle(rowPhrase)}` : '';
-  const [proposalDismissed, setProposalDismissed] = useState(() => isRuleProposalDismissed(proposalKey));
-  const answeredAccount = isExpense
-    ? pickedContractor?.kontoKontrahenta.trim()
-    : manualAccount?.trim()
-      ? composeApartmentAccount(apartmentPrefix, manualAccount)
-      : manualInput?.trim() ? resolveApartmentAccount(manualInput.trim(), null, apartmentPrefix) : null;
-  const proposeRule = !!previousChoice?.unanimous
-    && !!proposalKey && !proposalDismissed
-    && currentDecision?.action === 'manual'
-    && answeredAccount === previousChoice.account
-    && (isExpense
-      ? expenseRulesInstalled && !(pickedContractor && isSuspenseContractor(pickedContractor)) && !trn.extracted.matchedExpenseRule && !trn.loanPart && !expenseRuleForm && !expenseRuleSaved
-      : !trn.extracted.matchedByManualMapping && !ruleFormOpen && !ruleSaved);
-
   const openRuleForm = () => {
     setRuleMode('new');
     setRuleAppendId('');
@@ -885,11 +769,7 @@ const TransactionCard = React.memo(function TransactionCard({
     // What the user already stated for this row — the apartment they typed or
     // picked, or the account — so "assign it once, then make it stick" needs no
     // retyping.
-    const typedAccount = manualAccount && composeApartmentAccount(apartmentPrefix, manualAccount);
-    const stated = (manualInput && manualInput.trim())
-      || mappingChoice?.apartmentNumber
-      || (typedAccount && typedAccount === previousChoice?.account ? previousChoice.apartment : '')
-      || '';
+    const stated = (manualInput && manualInput.trim()) || mappingChoice?.apartmentNumber || '';
     // The number the text was read as is offered as the reading to correct when
     // the bank cut it ("103M4" of "103M43") or the user has just set another
     // apartment: then the rule should fire on that reading only.
@@ -898,6 +778,7 @@ const TransactionCard = React.memo(function TransactionCard({
     setRuleRecognized(
       read && (trn.extracted.truncatedField || (typed && typed !== read)) ? read : '',
     );
+    const typedAccount = manualAccount && composeApartmentAccount(apartmentPrefix, manualAccount);
     setRuleTargetDrafts(
       apartmentTargetDrafts([
         {
@@ -949,6 +830,8 @@ const TransactionCard = React.memo(function TransactionCard({
     [addressMappings, t],
   );
 
+  const pastBookings = usePastBookings(adresName, ruleFormOpen);
+
   const submitRule = async () => {
     const phrases = rulePhrases.map((phrase) => phrase.trim()).filter(Boolean);
     const editId = existingRule?.id ?? (ruleMode === 'append' ? ruleAppendId : undefined);
@@ -998,7 +881,7 @@ const TransactionCard = React.memo(function TransactionCard({
         addressMappings,
         { phrases, recognizedApartment, targets: apartmentTargetsFromDrafts(ruleTargetDrafts) },
         editId || undefined,
-        { communityName: adresName, payments: getOtherReadPayments(trn), pastBookings: (await loadPast())?.incomes },
+        { communityName: adresName, payments: getOtherReadPayments(trn), pastBookings: await pastBookings() },
       );
       if (found.length && ruleWarningsKey(found) !== ruleWarningsKey(ruleWarningList)) {
         setRuleWarningList(found);
@@ -1325,16 +1208,6 @@ const TransactionCard = React.memo(function TransactionCard({
         <section className="review-card__block">
           <h4 className="review-card__block-title">
             <Icon name="briefcase" size={14} /> {t.revMatchedContractor}
-            {expenseHit && trn.matchedContractor.contractorAccount?.trim() === expenseHit.contractor.kontoKontrahenta.trim() && (
-              <span className="form-section__badge is-accent" data-tip={expenseRuleLabel(expenseHit.rule)}>
-                <Icon name="check-circle" size={11} /> {t.matchedByMapping}
-              </span>
-            )}
-            {expenseRuleCertain && (
-              <span className="form-section__badge is-accent" data-tip={t.ruleCertainBadgeTip}>
-                <Icon name="shield" size={11} /> {t.ruleCertainBadge}
-              </span>
-            )}
           </h4>
           <dl className="facts">
             <dt>{t.revContractorName}</dt>
@@ -1552,18 +1425,6 @@ const TransactionCard = React.memo(function TransactionCard({
         || manualContractorId !== undefined
         || manualRemainingIncomeId !== undefined
         || manualRemainingCostId !== undefined;
-      // What the row would be booked to as it stands: the past is worth a line only when it says otherwise.
-      const proposedAccount = isExpense
-        ? trn.matchedContractor?.contractorAccount?.trim() || null
-        : trn.extracted.accountOverride
-          || (trn.extracted.apartmentNumber ? resolveApartmentAccount(trn.extracted.apartmentNumber, null, apartmentPrefix) : null);
-      const offerPrevious = !!previousChoice
-        && previousChoice.account !== proposedAccount
-        && trn.extracted.holdReason !== 'reversal' && trn.extracted.holdReason !== 'batch-booking'
-        && !trn.extracted.matchedByManualMapping && !trn.extracted.matchedExpenseRule
-        && (isExpense
-          ? !!previousContractor && previousContractor.id !== titleContractor?.id
-          : previousChoice.account.startsWith(`${apartmentPrefix}-`));
 
       return (
         <div className="review-card__actions">
@@ -1629,114 +1490,22 @@ const TransactionCard = React.memo(function TransactionCard({
             {trn.transactionType === 'expense' && (
               <button
                 type="button"
-                onClick={() => { if (altFormOpen) setAltFormOpen(false); else { setExpenseRuleForm(null); openAltForm(); } }}
+                onClick={() => (altFormOpen ? setAltFormOpen(false) : openAltForm())}
                 className={`button button-info${altFormOpen ? ' is-selected' : ''}`}
                 data-tip={t.addAlternativeNameTooltip}
               >
                 <Icon name="edit" size={14} /> {t.addAlternativeNameAction}
               </button>
             )}
-            {isExpense && expenseRulesInstalled && (
-              <button
-                type="button"
-                onClick={() => (expenseRuleForm ? setExpenseRuleForm(null) : openExpenseRuleForm(false))}
-                className={`button button-info${expenseRuleForm ? ' is-selected' : ''}`}
-                data-tip={t.expRuleActionTip}
-              >
-                <Icon name="briefcase" size={14} /> {expenseHit ? t.expRuleEdit : t.expRuleSave}
-              </button>
-            )}
-            {expenseHit && !expenseRuleCertain && (
-              <button
-                type="button"
-                onClick={() => onMarkExpenseRuleCertain(expenseHit)}
-                className="button button-info"
-                data-tip={t.expRuleMarkCertainTip}
-              >
-                <Icon name="shield" size={14} /> {t.ruleMarkCertain}
-              </button>
-            )}
           </div>
 
-          {!hasManualOverride && !currentDecision && (
-            <>
-              {trn.loanPart && (
-                <div className="review-card__manual-hint">
-                  <Icon name="info" size={12} /> {trn.loanPart === 'capital' ? t.revLoanCapital : t.revLoanInterest}
-                </div>
-              )}
-              {titleContractor && (
-                <div className="review-card__manual-hint review-card__suggestion">
-                  <Icon name="file-text" size={12} />
-                  <span>{fill(t.revTitleAccount, { target: expenseRuleTargetText(titleContractor) })}</span>
-                  <button type="button" className="button button-small button-secondary" onClick={() => pickContractor(titleContractor)}>
-                    <Icon name="check" size={12} /> {t.revSuggestionPick}
-                  </button>
-                </div>
-              )}
-              {offerPrevious && previousChoice && (
-                <div className="review-card__manual-hint review-card__suggestion">
-                  <Icon name="clock" size={12} />
-                  <span>
-                    {fill(t.revPreviousChoice, {
-                      target: previousContractor
-                        ? expenseRuleTargetText(previousContractor)
-                        : fill(t.ruleTargetApartmentAccount, { apartment: previousChoice.apartment ?? '', account: previousChoice.account }),
-                      month: monthName(previousChoice.month, language),
-                    })}
-                  </span>
-                  <button
-                    type="button"
-                    className="button button-small button-secondary"
-                    onClick={() => (previousContractor
-                      ? pickContractor(previousContractor)
-                      : handleManualAccountInput(trn.index, previousChoice.account.slice(apartmentPrefix.length + 1)))}
-                  >
-                    <Icon name="check" size={12} /> {t.revSuggestionPick}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-
-          {proposeRule && (
+          {!hasManualOverride && !currentDecision && titleContractor && (
             <div className="review-card__manual-hint review-card__suggestion">
-              <Icon name="sparkles" size={12} />
-              <span>
-                {fill(isExpense ? t.revRuleProposalExpense : t.revRuleProposalIncome, {
-                  what: isExpense ? expenseRuleLabel({ account: expenseDraft.account, phrases: expenseDraft.phrases }) : `„${rowPhrase}”`,
-                  target: pickedContractor
-                    ? expenseRuleTargetText(pickedContractor)
-                    : fill(t.ruleTargetApartmentAccount, { apartment: previousChoice?.apartment ?? '', account: previousChoice?.account ?? '' }),
-                })}
-              </span>
-              <button
-                type="button"
-                className="button button-small button-success"
-                onClick={() => (isExpense ? openExpenseRuleForm(true) : openRuleForm())}
-              >
-                <Icon name="check" size={12} /> {t.expRuleSave}
+              <Icon name="file-text" size={12} />
+              <span>{fill(t.revTitleAccount, { target: contractorText(titleContractor) })}</span>
+              <button type="button" className="button button-small button-secondary" onClick={() => pickContractor(titleContractor)}>
+                <Icon name="check" size={12} /> {t.revSuggestionPick}
               </button>
-              {isExpense && (
-                <button type="button" className="button button-small button-secondary" onClick={() => openExpenseRuleForm(false)}>
-                  <Icon name="edit" size={12} /> {t.revRuleProposalChange}
-                </button>
-              )}
-              <button
-                type="button"
-                className="button button-small button-subtle"
-                onClick={() => { dismissRuleProposal(proposalKey); setProposalDismissed(true); }}
-                data-tip={t.revRuleProposalNeverTip}
-              >
-                {t.revRuleProposalNever}
-              </button>
-            </div>
-          )}
-
-          {expenseCertainSuggested && expenseHitStats && (
-            <div className="review-card__manual-hint review-card__manual-hint--ok">
-              <Icon name="shield" size={12} />{' '}
-              {fill(t.ruleSuggestCertain, { months: monthsLabel(expenseHitStats.confirmed, language) })}
             </div>
           )}
 
@@ -2045,36 +1814,6 @@ const TransactionCard = React.memo(function TransactionCard({
             </div>
           )}
 
-          {isExpense && expenseRuleForm && (
-            <ExpenseRuleForm
-              language={language}
-              idPrefix={`exp-rule-${trn.index}`}
-              contractors={expenseContractors}
-              draft={expenseDraft}
-              edited={expenseHit ? { rule: expenseHit.rule, owner: expenseHit.contractor } : undefined}
-              row={{
-                description: trn.original.description,
-                counterparty: trn.original.counterparty,
-                recipient: trn.original.recipientAccount,
-              }}
-              loanPart={trn.loanPart}
-              payments={getOtherExpenses(trn)}
-              loadPast={async () => (await loadPast())?.expenses}
-              saveAtOnce={expenseRuleForm.saveAtOnce}
-              onSave={async (contractorId, rule) => {
-                await onSaveExpenseRule(trn.index, contractorId, rule, expenseHit?.contractor.id);
-                setExpenseRuleForm(null);
-                setExpenseRuleSaved(true);
-              }}
-              onCancel={() => setExpenseRuleForm(null)}
-            />
-          )}
-          {isExpense && expenseRuleSaved && !expenseRuleForm && (
-            <div className="inline-status is-success">
-              <Icon name="check-circle" size={14} /> {t.expRuleSaved}
-            </div>
-          )}
-
           {/* Current Decision Status */}
           {currentDecision && (() => {
             let tone = 'is-success';
@@ -2257,31 +1996,13 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     [kontrahenci, contractorSortOrder],
   );
   const expenseContractors = useMemo(
-    () => sortKontrahenci(kontrahenci.filter(takesExpenses), contractorSortOrder),
+    () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Kontrahent') || hasTyp(k, 'Pozostałe koszty')), contractorSortOrder),
     [kontrahenci, contractorSortOrder],
   );
-  const expenseRuleIndex = useMemo(() => indexExpenseRules(expenseContractors), [expenseContractors]);
   // The same lists as pick-list options, once for every card.
   const contractorOptions = useMemo(() => contractorEntries.map(contractorOption), [contractorEntries]);
   const incomeOptions = useMemo(() => remainingIncomeEntries.map(contractorOption), [remainingIncomeEntries]);
   const costOptions = useMemo(() => remainingCostEntries.map(contractorOption), [remainingCostEntries]);
-
-  // Past bookings are read once for the whole screen, in the background: the cards
-  // come up without them and gain "Poprzednio wybrano" when they arrive.
-  const loadPast = usePastBookings(reviewData.adresName, true);
-  const [past, setPast] = useState<PastPayments>();
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      // Each wait is limited; an archive of many files may need more than one.
-      for (let attempt = 0; attempt < 4 && !cancelled; attempt++) {
-        const read = await loadPast();
-        if (cancelled) return;
-        if (read) { setPast(read); return; }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [loadPast]);
 
   // Load kontrahenci + sort preference on mount
   useEffect(() => {
@@ -2629,19 +2350,6 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     });
   }, [transactions]);
 
-  /** The statement's expenses matched without a rule, which a rule from this row must not take. */
-  const getOtherExpenses = useCallback((own: TransactionForReview): ExpenseReading[] =>
-    transactions.flatMap((other) => {
-      const account = other.matchedContractor?.contractorAccount?.trim();
-      if (other.index === own.index || other.transactionType !== 'expense' || !account || other.extracted.matchedExpenseRule) return [];
-      return [{
-        description: other.original.description,
-        counterparty: other.original.counterparty,
-        recipient: other.original.recipientAccount,
-        account,
-      }];
-    }), [transactions]);
-
   /** "Konto jest poprawne": book the typed account despite its unusual width. */
   const handleConfirmManualAccount = useCallback((index: number) => {
     const account = composeApartmentAccount(apartmentPrefix, manualAccountsRef.current.get(index) ?? '');
@@ -2792,70 +2500,6 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     // user pick the same contractor a second time in the dropdown.
     handleManualContractorSelect(index, contractorId);
   }, [t, handleManualContractorSelect]);
-
-  /** Save an expense rule and book the row it was made from. */
-  const handleSaveExpenseRule = useCallback(async (index: number, contractorId: number, rule: ExpenseRule, movedFrom?: number) => {
-    const saved = await window.electronAPI.addExpenseRule(contractorId, rule);
-    if (!saved) throw new Error(t.addAlternativeNameMissingContractor);
-    let all = await window.electronAPI.getKontrahenci();
-    const previous = movedFrom !== undefined && movedFrom !== contractorId
-      ? all.find((entry) => entry.id === movedFrom)
-      : undefined;
-    if (previous) {
-      // Added to the new contractor first: a failure in between leaves two rules, never none.
-      await window.electronAPI.updateKontrahent(
-        previous.id,
-        previous.nazwa,
-        previous.kontoKontrahenta,
-        previous.nip,
-        previous.alternativeNames,
-        previous.typy,
-        (previous.reguly ?? []).filter((entry) => entry.id !== rule.id),
-      );
-      all = await window.electronAPI.getKontrahenci();
-    }
-    setKontrahenci(all);
-    // The matched contractor stays as converted: the main process holds that match, and
-    // "Akceptuj" books it. The rule's answer is the explicit pick below.
-    setTransactions(prev => prev.map(trn => (trn.index === index
-      ? {
-          ...trn,
-          extracted: { ...trn.extracted, matchedExpenseRule: { kontrahentId: saved.id, ruleId: rule.id } },
-          ruleHitOnly: false,
-        }
-      : trn)));
-    setManualContractorIds(prev => withoutKey(prev, index));
-    setManualRemainingCostIds(prev => withoutKey(prev, index));
-    if (hasTyp(saved, 'Kontrahent')) handleManualContractorSelect(index, saved.id);
-    else handleManualRemainingCostSelect(index, saved.id);
-  }, [t, handleManualContractorSelect, handleManualRemainingCostSelect]);
-
-  const handleMarkExpenseRuleCertain = useCallback(async ({ contractor, rule }: ExpenseRuleHit) => {
-    const label = expenseRuleLabel(rule);
-    const confirmed = await notify.confirm(
-      fill(t.expRuleMarkCertainBody, {
-        phrase: label,
-        target: expenseRuleTargetText(contractor),
-        history: expenseRuleHistoryText(rule, contractor, t, language),
-        section: t.ruleAutoTitle,
-      }),
-      { title: t.ruleMarkCertainTitle, confirmLabel: t.ruleMarkCertainConfirm, cancelLabel: t.cancel },
-    );
-    if (!confirmed) return;
-    try {
-      const stored = await window.electronAPI.setExpenseRuleCertain(contractor.id, rule.id, true);
-      if (!stored) {
-        notify.error(t.expRuleMarkCertainRefused);
-        return;
-      }
-      setKontrahenci(prev => prev.map(entry => (entry.id === contractor.id
-        ? { ...entry, reguly: (entry.reguly ?? []).map(other => (other.id === stored.id ? stored : other)) }
-        : entry)));
-      notify.success(fill(t.expRuleMarkCertainDone, { phrase: label }));
-    } catch (error) {
-      notify.error(ipcErrorMessage(error, t.errorUnexpected));
-    }
-  }, [notify, t, language]);
 
   const handleSaveApartmentMapping = useCallback(async (
     index: number,
@@ -3012,10 +2656,11 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     }
   }, [reviewData.adresId, notify, t, language]);
 
-  /** Rows that are here only because a rule matched them, and nobody has answered yet — each side on its own. */
-  const { incomeRuleHits, expenseRuleHits } = useMemo(
-    () => {
-      const open = transactions.filter(
+  /** Payments that are here only because a single-apartment rule matched them, and nobody has answered yet. */
+  const ruleHitIndexes = useMemo(
+    () =>
+      transactions
+        .filter(
           trn =>
             trn.ruleHitOnly === true &&
             !decisions.has(trn.index) &&
@@ -3023,21 +2668,17 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
             // account): that is the user's work in progress, not a row to accept in bulk.
             !(manualInputs.get(trn.index) ?? '').trim() &&
             !(manualAccounts.get(trn.index) ?? '').trim(),
-        );
-      const indexesOf = (type: 'income' | 'expense') =>
-        open.filter(trn => trn.transactionType === type).map(trn => trn.index);
-      return { incomeRuleHits: indexesOf('income'), expenseRuleHits: indexesOf('expense') };
-    },
+        )
+        .map(trn => trn.index),
     [transactions, decisions, manualInputs, manualAccounts],
   );
 
   /** "Akceptuj wszystkie z reguł": one confirmation, then every such payment is accepted. */
-  const handleAcceptAllFromRules = async (type: 'income' | 'expense') => {
-    const indexes = type === 'income' ? incomeRuleHits : expenseRuleHits;
+  const handleAcceptAllFromRules = async () => {
+    const indexes = ruleHitIndexes;
     if (indexes.length === 0) return;
-    const body = type === 'income' ? t.ruleAcceptAllBody : t.expRuleAcceptAllBody;
-    const confirmed = await notify.confirm(fill(body, { count: indexes.length }), {
-      title: type === 'income' ? t.ruleAcceptAllTitle : t.expRuleAcceptAllTitle,
+    const confirmed = await notify.confirm(fill(t.ruleAcceptAllBody, { count: indexes.length }), {
+      title: t.ruleAcceptAllTitle,
       confirmLabel: t.ruleAcceptAllConfirm,
       cancelLabel: t.cancel,
     });
@@ -3057,8 +2698,6 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     setManualInputs(keepOthers);
     setManualAccounts(keepOthers);
     setMappingChoices(keepOthers);
-    setManualContractorIds(keepOthers);
-    setManualRemainingCostIds(keepOthers);
   };
 
   /** Send a payment a certain rule booked back to acceptance — it then needs an answer like any other. */
@@ -3078,9 +2717,6 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     if (decision.manualApartmentNumber?.trim()) {
       return fill(t.ruleAnswerApartment, { apartment: decision.manualApartmentNumber.trim() });
     }
-    const contractorId = decision.manualContractorId ?? decision.manualRemainingCostId;
-    const contractor = contractorId ? kontrahenci.find(entry => entry.id === contractorId) : undefined;
-    if (contractor) return expenseRuleTargetText(contractor);
     return t.ruleAnswerOther;
   };
 
@@ -3094,37 +2730,14 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     const byIndex = new Map(transactions.map(trn => [trn.index, trn] as const));
     const lines: string[] = [];
     let anyCertain = false;
-    let anyIncome = false;
-    let anyExpense = false;
     for (const decision of decisions.values()) {
       const trn = byIndex.get(decision.index);
-      const expenseRef = trn?.ruleHitOnly === true ? trn.extracted.matchedExpenseRule : undefined;
-      const hit = expenseRef ? expenseRuleIndex.get(expenseRuleKey(expenseRef)) : undefined;
-      if (hit) {
-        const { contractor, rule } = hit;
-        if (!shouldAskBeforeDeviatingExpense(rule, contractor) || answerAgreesWithExpenseRule(decision, contractor, kontrahenci)) continue;
-        const certain = isExpenseRuleCertain(rule, contractor);
-        anyCertain ||= certain;
-        anyExpense = true;
-        lines.push(
-          fill(t.expRuleDeviateLine, {
-            phrase: expenseRuleLabel(rule),
-            target: expenseRuleTargetText(contractor),
-            history: certain
-              ? t.ruleDeviateHistoryCertain
-              : fill(t.ruleDeviateHistoryConfirmed, { months: monthsLabel(expenseRuleStats(rule, contractor).confirmed, language) }),
-            answer: describeAnswer(decision),
-          }),
-        );
-        continue;
-      }
       const ref = trn?.extracted.matchedRule;
       if (!trn || trn.ruleHitOnly !== true || !ref || ref.adresId !== reviewData.adresId) continue;
       const rule = addressMappings.find(m => m.id === ref.ruleId);
       if (!rule || !shouldAskBeforeDeviating(rule) || answerAgreesWithRule(decision, rule)) continue;
       const certain = isRuleCertain(rule);
       anyCertain ||= certain;
-      anyIncome = true;
       lines.push(
         fill(t.ruleDeviateLine, {
           phrase: rulePhraseFor(rule, trn),
@@ -3143,11 +2756,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     const message = [
       t.ruleDeviateIntro,
       shown.join('\n'),
-      [
-        anyIncome && fill(t.ruleDeviateOutro, { edit: t.editApartmentLink }),
-        anyExpense && fill(t.expRuleDeviateOutro, { edit: t.expRuleEdit }),
-        anyCertain && t.ruleDeviateCertainOutro,
-      ].filter(Boolean).join(' '),
+      fill(t.ruleDeviateOutro, { edit: t.editApartmentLink }) + (anyCertain ? ` ${t.ruleDeviateCertainOutro}` : ''),
     ].join('\n\n');
     return notify.confirm(message, {
       title: t.ruleDeviateTitle,
@@ -3268,11 +2877,6 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
         onChooseMappingTarget={handleMappingChoice}
         onSaveAlternativeName={handleSaveAlternativeName}
         expenseContractors={expenseContractors}
-        past={past}
-        loadPast={loadPast}
-        getOtherExpenses={getOtherExpenses}
-        onSaveExpenseRule={handleSaveExpenseRule}
-        onMarkExpenseRuleCertain={handleMarkExpenseRuleCertain}
         onAskAssistant={asystent ? askAssistant : undefined}
         report={reports.get(trn.index)}
         onReportChange={changeReport}
@@ -3411,11 +3015,6 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
                 {autoRuleRows.map((row) => {
                   const ref = row.extracted.matchedRule;
                   const rule = ref ? addressMappings.find((m) => m.id === ref.ruleId) : undefined;
-                  const expenseRef = row.extracted.matchedExpenseRule;
-                  const hit = expenseRef ? expenseRuleIndex.get(expenseRuleKey(expenseRef)) : undefined;
-                  let booked: React.ReactNode = row.extracted.apartmentNumber ?? row.matchedContractor?.contractorName;
-                  if (rule) booked = `„${rulePhraseFor(rule, row)}” → ${ruleTargetText(rule, t)}`;
-                  else if (hit) booked = `${expenseRuleLabel(hit.rule)} → ${expenseRuleTargetText(hit.contractor)}`;
                   return (
                     <div key={row.index} className="review-auto-row">
                       <div className="review-auto-row__main">
@@ -3423,7 +3022,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
                           {row.original.counterparty || row.original.description.slice(0, 80)}
                         </div>
                         <div className="review-auto-row__rule">
-                          {booked}
+                          {rule ? `„${rulePhraseFor(rule, row)}” → ${ruleTargetText(rule, t)}` : row.extracted.apartmentNumber}
                         </div>
                       </div>
                       <span className="review-auto-row__amount">{row.original.amount} PLN</span>
@@ -3448,15 +3047,15 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
               title={t.revIncomeTitle}
               description={t.revIncomeDesc}
               aside={
-                incomeRuleHits.length > 0 ? (
+                ruleHitIndexes.length > 0 ? (
                   <div className="form-section__actions">
                     <button
                       type="button"
-                      onClick={() => void handleAcceptAllFromRules('income')}
+                      onClick={handleAcceptAllFromRules}
                       className="button button-small button-secondary"
                       data-tip={t.ruleAcceptAllTip}
                     >
-                      <Icon name="check" size={13} /> {t.ruleAcceptAll} ({incomeRuleHits.length})
+                      <Icon name="check" size={13} /> {t.ruleAcceptAll} ({ruleHitIndexes.length})
                     </button>
                   </div>
                 ) : undefined
@@ -3473,16 +3072,6 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
               description={t.revExpenseDesc}
               aside={
                 <div className="form-section__actions">
-                  {expenseRuleHits.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => void handleAcceptAllFromRules('expense')}
-                      className="button button-small button-secondary"
-                      data-tip={t.expRuleAcceptAllTip}
-                    >
-                      <Icon name="check" size={13} /> {t.ruleAcceptAll} ({expenseRuleHits.length})
-                    </button>
-                  )}
                   <button
                     type="button"
                     onClick={handleMarkAllExpensesAsUnrecognized}

@@ -29,7 +29,6 @@ export class BosXmlConverter extends BaseConverter<BosTransaction> {
     super(config);
     this.localConfig = {
       ...this.config,
-      useAIForExpenses: config.useAIForExpenses ?? false,
     } as ConverterConfig;
     this.parser = new BosXmlParser();
     this.regexExtractor = new RegexExtractor(this.config.addresses || []);
@@ -78,7 +77,6 @@ export class BosXmlConverter extends BaseConverter<BosTransaction> {
     return {
       descBase: transaction.description,
       descOpt,
-      counterpartyAccount: transaction.counterpartyAccount,
       cutFields: transaction.cutFields,
       exeDate: transaction.bookingDate,
       creatDate: transaction.valueDate,

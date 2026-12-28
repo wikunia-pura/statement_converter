@@ -27,7 +27,6 @@
     "assistant:eval": "tsx scripts/assistant-eval.ts",
     "assistant:feedback": "tsx scripts/assistant-feedback.ts",
     "rules:seed": "tsx scripts/seed-rule-counters.ts",
-    "rules:seed-expenses": "tsx scripts/seed-expense-rules.ts",
     "app:test-db": "bash scripts/run-test-db.sh",
     "test-db:start": "bash scripts/test-db.sh start",
     "test-db:stop": "bash scripts/test-db.sh stop",

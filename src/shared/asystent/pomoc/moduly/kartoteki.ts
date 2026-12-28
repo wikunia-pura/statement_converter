@@ -93,13 +93,6 @@ Typ decyduje, w którą stronę wpis może się dopasować — wpis „Pozostał
 Banki zapisują nazwy różnie (dodatkowe spacje, ucięty człon, inna kolejność). Dopasowanie działa po **całych słowach** nazwy i nazw alternatywnych. Najprościej dodać pisownię z wyciągu w Przeglądzie transakcji przyciskiem „Dodaj nazwę alternatywną” — trafia na stałe do kartoteki. Można też edytować nazwy alternatywne tutaj, w formularzu kontrahenta. Nie poprawiaj pisowni z banku — im wierniej, tym pewniej. Po zmianie listy kontrahentów pamięć dopasowań AI się czyści, bo nowy wpis może być lepszym dopasowaniem.`,
     },
     {
-      id: 'reguly-wydatkow',
-      tytul: 'Reguły wydatków w karcie kontrahenta',
-      tresc: `
-Sekcja „Reguły wydatków” w formularzu kontrahenta (dodawanie i edycja) zbiera **rachunki odbiorcy** i **frazy**, po których wydatki trafiają na tego kontrahenta — we wszystkich wspólnotach. „Dodaj regułę”, „Edytuj” i usuwanie zapisują się razem z kontrahentem przyciskiem „Zapisz”; „Oznacz regułę jako pewną” i „Cofnij pewność” działają od razu. Przy regule widać, w ilu miesiącach ją potwierdzono. Liczba reguł jest też znaczkiem przy nazwie na liście. Zmiana konta kontrahenta zeruje pewność jego reguł.
-Reguła a nazwa alternatywna: **nazwa alternatywna** dopasowuje po pisowni i księguje od razu; **reguła** lepiej nadaje się, gdy decyduje numer rachunku albo tytuł przelewu, a nie nazwa, i zaczyna księgować sama dopiero po 3 potwierdzonych miesiącach.`,
-    },
-    {
       id: 'import',
       tytul: 'Import i eksport',
       tresc: `

@@ -36,10 +36,6 @@ update public.kontrahenci
   where typy is null;
 alter table public.kontrahenci alter column typy set default '{Kontrahent}';
 alter table public.kontrahenci alter column typy set not null;
--- Expense rules of the contractor (see reguly-wydatkow.sql, which also adds the
--- function that keeps their records).
-alter table public.kontrahenci
-  add column if not exists reguly jsonb not null default '[]'::jsonb;
 
 -- City units ("jednostki ZGN") notified when a housing community changes its
 -- monthly-fee rates. One unit typically serves many communities, so it lives in

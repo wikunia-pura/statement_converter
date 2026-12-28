@@ -14,14 +14,14 @@
  *   - createCsvExporter(): return the format-specific CsvExporter
  */
 
-import { ConversionCancelledError, throwIfCancelled } from './conversion-cancel';
+import { ConversionCancelledError, isConversionCancelled, throwIfCancelled } from './conversion-cancel';
 import { AppError } from './app-errors';
 import * as path from 'path';
 import { AIExtractor } from './ai-extractor';
 import { ExtractionCache, extractionCacheScope } from './extraction-cache';
 import { MatchCache } from './match-cache';
 import { AddressMatcher, AddressMatchResult } from './address-matcher';
-import { ContractorMatcher, MatchedContractor, EXPENSE_BOOKING_CONFIDENCE, GLUED_MATCH_CONFIDENCE, SHORT_MATCH_CONFIDENCE } from './contractor-matcher';
+import { ContractorMatcher, MatchedContractor, GLUED_MATCH_CONFIDENCE, SHORT_MATCH_CONFIDENCE } from './contractor-matcher';
 import {
   EXPENSE_MATCH_TYPES,
   DEFAULT_EXPENSE_AI_BATCH_SIZE,
@@ -29,9 +29,7 @@ import {
   matchExpensesWithAI,
   runWithConcurrency,
 } from './expense-ai-matcher';
-import { Kontrahent, Adres, KontrahentTyp, DroppedStatementLine, MatchedRuleRef, ReviewHoldReason, MatchedExpenseRuleRef } from './types';
-import { ExpenseRuleIndex, findExpenseRule, indexExpenseRules, matchedByExpenseRule } from './expense-rules';
-import { loanInterestContractor, loanPartOf } from './loan-instalment';
+import { Kontrahent, Adres, KontrahentTyp, DroppedStatementLine, MatchedRuleRef, ReviewHoldReason } from './types';
 import { contractorFromTitle, titleAccountIndex } from './title-account';
 import {
   needsExplicitAccount,
@@ -51,11 +49,6 @@ const INCOME_MATCH_TYPES: KontrahentTyp[] = ['Pozostałe przychody'];
  */
 const GLUED_EXPENSE_CONFIDENCE = 88;
 
-/** Loan interest recognised from the split in the title: exact, but the contractor is found by its name. */
-const LOAN_INTEREST_CONFIDENCE = 90;
-/** … and there are entries for more than one loan: picked, but held ('loan-choice'). */
-const LOAN_INTEREST_UNSURE_CONFIDENCE = 70;
-
 /** The warning a held row carries in the preview file, per reason. */
 const HOLD_WARNINGS: Record<ReviewHoldReason, string> = {
   'reversal': 'Reversal (storno) entry - held for review, never booked automatically',
@@ -67,7 +60,7 @@ const HOLD_WARNINGS: Record<ReviewHoldReason, string> = {
   'foreign-address': 'Apartment number taken from an address on another street (the payer\'s own home?) - confirm the apartment',
   'virtual-account-debit': 'Debit marked as a virtual-account (SWRK) movement - check it before booking',
   'truncated-field': 'The apartment number ends where the bank cut the field off at its length limit - it may be longer, check the PDF statement',
-  'loan-choice': 'Loan interest, and there is an interest entry for more than one loan - confirm which loan it is',
+  'ai-guess': 'The AI picked this contractor - confirm it',
   'title-account': 'The title quotes the account of another contractor than the one matched - check which is right',
 };
 
@@ -105,8 +98,6 @@ export interface NormalizedTransaction {
   /** Subfields of a glued descBase / descOpt, for contractor matching only (see AITransaction). */
   descBaseParts?: string[];
   descOptParts?: string[];
-  /** The other side's bank account as the bank wrote it; absent where the format has none. */
-  counterpartyAccount?: string;
   exeDate: string;
   creatDate: string;
   value: number;
@@ -141,7 +132,6 @@ export interface BaseConverterConfig {
   useCache: boolean;
   useRegexFirst: boolean;
   skipNegativeAmounts: boolean;
-  useAIForExpenses?: boolean;
   contractors?: Kontrahent[];
   addresses?: Adres[];
   language?: 'pl' | 'en';
@@ -175,8 +165,6 @@ export interface BaseExtractedData {
   matchedByManualMapping?: boolean;
   /** The rule that matched, when `matchedByManualMapping` — decided at the review gate, never cached. */
   matchedRule?: MatchedRuleRef;
-  /** The contractor rule that decided an expense (shared/expense-rules.ts). */
-  matchedExpenseRule?: MatchedExpenseRuleRef;
   /**
    * Account symbol that overrides the default `prefix + zero-padded number` rule.
    * Set from an apartment rule's "konto lokalu", or by the user in the review screen.
@@ -338,10 +326,8 @@ export abstract class BaseConverter<TRaw> {
   protected matchCache: MatchCache;
   protected config: BaseConverterConfig;
   protected contractorMatcher?: ContractorMatcher;
-  private expenseRules: ExpenseRuleIndex = new Map();
   /** Contractors by the account code a title may quote (shared/title-account.ts). */
   private titleAccounts: ReadonlyMap<string, Kontrahent> = new Map();
-  private loanInterest: ReturnType<typeof loanInterestContractor> = null;
   /** The community's own streets, for the foreign-address re-check of income rows. */
   private addressMatcher: AddressMatcher;
   private onProgress?: ConversionProgressCallback;
@@ -366,9 +352,6 @@ export abstract class BaseConverter<TRaw> {
       useCache: config.useCache ?? true,
       useRegexFirst: config.useRegexFirst ?? true,
       skipNegativeAmounts: config.skipNegativeAmounts ?? false,
-      // Opt-in only — see shouldUseAIForExpenses(). Conversions leave it unset
-      // and expenses the matcher can't resolve come to acceptance unmatched.
-      useAIForExpenses: config.useAIForExpenses,
       contractors: config.contractors,
       addresses: config.addresses,
       language: config.language,
@@ -399,9 +382,7 @@ export abstract class BaseConverter<TRaw> {
     if (this.config.contractors && this.config.contractors.length > 0) {
       this.contractorMatcher = new ContractorMatcher(this.config.contractors);
       const forExpenses = this.contractorMatcher.getAllByTypes(EXPENSE_MATCH_TYPES);
-      this.expenseRules = indexExpenseRules(forExpenses);
       this.titleAccounts = titleAccountIndex(forExpenses);
-      this.loanInterest = loanInterestContractor(forExpenses);
     }
   }
 
@@ -479,25 +460,6 @@ export abstract class BaseConverter<TRaw> {
    */
   protected holdReason(_transaction: TRaw): ReviewHoldReason | null {
     return null;
-  }
-
-  /**
-   * Whether AI is allowed for expense matching *during a conversion* — opt-in,
-   * and off unless a caller explicitly asks for it.
-   *
-   * Income is different: there, AI resolves an address the user cannot supply
-   * any other way, so it runs automatically. An expense only ever fails to match
-   * because the contractor is missing from the database or spelled differently
-   * there — something the user fixes in the acceptance screen, and re-matching
-   * before that fix is a call that can only return the same null. So the expense
-   * side is driven from the "Dopasuj ponownie" button instead, once the
-   * contractor list has actually changed.
-   *
-   * Note this does not disable the deterministic matcher or the MatchCache:
-   * recurring vendors still match during conversion without any AI call.
-   */
-  protected shouldUseAIForExpenses(): boolean {
-    return this.config.useAIForExpenses === true;
   }
 
   // ============================================================
@@ -824,8 +786,8 @@ export abstract class BaseConverter<TRaw> {
   }
 
   /**
-   * Process expense transactions: contractor rules → contractor matcher → loan
-   * interest → AI → manual fallback.
+   * Process expense transactions: contractor matcher → match cache → AI →
+   * manual fallback.
    */
   private async processExpenseTransactions(
     transactions: TRaw[]
@@ -867,22 +829,6 @@ export abstract class BaseConverter<TRaw> {
           ? { ...found, confidence: GLUED_EXPENSE_CONFIDENCE }
           : found;
 
-      const ruleHit = findExpenseRule(
-        { description: norm.descBase, counterparty: norm.descOpt, recipient: norm.counterpartyAccount },
-        this.expenseRules
-      );
-      // A rule goes first — except where the name says the same and would book the
-      // row on its own: a rule that is not certain yet must not send to acceptance
-      // what needed none before it was written.
-      if (ruleHit && !this.bookedByNameAlike(norm, matchedContractor, ruleHit.contractor)) {
-        const extracted = this.buildExpenseExtracted(transaction, 'manual', []);
-        const byRule = matchedByExpenseRule(ruleHit);
-        extracted.matchedExpenseRule = { kontrahentId: ruleHit.contractor.id, ruleId: ruleHit.rule.id };
-        extracted.reasoning = byRule.reasoning;
-        processed.push(this.createProcessedTransaction(transaction, extracted, 'expense', byRule));
-        continue;
-      }
-
       if (matchedContractor.contractor !== null && matchedContractor.confidence > 0) {
         const extracted = this.buildExpenseExtracted(
           transaction,
@@ -908,28 +854,6 @@ export abstract class BaseConverter<TRaw> {
             'expense',
             matchedContractor
           )
-        );
-        continue;
-      }
-
-      // A loan operation whose title states the whole amount as interest. Capital
-      // has no single account, so it is only offered on the review card.
-      if (this.loanInterest && loanPartOf(`${norm.descBase} ${norm.descOpt}`, norm.value) === 'interest') {
-        const reasoning = 'Odsetki od kredytu — cała kwota operacji w tytule';
-        const extracted = this.buildExpenseExtracted(transaction, 'regex', []);
-        extracted.reasoning = reasoning;
-        if (!this.loanInterest.certain && this.holdReason(transaction) === null) {
-          extracted.holdReason = 'loan-choice';
-          extracted.warnings.push(HOLD_WARNINGS['loan-choice']);
-        }
-        processed.push(
-          this.createProcessedTransaction(transaction, extracted, 'expense', {
-            contractor: this.loanInterest.contractor,
-            confidence: this.loanInterest.certain ? LOAN_INTEREST_CONFIDENCE : LOAN_INTEREST_UNSURE_CONFIDENCE,
-            matchedIn: 'desc-base',
-            matchedText: this.loanInterest.contractor.nazwa,
-            reasoning,
-          })
         );
         continue;
       }
@@ -975,24 +899,7 @@ export abstract class BaseConverter<TRaw> {
 
     // Phase 2: AI matching
     if (needsAI.length > 0) {
-      if (this.shouldUseAIForExpenses()) {
-        await this.processExpensesWithAI(needsAI, processed);
-      } else {
-        console.log('   ⚠️  AI disabled/unavailable for expenses, marking as unrecognized');
-        for (const { transaction } of needsAI) {
-          const extracted = this.buildExpenseExtracted(transaction, 'manual', [
-            'No contractor matched - needs manual assignment',
-          ]);
-          const unrecognized = {
-            contractor: null,
-            confidence: 0,
-            matchedIn: 'none' as const,
-          };
-          processed.push(
-            this.createProcessedTransaction(transaction, extracted, 'expense', unrecognized)
-          );
-        }
-      }
+      await this.processExpensesWithAI(needsAI, processed);
     }
 
     const finalMatchedCount = processed.filter(
@@ -1001,16 +908,6 @@ export abstract class BaseConverter<TRaw> {
     console.log(`   ✅ Total matched contractors: ${finalMatchedCount}/${transactions.length}`);
 
     return processed;
-  }
-
-  /** Whether the name matcher alone would book this expense to the account the rule names. */
-  private bookedByNameAlike(norm: NormalizedTransaction, byName: MatchedContractor, ruled: Kontrahent): boolean {
-    return (
-      byName.contractor !== null
-      && byName.confidence >= EXPENSE_BOOKING_CONFIDENCE
-      && byName.contractor.kontoKontrahenta.trim() === ruled.kontoKontrahenta.trim()
-      && !this.titleNamesOther(norm, byName.contractor)
-    );
   }
 
   /** Whether the title quotes the account of another contractor than this one. */
@@ -1147,25 +1044,29 @@ export abstract class BaseConverter<TRaw> {
     needsAI: Array<{ transaction: TRaw; index: number }>,
     processed: BaseProcessedTransaction<TRaw>[]
   ): Promise<void> {
-    if (!this.aiExtractor || !this.contractorMatcher) {
-      console.warn('   ⚠️  AI not available, marking expenses as unrecognized');
+    const leaveUnmatched = (): void => {
       for (const { transaction } of needsAI) {
         const extracted = this.buildExpenseExtracted(transaction, 'manual', [
           'No contractor matched - needs manual assignment',
         ]);
-        const unrecognized = {
-          contractor: null,
-          confidence: 0,
-          matchedIn: 'none' as const,
-        };
         processed.push(
-          this.createProcessedTransaction(transaction, extracted, 'expense', unrecognized)
+          this.createProcessedTransaction(transaction, extracted, 'expense', {
+            contractor: null,
+            confidence: 0,
+            matchedIn: 'none' as const,
+          })
         );
       }
+    };
+    if (!this.aiExtractor || !this.contractorMatcher) {
+      console.warn('   ⚠️  AI not available, marking expenses as unrecognized');
+      leaveUnmatched();
       return;
     }
 
-    const matchedContractors = await matchExpensesWithAI(
+    let matchedContractors: MatchedContractor[];
+    try {
+      matchedContractors = await matchExpensesWithAI(
       needsAI.map((item) => this.normalize(item.transaction)),
       {
         aiExtractor: this.aiExtractor,
@@ -1195,7 +1096,15 @@ export abstract class BaseConverter<TRaw> {
           );
         },
       }
-    );
+      );
+    } catch (error) {
+      if (isConversionCancelled(error)) throw error;
+      // The AI only proposes here: without it the expenses wait for a person, as they
+      // would have anyway, and "Dopasuj ponownie" asks it again.
+      console.warn('   ⚠️  AI failed on expenses, leaving them unmatched:', error);
+      leaveUnmatched();
+      return;
+    }
 
     needsAI.forEach(({ transaction }, i) => {
       const matchedContractor = matchedContractors[i];
@@ -1321,12 +1230,10 @@ export abstract class BaseConverter<TRaw> {
       }
     }
 
-    // Whoever matched the contractor — name, cache or AI. A rule is a person's
-    // decision about this very recipient, so the title does not question it.
+    // Whoever matched the contractor — name, cache or AI.
     if (
       transactionType === 'expense'
       && !extracted.holdReason
-      && !extracted.matchedExpenseRule
       && this.holdReason(transaction) === null
       && matchedContractor?.contractor
       && this.titleNamesOther(normalized, matchedContractor.contractor)
@@ -1335,6 +1242,22 @@ export abstract class BaseConverter<TRaw> {
         ...extracted,
         holdReason: 'title-account',
         warnings: [...(extracted.warnings ?? []), HOLD_WARNINGS['title-account']],
+      };
+    }
+
+    // A contractor the AI picked is a proposal, never a booking. The match cache
+    // is written by the AI alone, so a replayed pick is the same guess.
+    if (
+      transactionType === 'expense'
+      && !extracted.holdReason
+      && this.holdReason(transaction) === null
+      && matchedContractor?.contractor
+      && (extracted.extractionMethod === 'ai' || extracted.extractionMethod === 'cache')
+    ) {
+      extracted = {
+        ...extracted,
+        holdReason: 'ai-guess',
+        warnings: [...(extracted.warnings ?? []), HOLD_WARNINGS['ai-guess']],
       };
     }
 

@@ -9,6 +9,7 @@ export const OGOLNE: PomocModul = {
     {
       id: 'czym-jest',
       tytul: 'Czym jest FileFunky',
+      pytania: ['Co to jest FileFunky?', 'Do czego służy ta aplikacja?', 'Czy inni widzą to, co wpisuję?'],
       tresc: `
 FileFunky to aplikacja biura zarządzającego wspólnotami mieszkaniowymi. Zamienia wyciągi bankowe (8 banków) na pliki księgowe do systemu DOM, pilnuje w Księgowaniach, co w danym miesiącu jest już zaksięgowane, a do tego prowadzi kalendarz spotkań, zebrania (zawiadomienia, sprawozdania, plany gospodarcze, uchwały), mailing do jednostek ZGN, podatki (DN-1, CIT-8, PIT, ZUS), pozwy sądowe, przeglądy techniczne wspólnot (np. kominiarskie) i inne konwersje (zaliczki, noty, odczyty liczników, scalanie wpłat, homebanking).
 
@@ -17,6 +18,7 @@ Wszyscy w biurze pracują na **jednej wspólnej bazie w chmurze** (Supabase): ad
     {
       id: 'menu',
       tytul: 'Menu boczne i nawigacja',
+      pytania: ['Jak ustawić kolejność menu?', 'Zniknęła mi pozycja z menu, jak ją przywrócić?', 'Jak wrócić do poprzedniego ekranu?'],
       tresc: `
 Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżniony kolorowym tłem); Pulpit, Zadania, Kalendarz; Zebrania, Sprawozdania, Plany gospodarcze, Podatki, Pozwy sądowe, Przeglądy; Księgowania, Podsumowanie zaliczek, Noty Świadczenia, Scalanie wpłat, Homebanking, Odczyty liczników, Mailing, Podpis kwalifikowany; Adresy, Kontrahenci, Banki; Co nowego, Ustawienia.
 
@@ -29,6 +31,7 @@ Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżn
     {
       id: 'logowanie',
       tytul: 'Logowanie i wygasła sesja',
+      pytania: ['Nie mogę się zalogować', 'Wyrzuciło mnie i każe się logować od nowa', 'Zapomniałam hasła', 'Jak się wylogować?'],
       tresc: `
 Logujesz się e-mailem i hasłem konta założonego przez administratora w Supabase (aplikacja sama kont nie tworzy). Gdy sesja wygaśnie, aplikacja wraca na ekran logowania z żółtą ramką „Sesja wygasła…” — wystarczy zalogować się ponownie; przerwana konwersja niczego nie zapisała, wrzuć plik jeszcze raz. Jeśli komunikat wraca zaraz po zalogowaniu, sprawdź datę i godzinę na komputerze. Po wybudzeniu komputera sesja odświeża się sama, gdy wróci sieć.
 
@@ -37,12 +40,14 @@ Logujesz się e-mailem i hasłem konta założonego przez administratora w Supab
     {
       id: 'w-tle',
       tytul: 'Praca w tle, autostart i zamykanie',
+      pytania: ['Jak całkiem zamknąć aplikację?', 'Zamknęłam okno, a program dalej działa', 'Dlaczego aplikacja włącza się sama z komputerem?'],
       tresc: `
 Zamknięcie okna (X) nie wyłącza aplikacji — chowa się przy zegarze (Windows) albo na pasku menu (macOS) i dalej wysyła powiadomienia. Aplikacja uruchamia się razem z komputerem. Żeby naprawdę ją zamknąć: prawy przycisk na ikonie FileFunky → „Zamknij FileFunky” (robi wtedy kopię zapasową). Autostart wyłączysz w systemowej liście programów startowych, ale przy następnym ręcznym uruchomieniu aplikacja włączy go z powrotem.`,
     },
     {
       id: 'powiadomienia',
       tytul: 'Powiadomienia i dzwonek',
+      pytania: ['Jak wyłączyć powiadomienia?', 'Nie dostaję powiadomień', 'Gdzie są stare powiadomienia?'],
       tresc: `
 Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni Twoje zadanie, minie jego termin, oznaczy Cię @ w komentarzu, w notatce w Księgowaniach, gdy zmieni się stan materiałów spotkania albo termin spotkania. Kliknięcie powiadomienia otwiera właściwe miejsce. Własne działania nigdy Cię nie powiadamiają.
 
@@ -53,6 +58,7 @@ Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni T
     {
       id: 'bledy',
       tytul: 'Komunikaty o błędach',
+      pytania: ['Wyskoczył mi błąd, co mam zrobić?', 'Co znaczy ten komunikat?', 'Ktoś inny zapisał zmiany w tym samym czasie'],
       tresc: `
 Błąd otwiera się w oknie na środku ekranu z przyciskami „OK” i „Uruchom ponownie” (restart robi kopię zapasową, zamyka i otwiera aplikację — niezapisane zmiany w formularzu przepadną). Szczegóły techniczne do zgłoszenia problemu są pod „Szczegóły techniczne”. Przycisk „Zapytaj Pana Funky” w oknie błędu otwiera czat z pytaniem „co ten komunikat znaczy i co mam zrobić” już wpisanym (wysyłasz je sam). Gdy ekran nie da się wyświetlić, „Przeładuj widok” próbuje jeszcze raz, a menu działa dalej. Chwilowy brak internetu czy serwera aktualizacji to tylko krótka informacja w stopce, nie błąd.
 
@@ -61,12 +67,14 @@ Gdy ktoś inny zapisał to samo zadanie, spotkanie, zebranie albo plan w czasie 
     {
       id: 'aktualizacje',
       tytul: 'Aktualizacje',
+      pytania: ['Jak zaktualizować aplikację?', 'Muszę zaktualizować aplikację i nie mogę zamknąć tego okna', 'Jaką mam wersję programu?'],
       tresc: `
-Aplikacja sprawdza nową wersję przy starcie i co godzinę. Gdy jest nowsza, **praca na starej jest zablokowana**: okno „Zaktualizuj aplikację, żeby pracować dalej” zasłania wszystko (też logowanie), bez zamykania. „Aktualizuj teraz” pobiera, instaluje i uruchamia aplikację ponownie w nowej wersji. Wyjątek: błąd aktualizacji (np. brak internetu) zdejmuje blokadę — „Pracuj dalej”, ponowna próba co godzinę. Ręcznie: Ustawienia → Aktualizacje → „Sprawdź aktualizacje”; „Pobierz instalator” zapisuje instalator w Pobranych (np. na inny komputer). Wymagania: macOS 13+, Windows 10/11 64-bit. Opis zmian każdej wersji jest w „Co nowego”.`,
+Aplikacja sprawdza nową wersję przy starcie i co godzinę. Gdy jest nowsza, **praca na starej jest zablokowana**: okno „Zaktualizuj aplikację, żeby pracować dalej” zasłania wszystko (też logowanie), bez zamykania. „Aktualizuj teraz” pobiera, instaluje i uruchamia aplikację ponownie w nowej wersji. Wyjątek: błąd aktualizacji (np. brak internetu) zdejmuje blokadę — „Pracuj dalej”, ponowna próba co godzinę. Ręcznie: Ustawienia → Aktualizacje → „Sprawdź aktualizacje”; „Pobierz instalator” zapisuje instalator w Pobranych (np. na inny komputer). Wymagania: macOS 13+, Windows 10/11 64-bit. Numer Twojej wersji jest w stopce na dole okna, a opis zmian każdej wersji w „Co nowego”.`,
     },
     {
       id: 'kopie',
       tytul: 'Kopie zapasowe',
+      pytania: ['Jak zrobić kopię zapasową?', 'Jak przywrócić dane z kopii?', 'Usunęłam coś ważnego, czy da się to odzyskać?'],
       tresc: `
 Automatyczna kopia całej bazy powstaje co 4 godziny, gdy aplikacja działa (także w tle), i przy prawdziwym zamknięciu. Z ostatnich 2 dni zostają wszystkie kopie, ze starszych — ostatnia z każdego dnia, do 14 dni wstecz. Kopia trafia też poza komputer, do prywatnego repozytorium. Folder kopii otworzysz w Ustawienia → Administracja → Kopia zapasowa → „Otwórz folder kopii”.
 
@@ -75,12 +83,14 @@ Ręczny eksport i **przywrócenie** kopii są w tej samej sekcji. Przywrócenie 
     {
       id: 'chmura-plikow',
       tytul: 'Pliki z historii w chmurze',
+      pytania: ['Dlaczego plik pobiera się z chmury?', 'Nie mogę otworzyć pliku kolegi', 'Gdzie jest plik, którego nie mam na komputerze?'],
       tresc: `
 Kopie plików z historii (konwersji, folderu wyciągów, odczytów, załączników mailingu, podpisanych PDF-ów) trafiają w tle do chmury. Gdy pliku nie ma na Twoim komputerze (np. wyciąg zeskanował ktoś inny), „Otwórz” pobiera kopię z chmury („Pobieranie pliku z chmury”, „Anuluj” przerywa). Pobrana kopia jest tymczasowa — zapisz ją, jeśli chcesz zachować. Stan chmury: Ustawienia → Administracja → „Pliki w chmurze”. Przy 85% zajętości aplikacja sama usuwa z chmury pliki najstarszych wpisów (do 70%); pliki na komputerach zostają. Plik kolegi otworzysz z chmury dopiero, gdy jego komputer ma aktualną wersję i zdążył go wysłać.`,
     },
     {
       id: 'ai-w-aplikacji',
       tytul: 'AI w aplikacji',
+      pytania: ['Do czego aplikacja używa AI?', 'Czy AI samo księguje wpłaty?', 'Jak zmienić model AI?'],
       tresc: `
 AI (Claude) pomaga w: dopasowaniu kontrahentów i lokali przy konwersji (tylko pozycje, których nie rozpoznały reguły, pamięć i wzorce), odczycie PDF-ów w Podsumowaniu zaliczek, propozycjach połączeń i podkategorii w sprawozdaniu, akapicie wstępnym, stawce zaliczki w planie, słowniku CIT. AI zawsze tylko proponuje — wynik zatwierdzasz Ty. Model AI wybiera administrator w Ustawienia → Administracja → „Model AI”. Raz dopasowany kontrahent jest zapamiętywany, więc kolejny wyciąg rozpoznaje go bez pytania AI; dopasowania reguł lokali nie są zapamiętywane, więc poprawiona reguła działa od najbliższej konwersji. Pan Funky (asystent AI w tym czacie) ma własny model i miesięczny limit — „Model Pana Funky” i „Limit Pana Funky” w tej samej sekcji Administracji.`,
     },

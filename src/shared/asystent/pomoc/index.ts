@@ -24,6 +24,32 @@
  * The same text feeds the panel's free search (`szukajWPomocy`), shown at once
  * while the model is still writing — and the only help there is when the
  * limit is used up or the network is down.
+ *
+ * HOW TO WRITE IT. People do not ask about screens, they ask how to get their
+ * work done ("jak przekonwertować wyciąg?", "co znaczy szare kółko?", "Marysi
+ * nie będzie w piątek, gdzie to wpisać?"). The first months of 👎 were all
+ * questions like these, asked about things the base DID describe — under the
+ * name of a screen, in words nobody uses, after three paragraphs of edge
+ * cases. So, for every section:
+ *  1. Start from the question. `pytania` holds 2–4 wordings a person who does
+ *     not know the button's name would really type; write them BEFORE the text.
+ *     They are how the search finds the section, so use the office's words,
+ *     not the app's ("urlop", not "typ spotkania").
+ *  2. The first sentence answers the first of them: what to click, starting
+ *     from the menu. The usual way first, the manual or rare way second,
+ *     exceptions and explanations last.
+ *  3. What a person SEES (a colour, a badge, a dash, a greyed-out button) is
+ *     described by its look and by what to do about it, not only by its name.
+ *  4. Say what the app does NOT do when people will expect it to, with the
+ *     way around it. Without that sentence the assistant can only say "nie wiem".
+ *  5. One section, one matter. Past ~3,500 characters split it: five sections
+ *     share the 14,000 characters a question gets (dobor.ts).
+ *  6. A new everyday task ("how do I…" that any new employee will ask) also
+ *     gets its line in the `poradnik` module, which goes with every question.
+ *  7. A screen that was renamed or moved is renamed in every module: search
+ *     the base for its old name.
+ * Then put the plain question into scripts/assistant-eval.ts (made-up data),
+ * asked from the views a person would be on — not only from the feature's own.
  */
 
 import { MODULY } from './moduly';
@@ -32,6 +58,12 @@ export interface PomocSekcja {
   /** Unique within its module; `modul#sekcja` names it everywhere. */
   id: string;
   tytul: string;
+  /**
+   * What a person would type to get here, in their own words (2–4 wordings,
+   * see "How to write it" above). Only the search reads them; they are not
+   * sent to the model. Empty only in a reference catalogue's sections.
+   */
+  pytania: string[];
   /** Markdown-lite: paragraphs, `- ` lists, `**bold**`. */
   tresc: string;
 }
@@ -95,9 +127,9 @@ function normalizuj(text: string): string {
   return text.toLowerCase().replace(/[ąćęłńóśźż]/g, (c) => DIAKRYTYKI[c] ?? c);
 }
 
-/** Words that say nothing about the topic. */
+/** Words that say nothing about the topic — "program", "aplikacja" too: every question is about it. */
 const POMIJANE = new Set(
-  'a i o u w z ze na do od po za co jak jako jaki jaka jakie czy to jest sa są sie się nie tak ten ta te tego tej ktory który ktora która moge mogę mozna można mam ma byc być kiedy gdzie dlaczego czemu jesli jeśli albo lub oraz ale bo by mi mnie ja my wy oni ich jego jej tu tam juz już jeszcze tylko prosze proszę zrobic zrobić the and'
+  'a i o u w z ze na do od po za co jak jako jaki jaka jakie czy to jest sa są sie się nie tak ten ta te tego tej ktory który ktora która moge mogę mozna można mam ma byc być kiedy gdzie dlaczego czemu jesli jeśli albo lub oraz ale bo by mi mnie ja my wy oni ich jego jej tu tam juz już jeszcze tylko prosze proszę zrobic zrobić nam nas was umiem chce chcę trzeba program programu programie aplikacja aplikacje aplikację aplikacji the and'
     .split(' ')
     .map(normalizuj),
 );
@@ -143,6 +175,8 @@ interface IndeksSekcji {
   modul: PomocModul;
   sekcja: PomocSekcja;
   tytul: Set<string>;
+  /** The stems of each of the section's own questions. */
+  pytania: Set<string>[];
   tresc: Map<string, number>;
 }
 
@@ -163,13 +197,14 @@ function zbudujIndeks(): Indeks {
         modul,
         sekcja,
         tytul: new Set(slowa(`${sekcja.tytul} ${modul.tytul}`).map(rdzen)),
+        pytania: sekcja.pytania.map((p) => new Set(slowa(p).map(rdzen))),
         tresc,
       };
     }),
   );
   const wystapienia = new Map<string, number>();
   for (const s of sekcje) {
-    for (const w of new Set([...s.tytul, ...s.tresc.keys()])) wystapienia.set(w, (wystapienia.get(w) ?? 0) + 1);
+    for (const w of new Set([...s.tytul, ...s.pytania.flatMap((p) => [...p]), ...s.tresc.keys()])) wystapienia.set(w, (wystapienia.get(w) ?? 0) + 1);
   }
   return { sekcje, wystapienia };
 }
@@ -183,20 +218,34 @@ function fragmentOf(tresc: string): string {
   return plain.length > 220 ? `${plain.slice(0, 217).trimEnd()}…` : plain;
 }
 
-/**
- * The sections a question is most likely about, best first. A word in a
- * section's title weighs more than one in its text, a rare word more than a
- * common one, repeats in the text less and less, and a word the question
- * repeats counts once.
- */
 /** Reference modules (glossary, error catalogue) answer a question only when nothing describes it better. */
 const MODULY_POMOCNICZE = new Set(['slownik', 'bledy']);
 
+/** How closely a question repeats one of the section's own: the shared share of their words, 0–1. */
+function zgodnoscZPytaniem(rdzenie: Set<string>, pytania: Set<string>[]): number {
+  let najlepsza = 0;
+  for (const p of pytania) {
+    if (p.size === 0) continue;
+    let wspolne = 0;
+    for (const r of p) if (rdzenie.has(r)) wspolne++;
+    najlepsza = Math.max(najlepsza, wspolne / (p.size + rdzenie.size - wspolne));
+  }
+  return najlepsza;
+}
+
+/**
+ * The sections a question is most likely about, best first. A word in a
+ * section's title or in one of its `pytania` weighs more than one in its text,
+ * a rare word more than a common one, repeats in the text less and less, and a
+ * word the question repeats counts once. A question that repeats most of one of
+ * the section's own questions lifts the section up to three times.
+ */
 export function szukajWPomocy(fraza: string, limit = 5): WynikPomocy[] {
   if (slowa(fraza).length === 0) return [];
   indeks ??= zbudujIndeks();
   const uzywane = indeks.wystapienia;
   const pytanie = [...new Map(slowa(fraza).map((w) => [rdzen(w), rdzenieZapytania(w, uzywane)] as const)).values()];
+  const rdzeniePytania = new Set(slowa(fraza).map(rdzen));
   const n = indeks.sekcje.length;
   const wyniki: WynikPomocy[] = [];
   for (const s of indeks.sekcje) {
@@ -204,18 +253,21 @@ export function szukajWPomocy(fraza: string, limit = 5): WynikPomocy[] {
     let trafione = 0;
     for (const rdzenie of pytanie) {
       // Of a word's possible stems the one the section holds most firmly counts.
-      const w = rdzenie.find((r) => s.tytul.has(r)) ?? rdzenie.reduce((a, b) => ((s.tresc.get(b) ?? 0) > (s.tresc.get(a) ?? 0) ? b : a));
+      const wPytaniach = (r: string) => s.pytania.some((p) => p.has(r));
+      const w = rdzenie.find((r) => s.tytul.has(r)) ?? rdzenie.find(wPytaniach) ?? rdzenie.reduce((a, b) => ((s.tresc.get(b) ?? 0) > (s.tresc.get(a) ?? 0) ? b : a));
       const wTytule = s.tytul.has(w);
       const wTresci = s.tresc.get(w) ?? 0;
-      if (!wTytule && !wTresci) continue;
+      const wPytaniu = wPytaniach(w);
+      if (!wTytule && !wPytaniu && !wTresci) continue;
       trafione++;
       // A rare word decides more than a common one; repeats in the text add less and less.
       const waga = Math.log(1 + n / (indeks.wystapienia.get(w) ?? 1));
-      wynik += waga * ((wTytule ? 4 : 0) + (wTresci ? Math.min(1 + Math.log2(wTresci), 2.5) : 0));
+      wynik += waga * ((wTytule ? 4 : wPytaniu ? 3 : 0) + (wTresci ? Math.min(1 + Math.log2(wTresci), 2.5) : 0));
     }
     if (trafione === 0) continue;
     // A section that answers more of the question's words wins over one that repeats a single word.
     wynik *= trafione / pytanie.length;
+    wynik *= 1 + 2 * zgodnoscZPytaniem(rdzeniePytania, s.pytania);
     if (MODULY_POMOCNICZE.has(s.modul.id)) wynik *= 0.1;
     wyniki.push({
       modulId: s.modul.id,

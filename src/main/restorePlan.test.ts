@@ -481,6 +481,30 @@ describe('planRestore', () => {
       [10, 5, 'user', null],
       [11, 5, 'assistant', -1],
     ]);
+    // No mark in the backup: the columns are not named, so it restores into a database without them.
+    expect(rows(plan, 'asystent_wiadomosci')!.some((r) => 'poprawione_at' in r)).toBe(false);
+    const zeZnakiem = DatabaseService.planRestore(
+      backup({
+        asystentRozmowy: [
+          {
+            id: 5,
+            autorEmail: 'a@example.pl',
+            tytul: 'Pytanie',
+            createdAt: T,
+            updatedAt: T,
+            wiadomosci: [
+              msg(10, 'user'),
+              msg(11, 'assistant', { nieWiem: true, poprawioneAt: T, poprawioneBy: 'admin@example.pl' }),
+            ],
+          },
+        ],
+      }),
+      NO_LOOKUPS,
+    );
+    expect(rows(zeZnakiem, 'asystent_wiadomosci')!.map((r) => [r.poprawione_at, r.poprawione_by])).toEqual([
+      [null, ''],
+      [T, 'admin@example.pl'],
+    ]);
     // The usage ledger is never restored: the monthly limit counts from it.
     expect(rows(plan, 'asystent_zuzycie')).toBeUndefined();
     expect(rows(plan, 'asystent_ustawienia')!.map((r) => [r.id, r.limit_usd, r.model])).toEqual([[1, 35.5, 'claude-sonnet-5-5']]);

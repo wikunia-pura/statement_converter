@@ -203,6 +203,11 @@ export function registerAsystentHandlers(d: AsystentDeps): void {
     return baza.stanAdmina();
   });
 
+  ipcMain.handle(IPC_CHANNELS.ASYSTENT_POPRAWIONE, async (_, wiadomoscId: unknown, poprawione: unknown) => {
+    await baza.oznaczPoprawione(idZ(wiadomoscId), poprawione === true, await admin());
+    return true;
+  });
+
   ipcMain.handle(IPC_CHANNELS.ASYSTENT_USTAW, async (_, zmiana: unknown) => {
     const z = (zmiana ?? {}) as { limitUsd?: unknown; model?: unknown };
     const email = await admin();

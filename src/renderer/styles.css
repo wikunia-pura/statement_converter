@@ -4259,6 +4259,10 @@ body.dark-mode .loading-overlay {
 
 /* Error and confirm dialogs (Notifications.tsx) — short, centred questions. */
 .modal.notification-dialog { width: min(480px, 94vw); min-width: 0; }
+/* Wide enough for restart, ask Pan Funky and OK in one row. */
+.modal.notification-dialog--error { width: min(540px, 94vw); }
+/* The error's left buttons; on a narrow window they wrap and keep the gap. */
+.notification-dialog__side { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .notification-dialog__message {
   margin: 0;
   padding: var(--s-4) var(--s-5);
@@ -15676,6 +15680,8 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   transition: background-color var(--t-fast), border-color var(--t-fast);
 }
 .asy-link:hover { border-color: var(--accent); background: var(--bg-tile); }
+.asy-link--static,
+.asy-link--static:hover { cursor: text; border-color: var(--accent-border); background: var(--accent-subtle); }
 
 .asy-checked {
   display: flex;
@@ -15957,21 +15963,27 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 .asy-admin-fixes { display: flex; flex-direction: column; gap: 6px; }
 .asy-admin-fixes__hint { font-size: var(--fs-sm); color: var(--text-tertiary); }
 .asy-admin-fixes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.asy-admin-fix { border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--bg-tile); }
-.asy-admin-fix__head {
+.asy-admin-fix-row { display: flex; align-items: center; gap: var(--s-2); }
+.asy-admin-fix-row > .button { flex-shrink: 0; }
+.asy-admin-fixes__toggle { align-self: flex-start; }
+.asy-admin-fixes__done .asy-admin-fix { color: var(--text-secondary); }
+.asy-admin-fix {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 6px var(--s-3);
-  border: none;
-  background: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  background: var(--bg-tile);
   color: var(--text-primary);
   font: inherit;
   font-size: var(--fs-md);
   text-align: left;
   cursor: pointer;
 }
+.asy-admin-fix:hover { background: var(--bg-surface-hover); }
 .asy-admin-fix__badge {
   flex-shrink: 0;
   padding: 0 7px;
@@ -15984,19 +15996,8 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 .asy-admin-fix__badge.is-bad { background: var(--danger-bg); color: var(--danger); }
 .asy-admin-fix__q { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .asy-admin-fix__meta { flex-shrink: 0; font-size: var(--fs-xs); color: var(--text-tertiary); }
-.asy-admin-fix__body { padding: 0 var(--s-3) var(--s-3); font-size: var(--fs-sm); }
-.asy-admin-fix__comment { margin: 0 0 var(--s-2); }
-.asy-admin-fix__label { margin: 0 0 4px; color: var(--text-tertiary); }
-.asy-admin-fix__answer {
-  margin: 0;
-  max-height: 240px;
-  overflow: auto;
-  white-space: pre-wrap;
-  font: inherit;
-  padding: var(--s-2);
-  border-radius: var(--r-sm);
-  background: var(--bg-surface-sunken);
-}
+.asy-admin-fix-modal__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.asy-admin-fix-modal__text { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @keyframes asy-bob {
   0%, 100% { transform: translateY(0) rotate(0deg); }

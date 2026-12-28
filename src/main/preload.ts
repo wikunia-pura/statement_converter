@@ -431,6 +431,7 @@ const IPC_CHANNELS = {
   ASYSTENT_LIMIT: 'asystent:limit',
   ASYSTENT_ADMIN_STAN: 'asystent:admin-stan',
   ASYSTENT_USTAW: 'asystent:ustaw',
+  ASYSTENT_POPRAWIONE: 'asystent:poprawione',
 } as const;
 
 /** True only when both objects have the same keys with the same literal values. */
@@ -662,6 +663,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   asystentLimit: () => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_LIMIT),
   asystentAdminStan: () => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_ADMIN_STAN),
   asystentUstaw: (zmiana: { limitUsd?: number; model?: string }) => ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_USTAW, zmiana),
+  asystentPoprawione: (wiadomoscId: number, poprawione: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ASYSTENT_POPRAWIONE, wiadomoscId, poprawione),
   onAsystentZdarzenie: (callback: (zdarzenie: unknown) => void) => {
     const listener = (_event: unknown, zdarzenie: unknown) => callback(zdarzenie);
     ipcRenderer.on('asystent:zdarzenie', listener);

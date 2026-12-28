@@ -9,12 +9,14 @@ export const ADRESY: PomocModul = {
     {
       id: 'zakladki',
       tytul: 'Zakładki Adresów',
+      pytania: ['Gdzie są dane wspólnot?', 'Jak znaleźć wspólnotę na liście?', 'Które wspólnoty mają braki w danych?'],
       tresc: `
 Adresy mają trzy zakładki: **Adresy wspólnot** (lista wspólnot), **Typy kont wspólnoty** i **Jednostki ZGN** (adresaci maili o zmianach stawek i ich pełnomocnicy). Lista ma wyszukiwarkę (nazwa, nazwa alternatywna, SWRK) i filtry „Braki informacji” (np. „Z brakami”, „Jednostka ZGN”) — rząd przycisków z liczbami. Import/eksport adresów do pliku TXT przenosi przypisania lokali i typy kont.`,
     },
     {
       id: 'dodawanie-usuwanie',
       tytul: 'Dodawanie, usuwanie i import wspólnot',
+      pytania: ['Jak dodać nową wspólnotę?', 'Jak dodać adres?', 'Jak usunąć wspólnotę?', 'Czy mogę wczytać wspólnoty z Excela?'],
       tresc: `
 - **Dodanie wspólnoty**: na liście Adresów „Dodaj adres” otwiera formularz z sekcjami (dane podstawowe, rachunki, reguły lokali, zarząd i in.).
 - **Usunięcie jednej wspólnoty**: ikona kosza przy wierszu, po potwierdzeniu „Czy na pewno chcesz usunąć ten adres?”. **„Usuń wszystkie”** kasuje całą listę i też prosi o potwierdzenie — używaj z rozwagą, to dane wspólne dla całego biura (przed takim krokiem zrób kopię w Ustawieniach).
@@ -24,12 +26,14 @@ Adresy mają trzy zakładki: **Adresy wspólnot** (lista wspólnot), **Typy kont
     {
       id: 'typy-kont',
       tytul: 'Typy kont wspólnoty',
+      pytania: ['Co to jest typ konta?', 'Jak dodać fundusz remontowy jako konto?', 'Jak zmienić domyślny typ konta?'],
       tresc: `
 Typ konta (np. „Eksploatacja”, „Fundusz remontowy”) to para symboli do pliku księgowego: **symbol konta bankowego** (np. 131-1) i **prefiks kont lokali** (np. 204). Konto lokalu powstaje z prefiksu i numeru lokalu dopełnionego zerami, np. 204-000031. Dokładnie jeden typ jest domyślny — używany, gdy rachunek nie ma przypisanego typu. W Konwerterze lista „Typ konta” pokazuje „nazwa (symbol)”, np. „Eksploatacja (131-1)”, a nazwa typu trafia do nazwy pliku wynikowego. Typy kont można importować i eksportować.`,
     },
     {
       id: 'formularz',
       tytul: 'Formularz adresu',
+      pytania: ['Gdzie wpisać numer rachunku wspólnoty?', 'Jak zmienić dane wspólnoty?', 'Gdzie wpisać NIP wspólnoty?'],
       tresc: `
 „Edytuj” przy wspólnocie otwiera formularz ze zwiniętymi sekcjami (nagłówek mówi, co w środku); nowy adres otwiera się rozwinięty. Najważniejsze pola:
 - **Numery rachunków** wspólnoty, każdy z **typem konta** — po nich Konwerter i „Znajdź pliki księgowe” rozpoznają wspólnotę i konto. Zły rachunek = wyciąg w złej wspólnocie. Numer rachunku może należeć tylko do jednej wspólnoty.
@@ -43,6 +47,7 @@ Typ konta (np. „Eksploatacja”, „Fundusz remontowy”) to para symboli do p
     {
       id: 'reguly-lokali',
       tytul: 'Reguły numeru lokalu',
+      pytania: ['Jak nauczyć program, że ta osoba płaci za ten lokal?', 'Wpłata na lokal 17A', 'Jak dodać regułę lokalu?'],
       tresc: `
 Reguła rozpoznaje płatnika po **frazie** z opisu przelewu (najczęściej nazwisku) i mówi, na który lokal księgować. Otwierasz je przyciskiem „Reguły lokali” w wierszu wspólnoty albo w formularzu adresu.
 - Reguła może mieć **kilka fraz** i **kilka lokali** („Dodaj kolejny lokal”) — wtedy wpłata czeka w Przeglądzie transakcji na wybór lokalu z kafelków. Pierwszy lokal na liście to pierwszy kafelek.
@@ -50,19 +55,27 @@ Reguła rozpoznaje płatnika po **frazie** z opisu przelewu (najczęściej nazwi
 - **Rozpoznany lokal (opcjonalnie)** — reguła zadziała tylko wtedy, gdy z przelewu odczytano właśnie ten numer (przydatne przy polu uciętym przez bank: odczytano 4, a lokal to 43).
 - Kolejność ważności: Twój ręczny wpis w przeglądzie > konto z reguły > konto domyślne. Zmiana reguły działa od najbliższej konwersji.
 - Lista reguł ma wyszukiwarkę (fraza, numer lokalu, rozpoznany lokal).
-- **Reguła pewna** — aplikacja sama oznacza regułę jako pewną po potwierdzeniach w co najmniej 3 miesiącach bez wyjątku (znaczek „Pewna” z datą i informacją, że to oznaczenie automatyczne); można też oznaczyć ją wcześniej ręcznie przyciskiem „Oznacz jako pewną”. „Cofnij pewność” cofa każde oznaczenie i zapobiega ponownemu automatycznemu — wtedy tylko ręcznie. Wpłaty z takiej reguły nie idą do Przeglądu transakcji, tylko księgują się same; trafiają na listę „Zatwierdzone automatycznie z reguł pewnych”. Pewną może być tylko reguła z jednym lokalem (lokal z literą wymaga konta lokalu); zmiana frazy, lokalu albo konta odbiera pewność i zeruje potwierdzone miesiące — przed takim zapisem aplikacja pyta **„Zmienić sprawdzoną regułę?”** i pokazuje, co jest i co będzie („Zmień regułę” zapisuje, „Anuluj” wraca do formularza; tak samo przy „Edytuj powiązanie” w Przeglądzie). Dla nowego płatnika lepiej dodać osobną regułę. Zmiana samej notatki o nic nie pyta. Przy regule widać też, w ilu miesiącach wyciągów została potwierdzona, a ile razy wybrano coś innego. Szczegóły działania w Przeglądzie: moduł „Przegląd transakcji”, sekcja o regułach pewnych.
+- **Reguła pewna** — aplikacja sama oznacza regułę jako pewną po potwierdzeniach w co najmniej 3 miesiącach bez wyjątku (znaczek „Pewna” z datą i informacją, że to oznaczenie automatyczne); można też oznaczyć ją wcześniej ręcznie przyciskiem „Oznacz jako pewną”. „Cofnij pewność” cofa każde oznaczenie i zapobiega ponownemu automatycznemu — wtedy tylko ręcznie. Wpłaty z takiej reguły nie idą do Przeglądu transakcji, tylko księgują się same; trafiają na listę „Zatwierdzone automatycznie z reguł pewnych”. Pewną może być tylko reguła z jednym lokalem (lokal z literą wymaga konta lokalu); zmiana frazy, lokalu albo konta odbiera pewność i zeruje potwierdzone miesiące — przed takim zapisem aplikacja pyta **„Zmienić sprawdzoną regułę?”** i pokazuje, co jest i co będzie („Zmień regułę” zapisuje, „Anuluj” wraca do formularza; tak samo przy „Edytuj powiązanie” w Przeglądzie). Dla nowego płatnika lepiej dodać osobną regułę. Zmiana samej notatki o nic nie pyta. Przy regule widać też, w ilu miesiącach wyciągów została potwierdzona, a ile razy wybrano coś innego. Szczegóły działania w Przeglądzie: moduł „Przegląd transakcji”, sekcja o regułach pewnych.`,
+    },
+    {
+      id: 'reguly-ostrzezenia',
+      tytul: 'Ostrzeżenia i blokady przy zapisie reguły lokalu',
+      pytania: ['Dlaczego program ostrzega przy zapisie reguły?', 'Nie mogę zapisać reguły na Autopay', 'Co znaczy „Zapisz mimo to” przy regule?'],
+      tresc: `
 - **Ostrzeżenia przed zapisem** — przy „Zapisz” aplikacja raz zatrzymuje regułę, która wygląda na pomyłkę, i mówi dlaczego: fraza bardzo krótka (może złapać cudze przelewy); fraza zawiera się we frazie innej reguły kierującej na inny lokal (która zadziała, zależy od kolejności reguł); fraza różni się jednym znakiem od frazy innej reguły (pewnie ten sam płatnik — lepiej dopisać frazę do tamtej reguły); konto lokalu ma inną liczbę znaków po prefiksie niż konta tej wspólnoty (np. 204-0090004 zamiast 204-009004). Jeśli wszystko się zgadza, drugi klik „Zapisz mimo to” zapisuje. Ostrzega też, gdy fraza zawiera datę (przycisk „Usuń datę z frazy”) albo nazwę miesiąca — taka reguła nie zadziała przy następnym przelewie; gdy fraza mówi o lokalu, a nie o płatniku („lokal nr 1” pasuje też do „lokal nr 11”); a w Przeglądzie transakcji także wtedy, gdy fraza złapie inne wpłaty z tego samego wyciągu odczytane na inne lokale (np. jedna osoba płaci za dwa lokale). Ostrzega również, gdy **wcześniejsze wpłaty z tą frazą były już księgowane na inny lokal** (pokazuje lokal, konto, ile razy i kiedy ostatnio) — jeśli ta osoba płaci za kilka lokali, dodaj je wszystkie do reguły, a jeśli tamte księgowania były pomyłką, zapisz mimo to; aplikacja sprawdza to w plikach z ostatnich konwersji wspólnoty, więc zapis może chwilę potrwać, a gdy plików nie da się odczytać, zapisuje bez tego sprawdzenia. Ostrzega też przy **urzędzie dzielnicy, komorniku sądowym i InPost**, bo zwykle płacą za wiele lokali — zapisz tylko, jeśli w tej wspólnocie płacą za jeden. To ostrzeżenia, nie blokady.
 - **Pośrednik płatności jako fraza jest zablokowany** — Autopay, Revolut, Wise, Przelewy24, HSBC itp. przekazują wpłaty różnych osób, więc reguła na taką nazwę księgowałaby cudze wpłaty na jeden lokal i nie da się jej zapisać. Zamiast tego użyj nazwiska płatnika z tytułu przelewu; gdy w tytule jest numer lokalu (tak jest w Autopay), reguła nie jest potrzebna. Ta sama kontrola działa w „Powiąż lokal” w Przeglądzie transakcji; tam przy prawie identycznej frazie na te same lokale jest przycisk „Dopisz do reguły …”.`,
     },
     {
       id: 'zarzad',
       tytul: 'Zarząd i uchwały o wyborze zarządu',
+      pytania: ['Jak dodać członka zarządu?', 'Gdzie wgrać uchwałę o wyborze zarządu?', 'Jak zmienić skład zarządu?'],
       tresc: `
 Przycisk „Zarząd” w wierszu wspólnoty (liczba = liczba uchwał) otwiera skład zarządu: imię, nazwisko i opcjonalny e-mail do zawiadomień (członkowie z e-mailem mogą być adresatami mailingu i dodają się sami do spotkań wspólnoty). Pod składem jest lista **„Uchwały o wyborze zarządu”**: „Dodaj uchwałę” (PDF, JPG lub PNG do 10 MB, opcjonalnie numer i data) zapisuje od razu, do chmury, widoczne dla całego biura. Przy uchwale: „Podgląd”, „Pobierz kopię”, „Zmień numer i datę”. Uchwałę dodasz tylko do zapisanego adresu; usunięcie adresu usuwa też jego uchwały.`,
     },
     {
       id: 'zgn',
       tytul: 'Jednostki ZGN i pełnomocnicy',
+      pytania: ['Jak dodać jednostkę ZGN?', 'Gdzie zmienić e-mail ZGN?', 'Jak dodać pełnomocnika?'],
       tresc: `
 Zakładka „Jednostki ZGN”: nazwa i e-mail jednostki, licznik wspólnot, pełnomocnicy (z e-mailem do zawiadomień). Jedna jednostka obsługuje wiele wspólnot — zmiana e-maila działa od razu dla wszystkich. Wspólnota bez jednostki ZGN nie może być adresatem mailingu o zaliczkach. Usunięcie jednostki nie usuwa adresów (tracą adresata — aplikacja ostrzega). Wyszukiwarka: nazwa, e-mail, pełnomocnik, wspólnota.`,
     },
@@ -78,6 +91,7 @@ export const KONTRAHENCI: PomocModul = {
     {
       id: 'wpis',
       tytul: 'Wpis kontrahenta i jego typ',
+      pytania: ['Jak dodać kontrahenta?', 'Jak dodać nową firmę, która wystawia nam faktury?', 'Jaki typ kontrahenta wybrać?', 'Gdzie wpisać konto kontrahenta?'],
       tresc: `
 Każdy kontrahent ma nazwę, **konto** (symbol z planu kont, np. 201-00001 albo 760-500), opcjonalnie NIP, **nazwy alternatywne** oraz jeden lub kilka **typów**:
 - **Kontrahent** — dostawcy i firmy; dopasowuje się do **wydatków**.
@@ -89,12 +103,14 @@ Typ decyduje, w którą stronę wpis może się dopasować — wpis „Pozostał
     {
       id: 'nazwy-alternatywne',
       tytul: 'Nazwy alternatywne — jak nauczyć dopasowania',
+      pytania: ['Jak nauczyć program rozpoznawać dostawcę?', 'Program nie rozpoznaje firmy z wyciągu', 'Co to są nazwy alternatywne?'],
       tresc: `
 Banki zapisują nazwy różnie (dodatkowe spacje, ucięty człon, inna kolejność). Dopasowanie działa po **całych słowach** nazwy i nazw alternatywnych. Najprościej dodać pisownię z wyciągu w Przeglądzie transakcji przyciskiem „Dodaj nazwę alternatywną” — trafia na stałe do kartoteki. Można też edytować nazwy alternatywne tutaj, w formularzu kontrahenta. Nie poprawiaj pisowni z banku — im wierniej, tym pewniej. Po zmianie listy kontrahentów pamięć dopasowań AI się czyści, bo nowy wpis może być lepszym dopasowaniem.`,
     },
     {
       id: 'import',
       tytul: 'Import i eksport',
+      pytania: ['Jak wczytać kontrahentów z pliku?', 'Jak wyeksportować listę kontrahentów?'],
       tresc: `
 „Import z DOM” wczytuje plan kont z systemu DOM i dopasowuje istniejące wpisy **po nazwie** (dwa różne konta o tej samej nazwie dostają dopisek „(1)”, „(2)”; ponowny import tego samego pliku tylko odświeża). „Import z FileFunky” dopasowuje **po numerze konta**. Eksport zapisuje wszystkie nazwy alternatywne i typ.`,
     },
@@ -110,18 +126,21 @@ export const BANKI: PomocModul = {
     {
       id: 'bank',
       tytul: 'Dodawanie i edycja banku',
+      pytania: ['Jak dodać nowy bank?', 'Jak zmienić konwerter banku?', 'Wspólnota zmieniła bank, co zrobić?'],
       tresc: `
 „Dodaj Bank” → wpisz **nazwę banku** (wymagana; dwa banki o tej samej nazwie, bez względu na wielkość liter, nie mogą istnieć — aplikacja odmówi) i wybierz **konwerter** z listy (Santander XML, PKO BP MT940, BNP XML, Alior, PKO Biznes, PKO SA, ING, BOŚ XML, Bank Pocztowy MT940). Ten bank wybierasz potem w Konwerterze. Konwerter jest opcjonalny: bez niego bank służy tylko do plików **Homebanking**. Bank edytujesz przyciskiem „Edytuj” w wierszu, a usuwasz ikoną kosza (z potwierdzeniem). Gdy konwerter przypisany do banku nie istnieje (np. po imporcie z innej wersji), w wierszu pojawia się ostrzeżenie „Ten konwerter nie istnieje” — wybierz inny w edycji banku.`,
     },
     {
       id: 'prefiksy',
       tytul: 'Prefiksy rachunku',
+      pytania: ['Co to są prefiksy rachunku?', 'Po czym program rozpoznaje bank po numerze konta?'],
       tresc: `
 Pole „Prefixy rachunku” to kod banku z numeru rachunku (druga grupa cyfr, np. 1020 dla PKO BP, 1320 dla Banku Pocztowego, albo trzecia — numer oddziału). Wpisujesz kilka, każdy zatwierdzasz „Dodaj”. **Homebanking** porównuje prefiks z rachunkiem nadawcy dokładnie na tej pozycji, gdy rachunku nadawcy nie ma w Adresach; rachunki zapisane w Adresach rozpoznaje po adresie, więc prefiks jest potrzebny tylko dla pozostałych. Bank bez prefiksów ma dopisek „tylko rachunki z Adresów”.`,
     },
     {
       id: 'lista',
       tytul: 'Lista, import i eksport',
+      pytania: ['Jak znaleźć bank na liście?', 'Jak wyeksportować banki?'],
       tresc: `
 Lista ma wyszukiwarkę (po nazwie, konwerterze lub prefiksie). „Eksportuj do pliku” zapisuje wszystkie banki do pliku, „Import z pliku” wczytuje taki plik: banki dopasowuje **po nazwie** i aktualizuje istniejący wpis zamiast dublować. „Usuń wszystkie” kasuje całą listę po potwierdzeniu (tak samo jak ikona kosza w wierszu — bez cofania) — używaj ostrożnie (najpierw zrób eksport, to jest kopia do wczytania z powrotem).`,
     },

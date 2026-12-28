@@ -9,19 +9,36 @@ export const POZWY: PomocModul = {
     {
       id: 'jak',
       tytul: 'Jak przygotować pozew',
+      pytania: ['Jak przygotować pozew?', 'Lokator nie płaci czynszu, jak policzyć odsetki?', 'Jak wyliczyć zadłużenie lokalu?'],
       tresc: `
 1. „Nowy pozew” → „Wierzyciel — wspólnota” (dane z Adresów: nazwa, adres, NIP, REGON) i „Dłużnik” (imię i nazwisko, numer lokalu, PESEL — przy kilku właścicielach „Dodaj PESEL” dla każdego; na dokumencie numery stoją po przecinku).
 2. „Wydruki konta lokalu (XLS)” — przeciągnij wydruki konta (jeden na rok; rok z nazwy pliku, inaczej aplikacja poprosi o wpisanie).
-3. „Wpłaty miesiąc po miesiącu” → „Sprawdź w Księgowaniach”: aplikacja znajduje przelewy lokalu w zaksięgowanych wyciągach i po tytułach rozpoznaje miesiąc (np. „czynsz za luty”). Tytuł z kilkoma miesiącami („za styczeń i luty”, „08-09.2026”) zalicza wpłatę po kolei na te miesiące, od najstarszego (miesiąc, który jeszcze nie nadszedł, czeka na swój czynsz), a co zostanie — na najstarszą zaległość; „Zaliczyć na” pokazuje wtedy „Auto: sierpień 2026, wrzesień 2026 (z tytułu)”. „Zaliczyć na” zmienisz ręcznie (np. na jeden z tych miesięcy); filtr „Do sprawdzenia”. Bez tytułu wpłata idzie na najstarszą zaległość. Tytuły znane są tylko dla miesięcy, których wyciąg zaksięgowano w aplikacji. Plik księgowy konwersji aplikacja czyta z dysku, a gdy go na tym komputerze nie ma, bierze jego kopię z chmury (więc widzi też wyciągi skonwertowane przez kolegów — o ile tamten komputer zdążył plik wysłać); miesiące, których nie dało się odczytać, są wymienione w żółtym komunikacie i wpłatę wybierasz w nich ręcznie.
-   Tabela miesięcy zajmuje całe okno, a pasek narzędzi i nagłówek tabeli zostają na wierzchu przy przewijaniu. Każda wpłata jest w wierszu swojego miesiąca: z lewej na co ją zaliczono, a po kropce data i tytuł przelewu (przy kilku wpłatach w miesiącu — też jej kwota). Zielony znaczek „w Księgowaniach” przy miesiącu znaczy, że przelew tej wpłaty znaleziono w zaksięgowanym wyciągu (najedź, żeby przeczytać podpowiedź); pod miesiącem są tylko przelewy, które nie zgadzają się z wpłatami miesiąca (do wglądu).
-   **Przelew jest w Księgowaniach, a wydruku konta nie ma wpłaty** (znaczek „przelewy bez wpłat”): przelew stoi w wierszu miesiąca z dopiskiem „nie zaliczony — brak na wydruku” i **nie** zmniejsza długu, dopóki go nie potwierdzisz. Najlepiej wyeksportuj wydruk konta na nowo; jeśli wpłata na pewno wpłynęła, kliknij w tym wierszu „Zalicz <kwota>” — przelew liczy się wtedy jak wpłata miesiąca (zaliczona według tytułu, np. „czynsz za maj” → maj), miesiąc dostaje znaczek „wpłata dopisana”, a dokument zadłużenia ma w uwagach „Uwzględniono wpłaty, których nie ma na wydruku konta lokalu: …”, bo pozew będzie niższy od salda z wydruku o tę kwotę. Do potwierdzenia miesiąc zostaje w filtrze „Do sprawdzenia”.
-   **Dopisanie wpłaty ręcznie**: w kolumnie wpłat (Ma) każdego miesiąca, po najechaniu na wiersz, jest „+” („Dopisz wpłatę, której nie ma na wydruku konta”) — wpisz kwotę i Enter (albo ✓; Escape anuluje). Kwota dolicza się do wpłat z wydruku tego miesiąca. Kliknięcie dopisanej kwoty („+ X zł”) pozwala ją zmienić, a puste pole albo 0 ją usuwa. Zmiana dopisanej kwoty cofa ręczne „Zaliczyć na” w tym miesiącu. Dopisana wpłata znika sama (z informacją w ramce zmian), gdy nowy wydruk konta ma w tym miesiącu inne wpłaty niż wcześniej albo nie ma już tego miesiąca — wtedy sprawdź, czy wydruk już ją obejmuje, i w razie potrzeby dopisz ponownie.
-   **Brak wyciągów w Księgowaniach** (np. za stare lata): w tej samej sekcji jest pole „Przeciągnij PDF historii z banku albo kliknij, żeby wybrać” (dołączenie historii z banku) — przeciągnij tam albo wybierz PDF historii rachunku z bankowości (można kilka naraz), najlepiej przefiltrowany do wpłat tego lokalu (jego rachunek wirtualny albo płatnik); do 50 stron, PDF musi mieć tekst (skan bez tekstu jest odrzucany). PDF odczytuje AI (model z Ustawień, potrzebny klucz AI), a każdy przelew sprawdzamy jeszcze w tekście PDF-a: data, kwota i słowa tytułu muszą tam być — przelewy niepotwierdzone są pominięte i policzone („N pominiętych” w tabeli historii). Przelewy z historii biorą udział tylko w miesiącach, których Księgowania nie wyjaśniają: przelewy z Księgowań, które sumują się do wpłat miesiąca, zawsze wygrywają; z historii bierzemy przelewy, gdy same (albo razem z tymi z Księgowań, bez liczenia jednego przelewu dwa razy) sumują się do wpłat miesiąca z wydruku konta — inaczej historii w tym miesiącu nie używamy wcale i miesiąc zostaje taki, jak bez niej (tak jest z wyciągiem całego rachunku wspólnoty, np. PDF z Księgowań: jego przelewy to wpłaty wszystkich lokali i nigdy nie zsumują się do wpłat jednego). Kolumna „Użyto” w tabeli historii mówi, co się z plikiem stało: „w N mies.” — dał tytuły w tylu miesiącach; „nie pasuje: N mies.” — w tych miesiącach przelewy nie zgadzają się z wpłatami lokalu (najczęściej wyciąg całego rachunku — pobierz historię przefiltrowaną do tego lokalu); „z Księgowań: N mies.” — te miesiące wyjaśniły już Księgowania; „poza wpłatami” — żaden przelew nie trafia w miesiąc z wpłatą lokalu. Kolumna „Przelewy w PDF-ie” to liczba wszystkich wpływów odczytanych z pliku, nie przelewów użytych w pozwie. Podczas czytania PDF-a okno postępu pokazuje etapy: odczyt tekstu, AI wypisuje przelewy, sprawdzanie przelewów w tekście (zwykle do minuty na plik). Taki miesiąc ma znaczek „z PDF” (podpowiedź mówi, z którego pliku), a każdy przelew wzięty z historii ma przy dacie znaczek „PDF” i nie wymaga już potwierdzania jak miesiąc „brak księgowania”. Historia nakładająca się na inną nie dubluje przelewów. Dołączenie albo usunięcie historii (kosz w tabeli historii) cofa ręczne wybory „Zaliczyć na” w miesiącach, których przelewy się zmieniły. Historie zostają przy zapisie i w duplikacie wpisu.
+3. „Wpłaty miesiąc po miesiącu” → „Sprawdź w Księgowaniach”: aplikacja znajduje przelewy lokalu w zaksięgowanych wyciągach i po tytułach zalicza je na właściwe miesiące (szczegóły i ręczne poprawki opisuje temat o wpłatach w pozwie). Gdy wyciągów z tamtych lat nie ma w Księgowaniach, dołącz PDF historii z banku.
 4. „Różnice w saldzie” — każdą rozstrzygnij: „Zaksięgowane odsetki (pomiń)” albo „Inna należność” z nazwą i datą. Do tego czasu dokumentu nie pobierzesz (sekcja „Rozliczenie” mówi, co blokuje).
-5. „Jak liczymy” → „Licz zadłużenie od” (opcjonalnie): wybierz miesiąc, od którego idzie roszczenie, gdy wcześniejsza zaległość ma zostać poza tym pozwem (np. przedawniona albo dochodzona w innej sprawie). Te wcześniejsze kwoty nie wchodzą do należności głównej ani odsetek; podgląd i dokument pokazują je osobno jako „Zaległość sprzed … (poza tym pozwem)”. Wpłaty dalej rozlicza się na całym koncie (najpierw najstarsze), więc kwoty się zgadzają z saldem. Domyślnie „Od najstarszej zaległości”.
+5. „Zasady wyliczenia” → „Licz zadłużenie od” (opcjonalnie): wybierz miesiąc, od którego idzie roszczenie, gdy wcześniejsza zaległość ma zostać poza tym pozwem (np. przedawniona albo dochodzona w innej sprawie). Te wcześniejsze kwoty nie wchodzą do należności głównej ani odsetek; podgląd i dokument pokazują je osobno jako „Zaległość sprzed … (poza tym pozwem)”. Wpłaty dalej rozlicza się na całym koncie (najpierw najstarsze), więc kwoty się zgadzają z saldem. Domyślnie „Od najstarszej zaległości”.
 6. „Utwórz pozew” (potem „Zapisz”), „Pobierz DOCX” albo „Pobierz PDF”: należność główna, odsetki ustawowe za opóźnienie na wybrany dzień, okresy zaległości, użyte stawki.
 
 Stawki odsetek pobierają się same z NBP (stopa referencyjna + 5,5 p.p.); gdy NBP nie odpowiada, decydujesz, czy użyć stawek zapisanych w programie (dokument to odnotuje). Status sprawy: W przygotowaniu, Wysłane, Uzupełnienie, Nakaz, Spłacone (zapis od razu, z datą i osobą). „Duplikuj” kopiuje wpis bez danych sprawy. Dokument drukuje zapisane wyliczenie — po zmianach najpierw „Zapisz”.`,
+    },
+    {
+      id: 'wplaty',
+      tytul: 'Wpłaty w pozwie: zaliczanie, poprawki, dopisywanie',
+      pytania: ['Wpłaty nie ma na wydruku konta, jak ją dopisać do pozwu?', 'Na który miesiąc zaliczyć wpłatę w pozwie?', 'Co znaczy „przelewy bez wpłat”?'],
+      tresc: `
+„Wpłaty miesiąc po miesiącu” → „Sprawdź w Księgowaniach”: aplikacja znajduje przelewy lokalu w zaksięgowanych wyciągach i po tytułach rozpoznaje miesiąc (np. „czynsz za luty”). Tytuł z kilkoma miesiącami („za styczeń i luty”, „08-09.2026”) zalicza wpłatę po kolei na te miesiące, od najstarszego (miesiąc, który jeszcze nie nadszedł, czeka na swój czynsz), a co zostanie — na najstarszą zaległość; „Zaliczyć na” pokazuje wtedy „Auto: sierpień 2026, wrzesień 2026 (z tytułu)”. „Zaliczyć na” zmienisz ręcznie (np. na jeden z tych miesięcy); filtr „Do sprawdzenia”. Bez tytułu wpłata idzie na najstarszą zaległość. Tytuły znane są tylko dla miesięcy, których wyciąg zaksięgowano w aplikacji. Plik księgowy konwersji aplikacja czyta z dysku, a gdy go na tym komputerze nie ma, bierze jego kopię z chmury (więc widzi też wyciągi skonwertowane przez kolegów — o ile tamten komputer zdążył plik wysłać); miesiące, których nie dało się odczytać, są wymienione w żółtym komunikacie i wpłatę wybierasz w nich ręcznie.
+
+Tabela miesięcy zajmuje całe okno, a pasek narzędzi i nagłówek tabeli zostają na wierzchu przy przewijaniu. Każda wpłata jest w wierszu swojego miesiąca: z lewej na co ją zaliczono, a po kropce data i tytuł przelewu (przy kilku wpłatach w miesiącu — też jej kwota). Zielony znaczek „w Księgowaniach” przy miesiącu znaczy, że przelew tej wpłaty znaleziono w zaksięgowanym wyciągu (najedź, żeby przeczytać podpowiedź); pod miesiącem są tylko przelewy, które nie zgadzają się z wpłatami miesiąca (do wglądu).
+
+**Przelew jest w Księgowaniach, a wydruku konta nie ma wpłaty** (znaczek „przelewy bez wpłat”): przelew stoi w wierszu miesiąca z dopiskiem „nie zaliczony — brak na wydruku” i **nie** zmniejsza długu, dopóki go nie potwierdzisz. Najlepiej wyeksportuj wydruk konta na nowo; jeśli wpłata na pewno wpłynęła, kliknij w tym wierszu „Zalicz <kwota>” — przelew liczy się wtedy jak wpłata miesiąca (zaliczona według tytułu, np. „czynsz za maj” → maj), miesiąc dostaje znaczek „wpłata dopisana”, a dokument zadłużenia ma w uwagach „Uwzględniono wpłaty, których nie ma na wydruku konta lokalu: …”, bo pozew będzie niższy od salda z wydruku o tę kwotę. Do potwierdzenia miesiąc zostaje w filtrze „Do sprawdzenia”.
+
+**Dopisanie wpłaty ręcznie**: w kolumnie wpłat (Ma) każdego miesiąca, po najechaniu na wiersz, jest „+” („Dopisz wpłatę, której nie ma na wydruku konta”) — wpisz kwotę i Enter (albo ✓; Escape anuluje). Kwota dolicza się do wpłat z wydruku tego miesiąca. Kliknięcie dopisanej kwoty („+ X zł”) pozwala ją zmienić, a puste pole albo 0 ją usuwa. Zmiana dopisanej kwoty cofa ręczne „Zaliczyć na” w tym miesiącu. Dopisana wpłata znika sama (z informacją w ramce zmian), gdy nowy wydruk konta ma w tym miesiącu inne wpłaty niż wcześniej albo nie ma już tego miesiąca — wtedy sprawdź, czy wydruk już ją obejmuje, i w razie potrzeby dopisz ponownie.`,
+    },
+    {
+      id: 'historia-z-banku',
+      tytul: 'PDF historii z banku w pozwie (brak wyciągów w Księgowaniach)',
+      pytania: ['Nie mam wyciągów za stare lata do pozwu', 'Jak dołączyć historię z banku do pozwu?', 'Co znaczy „nie pasuje” przy historii z banku?'],
+      tresc: `
+**Brak wyciągów w Księgowaniach** (np. za stare lata): w tej samej sekcji jest pole „Przeciągnij PDF historii z banku albo kliknij, żeby wybrać” (dołączenie historii z banku) — przeciągnij tam albo wybierz PDF historii rachunku z bankowości (można kilka naraz), najlepiej przefiltrowany do wpłat tego lokalu (jego rachunek wirtualny albo płatnik); do 50 stron, PDF musi mieć tekst (skan bez tekstu jest odrzucany). PDF odczytuje AI (model z Ustawień, potrzebny klucz AI), a każdy przelew sprawdzamy jeszcze w tekście PDF-a: data, kwota i słowa tytułu muszą tam być — przelewy niepotwierdzone są pominięte i policzone („N pominiętych” w tabeli historii). Przelewy z historii biorą udział tylko w miesiącach, których Księgowania nie wyjaśniają: przelewy z Księgowań, które sumują się do wpłat miesiąca, zawsze wygrywają; z historii bierzemy przelewy, gdy same (albo razem z tymi z Księgowań, bez liczenia jednego przelewu dwa razy) sumują się do wpłat miesiąca z wydruku konta — inaczej historii w tym miesiącu nie używamy wcale i miesiąc zostaje taki, jak bez niej (tak jest z wyciągiem całego rachunku wspólnoty, np. PDF z Księgowań: jego przelewy to wpłaty wszystkich lokali i nigdy nie zsumują się do wpłat jednego). Kolumna „Użyto” w tabeli historii mówi, co się z plikiem stało: „w N mies.” — dał tytuły w tylu miesiącach; „nie pasuje: N mies.” — w tych miesiącach przelewy nie zgadzają się z wpłatami lokalu (najczęściej wyciąg całego rachunku — pobierz historię przefiltrowaną do tego lokalu); „z Księgowań: N mies.” — te miesiące wyjaśniły już Księgowania; „poza wpłatami” — żaden przelew nie trafia w miesiąc z wpłatą lokalu. Kolumna „Przelewy w PDF-ie” to liczba wszystkich wpływów odczytanych z pliku, nie przelewów użytych w pozwie. Podczas czytania PDF-a okno postępu pokazuje etapy: odczyt tekstu, AI wypisuje przelewy, sprawdzanie przelewów w tekście (zwykle do minuty na plik). Taki miesiąc ma znaczek „z PDF” (podpowiedź mówi, z którego pliku), a każdy przelew wzięty z historii ma przy dacie znaczek „PDF” i nie wymaga już potwierdzania jak miesiąc „brak księgowania”. Historia nakładająca się na inną nie dubluje przelewów. Dołączenie albo usunięcie historii (kosz w tabeli historii) cofa ręczne wybory „Zaliczyć na” w miesiącach, których przelewy się zmieniły. Historie zostają przy zapisie i w duplikacie wpisu.`,
     },
   ],
 };
@@ -35,6 +52,7 @@ export const POCZTA: PomocModul = {
     {
       id: 'ksiegowanie',
       tytul: 'Karta „Księgowanie” przy mailu',
+      pytania: ['Co to jest karta „Księgowanie” przy mailu?', 'Skąd wiadomo, której wspólnoty dotyczy wpłata z maila?'],
       tresc: `
 Gdy mail dotyczy pieniędzy wspólnoty (zapytanie o notę obciążeniową, fakturę, wpłatę, wyciąg…) i aplikacja rozpoznała wspólnotę, AI czyta z maila **miesiąc** (starsze karty, sprzed czytania miesiąca, zostają rozpoznane po streszczeniu — np. „nota obciążeniowa z listopada”) („z listopada 2026” → listopad 2026), a wiersz maila dostaje znaczek „Księgowanie: <miesiąc> · wyciąg ✔” (Księgowania mają wyciąg tej wspólnoty za ten miesiąc), „· brak wyciągu” albo „· nieksięgowalna”. W szczegółach maila jest ramka **Księgowanie** z tym, co **Księgowania** już mają dla tej wspólnoty i miesiąca: wyciągi bankowe i PDF-y (klik otwiera plik; PDF w podglądzie), czy wyciąg jest skonwertowany i zaksięgowany w DOM, kto księguje, otwarte uwagi i oznaczenie „nieksięgowalna”. Przycisk „Otwórz w Księgowaniach” przechodzi do Księgowań na ten miesiąc z wyszukaną wspólnotą. Zwykłe **zapytanie** (np. o termin zebrania) samo ramki nie dostaje — tylko gdy AI wyczytało z niego miesiąc rozliczenia; faktura, wpłata, rozliczenie czy windykacja dostają ją zawsze.
 
@@ -43,6 +61,7 @@ Gdy mail nie wymienia miesiąca, ramka bierze **miesiąc przed datą maila** i p
     {
       id: 'analiza-ai',
       tytul: 'Karta AI maila: kategoria, osoba, wspólnota, termin',
+      pytania: ['Skąd AI wie, do kogo przypisać mail?', 'AI źle rozpoznało wspólnotę w mailu', 'Co oznacza termin przy mailu?'],
       tresc: `
 Każdy nowy mail (poza automatycznymi) czyta AI i zostawia przy nim **kartę**: czy trzeba coś zrobić, streszczenie, proponowaną osobę, wspólnotę, priorytet, termin, gotowy tytuł i opis zadania oraz kroki. To tylko propozycja — decyduje człowiek.
 
@@ -65,6 +84,7 @@ Maile, które same mówią, że są automatyczne (nagłówki, zwroty, listy mail
     {
       id: 'kolejki',
       tytul: 'Widok Poczta: kolejki, filtry i szczegóły maila',
+      pytania: ['Gdzie są maile do obsłużenia?', 'Jak znaleźć mail w Poczcie?', 'Co znaczą kolejki w Poczcie?'],
       tresc: `
 U góry są kafelki-kolejki z licznikami: **Do przejrzenia** (nowe maile, które AI uznało za wymagające działania albo jeszcze ich nie przeczytało), **Moje** (przypisane do Ciebie), **Przypisane** (ktoś się tym zajmuje), **Z zadaniem**, **Zamknięte** (załatwione albo „bez akcji”), **Automatyczne**, **Spam** i **Wszystkie** (cała skrzynka bez spamu). Domyślnie widok otwiera się na „Do przejrzenia”. Wiersz maila pokazuje wspólnotę, status, znaczek „Wymaga działania”, priorytet, liczbę załączników, streszczenie problemu od AI, pierwszy proponowany krok i osobę, która się tym zajmuje.
 
@@ -75,6 +95,7 @@ Klik w wiersz otwiera **szczegóły**: w panelu bocznym albo w oknie (wybór jes
     {
       id: 'obsluga',
       tytul: 'Jak obsłużyć mail: przypisanie, zadanie, zamknięcie, komentarze',
+      pytania: ['Jak przypisać mail do osoby?', 'Jak zrobić zadanie z maila?', 'Jak oznaczyć mail jako załatwiony?'],
       tresc: `
 Każdy mail ma jeden z statusów: **Nowa**, **Przypisana**, **Zadanie**, **Załatwiona**, **Bez akcji**, **Automatyczna**. Co możesz z nim zrobić:
 - **Przypisać** — „Przypisz do mnie” albo wybór osoby; AI często sama podpowiada („AI proponuje: …”, jeden klik). „Zdejmij przypisanie” wraca do „Nowa”. Osoba, której ktoś przypisał mail, dostaje powiadomienie (nie da się go wyłączyć).
@@ -91,6 +112,7 @@ Treść maila jest przechowywana 90 dni od zamknięcia; potem zostają temat, st
     {
       id: 'skanowanie',
       tytul: 'Skanowanie wspólnej skrzynki i jej ustawienia',
+      pytania: ['Dlaczego nie ma nowych maili?', 'Jak ustawić wspólną skrzynkę?', 'Jak często sprawdzana jest poczta?'],
       tresc: `
 Wspólna skrzynka jest czytana przez IMAP **tylko do odczytu** — aplikacja nic w niej nie usuwa ani nie oznacza. Korzysta z tego samego konta pocztowego co wysyłka maili (Mailing), więc najpierw zapisz konto w ustawieniach wysyłki; bez niego Poczta pokazuje komunikat o braku konta. Ustawienia **Poczta przychodząca** (Ustawienia, obok skrzynki do wysyłki): „Skanuj skrzynkę na tym komputerze”, serwer IMAP (puste = serwer z ustawień wysyłki) i port, „Sprawdź połączenie” (pokazuje liczbę wiadomości w INBOX albo błąd — także brak konta).
 
@@ -101,6 +123,7 @@ Załączniki i oryginały pobierane są ze skrzynki na żądanie („Pobierz”,
     {
       id: 'osobiste',
       tytul: 'Skrzynki osobiste (prywatne) i przenoszenie do wspólnej',
+      pytania: ['Jak podłączyć swoją skrzynkę?', 'Czy inni widzą moje prywatne maile?', 'Jak przenieść mail do wspólnej skrzynki?'],
       tresc: `
 Każdy może dodać własne, **prywatne** skrzynki: Ustawienia → sekcja „Moje skrzynki” → „Dodaj skrzynkę” (nazwa na przełączniku, login — zwykle pełny adres, hasło, serwer IMAP i port, „Sprawdź połączenie”). Hasło zostaje **tylko na tym komputerze** (zaszyfrowane) i nie trafia do chmury, więc na każdym swoim komputerze dodajesz skrzynkę osobno. Login po dodaniu nie podlega zmianie (usuń skrzynkę i dodaj inną). Skrzynkę można wyłączyć na tym komputerze (nie jest wtedy czytana, a jej maile zostają).
 
@@ -111,6 +134,7 @@ Maile osobiste widzisz **tylko Ty** i przełączasz się na nie przełącznikiem
     {
       id: 'spam-automaty',
       tytul: 'Spam i maile automatyczne',
+      pytania: ['Mail trafił do spamu, jak go przywrócić?', 'Jak ukryć automatyczne maile?'],
       tresc: `
 **Spam** w Poczcie to nie reklamy, lecz: nowy mail, który AI przeczytało i uznało, że **nic z nim nie trzeba zrobić** (informuje, dziękuje, potwierdza). Czeka w kolejce „Spam”, a nie w „Do przejrzenia”; mail, którego AI jeszcze nie przeczytało, zostaje w „Do przejrzenia”. Zawartość „Spamu” przejrzyj szybkim rzutem oka: coś potrzebnego zamkniesz jak każdy inny mail, a resztę usuniesz przyciskiem „Usuń wszystkie” (pyta o potwierdzenie; kasuje na stałe u wszystkich i nie wraca przy kolejnym skanie).
 
@@ -128,12 +152,14 @@ export const PODPIS: PomocModul = {
     {
       id: 'jak',
       tytul: 'Jak podpisać pliki',
+      pytania: ['Jak podpisać PDF kartą?', 'Jak podpisać plik podpisem kwalifikowanym?'],
       tresc: `
 Zakładka Podpisywanie: przeciągnij pliki PDF lub XML na pole „Podpisz pliki PDF i XML”. Tabela „Dodane pliki” pokazuje „Gotowy do podpisu” albo „Nie do podpisania” z powodem (już podpisany, PDF z hasłem, XML nie w UTF-8, uszkodzony). Zaznacz pliki → „Podpisz zaznaczone · N” (albo „Podpisz” w wierszu) → PIN raz → „Podpisz N plików” („Przerwij” zatrzymuje po bieżącym). Podpisana kopia leży obok oryginału jako „… (podpisany).pdf/.xml” — oryginał zostaje, nic nie jest nadpisywane. Podpisu PDF nie widać na stronie — sprawdzisz go w panelu podpisów czytnika (np. Adobe Acrobat). Zakładka **Historia**: kto, jakim certyfikatem, które pliki. Wymaga zainstalowanego Szafira 2 i karty w czytniku.`,
     },
     {
       id: 'problemy',
       tytul: 'Podpis nie działa — czytnik, karta, PIN, certyfikat',
+      pytania: ['Podpis nie działa', 'Program nie widzi czytnika karty', 'Zły PIN do karty'],
       tresc: `
 Stan karty sprawdzisz w Ustawieniach → Podpis kwalifikowany („Sprawdź kartę” / „Sprawdź ponownie”) — widać tam czytniki, kartę, certyfikaty i bibliotekę karty. Ustawienie dotyczy tylko tego komputera.
 - **„Nie widzę żadnego czytnika”**: podłącz czytnik z kartą i kliknij „Sprawdź ponownie”.
@@ -154,6 +180,7 @@ export const USTAWIENIA: PomocModul = {
     {
       id: 'sekcje',
       tytul: 'Sekcje Ustawień',
+      pytania: ['Gdzie ustawić folder z wyciągami?', 'Gdzie są ustawienia?', 'Jak zmienić motyw na ciemny?', 'Jak zmienić folder, w którym zapisują się pliki?', 'Jak zmienić język aplikacji?'],
       tresc: `
 - **Wygląd i działanie**: tryb ciemny, język, „Zmień kolejność menu”, „Zmień kolejność filtrów” (kafelki Księgowań), „Podpowiedź spotkania w kalendarzu”.
 - **Powiadomienia**: przełączniki powiadomień (przypisane do konta).
@@ -166,12 +193,14 @@ export const USTAWIENIA: PomocModul = {
     {
       id: 'administracja',
       tytul: 'Administracja (za hasłem)',
+      pytania: ['Jak wejść do Administracji?', 'Nie znam hasła do Administracji', 'Skąd wziąć hasło do ustawień?'],
       tresc: `
-Sekcja Administracja otwiera się po wpisaniu hasła („Otwórz”) — hasło zna administrator biura; bez internetu nie da się go sprawdzić. Raz otwarta nie pyta ponownie, dopóki aplikacja działa. W środku: **Model AI** (model używany przez wszystkie funkcje AI), **Model Pana Funky** i **Limit Pana Funky**, **Skrzynka do wysyłki** (SMTP), **Kopia zapasowa** (eksport, przywracanie, folder kopii), **Użytkownicy** (imię i nazwisko dla każdego konta, kolory osób), **Wysyłka e-Deklaracji** (bramka test/produkcja), **Wysyłka do ZUS** (serwer test/produkcja), **Pliki w chmurze**, **Dostępne konwertery** oraz przełącznik „NIE UŻYWAĆ — POMIŃ AKCEPTACJĘ”, którego nie należy ruszać.`,
+Sekcja Administracja otwiera się po wpisaniu hasła („Otwórz”) — hasło zna administrator biura; bez internetu nie da się go sprawdzić. Raz otwarta nie pyta ponownie, dopóki aplikacja działa. W środku: **Model AI** (model używany przez wszystkie funkcje AI), **Model Pana Funky** i **Limit Pana Funky**, **Skrzynka do wysyłki** (SMTP), **Kopia zapasowa** (eksport, przywracanie, folder kopii), **Użytkownicy** (imię i nazwisko dla każdego konta, kolory osób), **Wysyłka e-Deklaracji** (bramka test/produkcja), **Wysyłka do ZUS** (serwer test/produkcja), **Pliki w chmurze**, **Dostępne konwertery** oraz przełącznik „NIE UŻYWAĆ - POMIŃ AKCEPTACJĘ”, którego nie należy ruszać.`,
     },
     {
       id: 'uzytkownicy',
       tytul: 'Użytkownicy, imiona i kolory',
+      pytania: ['Jak zmienić swoje imię w aplikacji?', 'Jak zmienić kolor osoby?', 'Jak dodać nowego użytkownika?'],
       tresc: `
 Konta zakłada administrator w Supabase — aplikacja ich nie tworzy. W Administracja → Użytkownicy wpisujesz imię i nazwisko każdego konta („Zapisz” w wierszu albo Enter) — wtedy aplikacja używa ich zamiast e-maila (powitanie, kalendarz, zadania). Kolorowe kółko zmienia kolor osoby (widoczny u wszystkich), „×” wraca do koloru automatycznego. Przełącznik **Poczta** mówi, czy AI może proponować tę osobę do maili — wyłącz go dla kogoś, kto nie zajmuje się pocztą biura. Lista jest wspólna i jest w kopii zapasowej.`,
     },
@@ -187,6 +216,7 @@ export const CONOWEGO: PomocModul = {
     {
       id: 'co-nowego',
       tytul: 'Ekran Co nowego',
+      pytania: ['Co się zmieniło w nowej wersji?', 'Gdzie jest opis zmian?'],
       tresc: `
 Po każdej aktualizacji raz pokazuje się okno z opisem zmian. W menu przy „Co nowego” świeci kropka, dopóki nie przeczytasz opisu bieżącej wersji. Na ekranie „Co nowego” wybierasz wersję z listy po lewej — wcześniejsze wersje nie znikają. Każda zmiana ma ścieżkę kliknięć, kroki i to, czego się spodziewać. Pan Funky zna treść tych opisów i wersję zainstalowanej aplikacji — zapytaj go „co nowego” albo „w której wersji dodano …”.`,
     },
@@ -202,9 +232,15 @@ export const ASYSTENT: PomocModul = {
     {
       id: 'co-umie',
       tytul: 'Co umie Pan Funky',
+      pytania: ['Co potrafisz?', 'Czy Pan Funky może coś zmienić za mnie?', 'Jakie dane widzi Pan Funky?'],
       tresc: `
-Pan Funky, asystent AI w aplikacji (ikona 👾), odpowiada na pytania o FileFunky na podstawie tej bazy wiedzy i — gdy pytanie tego wymaga — sam zagląda do danych aplikacji: kontrahentów, wspólnot (rachunki, reguły lokali), zadań z tablicy Zadania (z komentarzami i załącznikami: zdjęcia i PDF-y ogląda, pliki tekstowe czyta; do 4 załączników naraz, do ok. 3,5 MB każdy), stanu Księgowań (łącznie z tym, kto księguje którą wspólnotę, „niepełnym miesiącem” i treścią otwartych uwag), historii konwersji, bieżącego ekranu (wstrzymane transakcje w Przeglądzie; w Księgowaniach miesiąc, włączone filtry i wspólnoty z listy; na Pulpicie liczniki i lista „Wymaga uwagi” w trybie Moje albo Zespół; otwarte zebranie z wersją i gotowością dokumentów; tablica Zadania z filtrami i kartami; Kalendarz z miesiącem, filtrami i spotkaniami; otwarty pozew z wyliczeniem i tym, co blokuje dokument; lista Adresów z brakami informacji; lista i otwarte Sprawozdanie — zapytaj o „tę listę”, „to zebranie”, „te zadania”, „ten miesiąc”, „ten pozew”), Kalendarza (spotkania, terminy, uczestnicy, status materiałów), Zebrań (wersje i ich status), biblioteki Sprawozdań i Planów gospodarczych, Pozwów sądowych (status sprawy, zadłużenie), listy deklaracji w Podatkach (które są i kto je ostatnio zmieniał — bez kwot i danych pracowników), historii Mailingu, Odczytów i Podpisu, słowników z Ustawień (typy kont, ZGN, typy i miejsca spotkań), opisu zmian w wydaniach („Co nowego”, wraz z numerem zainstalowanej wersji) i własnego zużycia limitu w tym miesiącu. Pod odpowiedzią pisze, co sprawdził. **Nigdy niczego nie zmienia** — nie zapisuje, nie usuwa, nie wysyła; daje linki „Przejdź do …”, a decyzję i kliknięcie zostawia Tobie. Gdy czegoś nie wie, mówi to wprost zamiast zgadywać.
-
+Pan Funky, asystent AI w aplikacji (ikona 👾), odpowiada na pytania o FileFunky na podstawie tej bazy wiedzy i — gdy pytanie tego wymaga — sam zagląda do danych aplikacji: kontrahentów, wspólnot (rachunki, reguły lokali), zadań z tablicy Zadania (z komentarzami i załącznikami: zdjęcia i PDF-y ogląda, pliki tekstowe czyta; do 4 załączników naraz, do ok. 3,5 MB każdy), stanu Księgowań (łącznie z tym, kto księguje którą wspólnotę, „niepełnym miesiącem” i treścią otwartych uwag), historii konwersji, bieżącego ekranu (wstrzymane transakcje w Przeglądzie; w Księgowaniach miesiąc, włączone filtry i wspólnoty z listy; na Pulpicie liczniki i lista „Wymaga uwagi” w trybie Moje albo Zespół; otwarte zebranie z wersją i gotowością dokumentów; tablica Zadania z filtrami i kartami; Kalendarz z miesiącem, filtrami i spotkaniami; otwarty pozew z wyliczeniem i tym, co blokuje dokument; lista Adresów z brakami informacji; lista i otwarte Sprawozdanie — zapytaj o „tę listę”, „to zebranie”, „te zadania”, „ten miesiąc”, „ten pozew”), Kalendarza (spotkania, terminy, uczestnicy, status materiałów), Zebrań (wersje i ich status), biblioteki Sprawozdań i Planów gospodarczych, Pozwów sądowych (status sprawy, zadłużenie), listy deklaracji w Podatkach (które są i kto je ostatnio zmieniał — bez kwot i danych pracowników), historii Mailingu, Odczytów i Podpisu, słowników z Ustawień (typy kont, ZGN, typy i miejsca spotkań), opisu zmian w wydaniach („Co nowego”, wraz z numerem zainstalowanej wersji) i własnego zużycia limitu w tym miesiącu. Pod odpowiedzią pisze, co sprawdził. **Nigdy niczego nie zmienia** — nie zapisuje, nie usuwa, nie wysyła; daje linki „Przejdź do …”, a decyzję i kliknięcie zostawia Tobie. Gdy czegoś nie wie, mówi to wprost zamiast zgadywać.`,
+    },
+    {
+      id: 'okno-czatu',
+      tytul: 'Okno czatu: otwieranie, zdjęcia, rozmowy',
+      pytania: ['Jak dołączyć zdjęcie do pytania?', 'Jak ukryć ikonę Pana Funky?', 'Gdzie są moje wcześniejsze rozmowy?'],
+      tresc: `
 Otwierasz go pozycją „Pan Funky” na samej górze menu bocznego (wyróżnioną kolorowym tłem) albo ikoną 👾 w prawym dolnym rogu; to pływające okno czatu, które nie przerywa pracy (Esc albo krzyżyk je chowa, rozmowa zostaje). Ikonę w rogu możesz ukryć przyciskiem z przekreślonym okiem u góry okna — Pan Funky zostaje wtedy w menu bocznym; ten sam przycisk (teraz z okiem) przywraca ikonę. Wybór jest zapamiętany na tym komputerze. Przycisk z czterema narożnikami obok („Powiększ okno czatu”) robi z okna duży panel na prawie całą wysokość ekranu — wygodny przy długich odpowiedziach i zrzutach ekranu; ten sam przycisk („Pomniejsz okno czatu”) przywraca zwykły rozmiar, wybór też jest zapamiętany na tym komputerze. Pusty czat podpowiada przykładowe pytania z różnych modułów aplikacji; „Inne pomysły” losuje nowe. W oknie błędu też jest przycisk „Zapytaj Pana Funky” — wpisuje do panelu pytanie z treścią komunikatu (Pan Funky ma katalog komunikatów aplikacji). Na karcie transakcji w Przeglądzie jest przycisk „Zapytaj Pana Funky” — wpisuje do panelu pytanie o tę transakcję, które możesz uzupełnić i wysłać; Pan Funky widzi wtedy cały ekran Przeglądu (transakcje, powody wstrzymania, Twoje decyzje).
 
 **Zdjęcia**: do pytania możesz dołączyć do 4 zdjęć — np. zrzut ekranu z miejsca, w którym coś się nie zgadza. Kliknij ikonę obrazka obok pola pytania, wklej zrzut ekranu (Ctrl+V / Cmd+V) albo przeciągnij plik do okna. Miniatury zdjęć zostają w wysłanym pytaniu: klik w miniaturę otwiera zdjęcie na cały ekran (kółko myszy powiększa, ← → przełącza między zdjęciami z tego pytania, Esc albo klik obok zamyka). Miniatury widać do zamknięcia aplikacji — po ponownym otwarciu rozmowy z listy zostaje tylko adnotacja, bo zdjęcia nie są zapisywane. Pan Funky widzi zdjęcie tylko w tej jednej wiadomości (zdjęć nie zapisuje w rozmowie, zostaje tylko adnotacja), więc w kolejnych pytaniach odwołuje się do swojej odpowiedzi — dołącz zdjęcie ponownie, gdy trzeba. Zdjęcia idą do AI tak samo jak tekst pytania, więc nie dołączaj niczego, czego nie powinno się wysyłać poza biuro. Pan Funky wpisy z tablicy Zadania też czyta (tytuł, opis, termin, osoba, komentarze) — zapytaj np. o zadanie po jego tytule.
@@ -214,12 +250,14 @@ W panelu: Enter wysyła, Shift+Enter robi nową linię, kwadrat „Zatrzymaj odp
     {
       id: 'prywatnosc',
       tytul: 'Historia rozmów i prywatność',
+      pytania: ['Kto widzi moje rozmowy z Panem Funky?', 'Jak usunąć rozmowę?', 'Czy szef widzi, o co pytam?', 'Jak zdjąć odpowiedź z listy „Do poprawy”?'],
       tresc: `
-Rozmowy zapisują się na Twoim koncie — widzisz je tylko Ty i tylko Ty możesz je usunąć (kosz przy rozmowie). Są w kopii zapasowej i nie kasują się same. Administrator widzi wyłącznie odpowiedzi ocenione 👎 i te, na które Pan Funky nie znał odpowiedzi (z nazwą konta) — żeby poprawiać bazę wiedzy. Oceniaj odpowiedzi 👍/👎; przy 👎 możesz dopisać, co było źle.`,
+Rozmowy zapisują się na Twoim koncie — widzisz je tylko Ty i tylko Ty możesz je usunąć (kosz przy rozmowie). Są w kopii zapasowej i nie kasują się same. Administrator widzi wyłącznie odpowiedzi ocenione 👎 i te, na które Pan Funky nie znał odpowiedzi (z nazwą konta) — żeby poprawiać bazę wiedzy. Są na liście „Do poprawy” w Ustawienia → Administracja → karta „Pan Funky”; klik w pozycję otwiera okno z całym pytaniem, komentarzem i odpowiedzią. Załatwioną pozycję administrator zdejmuje z listy przyciskiem „Poprawione” (w wierszu albo w oknie); „Pokaż poprawione” pod listą pokazuje ostatnie 50 zdjętych — z datą i osobą w oknie — a „Przywróć” wkłada odpowiedź z powrotem. Ponowna ocena 👎 też przywraca ją na listę. Oceniaj odpowiedzi 👍/👎; przy 👎 możesz dopisać, co było źle.`,
     },
     {
       id: 'limit',
       tytul: 'Limit miesięczny',
+      pytania: ['Ile kosztuje Pan Funky?', 'Skończył się limit Pana Funky', 'Jak zwiększyć limit?'],
       tresc: `
 Pan Funky ma wspólny dla całego biura miesięczny limit kosztów (domyślnie 20 USD), ustawiany w Ustawienia → Administracja → karta „Pan Funky” → „Limit Pana Funky”. Tam też „Model Pana Funky” (Haiku 5.5 — domyślny, tani; Sonnet 5.5 — lepszy przy trudnych pytaniach, ok. 20× droższy), wspólny dla wszystkich komputerów i niezależny od „Model AI” używanego przy konwersji. Limit liczy się od pierwszego dnia miesiąca. Gdy się skończy, Pan Funky mówi o tym i do końca miesiąca działa tylko wyszukiwanie w pomocy. Jedno pytanie może kosztować najwyżej 1 USD (albo tyle, ile zostało z limitu) — dłuższe sprawdzanie Pan Funky przerywa z prośbą o węższe pytanie. Usunięcie rozmów ani przywrócenie kopii zapasowej nie przywraca limitu. Administrator widzi zużycie w bieżącym miesiącu, także z podziałem na osoby.`,
     },

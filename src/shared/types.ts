@@ -4002,6 +4002,7 @@ export const IPC_CHANNELS = {
   ASYSTENT_LIMIT: 'asystent:limit',
   ASYSTENT_ADMIN_STAN: 'asystent:admin-stan',
   ASYSTENT_USTAW: 'asystent:ustaw',
+  ASYSTENT_POPRAWIONE: 'asystent:poprawione',
 } as const;
 
 /**

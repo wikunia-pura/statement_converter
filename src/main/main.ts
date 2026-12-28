@@ -167,7 +167,7 @@ import { planWZebraniach, planyZZebran } from '../shared/plany';
 import { eksportujPakiet } from './zebrania/pakiet';
 import { wersjaLabel } from '../shared/zebrania';
 import { imageMimeType } from '../shared/zadania';
-import { AppError, hasAppErrorCode, localizeErrorMessage } from '../shared/app-errors';
+import { AppError, hasAppErrorCode, localizeErrorMessage, parseAppError } from '../shared/app-errors';
 import { ADMIN_PASSWORD_KEY, checkAdminPassword, isAdminUnlockedFor, isServerUnreachable, markAdminUnlocked } from './adminPassword';
 import { isTransientUpdateError, type UpdateErrorEvent } from '../shared/update-errors';
 import { errorTextIn } from './errorText';
@@ -2264,7 +2264,7 @@ function setupIpcHandlers() {
 
         const bank = await database.getBankById(bankId);
         if (!bank) {
-          throw new Error('Bank not found');
+          throw new AppError('conversionBankGone');
         }
 
         log.info(`[CONVERT] Processing file with bank: ${bank.name}, converterId: ${bank.converterId}`);
@@ -2278,7 +2278,7 @@ function setupIpcHandlers() {
 
         const outputFolder = database.getSetting('outputFolder');
         if (!outputFolder) {
-          throw new Error('Output folder not configured');
+          throw new AppError('outputFolderNotSet');
         }
         
         // Ensure output folder exists
@@ -2453,7 +2453,7 @@ function setupIpcHandlers() {
 
         const bank = await database.getBankById(bankId);
         if (!bank) {
-          throw new Error('Bank not found');
+          throw new AppError('conversionBankGone');
         }
 
         const settings = database.getSettings();
@@ -2498,7 +2498,7 @@ function setupIpcHandlers() {
 
         const bank = await database.getBankById(bankId);
         if (!bank) {
-          throw new Error('Bank not found');
+          throw new AppError('conversionBankGone');
         }
 
         log.info(`[CONVERT_AI] Processing file with bank: ${bank.name}, converterId: ${bank.converterId}`);
@@ -2512,7 +2512,7 @@ function setupIpcHandlers() {
 
         const outputFolder = database.getSetting('outputFolder');
         if (!outputFolder) {
-          throw new Error('Output folder not configured');
+          throw new AppError('outputFolderNotSet');
         }
         
         if (!fs.existsSync(outputFolder)) {
@@ -2642,9 +2642,17 @@ function setupIpcHandlers() {
             };
           } catch (fallbackError: unknown) {
             if (isConversionCancelled(fallbackError)) throw fallbackError;
-            // If even standard conversion fails, throw original AI error
             log.error('[Fallback Failed]:', fallbackError);
-            throw new Error(`AI failed: ${aiErrorMessage}. Standard conversion also failed.`);
+            // What stopped the run without AI is what is left to fix (a folder that cannot be written, no
+            // connection). A coded refusal already says it in the app's language: hand it on as it is.
+            const fallbackErrorMessage = getErrorMessage(fallbackError);
+            if (parseAppError(fallbackErrorMessage)) throw fallbackError;
+            // The AI's own message only when it is another one, and readable (not a coded refusal).
+            const reason =
+              parseAppError(aiErrorMessage) || aiErrorMessage === fallbackErrorMessage
+                ? fallbackErrorMessage
+                : `${fallbackErrorMessage} · AI: ${aiErrorMessage}`;
+            throw new AppError('conversionBothFailed', { reason });
           }
         }
       } catch (error: unknown) {

@@ -22,6 +22,7 @@ import {
   AsystentWiadomosc,
   AsystentZuzycieWpis,
   tytulRozmowy,
+  MAX_POPRAWIONYCH,
 } from '../../shared/asystent/typy';
 import {
   DOMYSLNY_LIMIT_USD,
@@ -36,6 +37,8 @@ import { getSupabase } from '../supabaseClient';
 const ROZMOWA_COLS = 'id, autorEmail:autor_email, tytul, createdAt:created_at, updatedAt:updated_at';
 const WIADOMOSC_COLS =
   'id, rozmowaId:rozmowa_id, rola, tresc, sprawdzenia, nieWiem:nie_wiem, ocena, ocenaKomentarz:ocena_komentarz, model, kosztUsd:koszt_usd, createdAt:created_at';
+/** With the "Poprawione" mark (asystent-poprawione.sql) — see `kolumnyWiadomosci`. */
+const WIADOMOSC_COLS_POPRAWIONE = `${WIADOMOSC_COLS}, poprawioneAt:poprawione_at, poprawioneBy:poprawione_by`;
 const ZUZYCIE_COLS =
   'id, autorEmail:autor_email, model, inputTokens:input_tokens, outputTokens:output_tokens, cacheReadTokens:cache_read_tokens, cacheWriteTokens:cache_write_tokens, kosztUsd:koszt_usd, createdAt:created_at';
 
@@ -50,6 +53,22 @@ function brakTabeli(message: string): boolean {
 function blad(context: string, error: { message: string }): Error {
   if (brakTabeli(error.message)) return new AppError('asystentBrakTabel');
   return new Error(`${context}: ${error.message}`);
+}
+
+/** Once the mark's columns are seen they stay; until then every read asks again (the migration may be run meanwhile). */
+let maPoprawione = false;
+
+/**
+ * Whether asystent-poprawione.sql has been run. Only a missing column (or the whole table —
+ * the read that follows reports that one) means "no": any other failure is thrown, as a
+ * backup taken on a guess would drop every mark in silence.
+ */
+async function sprawdzPoprawione(): Promise<boolean> {
+  if (maPoprawione) return true;
+  const { error } = await getSupabase().from('asystent_wiadomosci').select('poprawione_at').limit(1);
+  if (error && !/does not exist|could not find the table/i.test(error.message)) throw new Error(`asystent: poprawione: ${error.message}`);
+  maPoprawione = !error;
+  return maPoprawione;
 }
 
 /**
@@ -91,6 +110,8 @@ function wiadomoscZ(r: Record<string, unknown>): AsystentWiadomosc {
     nieWiem: r.nieWiem === true,
     ocena: ocena === 1 || ocena === -1 ? ocena : null,
     ocenaKomentarz: String(r.ocenaKomentarz ?? ''),
+    poprawioneAt: r.poprawioneAt ? String(r.poprawioneAt) : null,
+    poprawioneBy: String(r.poprawioneBy ?? ''),
     model: r.model ? String(r.model) : null,
     kosztUsd: Number(r.kosztUsd) || 0,
     createdAt: String(r.createdAt ?? ''),
@@ -231,9 +252,11 @@ export async function ocenOdpowiedz(
   const r = row as { rozmowaId?: number; rola?: string } | null;
   if (!r || r.rola !== 'assistant') throw new AppError('asystentRozmowaNieznana');
   await rozmowaAutora(Number(r.rozmowaId), email);
+  // A 👎 given after the answer was marked as fixed puts it back on the "Do poprawy" list.
+  const otworz = ocena === -1 && (await sprawdzPoprawione()) ? { poprawione_at: null, poprawione_by: '' } : {};
   const { data, error } = await getSupabase()
     .from('asystent_wiadomosci')
-    .update({ ocena, ocena_komentarz: ocena === -1 ? komentarz.trim().slice(0, 2000) : '' })
+    .update({ ocena, ocena_komentarz: ocena === -1 ? komentarz.trim().slice(0, 2000) : '', ...otworz })
     .eq('id', wiadomoscId)
     .select(WIADOMOSC_COLS)
     .single();
@@ -347,33 +370,70 @@ export async function stanLimitu(now: Date = new Date()): Promise<AsystentLimitS
 // Administracja
 // ---------------------------------------------------------------------------
 
-/** 👎-rated answers and "I don't know"s, newest first, each with the question it answered. */
-async function doPoprawy(): Promise<AsystentDoPoprawy[]> {
-  const { data, error } = await getSupabase()
-    .from('asystent_wiadomosci')
-    .select(WIADOMOSC_COLS)
-    .eq('rola', 'assistant')
-    .or('ocena.eq.-1,nie_wiem.eq.true')
-    .order('created_at', { ascending: false })
-    .limit(200);
-  if (error) throw blad('asystent: do poprawy', error);
-  const odpowiedzi = (data ?? []).map((r) => wiadomoscZ(r as Record<string, unknown>));
-  if (odpowiedzi.length === 0) return [];
-  const rozmowaIds = [...new Set(odpowiedzi.map((w) => w.rozmowaId))];
-  const [{ data: rozmowy, error: e1 }, { data: pytania, error: e2 }] = await Promise.all([
-    getSupabase().from('asystent_rozmowy').select(ROZMOWA_COLS).in('id', rozmowaIds),
+/**
+ * 👎-rated answers and "I don't know"s, each with the question it answered: those still
+ * to fix (newest first) and those marked as fixed (last marked first). Read apart, so
+ * the fixed ones never push an open one past the limit.
+ */
+async function doPoprawy(): Promise<{ doPoprawy: AsystentDoPoprawy[]; poprawione: AsystentDoPoprawy[] }> {
+  const zeZnakiem = await sprawdzPoprawione();
+  const zapytanie = () =>
     getSupabase()
       .from('asystent_wiadomosci')
-      .select('id, rozmowaId:rozmowa_id, tresc')
-      .in('rozmowa_id', rozmowaIds)
-      .eq('rola', 'user')
-      .order('id', { ascending: true }),
+      .select(zeZnakiem ? WIADOMOSC_COLS_POPRAWIONE : WIADOMOSC_COLS)
+      .eq('rola', 'assistant')
+      .or('ocena.eq.-1,nie_wiem.eq.true');
+  const [otwarte, zrobione] = await Promise.all([
+    (zeZnakiem ? zapytanie().is('poprawione_at', null) : zapytanie()).order('created_at', { ascending: false }).limit(200),
+    zeZnakiem
+      ? zapytanie().not('poprawione_at', 'is', null).order('poprawione_at', { ascending: false }).limit(MAX_POPRAWIONYCH)
+      : { data: [], error: null },
+  ]);
+  if (otwarte.error) throw blad('asystent: do poprawy', otwarte.error);
+  if (zrobione.error) throw blad('asystent: do poprawy', zrobione.error);
+  const wiersze = await zPytaniami(
+    [...(otwarte.data ?? []), ...(zrobione.data ?? [])].map((r) => wiadomoscZ(r as unknown as Record<string, unknown>)),
+  );
+  return { doPoprawy: wiersze.filter((w) => !w.poprawioneAt), poprawione: wiersze.filter((w) => w.poprawioneAt) };
+}
+
+async function zapiszPoprawione(wiadomoscId: number, at: string | null, by: string): Promise<void> {
+  const { data, error } = await getSupabase()
+    .from('asystent_wiadomosci')
+    .update({ poprawione_at: at, poprawione_by: by })
+    .eq('id', wiadomoscId)
+    .eq('rola', 'assistant')
+    .select('id');
+  if (error) throw blad('asystent: poprawione', error);
+  if (!data || data.length === 0) throw new AppError('asystentRozmowaNieznana');
+}
+
+/** "Do poprawy": the answer is dealt with (the knowledge base says it now), or back on the list. */
+export async function oznaczPoprawione(wiadomoscId: number, poprawione: boolean, email: string): Promise<void> {
+  if (!(await sprawdzPoprawione())) throw new AppError('asystentBrakPoprawione');
+  await zapiszPoprawione(wiadomoscId, poprawione ? new Date().toISOString() : null, poprawione ? email : '');
+}
+
+/** Each answer with the question it answered and its conversation's author. */
+async function zPytaniami(odpowiedzi: AsystentWiadomosc[]): Promise<AsystentDoPoprawy[]> {
+  if (odpowiedzi.length === 0) return [];
+  const rozmowaIds = [...new Set(odpowiedzi.map((w) => w.rozmowaId))];
+  const [{ data: rozmowy, error: e1 }, pytania] = await Promise.all([
+    getSupabase().from('asystent_rozmowy').select(ROZMOWA_COLS).in('id', rozmowaIds),
+    wszystkie<{ id: number; rozmowaId: number; tresc: string }>('asystent: do poprawy', (from, to) =>
+      getSupabase()
+        .from('asystent_wiadomosci')
+        .select('id, rozmowaId:rozmowa_id, tresc')
+        .in('rozmowa_id', rozmowaIds)
+        .eq('rola', 'user')
+        .order('id', { ascending: true })
+        .range(from, to),
+    ),
   ]);
   if (e1) throw blad('asystent: do poprawy', e1);
-  if (e2) throw blad('asystent: do poprawy', e2);
   const autor = new Map((rozmowy ?? []).map((r) => [Number((r as { id: number }).id), String((r as { autorEmail?: string }).autorEmail ?? '')]));
   const pytaniaWg = new Map<number, { id: number; tresc: string }[]>();
-  for (const p of (pytania ?? []) as { id: number; rozmowaId: number; tresc: string }[]) {
+  for (const p of pytania) {
     const list = pytaniaWg.get(Number(p.rozmowaId)) ?? [];
     list.push({ id: Number(p.id), tresc: String(p.tresc ?? '') });
     pytaniaWg.set(Number(p.rozmowaId), list);
@@ -392,6 +452,8 @@ async function doPoprawy(): Promise<AsystentDoPoprawy[]> {
       ocenaKomentarz: w.ocenaKomentarz,
       nieWiem: w.nieWiem,
       createdAt: w.createdAt,
+      poprawioneAt: w.poprawioneAt ?? null,
+      poprawioneBy: w.poprawioneBy ?? '',
     };
   });
 }
@@ -411,7 +473,7 @@ export async function stanAdmina(now: Date = new Date()): Promise<AsystentAdminS
     ustawienia,
     limit: { limitUsd: ustawienia.limitUsd, wydanoUsd, miesiac: miesiacKlucz(now), wyczerpany: wydanoUsd >= ustawienia.limitUsd },
     wgKonta: [...wg.values()].map((r) => ({ ...r, kosztUsd: doCentow(r.kosztUsd) })).sort((a, b) => b.kosztUsd - a.kosztUsd),
-    doPoprawy: lista,
+    ...lista,
   };
 }
 
@@ -421,13 +483,14 @@ export async function stanAdmina(now: Date = new Date()): Promise<AsystentAdminS
 
 /** Every conversation of every account, with its messages. */
 export async function wszystkieRozmowy(): Promise<AsystentRozmowaZWiadomosciami[]> {
+  const kolumny = (await sprawdzPoprawione()) ? WIADOMOSC_COLS_POPRAWIONE : WIADOMOSC_COLS;
   const [rozmowy, wiadomosci] = await Promise.all([
     wszystkie<Record<string, unknown>>('asystent: kopia rozmów', (from, to) =>
       getSupabase().from('asystent_rozmowy').select(ROZMOWA_COLS).order('id', { ascending: true }).range(from, to),
       true,
     ),
     wszystkie<Record<string, unknown>>('asystent: kopia wiadomości', (from, to) =>
-      getSupabase().from('asystent_wiadomosci').select(WIADOMOSC_COLS).order('id', { ascending: true }).range(from, to),
+      getSupabase().from('asystent_wiadomosci').select(kolumny).order('id', { ascending: true }).range(from, to),
       true,
     ),
   ]);

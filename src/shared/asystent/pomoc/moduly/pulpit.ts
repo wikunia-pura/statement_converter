@@ -10,6 +10,7 @@ export const PULPIT: PomocModul = {
     {
       id: 'uklad',
       tytul: 'Układ ekranu Księgowań',
+      pytania: ['Gdzie jest lista wspólnot do zaksięgowania?', 'Jak zmienić miesiąc w Księgowaniach?', 'Gdzie podział się Konwerter?'],
       tresc: `
 Pełna lista wspólnot do zaksięgowania w wybranym miesiącu jest w menu **Księgowania** → zakładka „Księgowania” (w menu dawniej „Konwerter”). Dawniej ten ekran był Pulpitem; teraz Pulpit to dashboard z tym, co wymaga uwagi (moduł „Pulpit — dashboard”), a na nim widżet Księgowania z Twoimi wspólnotami bieżącego miesiąca i najczęstszymi akcjami.
 
@@ -18,28 +19,43 @@ Baner miesiąca: nazwa miesiąca z grafiką pory roku, strzałki ‹ ›, lista 
     {
       id: 'miesiac-wyciagu',
       tytul: 'Do którego miesiąca trafia plik',
+      pytania: ['W którym miesiącu szukać skonwertowanego pliku?', 'Skonwertowałam wyciąg i nie widzę go w tym miesiącu', 'Dlaczego plik jest w innym miesiącu?'],
       tresc: `
 Plik księgowy liczy się w miesiącu, **za który jest wyciąg** (okres z transakcji), a nie w miesiącu konwersji. Wyciąg za wrzesień skonwertowany w październiku jest w Księgowaniach we wrześniu — przełącz Księgowania na wrzesień, żeby go oznaczyć w DOM.`,
     },
     {
       id: 'niepelny-miesiac',
       tytul: 'Niepełny miesiąc (wyciąg za część miesiąca)',
+      pytania: ['Co znaczy „Niepełny miesiąc”?', 'Brakuje kilku dni w wyciągu, co zrobić?', 'Co znaczy niebieski znaczek przy wspólnocie?'],
       tresc: `
-Wspólnota może wyglądać na zaksięgowaną, choć wyciąg obejmuje tylko część miesiąca (np. 1–15 grudnia) — reszta dni nie jest wtedy zaksięgowana. Księgowania to wykrywają:
-- Dni wyciągu aplikacja bierze z **samego pliku wyciągu** (.sta, .xml, .exp), a nie z dat pierwszej i ostatniej operacji — spokojny pierwszy tydzień bez wpłat nie jest brakującym tygodniem. BNP, BOŚ, Erste, Pocztowy i miesięczny wyciąg PKO BP zapisują w pliku okres wyciągu. PKO BP w paczce ZIP („Raporty_MT940_RRRRMMDD_RRRRMMDD.zip”) ma osobny raport tylko za dni z operacjami, więc okres eksportu bierze się z **nazwy paczki nadanej przez bank** (np. 20261102_20261130 = 2–30 listopada) — także wtedy, gdy samej paczki nie ma już ani na tym komputerze, ani w chmurze: wystarczy nazwa pliku zapisana przy konwersji. ING, Alior i PKO SA zapisują tylko dzień końca, więc początek wynika z **ciągłości sald**: saldo otwarcia wyciągu musi być równe saldu zamknięcia któregoś z wcześniejszych wyciągów tego konta (zwykle poprzedniego; wcześniej skonwertowana osobno część miesiąca nie przeszkadza) — wtedy wyciąg zaczyna się dzień po nim (tak samo dla każdego wyciągu, który nie podaje początku). PKO Biznes (paczka Elixir) nie ma w pliku ani okresu, ani sald.
-- Gdy konto nie ma w programie poprzedniego wyciągu (nowa wspólnota, nowe konto): w ING i Alior wyciąg numer N za miesiąc N zaczyna się 1. dnia; w pozostałych przypadkach aplikacja zna tylko dni operacji — i **nie** zgłasza z tego „Niepełnego miesiąca” (patrz „Okres niepotwierdzony” niżej).
+Wspólnota może wyglądać na zaksięgowaną, choć wyciąg obejmuje tylko część miesiąca (np. 1–15 grudnia) — reszta dni nie jest wtedy zaksięgowana. **Co zrobić**: pobierz z banku wyciąg za brakujące dni, wrzuć go („Znajdź pliki księgowe” albo ikona wrzucania wyciągu przy wspólnocie), skonwertuj i oznacz w DOM. Znaczek to ostrzeżenie, nie blokada — nie zmienia statusu „zaksięgowane w DOM”.
+
 - W rozwiniętym wierszu, pod datą konwersji, widać zakres dni tego księgowania (np. „01.12 – 15.12”); gdy to część miesiąca, jest niebieski.
 - Wspólnota dostaje niebieski znaczek **„Niepełny miesiąc”** z zakresem dni, obok znaczka banku — po najechaniu widać, jakie okresy są zaksięgowane i że brakujące dni trzeba zaksięgować **osobnym wyciągiem**.
 - W drugim rzędzie paska (FILTRY) jest przełącznik **„Niepełny miesiąc”** z licznikiem — pokazuje tylko takie wspólnoty; „Wyczyść filtry” wyłącza wszystkie filtry naraz.
 - Co liczy się jako niepełny: wyciąg zaczyna się później albo kończy wcześniej niż brzeg miesiąca, albo między wyciągami jest dziura — **bez żadnej tolerancji**, wyjątkiem są tylko soboty, niedziele i święta (bank wtedy nie pracuje, np. wyciąg PKO BP zaczyna się w pierwszy dzień roboczy). Wybranie w eksporcie banku 3. zamiast 1. dnia w środę zawsze da znaczek. W BOŚ zakres wpisuje się ręcznie przy eksporcie, więc tam nie wolno pominąć nawet weekendu. Kilka wyciągów jedno po drugim (1–15, potem 16–31) pokrywa miesiąc razem. Sprawdzane jest **każde konto osobno** (Eksploatacja, Remontowe…) — po numerze rachunku zapisanym w wyciągu, więc wyciągi jednego rachunku pokrywają miesiąc razem, nawet gdy pliki księgowe z różnych konwersji nazwano inaczej (np. „Eksploatacja_2” i „Eksploatacja”). Gdy aplikacja nie zna dni wyciągu, wspólnoty nie oznacza jako niepełnej — nigdy na domysł.
-- **„Okres niepotwierdzony”** (szary znaczek z przerywaną ramką): część dni wyciągu aplikacja zna tylko z dat operacji, bo pliku wyciągu nie ma ani na tym komputerze, ani w chmurze, a konto nie ma poprzedniego salda — i z samych operacji wychodzi luka. To **nie** jest „Niepełny miesiąc”: nie liczy się do filtra „Niepełny miesiąc” ani jego licznika. Po najechaniu widać okresy policzone z operacji. Tak samo, gdy paczka raportów dziennych PKO BP ma nazwę inną niż nadana przez bank: koniec okresu to wtedy ostatni dzień z operacjami. Stara konwersja, której operacje mieszczą się w potwierdzonym wyciągu (zwykle ten sam wyciąg skonwertowany wcześniej), nie zmienia udowodnionej luki w „Okres niepotwierdzony” — to nadal „Niepełny miesiąc”. Warto zajrzeć do wyciągu w banku; zwykle wystarczy, że w miesiącu nie było operacji na początku lub końcu.
-- **Saldo nie zgadza się z poprzednim wyciągiem**: gdy saldo otwarcia jest inne niż saldo zamknięcia poprzedniego wyciągu konta, między wyciągami brakuje operacji — miesiąc jest niepełny bez względu na daty, a podpowiedź znaczka podaje oba salda i dzień końca poprzedniego wyciągu. Trzeba znaleźć i zaksięgować brakujący wyciąg (albo sprawdzić, czy poprzedni miesiąc zaksięgowano z właściwego pliku).
-- Znaczek jest ostrzeżeniem, nie blokadą: nie zmienia statusu „zaksięgowane w DOM”. Naprawa: wrzuć brakujący wyciąg (ikona wrzucania wyciągu przy wspólnocie albo „Znajdź pliki księgowe”), skonwertuj i oznacz w DOM.
+- **Saldo nie zgadza się z poprzednim wyciągiem**: gdy saldo otwarcia jest inne niż saldo zamknięcia poprzedniego wyciągu konta, między wyciągami brakuje operacji — miesiąc jest niepełny bez względu na daty, a podpowiedź znaczka podaje oba salda i dzień końca poprzedniego wyciągu. Trzeba znaleźć i zaksięgować brakujący wyciąg (albo sprawdzić, czy poprzedni miesiąc zaksięgowano z właściwego pliku).`,
+    },
+    {
+      id: 'okres-niepotwierdzony',
+      tytul: 'Okres niepotwierdzony (szary znaczek)',
+      pytania: ['Co znaczy „Okres niepotwierdzony”?', 'Co to za szary znaczek z przerywaną ramką?'],
+      tresc: `
+**„Okres niepotwierdzony”** (szary znaczek z przerywaną ramką): część dni wyciągu aplikacja zna tylko z dat operacji, bo pliku wyciągu nie ma ani na tym komputerze, ani w chmurze, a konto nie ma poprzedniego salda — i z samych operacji wychodzi luka. To **nie** jest „Niepełny miesiąc”: nie liczy się do filtra „Niepełny miesiąc” ani jego licznika. Po najechaniu widać okresy policzone z operacji. Tak samo, gdy paczka raportów dziennych PKO BP ma nazwę inną niż nadana przez bank: koniec okresu to wtedy ostatni dzień z operacjami. Stara konwersja, której operacje mieszczą się w potwierdzonym wyciągu (zwykle ten sam wyciąg skonwertowany wcześniej), nie zmienia udowodnionej luki w „Okres niepotwierdzony” — to nadal „Niepełny miesiąc”. Warto zajrzeć do wyciągu w banku; zwykle wystarczy, że w miesiącu nie było operacji na początku lub końcu.`,
+    },
+    {
+      id: 'skad-dni-wyciagu',
+      tytul: 'Skąd aplikacja zna dni wyciągu',
+      pytania: ['Skąd program wie, za jakie dni jest wyciąg?', 'Dlaczego program źle rozpoznał okres wyciągu?'],
+      tresc: `
+- Dni wyciągu aplikacja bierze z **samego pliku wyciągu** (.sta, .xml, .exp), a nie z dat pierwszej i ostatniej operacji — spokojny pierwszy tydzień bez wpłat nie jest brakującym tygodniem. BNP, BOŚ, Erste, Pocztowy i miesięczny wyciąg PKO BP zapisują w pliku okres wyciągu. PKO BP w paczce ZIP („Raporty_MT940_RRRRMMDD_RRRRMMDD.zip”) ma osobny raport tylko za dni z operacjami, więc okres eksportu bierze się z **nazwy paczki nadanej przez bank** (np. 20261102_20261130 = 2–30 listopada) — także wtedy, gdy samej paczki nie ma już ani na tym komputerze, ani w chmurze: wystarczy nazwa pliku zapisana przy konwersji. ING, Alior i PKO SA zapisują tylko dzień końca, więc początek wynika z **ciągłości sald**: saldo otwarcia wyciągu musi być równe saldu zamknięcia któregoś z wcześniejszych wyciągów tego konta (zwykle poprzedniego; wcześniej skonwertowana osobno część miesiąca nie przeszkadza) — wtedy wyciąg zaczyna się dzień po nim (tak samo dla każdego wyciągu, który nie podaje początku). PKO Biznes (paczka Elixir) nie ma w pliku ani okresu, ani sald.
+- Gdy konto nie ma w programie poprzedniego wyciągu (nowa wspólnota, nowe konto): w ING i Alior wyciąg numer N za miesiąc N zaczyna się 1. dnia; w pozostałych przypadkach aplikacja zna tylko dni operacji — i **nie** zgłasza z tego „Niepełnego miesiąca” (dostaje oznaczenie „Okres niepotwierdzony”).
 - Starsze konwersje (sprzed tej funkcji) nie mają zapisanego okresu ani sald — aplikacja uzupełnia je sama przy otwarciu Księgowań z pliku źródłowego, o ile plik się od konwersji nie zmienił; gdy pliku nie ma na tym komputerze, pobiera w tle jego kopię z chmury (archiwum plików z Historii) i sprawdza, że to ten sam plik. Do tego czasu bierze okres przypiętego wyciągu, a w ostateczności daty operacji („Okres niepotwierdzony”).`,
     },
     {
       id: 'nakladajace-sie-wyciagi',
       tytul: 'Nakładające się wyciągi (te same dni w dwóch plikach)',
+      pytania: ['Co znaczy „Nakładające się wyciągi”?', 'Te same dni są w dwóch wyciągach, co zrobić?', 'Pobrałam wyciąg dwa razy za te same dni'],
       tresc: `
 Dwa wyciągi mogą objąć te same dni — np. jeden kończy się 18., a drugi zaczyna 15. Operacje z 15–18 są wtedy w obu plikach i mogą zostać zaksięgowane **podwójnie**:
 - Wspólnota dostaje pomarańczowy znaczek **„Nakładające się wyciągi”** ze wspólnymi dniami; po najechaniu widać oba pliki, ich okresy, konto i wspólne dni.
@@ -54,6 +70,7 @@ Dwa wyciągi mogą objąć te same dni — np. jeden kończy się 18., a drugi z
     {
       id: 'kafelki',
       tytul: 'Kafelki (filtry) i lista wspólnot',
+      pytania: ['Co znaczą kafelki nad listą wspólnot?', 'Jak pokazać tylko niezaksięgowane wspólnoty?', 'Jak posortować listę wspólnot?'],
       tresc: `
 Kafelki liczą **wspólnoty**, nie pliki, i są filtrami listy:
 - **Wszystkie** — wszystkie wspólnoty z Adresów (także bez konwersji w tym miesiącu).
@@ -73,6 +90,7 @@ Przy wspólnocie: kolorowe kółko z najważniejszą liczbą (czerwone — błę
     {
       id: 'kwadrat-akcji',
       tytul: 'Kwadrat akcji K / Z / ✓ i oznaczanie „w DOM”',
+      pytania: ['Jak oznaczyć wspólnotę jako zaksięgowaną w DOM?', 'Co robi przycisk Z?', 'Jak zdjąć oznaczenie „w DOM”?'],
       tresc: `
 Kwadrat po prawej stronie wiersza wspólnoty:
 - **K** — konwertuj wyciągi z folderu (otwiera okno konwersji nad listą).
@@ -86,6 +104,7 @@ Pojedynczy plik oznaczysz w rozwiniętym wierszu przyciskiem „Zaksięguj w DOM
     {
       id: 'wiersz-rozwiniety',
       tytul: 'Rozwinięty wiersz: pliki z folderu i konwersje',
+      pytania: ['Gdzie są pliki danej wspólnoty?', 'Jak odrzucić podwójną konwersję?', 'Plik przypisał się do złej wspólnoty'],
       tresc: `
 Kliknięcie w wiersz rozwija wspólnotę. Sekcja **„Pliki z folderu”** pokazuje każdy wyciąg znaleziony skanem jako kartę z okresem, PDF-em i stanem („Czeka na konwersję”, „Skonwertowany 3× · daty”, „W DOM na Eksploatacja (131-1)”, „Na konto …”), a pod nim jego konwersje. Konwersje plików spoza folderu są w grupie „Inne konwersje”. Przy każdej konwersji: plik wejściowy → plik księgowy (klik otwiera), „Podgląd”, zegar „Pokaż w historii”, konto, na które poszedł plik.
 
@@ -96,12 +115,13 @@ Wyciąg jest rozpoznawany jako skonwertowany po **zawartości**, nie po nazwie �
     {
       id: 'znajdz-pliki',
       tytul: 'Znajdź pliki księgowe (skan folderu)',
+      pytania: ['Jak wczytać wyciągi z folderu?', 'Program nie znalazł mojego wyciągu', 'Dlaczego plik jest w „Nierozpoznanych”?'],
       tresc: `
 Przycisk **„Znajdź pliki księgowe”** przeszukuje folder z wyciągami (razem z podfolderami) i przypisuje pliki wybranego miesiąca do wspólnot: wyciągi i ich PDF-y. Folder ustawiasz raz na każdym komputerze: Ustawienia → Foldery → „Folder nadrzędny przeszukiwany przez „Znajdź pliki księgowe””.
 
 - Wspólnotę i konto rozpoznaje po **numerze rachunku** w pliku (rachunki są w Adresach), bank po formacie pliku, miesiąc po okresie wyciągu.
 - PDF-y rozpoznaje po tekście (numer rachunku i „za okres”), bez AI. Skan PDF bez warstwy tekstowej trafia do „Nierozpoznanych” — dołączysz go ręcznie w Konwerterze („Dodaj PDF”).
-- Zmienia nazwy plików na adres, typ konta i miesiąc, np. „Puławska_116_Eksploatacja_2026-08.xml” (wyciąg za część miesiąca dostaje zakres dat; przy dwóch kontach tego samego typu — końcówkę numeru konta; zajęta nazwa — „_2”). Nic nie jest nadpisywane.
+- Zmienia nazwy plików na adres, typ konta i miesiąc, np. „Lipowa_1_Eksploatacja_2026-08.xml” (wyciąg za część miesiąca dostaje zakres dat; przy dwóch kontach tego samego typu — końcówkę numeru konta; zajęta nazwa — „_2”). Nic nie jest nadpisywane.
 - Gdy znajdzie nowszą wersję już przypisanego, niezaksięgowanego pliku, pyta w oknie „Znaleziono nowsze pliki”: „Zamień na nowszy”, „Zostaw obecny” albo „Dodaj obok”. Sam niczego nie podmienia.
 - „Wynik skanowania” pokazuje przypisane pliki, błędy, „Nierozpoznane” z powodem i pliki, którym nie udało się zmienić nazwy (np. otwarte w innym programie).
 - Paczki PKO BP z dziennymi raportami MT940 (ZIP) są traktowane jak wyciąg miesięczny.
@@ -111,24 +131,28 @@ Wyciąg trafił do złej wspólnoty? Popraw numer rachunku w Adresach i zeskanuj
     {
       id: 'konwersja-z-pulpitu',
       tytul: 'Konwersja z Księgowań',
+      pytania: ['Jak skonwertować kilka wspólnot naraz?', 'Co robi przycisk K?', 'Dlaczego nie mogę zmienić banku w oknie konwersji?'],
       tresc: `
-„K” przy wspólnocie albo „Konwertuj” przy wyciągu otwiera okno konwersji z gotowymi wyciągami: wspólnota, bank, typ konta i PDF są już ustawione. Pola „Bank” i „Adres” są zablokowane (ustalił je skan z numeru konta) — typ konta i PDF możesz zmienić. Kilka wspólnot naraz: zaznacz pola wyboru (Shift+klik zaznacza zakres, „Zaznacz wszystkie do konwersji”), potem „Konwertuj zaznaczone” na pasku u dołu. Konwersja działa jak w Konwerterze (Przegląd transakcji itd.).`,
+„K” przy wspólnocie albo „Konwertuj” przy wyciągu otwiera okno konwersji z gotowymi wyciągami: wspólnota, bank, typ konta i PDF są już ustawione. Pola „Bank” i „Adres” są zablokowane (ustalił je skan z numeru konta) — typ konta i PDF możesz zmienić. Kilka wspólnot naraz: zaznacz pola wyboru (Shift+klik zaznacza zakres, „Zaznacz wszystkie”), potem „Konwertuj zaznaczone” na pasku u dołu. Konwersja działa jak w Konwerterze (Przegląd transakcji itd.).`,
     },
     {
       id: 'nieksiegowalne',
       tytul: 'Wspólnota nieksięgowalna (jak oznaczyć)',
+      pytania: ['Jak oznaczyć wspólnotę jako nieksięgowalną?', 'W tym miesiącu nie ma czego księgować', 'Nie było żadnych operacji na koncie'],
       tresc: `
 Gdy w danym miesiącu nie ma czego księgować (np. bank nie przysłał wyciągu), kliknij przekreślone kółko w miejscu kwadratu akcji (dostępne, gdy wspólnota nie ma pliku). Wspólnota dostaje „Nieksięgowalna”, trafia pod kafelek „Nieksięgowalne” i nie blokuje 100%. Dotyczy tylko wybranego miesiąca i widzą to wszyscy. Cofasz kliknięciem znaku „Nieksięgowalna”. Powód wpisz zwykłą uwagą księgowania.`,
     },
     {
       id: 'reczne-zaksiegowanie',
       tytul: 'Oznacz wyciąg jako zaksięgowany bez konwersji',
+      pytania: ['Wpisałam wyciąg do DOM ręcznie, jak to oznaczyć?', 'Jak oznaczyć zaksięgowane bez konwersji?'],
       tresc: `
-Gdy wyciąg trafił do DOM inną drogą (np. wpisany ręcznie), w „Pliki z folderu” przy wyciągu kliknij „⋯” → „Oznacz jako zaksięgowane” i potwierdź. Stan: „W DOM · bez konwersji”, aplikacja nie tworzy pliku księgowego. Cofasz przyciskiem „Cofnij” przy pliku. Zbiorcze „Cofnij wszystko” takich oznaczeń nie rusza. Jeśli potem ktoś wrzuci ten wyciąg do Konwertera, Konwerter ostrzeże, że jest już oznaczony jako zaksięgowany.`,
+Gdy wyciąg trafił do DOM inną drogą (np. wpisany ręcznie), w „Pliki z folderu” przy wyciągu kliknij „⋯” → „Oznacz jako zaksięgowane” i potwierdź. Stan: „W DOM · bez konwersji”, aplikacja nie tworzy pliku księgowego. Cofasz przyciskiem „Cofnij” przy pliku. Zbiorcze „Zdejmij” przy wspólnocie takich oznaczeń nie rusza. Jeśli potem ktoś wrzuci ten wyciąg do Konwertera, Konwerter ostrzeże, że jest już oznaczony jako zaksięgowany.`,
     },
     {
       id: 'wspolnota-bez-pliku',
       tytul: 'Wspólnota „bez pliku” — co zrobić',
+      pytania: ['Wspólnota nie ma pliku, co zrobić?', 'Co znaczy „bez pliku”?', 'Bank nie przysłał wyciągu'],
       tresc: `
 Wspólnota bez pliku (kafelek „Brak plików”, w wierszu „bez pliku”) znaczy, że skan folderu nie znalazł dla niej wyciągu w tym miesiącu. Co zrobić — wybierz drogę pasującą do sytuacji:
 1. **Wyciąg jest, ale skan go nie widzi** (leży poza folderem nadrzędnym, bank przysłał go inną drogą, ma inny numer rachunku niż w Adresach): wrzuć go do folderu i kliknij „Znajdź pliki księgowe” albo popraw numer rachunku w Adresach i zeskanuj ponownie.
@@ -140,6 +164,7 @@ Dobrze jest też zostawić uwagę do księgowania albo @oznaczyć osobę, która
     {
       id: 'priorytety-uwagi',
       tytul: 'Priorytety, notatki, uwagi do księgowania, @',
+      pytania: ['Jak dodać uwagę do wspólnoty?', 'Jak oznaczyć, że wspólnota jest pilna?', 'Jak oznaczyć kogoś w notatce?'],
       tresc: `
 - **Priorytet**: flaga przy wspólnocie — „Priorytet N”, wspólnota idzie na górę. Dotyczy jednego miesiąca. Kolejność zmieniasz przeciągając wiersz w kolejce priorytetów. Do priorytetu można dodać notatkę („Dodaj notatkę”). Priorytet zdejmuje się sam, gdy wspólnota ma wszystko w DOM i nic więcej do zrobienia. Zdjęcie flagi usuwa notatkę.
 - **Uwaga do księgowania**: ikona uwagi przy wspólnocie → treść → „Dodaj uwagę”. Uwaga nie jest związana z miesiącem — wisi, aż ktoś kliknie „Sprawa rozwiązana” („Otwórz ponownie” przywraca). Konwerter przypomina o niej, gdy wrzucisz wyciąg tej wspólnoty.
@@ -148,14 +173,16 @@ Dobrze jest też zostawić uwagę do księgowania albo @oznaczyć osobę, która
     {
       id: 'kto-ksieguje',
       tytul: 'Kto księguje którą wspólnotę',
+      pytania: ['Jak przypisać wspólnotę do osoby?', 'Kto księguje tę wspólnotę?', 'Jak zobaczyć tylko swoje wspólnoty?'],
       tresc: `
 Kliknij awatar (albo puste kółko) przy wspólnocie: „Przypisz do mnie”, „Nieprzypisane” albo osoba z listy. Przypisanie dotyczy wybranego miesiąca. Kilka naraz: zaznacz wspólnoty → „Przypisz zaznaczone…”. Filtr „Kto księguje” („Moje”, „Nieprzypisane”, osoba) jest zapamiętany na tym komputerze.`,
     },
     {
       id: 'otwieranie-plikow',
       tytul: 'Otwieranie plików z Księgowań',
+      pytania: ['Nie mogę otworzyć pliku księgowego', 'Komunikat, że wyciągu nie ma na tym komputerze', 'Gdzie zapisuje się plik księgowy?'],
       tresc: `
-Pliki otwierają się z dysku komputera, na którym powstały; jeśli ich tam nie ma, aplikacja pobiera kopię z chmury. Tak samo konwersja wyciągu z Księgowań: gdy wyciąg zeskanowano na innym komputerze, aplikacja pobiera jego kopię z chmury i konwertuje ją (historia zapisuje oryginalną ścieżkę). Komunikat „Wyciągu … nie ma na tym komputerze ani w chmurze” znaczy, że tamten komputer nie zdążył wysłać pliku do chmury albo plik przeniesiono lub usunięto — trzeba przekonwertować go na komputerze, na którym jest, albo skopiować do folderu wyciągów. Plik księgowy zapisuje się w „Folderze wyjściowym” komputera, który robił konwersję (Ustawienia → Foldery) — żeby otwierał się wszystkim, ustaw ten folder na dysku wspólnym. Stan Pulpitu (pliki księgowe, oznaczenia DOM) jest zapisany osobno od historii konwersji — „Wyczyść historię” go nie kasuje.`,
+Pliki otwierają się z dysku komputera, na którym powstały; jeśli ich tam nie ma, aplikacja pobiera kopię z chmury. Tak samo konwersja wyciągu z Księgowań: gdy wyciąg zeskanowano na innym komputerze, aplikacja pobiera jego kopię z chmury i konwertuje ją (historia zapisuje oryginalną ścieżkę). Komunikat „Wyciągu … nie ma na tym komputerze ani w chmurze” znaczy, że tamten komputer nie zdążył wysłać pliku do chmury albo plik przeniesiono lub usunięto — trzeba przekonwertować go na komputerze, na którym jest, albo skopiować do folderu wyciągów. Plik księgowy zapisuje się w „Folderze wyjściowym” komputera, który robił konwersję (Ustawienia → Foldery) — żeby otwierał się wszystkim, ustaw ten folder na dysku wspólnym. Stan Księgowań (pliki księgowe, oznaczenia DOM) jest zapisany osobno od historii konwersji — „Wyczyść historię” go nie kasuje.`,
     },
   ],
 };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CZAT_EMOTY, CZAT_STORAGE_KEY, CZAT_STRONA, buzkiNaEmoty, czatMiniaturaKey, doOznaczenia, listaCzatu, nazwaRozmowy, przerwaWCzacie, samaEmota, zastapOd, zlozCzat } from './czat';
+import { CZAT_EMOTY, CZAT_STORAGE_KEY, CZAT_STRONA, buzkiNaEmoty, czatMiniaturaKey, doOznaczenia, listaCzatu, nazwaRozmowy, przerwaWCzacie, samaEmota, toSamoNadanie, zastapOd, zlozCzat } from './czat';
 import type { CzatRozmowa, CzatWiadomosc } from './types';
 
 const w = (id: number, tresc = `w${id}`): CzatWiadomosc => ({
@@ -23,6 +23,20 @@ describe('buzkiNaEmoty', () => {
     for (const tekst of ['https://example.test', '(pkt 5:)', 'godz. 8:00', 'constructor', 'a :)b']) {
       expect(buzkiNaEmoty(tekst)).toBe(tekst);
     }
+  });
+});
+
+describe('toSamoNadanie', () => {
+  const n = { tresc: 'Hej', mentions: ['a@example.test', 'b@example.test'], pliki: [{ nazwa: 'a.pdf', rozmiar: 10 }] };
+
+  it('knows a message sent again, whatever the order of the people', () => {
+    expect(toSamoNadanie(n, { ...n, mentions: ['B@example.test', 'a@example.test'] })).toBe(true);
+  });
+
+  it('tells apart another text, person or file', () => {
+    expect(toSamoNadanie(n, { ...n, tresc: 'Hej!' })).toBe(false);
+    expect(toSamoNadanie(n, { ...n, mentions: [] })).toBe(false);
+    expect(toSamoNadanie(n, { ...n, pliki: [{ nazwa: 'a.pdf', rozmiar: 11 }] })).toBe(false);
   });
 });
 

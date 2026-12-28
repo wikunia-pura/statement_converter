@@ -126,11 +126,13 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
   }, [otwarty, odswiez, pole]);
 
   // Read up to what a read has brought, not up to one's own message just sent:
-  // somebody's earlier one may still be unseen below it.
-  useEffect(() => {
-    if (!otwarty || wiadomosci.length === 0) return;
+  // somebody's earlier one may still be unseen below it. Scrolled up to older
+  // messages, the new ones wait unread until the person is back at the end.
+  const oznaczPrzeczytane = useCallback(() => {
+    if (!otwarty || !przyKoncu.current || wiadomosci.length === 0) return;
     przeczytano?.(rozmowaId, Math.min(wiadomosci[wiadomosci.length - 1].id, kursor.current ?? 0));
   }, [otwarty, rozmowaId, wiadomosci, przeczytano]);
+  useEffect(oznaczPrzeczytane, [oznaczPrzeczytane]);
 
   useLayoutEffect(() => {
     const el = lista.current;
@@ -242,6 +244,8 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
       }}
       onDrop={(e) => {
         setPrzeciaganie(false);
+        // Dragged text is the field's own to take.
+        if (!Array.from(e.dataTransfer.types).includes('Files')) return;
         e.preventDefault();
         void dodajPliki(Array.from(e.dataTransfer.files));
       }}
@@ -260,6 +264,7 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
         onScroll={(e) => {
           const el = e.currentTarget;
           przyKoncu.current = el.scrollHeight - el.scrollTop - el.clientHeight < PRZY_KONCU_PX;
+          oznaczPrzeczytane();
         }}
       >
         {!zaladowane && !blad && (

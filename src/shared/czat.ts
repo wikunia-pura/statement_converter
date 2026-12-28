@@ -129,6 +129,20 @@ export function zastapOd(naEkranie: CzatWiadomosc[], odczyt: CzatWiadomosc[], od
 /** Mailboxes are compared, and stored among a conversation's people, in this form. */
 export const kluczOsoby = (email: string): string => email.trim().toLowerCase();
 
+/** A message as it is about to be sent. */
+export interface CzatNadanie {
+  tresc: string;
+  mentions: string[];
+  pliki: { nazwa: string; rozmiar: number }[];
+}
+
+/** Whether two messages say the same: text, tagged people, files by name and size. */
+export function toSamoNadanie(a: CzatNadanie, b: CzatNadanie): boolean {
+  const klucz = (n: CzatNadanie) =>
+    JSON.stringify([n.tresc, n.mentions.map(kluczOsoby).sort(), n.pliki.map((p) => [p.nazwa, p.rozmiar])]);
+  return klucz(a) === klucz(b);
+}
+
 /** The people of a conversation other than the reader, as accounts — or a bare mailbox for a removed one. */
 export function inniWRozmowie(rozmowa: CzatRozmowa, ja: string, osoby: NamedPerson[]): NamedPerson[] {
   return rozmowa.uczestnicy

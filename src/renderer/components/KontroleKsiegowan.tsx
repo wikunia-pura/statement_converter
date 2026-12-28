@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppUser } from '../../shared/types';
 import { personLabel } from '../../shared/app-users';
 import { kontroleNaLiscie, kontroleOsoby, type KsiegowanieKontrola } from '../../shared/ksiegowania-kontrole';
@@ -36,18 +36,27 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
   const [busy, setBusy] = useState<ReadonlySet<number>>(NONE);
 
   const loadSeq = useRequestSeq();
-  useEffect(() => {
-    const ticket = loadSeq.next();
-    window.electronAPI
-      .getKsiegowaniaKontrole()
-      .then((stan) => {
-        if (!loadSeq.isLatest(ticket)) return;
-        setKontrole(stan.kontrole);
-        setTrzymane(NONE);
-      })
-      // An extra on this screen: offline it keeps what it had, and the dashboard itself says what is wrong.
-      .catch(() => undefined);
-  }, [reloadKey, loadSeq]);
+  const loading = useRef(false);
+  const load = useCallback(
+    (keepTicked: boolean) => {
+      const ticket = loadSeq.next();
+      loading.current = true;
+      window.electronAPI
+        .getKsiegowaniaKontrole()
+        .then((stan) => {
+          if (!loadSeq.isLatest(ticket)) return;
+          setKontrole(stan.kontrole);
+          if (!keepTicked) setTrzymane(NONE);
+        })
+        // An extra on this screen: offline it keeps what it had, and the dashboard itself says what is wrong.
+        .catch(() => undefined)
+        .finally(() => {
+          if (loadSeq.isLatest(ticket)) loading.current = false;
+        });
+    },
+    [loadSeq],
+  );
+  useEffect(() => load(false), [reloadKey, load]);
 
   const osoby = useMemo(() => kontroleOsoby(kontrole, zakres, userEmail), [kontrole, zakres, userEmail]);
   const lista = useMemo(() => kontroleNaLiscie(osoby, zrobione, trzymane), [osoby, zrobione, trzymane]);
@@ -93,10 +102,10 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
       k.id,
       async () => {
         const saved = await window.electronAPI.setKsiegowanieKontrolaDone(k.id, k.zrobioneAt === null);
-        // A list read before this save would put the old mark back.
-        loadSeq.next();
         setTrzymane((prev) => new Set(prev).add(k.id));
         setKontrole((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
+        // A list being read since before this save would put the old mark back: read anew.
+        if (loading.current) load(true);
       },
       t.ksKontroleSaveError,
     );

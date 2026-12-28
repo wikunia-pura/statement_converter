@@ -194,6 +194,8 @@ import {
   CZAT_STORAGE_KEY,
   CZAT_STRONA,
   CZAT_ZALACZNIKI_MAX,
+  toSamoNadanie,
+  type CzatNadanie,
 } from '../shared/czat';
 import {
   POCZTA_MAX_PROB_AI,
@@ -4391,6 +4393,42 @@ class DatabaseService {
       );
   }
 
+  /**
+   * Messages whose sending ended with a lost connection: the database may have
+   * taken them all the same. Sent again soon, such a one is looked for first.
+   */
+  private czatNiepewne: { rozmowaId: number; autor: string; kiedy: number; nadanie: CzatNadanie }[] = [];
+  /** Own messages the database has confirmed — never the lost one. */
+  private readonly czatPotwierdzone = new Set<number>();
+
+  /** The message of an earlier, seemingly failed sending that did get there — or null. */
+  private async znajdzDostarczona(rozmowaId: number, autor: string, nadanie: CzatNadanie): Promise<CzatWiadomosc | null> {
+    const MINUTY_10 = 10 * 60_000;
+    this.czatNiepewne = this.czatNiepewne.filter((n) => Date.now() - n.kiedy < MINUTY_10);
+    const proba = this.czatNiepewne.find(
+      (n) => n.rozmowaId === rozmowaId && n.autor === autor && toSamoNadanie(n.nadanie, nadanie),
+    );
+    if (!proba) return null;
+    const { data, error } = await getSupabase()
+      .from('czat_wiadomosci')
+      .select(CZAT_COLS)
+      .eq('rozmowa_id', rozmowaId)
+      .eq('autor_email', autor)
+      // The database's clock and this computer's may differ a little.
+      .gte('created_at', new Date(proba.kiedy - MINUTY_10).toISOString())
+      .order('id', { ascending: false })
+      .limit(CZAT_STRONA);
+    const rows = unwrap(data, error, 'addCzatWiadomosc') as unknown as CzatWiadomosc[];
+    this.czatNiepewne = this.czatNiepewne.filter((n) => n !== proba);
+    return (
+      rows.find(
+        (w) =>
+          !this.czatPotwierdzone.has(w.id) &&
+          toSamoNadanie({ tresc: w.tresc, mentions: w.mentions ?? [], pliki: w.zalaczniki ?? [] }, nadanie),
+      ) ?? null
+    );
+  }
+
   /** A message: text, files, or both. The files are uploaded first and go again if the message is refused. */
   async addCzatWiadomosc(
     rozmowaId: number,
@@ -4414,10 +4452,21 @@ class DatabaseService {
       log.warn(`[CZAT] message not sent, server unreachable: ${message}`);
       return new AppError('czatBezPolaczenia');
     };
+    const nazwaPliku = (plik: CzatPlik) => String(plik.nazwa ?? '').trim().slice(0, 255) || 'plik';
+    const oznaczeni = DatabaseService.komentarzMentions(mentions);
+    const nadanie: CzatNadanie = {
+      tresc,
+      mentions: oznaczeni,
+      pliki: pliki.map((p) => ({ nazwa: nazwaPliku(p), rozmiar: p.bytes.byteLength })),
+    };
     try {
+      const dostarczona = await this.znajdzDostarczona(rozmowaId, autorEmail, nadanie);
+      if (dostarczona) {
+        this.czatPotwierdzone.add(dostarczona.id);
+        return dostarczona;
+      }
       for (const plik of pliki) {
-        const nazwa = String(plik.nazwa ?? '').trim().slice(0, 255) || 'plik';
-        zalaczniki.push(await uploadChatFile(rozmowaId, nazwa, plik.bytes, autorEmail));
+        zalaczniki.push(await uploadChatFile(rozmowaId, nazwaPliku(plik), plik.bytes, autorEmail));
       }
     } catch (error) {
       await usunWgrane();
@@ -4430,7 +4479,7 @@ class DatabaseService {
         rozmowa_id: rozmowaId,
         autor_email: autorEmail,
         tresc,
-        mentions: DatabaseService.komentarzMentions(mentions),
+        mentions: oznaczeni,
         zalaczniki,
       })
       .select(CZAT_COLS)
@@ -4438,9 +4487,12 @@ class DatabaseService {
     // Only a refusal by the server: a lost connection may have lost just the
     // answer, and a message must not be left pointing at files that are gone.
     if (error?.code) await usunWgrane();
+    else if (error) this.czatNiepewne.push({ rozmowaId, autor: autorEmail, kiedy: Date.now(), nadanie });
     const brakSieci = error && bezPolaczenia(error.message);
     if (brakSieci) throw brakSieci;
-    return unwrap(data, error, 'addCzatWiadomosc') as unknown as CzatWiadomosc;
+    const nowa = unwrap(data, error, 'addCzatWiadomosc') as unknown as CzatWiadomosc;
+    this.czatPotwierdzone.add(nowa.id);
+    return nowa;
   }
 
   /** Id of the newest message this person can see, or 0 — where the notifier's first poll starts from. */

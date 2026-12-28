@@ -562,7 +562,7 @@ function rowText(row: AuditRow, reasons: string[], history: History, contractors
 interface State {
   /** The newest conversion a closed audit has covered. */
   lastId: number;
-  /** Conversions whose files were not in the cloud yet: id → audits that tried. */
+  /** Conversions still due: files not in the cloud yet, or left out by `--from`. Id → audits that tried. */
   retry: Record<string, number>;
   snapshot: Snapshot;
 }
@@ -628,6 +628,12 @@ async function audit(session: Session): Promise<void> {
   const audited = new Map<number, AuditedConversion>();
   const failures = new Map<number, string>();
   const nextRetry: Record<string, number> = {};
+  // Due, but before the `--from` date: closing this audit must not count them as covered.
+  if (state) {
+    for (const c of conversions) {
+      if (!isNew(c) && (c.id > state.lastId || String(c.id) in retry)) nextRetry[c.id] = retry[c.id] ?? 0;
+    }
+  }
   const people = new Map<number, string>();
   let downloaded = 0;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'booking-audit-'));

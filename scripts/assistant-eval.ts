@@ -238,6 +238,13 @@ const PYTANIA: Pytanie[] = [
     fakty: [['nie', 'Nie'], ['rozmow', 'pol'], ['Wyślij', 'wyślij', 'jeszcze raz', 'ponownie']],
   },
   {
+    id: 'czat-nowe-gdy-czytam-starsze',
+    kontekst: { widok: 'pulpit' },
+    pytanie: 'Czytałam na czacie starsze wiadomości i w tym czasie ktoś napisał. Czy ta nowa wiadomość oznaczy się sama jako przeczytana?',
+    fakty: [['nieprzeczytan'], ['dół', 'dole', 'końca', 'koniec']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'asystent-podglad-zdjecia',
     kontekst: { widok: 'converter' },
     pytanie: 'Wysłałem Ci zrzut ekranu. Jak go teraz zobaczyć w większym rozmiarze?',

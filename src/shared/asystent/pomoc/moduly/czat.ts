@@ -36,7 +36,7 @@ export const CZAT: PomocModul = {
       tytul: 'Nieprzeczytane wiadomości na Czacie, powiadomienia i kopia zapasowa',
       pytania: ['Co znaczy kropka przy Czacie?', 'Dlaczego nie dostałam powiadomienia o wiadomości?', 'Skąd wiem, że ktoś do mnie napisał?'],
       tresc: `
-- **Nowe wiadomości**: gdy masz nieprzeczytane, przy „Czat” w menu świeci kropka (odświeża się co ok. 20 sekund), a na liście rozmów nieprzeczytana rozmowa ma czerwoną kropkę obok godziny. W otwartej rozmowie nowe wiadomości pojawiają się po kilku sekundach.
+- **Nowe wiadomości**: gdy masz nieprzeczytane, przy „Czat” w menu świeci kropka (odświeża się co ok. 20 sekund), a na liście rozmów nieprzeczytana rozmowa ma czerwoną kropkę obok godziny. W otwartej rozmowie nowe wiadomości pojawiają się po kilku sekundach. Gdy przewiniesz ją w górę do starszych, nowe zostają nieprzeczytane, dopóki nie wrócisz na sam dół.
 - **Powiadomienie systemowe** wysyła tylko oznaczenie @. Zwykła wiadomość, także prywatna, zapala samą kropkę — gdy coś jest pilne, oznacz osobę.
 - **Kopia zapasowa** obejmuje tylko kanał Biuro INTER-EJ. Rozmów prywatnych i grup w niej nie ma, żeby nikt nie przeczytał ich z pliku kopii; przywrócenie kopii zostawia je bez zmian. Kopia nie zawiera samych plików z czatu, tylko ich nazwy — pliki zostają na serwerze.`,
     },

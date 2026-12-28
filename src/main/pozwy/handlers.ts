@@ -30,8 +30,8 @@ import { safeFileName } from '../pathGuards';
 import { showOpenDialog } from '../dialogs';
 import { pobierzStawkiNbp } from './nbp';
 import { czytajPlikPozwu } from './xls';
-import { archiwum } from '../archiwum';
-import { czytajTekst, CzytajZChmury, DOMYSLNE_KONTA_LOKALI, przelewyLokalu } from './ksiegowania';
+import { DOMYSLNE_KONTA_LOKALI, przelewyLokalu } from './ksiegowania';
+import { tekstZChmury } from '../cloudText';
 import { kartaDocx } from './docx';
 import { kartaPdf } from './pdf';
 import { czytajHistorie } from './historia';
@@ -49,20 +49,6 @@ export interface PozwyDeps {
 
 const XLS = /\.(xls|xlsx)$/i;
 const PDF = /\.pdf$/i;
-
-/**
- * The cloud copy of an accounting file this computer does not have — downloaded
- * quietly (no progress window: the check runs in the background), read and removed.
- */
-const zChmury: CzytajZChmury = async (plikKsiegowy) => {
-  const wynik = await archiwum.otworzZChmury(plikKsiegowy, () => undefined);
-  if (!wynik || !('sciezka' in wynik)) return null;
-  try {
-    return czytajTekst(wynik.sciezka);
-  } finally {
-    fs.rm(wynik.sciezka, { force: true }, () => undefined);
-  }
-};
 
 /**
  * Who read a file in, who changed the case's status and who chose the stored
@@ -214,7 +200,7 @@ export function registerPozwyHandlers(deps: PozwyDeps): void {
         await deps.who(),
         deps.sprawdzSciezke,
         konta,
-        zChmury,
+        tekstZChmury,
       );
       log.info(
         `[POZWY] Księgowania of ${adresNazwa}, flat ${lokal}: ${wynik.przelewy.length} transfers, ` +

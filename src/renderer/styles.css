@@ -2280,6 +2280,11 @@ body.dark-mode .modal-overlay {
    obvious which inputs belong together and what each group is for.
    ========================================================================== */
 
+/* Disables a group of fields at once without being a box of its own. */
+.form-lock {
+  display: contents;
+}
+
 .modal-body--sectioned {
   display: flex;
   flex-direction: column;

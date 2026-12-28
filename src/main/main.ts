@@ -196,6 +196,9 @@ import { parsePodatkiXlsx } from './podatki/importXlsx';
 import { registerPitHandlers } from './podatki/pitHandlers';
 import { registerZusHandlers } from './podatki/zusHandlers';
 import { registerPozwyHandlers } from './pozwy/handlers';
+import { payerHistory } from './payerHistory';
+import { proposeRulePhrase } from './rulePhraseAi';
+import type { RulePhraseAnswer } from '../shared/rule-phrase';
 import { registerPrzegladyHandlers } from './przeglady/handlers';
 import { registerRecognitionReportHandlers } from './recognitionReport';
 import { removeZalaczniki as removePrzegladyZalaczniki } from './przeglady/storage';
@@ -1148,6 +1151,42 @@ function setupIpcHandlers() {
   ipcMain.handle(IPC_CHANNELS.SET_RULE_CERTAIN, async (_, adresId: number, ruleId: string, certain: boolean) => {
     const who = (await authService.getSession().catch(() => null))?.email ?? '';
     return await database.setRuleCertain(adresId, ruleId, certain, who);
+  });
+
+  // The two below help fill in a rule and never stand in the way of saving one: what
+  // cannot be read or asked comes back as "not available", not as an error.
+  ipcMain.handle(IPC_CHANNELS.RULE_PAST_BOOKINGS, async (_, adresNazwa: unknown) => {
+    if (typeof adresNazwa !== 'string' || !adresNazwa.trim()) return null;
+    try {
+      return await payerHistory(adresNazwa, {
+        database,
+        sprawdzSciezke: (sciezka) => checkLocalPathString(sciezka, { networkRoots: configuredFolders() }),
+      });
+    } catch (error: unknown) {
+      log.warn(`[RULES] Past bookings of ${adresNazwa} not read: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.RULE_PHRASE_AI, async (_, question: unknown): Promise<RulePhraseAnswer> => {
+    const field = (name: string): string => {
+      const value = (question as Record<string, unknown> | null)?.[name];
+      return typeof value === 'string' ? value.slice(0, 1000) : '';
+    };
+    const alwaysUseAI = database.getSetting('alwaysUseAI') as unknown;
+    if (alwaysUseAI === false || alwaysUseAI === 'false') return { status: 'off' };
+    const apiKey = converterRegistry.getAnthropicApiKey();
+    if (!apiKey) return { status: 'unavailable' };
+    try {
+      return await proposeRulePhrase(
+        { community: field('community'), apartment: field('apartment'), payer: field('payer'), title: field('title') },
+        apiKey,
+        database.getAiModel(),
+      );
+    } catch (error: unknown) {
+      log.warn(`[RULE-AI] ${error instanceof Error ? error.message : String(error)}`);
+      return { status: 'unavailable' };
+    }
   });
 
   // ---------------------------- Konto typy ----------------------------

@@ -23,6 +23,7 @@ const income = (extra: Partial<BookedIncome> = {}): BookedIncome => ({
   title: 'CZYNSZ JAN TESTOWY',
   amount: '500,00',
   account: '204-000014',
+  incomeNo: null,
   ...extra,
 });
 
@@ -50,8 +51,8 @@ describe('parseAccountingIncomes', () => {
 
   it('reads the second line of a recognized pair and the unrecognized single line', () => {
     expect(parseAccountingIncomes(file)).toEqual([
-      { date: '3.03.2026', title: 'WPLATA BEZ LOKALU', amount: '120,00', account: null },
-      { date: '5.03.2026', title: 'CZYNSZ JAN TESTOWY', amount: '500,00', account: '204-000014' },
+      { date: '3.03.2026', title: 'WPLATA BEZ LOKALU', amount: '120,00', account: null, incomeNo: 1 },
+      { date: '5.03.2026', title: 'CZYNSZ JAN TESTOWY', amount: '500,00', account: '204-000014', incomeNo: null },
     ]);
   });
 
@@ -122,9 +123,15 @@ describe('seedFromHits', () => {
     expect(seed.fingerprint).toBe(ruleFingerprint(rule()));
   });
 
-  it('counts a payment booked elsewhere — or left unrecognized — as a deviation', () => {
+  it('counts a payment booked elsewhere as a deviation, and one left unrecognized as nothing', () => {
     const [seed] = seedFromHits([rule()], [[hit({ account: '204-000020' }), hit({ key: 'x', account: null })]]);
-    expect(seed.months.get('2026-03')).toEqual({ confirmed: 0, deviated: 2 });
+    expect(seed.months.get('2026-03')).toEqual({ confirmed: 0, deviated: 1 });
+    expect(seedFromHits([rule()], [[hit({ account: null })]])[0].months.size).toBe(0);
+  });
+
+  it('takes an older booking of a payment the newest statement left unrecognized', () => {
+    const [seed] = seedFromHits([rule()], [[hit({ account: null })], [hit({ account: '204-000014' })]]);
+    expect(seed.months.get('2026-03')).toEqual({ confirmed: 1, deviated: 0 });
   });
 
   it('gives a rule no payment decided a seed with no months — nothing to write', () => {

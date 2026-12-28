@@ -20,13 +20,16 @@
  *  - a phrase with a date or a month in it, which fits one transfer and never again,
  *  - a phrase naming an apartment instead of a payer ("LOKAL NR 1" is also in
  *    "LOKAL NR 11"),
- *  - a payer who pays for two apartments: the rule would book both to one.
+ *  - a payer who pays for two apartments: the rule would book both to one,
+ *  - a payer whose earlier payments were booked to another apartment,
+ *  - an office, a bailiff or a company that usually pays for many apartments.
  */
 
 import { ApartmentMapping, ApartmentMappingTarget } from './types';
 import { mappingPhrases, mappingTargets, normalizeRecognizedApartment, phraseNeedle } from './apartment-mapping';
 import { isAccountSymbol } from './apartment-account';
-import { cleanRulePhrase, hasDate, namesMonth, namesNoPayer } from './rule-phrase';
+import { cleanRulePhrase, hasDate, namesMonth, namesNoPayer, paysForMany } from './rule-phrase';
+import { bookedElsewhere, OtherApartment, PastBooking } from './payer-history';
 
 /** A phrase shorter than this (as the matcher compares it) is easily found in other transfers. */
 export const SHORT_PHRASE_MIN = 8;
@@ -51,6 +54,10 @@ export type RuleWarning =
   | { kind: 'no-payer'; phrase: string }
   /** Would also catch transfers of this statement that were read as other apartments. */
   | { kind: 'catches-others'; phrase: string; others: CaughtPayment[] }
+  /** Names somebody who usually pays for many apartments (`name`, as shown to the user). */
+  | { kind: 'pays-for-many'; phrase: string; name: string }
+  /** Payments the phrase fits were booked to apartments the rule does not point at. */
+  | { kind: 'booked-elsewhere'; phrase: string; apartments: OtherApartment[] }
   | { kind: 'account-width'; account: string; width: number; expected: number[] };
 
 /** The candidate rule as the forms hold it before saving. */
@@ -73,6 +80,8 @@ export interface RuleContext {
   communityName?: string | null;
   /** Transfers of the open statement read as an apartment without a rule, the rule's own row left out. */
   payments?: ReadonlyArray<CaughtPayment & { text: string }>;
+  /** Where the community's earlier payments were booked, when their files could be read. */
+  pastBookings?: ReadonlyArray<PastBooking>;
 }
 
 /** The part of an account symbol after its prefix ("009004" of "204-009004"), or null. */
@@ -184,6 +193,12 @@ export function ruleWarnings(
     if (needle && others.length) {
       warnings.push({ kind: 'catches-others', phrase, others: others.map(({ payer, apartment }) => ({ payer, apartment })) });
     }
+    const name = paysForMany(phrase);
+    if (name) warnings.push({ kind: 'pays-for-many', phrase, name });
+    // The files do not keep what a past payment was read as, so a rule correcting one
+    // reading cannot be held against them: it may rightly leave those payments alone.
+    const elsewhere = reading ? [] : bookedElsewhere(phrase, candidate.targets, context.pastBookings ?? []);
+    if (elsewhere.length) warnings.push({ kind: 'booked-elsewhere', phrase, apartments: elsewhere });
   }
 
   const others = existing.filter(
@@ -233,6 +248,14 @@ export function ruleWarnings(
  */
 export function ruleWarningsKey(warnings: ReadonlyArray<RuleWarning>): string {
   return warnings
-    .map((w) => (w.kind === 'account-width' ? `${w.kind}:${w.account}` : `${w.kind}:${phraseNeedle(w.phrase)}:${'other' in w ? w.other.id : 'others' in w ? w.others.length : ''}`))
+    .map((w) => {
+      if (w.kind === 'account-width') return `${w.kind}:${w.account}`;
+      const about =
+        'other' in w ? w.other.id
+          : 'others' in w ? w.others.length
+            : 'apartments' in w ? w.apartments.map((other) => other.apartment).join(',')
+              : '';
+      return `${w.kind}:${phraseNeedle(w.phrase)}:${about}`;
+    })
     .join('|');
 }

@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
 import { app } from 'electron';
-import { Converter, TransactionForReview, ConversionReviewData, CLARIFICATION_ACCOUNT, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine } from '../shared/types';
+import { Adres, Converter, TransactionForReview, ConversionReviewData, CLARIFICATION_ACCOUNT, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine } from '../shared/types';
 import { readFileWithEncoding, readStatementText, writeFileWin1250 } from '../shared/encoding';
 import { isAccountSymbol, isLetteredApartment } from '../shared/apartment-account';
 import type { BaseConverterConfig, BaseImportResult, BaseProcessedTransaction, ConversionProgressCallback, ConvertOptions } from '../shared/base-converter';
@@ -37,7 +37,9 @@ import {
   statementMonthOf,
   type RuleEvent,
   type RuleIndex,
+  type RuleTrustRow,
 } from '../shared/rule-trust';
+import { applyAutoCertainty } from '../shared/apartment-mapping';
 
 export interface ConvertResult {
   success: boolean;
@@ -287,9 +289,9 @@ const BANKS: Record<string, BankConversion> = {
     logLabel: 'PKO SA',
     describe: (trn) => {
       let out = `📄 PKO SA EXP DATA:\n`;
-      out += `   Date:             ${trn.original.exeDate}\n`;
-      out += `   Amount:           ${trn.original.value} PLN\n`;
-      out += `   Transaction Code: ${trn.original.trnCode}\n`;
+      out += `   Date:             ${trn.original.dateFormatted}\n`;
+      out += `   Amount:           ${trn.original.amount} PLN\n`;
+      out += `   Transaction Code: ${trn.original.code}\n`;
       out += `   Raw Data:\n`;
       out += `     Description:    ${trn.extracted.rawData.description}\n`;
       out += `     Counterparty:   ${trn.extracted.rawData.counterparty}\n`;
@@ -877,6 +879,31 @@ class ConverterRegistry {
   }
 
   /**
+   * The rules to gate this statement with, after the app has judged the certainty of
+   * those that decided its payments. A rule may have earned the mark since it was last
+   * judged (counters filled from the archive), and waiting for the answers of this
+   * conversion would send its payments to acceptance once more for nothing. Only
+   * addresses with something to change are written. A failure leaves the rules as they
+   * were read: the rows then simply go to acceptance.
+   */
+  private async rulesWithEarnedCertainty(addresses: Adres[], processed: ReadonlyArray<RuleTrustRow>): Promise<RuleIndex> {
+    if (!dbInstance) return indexRules(addresses);
+    const hitAddresses = new Set(processed.flatMap((trn) => trn.extracted?.matchedRule?.adresId ?? []));
+    const pending = addresses.filter(
+      (a) => hitAddresses.has(a.id) && applyAutoCertainty(a.apartmentMappings ?? []).changes.length > 0,
+    );
+    if (pending.length === 0) return indexRules(addresses);
+    try {
+      for (const adres of pending) await dbInstance.syncRuleCertainty(adres.id);
+      const ids = new Set(addresses.map((a) => a.id));
+      return indexRules((await dbInstance.getAllAdresy()).filter((a) => ids.has(a.id)));
+    } catch (error) {
+      console.warn('Rule certainty could not be updated before the review:', error);
+      return indexRules(addresses);
+    }
+  }
+
+  /**
    * Apartment-account prefix handed to the review screen, so the "Konto lokalu"
    * field shows the same fixed part the exporters will use.
    */
@@ -1405,7 +1432,7 @@ class ConverterRegistry {
         // Check if transactions need review. Rules are read from the addresses just
         // loaded, never from what the rows carried: a rule's certainty is decided
         // now, so un-marking it takes effect at once.
-        const rules = indexRules(addresses);
+        const rules = await this.rulesWithEarnedCertainty(addresses, result.processed);
         const { review: reviewTransactions, autoRule: autoRuleRows } =
           this.extractReviewTransactions(result.processed, converterId, rules);
 

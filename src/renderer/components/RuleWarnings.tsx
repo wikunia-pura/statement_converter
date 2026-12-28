@@ -11,7 +11,7 @@ const ruleTargetsLabel = (rule: ApartmentMapping): string =>
     .map((target) => (target.kontoLokalu ? `${target.apartmentNumber} (${target.kontoLokalu})` : target.apartmentNumber))
     .join(', ');
 
-/** Transfers named in the "also catches" warning; the rest is an ellipsis. */
+/** Transfers or apartments named in one warning; the rest is an ellipsis. */
 const OTHERS_SHOWN = 3;
 
 /** Placeholders filled without String.replace's `$` patterns: phrases are bank text. */
@@ -40,6 +40,17 @@ export function ruleWarningText(warning: RuleWarning, language: Language): strin
           .slice(0, OTHERS_SHOWN)
           .map((other) => `${other.payer} (${other.apartment})`)
           .join('; ') + (warning.others.length > OTHERS_SHOWN ? '…' : ''),
+      });
+    case 'pays-for-many':
+      return fill(t.ruleWarnPaysForMany, { phrase: warning.phrase, name: warning.name });
+    case 'booked-elsewhere':
+      return fill(t.ruleWarnBookedElsewhere, {
+        phrase: warning.phrase,
+        apartments: warning.apartments
+          .slice(0, OTHERS_SHOWN)
+          .map(({ account, count, lastMonth, apartment }) =>
+            fill(t.ruleWarnBookedElsewhereItem, { apartment, account, count, month: lastMonth.split('-').reverse().join('.') }))
+          .join('; ') + (warning.apartments.length > OTHERS_SHOWN ? '…' : ''),
       });
     case 'overlap':
       return t.ruleWarnOverlap

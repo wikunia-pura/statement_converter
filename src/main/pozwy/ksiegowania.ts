@@ -19,11 +19,7 @@ import { DEFAULT_ACCOUNT_CONFIG } from '../../shared/types';
 import type { Adres, ConversionHistory } from '../../shared/types';
 import { MiesiacKey, PozewKsiegowania, PozewPrzelew } from '../../shared/pozwy';
 import { normalizeName } from '../../shared/text';
-
-/** "22", "022", "17a" → "22", "22", "17A" — how a flat number compares. */
-function kluczLokalu(v: string): string {
-  return v.trim().toUpperCase().replace(/^0+(?=\w)/, '');
-}
+import { apartmentKey as kluczLokalu } from '../../shared/payer-history';
 
 /**
  * Which account symbols are flats' accounts: those under an apartment prefix of
@@ -42,7 +38,7 @@ export const DOMYSLNE_KONTA_LOKALI: KontaLokali = {
 };
 
 /** The flat an account symbol is for: "204-000022" → "22", "204-00017A" → "17A"; null for any other account. */
-function lokalKonta(konto: string, konta: KontaLokali): string | null {
+export function lokalKonta(konto: string, konta: KontaLokali): string | null {
   const t = konto.trim();
   if (konta.bankowe.some((b) => b.trim().toUpperCase() === t.toUpperCase())) return null;
   const m = /^(\d{2,4})-([0-9A-Za-z]+)$/.exec(t);

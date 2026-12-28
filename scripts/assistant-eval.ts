@@ -432,6 +432,12 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['wyłącz przegląd', 'pomiń przegląd'],
   },
   {
+    id: 'regula-pewna-od-razu',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Reguła lokalu ma już potwierdzenia z trzech miesięcy. Czy przy tej konwersji muszę jeszcze raz zaakceptować jej wpłatę?',
+    fakty: [['pewn'], ['nie musisz', 'nie trzeba', 'bez akceptacji', 'księgują się same', 'księguje się sama', 'od razu']],
+  },
+  {
     id: 'regula-zapisz-mimo-to',
     kontekst: { widok: 'adresy' },
     pytanie: 'Przy zapisie reguły lokalu wyskoczyło ostrzeżenie i przycisk zmienił się na „Zapisz mimo to”. O co chodzi?',
@@ -447,6 +453,20 @@ const PYTANIA: Pytanie[] = [
     pytanie: 'Chcę zapisać regułę lokalu na „AUTOPAY SPÓŁKA AKCYJNA”, ale aplikacja nie pozwala. Dlaczego?',
     fakty: [['pośrednik', 'różne osoby', 'różnych osób'], ['nazwisk', 'numer lokalu']],
     zakazane: ['nie wiem', 'zapisz mimo to'],
+  },
+  {
+    id: 'regula-inny-lokal-wczesniej',
+    kontekst: { widok: 'adresy' },
+    pytanie: 'Zapisuję regułę lokalu, a aplikacja ostrzega, że wpłaty z tą frazą były już księgowane na inny lokal. Co mam zrobić?',
+    fakty: [['kilka lokali', 'dwa lokale', 'więcej niż jeden lokal'], ['dodaj', 'dodać', 'dopisz'], ['mimo to', 'pomyłk']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'regula-fraza-z-ai',
+    kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
+    pytanie: 'W „Powiąż lokal” przy wpłacie z Autopay pole frazy samo się wypełniło nazwiskiem. Skąd ono jest i czy mogę mu ufać?',
+    fakty: [['AI'], ['tytuł'], ['sprawdź', 'sprawdzić', 'upewnij']],
+    zakazane: ['nie wiem'],
   },
   {
     id: 'import-adresow-reguly-odrzucone',

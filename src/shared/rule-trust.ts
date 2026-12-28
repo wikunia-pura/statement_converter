@@ -69,9 +69,15 @@ export function indexRules(addresses: ReadonlyArray<Pick<Adres, 'id' | 'apartmen
  * back from the extraction cache does not carry it. The AI can also return a
  * confident plain "17" for text that says "17A" — so the transaction text is
  * re-read as the evidence.
+ *
+ * Except for a row a rule decided: there the apartment comes from a person, not
+ * from the text, and a lettered number elsewhere in the text (the payer's home
+ * address, usually) says nothing about it. The converters read it the same way. A
+ * rule that itself leads to a lettered apartment still needs its account.
  */
 export function rowNeedsAccount(trn: RuleTrustRow): boolean {
-  const text = `${trn.normalized?.descBase ?? ''} ${trn.normalized?.descOpt ?? ''}`;
+  const ruleDecided = trn.extracted?.matchedByManualMapping === true;
+  const text = ruleDecided ? null : `${trn.normalized?.descBase ?? ''} ${trn.normalized?.descOpt ?? ''}`;
   return needsExplicitAccount(trn.extracted?.apartmentNumber, trn.extracted?.accountOverride, text);
 }
 

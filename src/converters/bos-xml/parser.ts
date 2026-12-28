@@ -12,10 +12,11 @@
  *   - <BkTxCd> uses <Prtry> (always "UNDEFINED") instead of <Domn>.
  */
 
-import { parseStringPromise, processors } from 'xml2js';
 import { BosStatement, BosTransaction } from './types';
 import { DroppedStatementLine } from '../../shared/types';
+import { AppError } from '../../shared/app-errors';
 import { asArray, entryExcerpt, isReversalEntry, readAmount, readEntryDetails, splitByAccount } from '../shared/camt';
+import { assertEveryEntryRead, chronological, parseCamtDocuments } from '../shared/camt-documents';
 
 export class BosXmlParser {
   private cleanXmlContent(xmlContent: string): string {
@@ -58,50 +59,40 @@ export class BosXmlParser {
     try {
       const cleanedContent = this.cleanXmlContent(xmlContent);
 
-      const result = await parseStringPromise(cleanedContent, {
-        explicitArray: false,
-        trim: true,
-        normalizeTags: true,
-        tagNameProcessors: [processors.stripPrefix],
-        attrkey: '$',
+      const envelopes = (await parseCamtDocuments(cleanedContent)).map((doc) => {
+        if (!doc.bktocstmracctrpt) throw new Error('Missing <BkToCstmrAcctRpt> element');
+        return doc.bktocstmracctrpt;
       });
 
-      const doc = result.document;
-      if (!doc) throw new Error('Missing <Document> root element');
+      const grpHdr = envelopes[0].grphdr || {};
 
-      const acctRpt = doc.bktocstmracctrpt;
-      if (!acctRpt) throw new Error('Missing <BkToCstmrAcctRpt> element');
-
-      const grpHdr = acctRpt.grphdr || {};
-
-      const rptNodes = acctRpt.rpt
-        ? (Array.isArray(acctRpt.rpt) ? acctRpt.rpt : [acctRpt.rpt])
-        : [];
+      const rptNodes = envelopes.flatMap((envelope) => asArray(envelope.rpt));
       if (rptNodes.length === 0) {
         throw new Error('Missing <Rpt> elements');
       }
 
-      // Account info + period taken from first <Rpt>.
-      const firstRpt = rptNodes[0];
+      // Entries come from every <Rpt> of the first one's account, oldest first — a
+      // report for another account is not merged in, its entries go to `dropped`
+      // (see splitByAccount).
+      const dropped: DroppedStatementLine[] = [];
+      const rpts = chronological(splitByAccount(rptNodes, dropped));
+      const firstRpt = rpts[0];
       const acct = firstRpt.acct || {};
       const iban = this.get(acct, 'id', 'iban');
-      const frTodt = firstRpt.frtodt || {};
-      const periodStart = this.toDateOnly(this.get(frTodt, 'frdttm'));
-      const periodEnd = this.toDateOnly(this.get(frTodt, 'todttm'));
+      const periodStart = this.toDateOnly(this.get(firstRpt, 'frtodt', 'frdttm'));
+      const periodEnd = this.toDateOnly(this.get(rpts[rpts.length - 1], 'frtodt', 'todttm'));
 
-      // Collect entries from every <Rpt> of the first one's account — a report for
-      // another account is not merged in, its entries go to `dropped` (see
-      // splitByAccount). Currency is read from each <Amt Ccy="..."/>.
+      // Currency is read from each <Amt Ccy="..."/>.
       const transactions: BosTransaction[] = [];
-      const dropped: DroppedStatementLine[] = [];
       let currency = 'PLN';
-      for (const rpt of splitByAccount(rptNodes, dropped)) {
+      for (const rpt of rpts) {
         const entries = this.parseEntries(rpt.ntry, dropped);
         for (const entry of entries) {
           if (entry.currency) currency = entry.currency;
           transactions.push(entry);
         }
       }
+      assertEveryEntryRead(cleanedContent, transactions.length + dropped.length);
 
       return {
         messageId: this.get(grpHdr, 'msgid'),
@@ -114,6 +105,7 @@ export class BosXmlParser {
         dropped,
       };
     } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new Error(`Failed to parse BOŚ XML: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }

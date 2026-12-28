@@ -164,6 +164,14 @@ export const APP_ERRORS = {
       'report instead of MT940). Nothing was written. Pick the right statement file; if the community really had ' +
       'no transactions this month, mark it on the Dashboard as nothing to book.',
   },
+  statementIncomplete: {
+    pl:
+      'Nie udało się odczytać wszystkich operacji z tego pliku — jest urwany albo uszkodzony. Nic nie zostało zapisane. ' +
+      'Pobierz wyciąg z banku jeszcze raz i skonwertuj nowy plik; jeśli błąd wróci, zgłoś to administratorowi.',
+    en:
+      'Not every transaction in this file could be read — it is cut off or damaged. Nothing was written. Download the ' +
+      'statement from the bank again and convert the new file; if the error comes back, tell the administrator.',
+  },
   statementWrongFormat: {
     pl:
       'To nie jest wyciąg, który czyta ten bank: bank wspólnoty ma wyciągi w formacie „{expected}”, a ten plik jest ' +

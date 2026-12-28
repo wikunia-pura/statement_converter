@@ -856,6 +856,18 @@ export async function scanStatementsFolder(input: ScanInput, store: ScanStore): 
     const byPath = existing.find((e) => e.kind === d.kind && e.relPath === d.relPath);
     if (byPath) {
       if (byPath.fileHash === d.fileHash) {
+        // The same file, of which more days are read now than when it was pinned
+        // (BNP's range export used to be read as its last day alone): the row and
+        // the file's name are put right.
+        if (byPath.status === 'ok' && d.status === 'ok' && isNarrower(byPath, d)) {
+          const placed = await placeFile(root, c, report.renameFailures);
+          const row = await store.replaceKsiegowaniePlik(byPath.id, {
+            ...placed,
+            originalName: byPath.originalName ?? placed.originalName,
+            ignoredHashes: byPath.ignoredHashes,
+          });
+          existing[existing.indexOf(byPath)] = row;
+        }
         report.unchanged++;
         return;
       }
@@ -882,7 +894,8 @@ export async function scanStatementsFolder(input: ScanInput, store: ScanStore): 
           ...placed,
           originalName: byHash.originalName ?? placed.originalName,
           // Read the first time under the bank's own name (see statementFactsOf); found again under ours.
-          statementFacts: byHash.statementFacts?.from ? byHash.statementFacts : placed.statementFacts,
+          statementFacts:
+            byHash.statementFacts?.from && !isNarrower(byHash, d) ? byHash.statementFacts : placed.statementFacts,
           ignoredHashes: byHash.ignoredHashes,
         });
         existing[existing.indexOf(byHash)] = row;

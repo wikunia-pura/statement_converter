@@ -131,6 +131,26 @@ describe('readStatementFacts — XML', () => {
     });
   });
 
+  it('BNP range export: a document per day, newest first — balances of the range, no start of its own', () => {
+    const day = (iso: string, id: string, opening: string, closing: string) =>
+      camt(`<Stmt><Id>${id}</Id><FrToDt><FrDtTm>${iso}T00:00:00</FrDtTm><ToDtTm>${iso}T23:59:59</ToDtTm></FrToDt>
+        <Acct><Id><IBAN>PL${ACCOUNT}</IBAN></Id></Acct>
+        <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="PLN">${opening}</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>
+        <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="PLN">${closing}</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal></Stmt>`);
+    const file = day('2026-09-15', '3/2026/BPL', '30.00', '45.00') + day('2026-09-08', '2/2026/BPL', '20.00', '30.00') + day('2026-09-02', '1/2026/BPL', '10.00', '20.00');
+    expect(readStatementFacts('bnp_xml', file)).toEqual({
+      converter: 'bnp_xml',
+      account: ACCOUNT,
+      from: null,
+      to: '2026-09-15',
+      opening: 1000,
+      closing: 4500,
+      number: '1/2026/BPL',
+    });
+    // The only day with operations in the range: still not the range itself.
+    expect(readStatementFacts('bnp_xml', day('2026-09-08', '2/2026/BPL', '20.00', '30.00'))).toMatchObject({ from: null, to: '2026-09-08' });
+  });
+
   it('BOŚ camt.052: the whole range over its reports, no balances', () => {
     const rpt = (from: string, to: string) =>
       `<Rpt><FrToDt><FrDtTm>${from}T00:00:00</FrDtTm><ToDtTm>${to}T23:59:59</ToDtTm></FrToDt><Acct><Id><IBAN>PL${ACCOUNT}</IBAN></Id></Acct></Rpt>`;

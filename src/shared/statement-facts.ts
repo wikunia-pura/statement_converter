@@ -9,6 +9,7 @@
  * | converter      | from              | to              | balances | number   |
  * |----------------|-------------------|-----------------|----------|----------|
  * | bnp_xml        | FrToDt            | FrToDt          | OPBD/CLBD| Stmt/Id  |
+ * | bnp_xml range  | —                 | last day with operations | OPBD/CLBD | Stmt/Id |
  * | bos_xml        | FrToDt (user-set) | FrToDt          | —        | —        |
  * | santander_xml  | begin             | end             | values   | stmt-no  |
  * | pocztowy       | :60F: date        | :62F: date      | 60F/62F  | :28C:    |
@@ -23,6 +24,11 @@
  * nothing about the range exported — the bank's name of the archive does: it is
  * the range picked in the export form. Renamed, the archive has no start of its
  * own and is judged like ING.
+ *
+ * BNP's export of a date range is likewise a statement per day with operations,
+ * newest first (see converters/shared/camt-documents): it says neither where
+ * the range starts nor where it ends. Its opening balance is the earliest
+ * day's, its closing balance the latest day's.
  *
  * Where the file has no start of its own, the start comes from the previous
  * statement of the account: its closing balance must be this one's opening
@@ -151,28 +157,44 @@ function xmlBlocks(xml: string, name: string): string[] {
 }
 
 function readCamt(converter: string, xml: string): StatementFacts {
-  const ranges = xmlBlocks(xml, 'FrToDt').map((b) => ({
-    from: isoDate(xmlText(b, 'FrDtTm') ?? xmlText(b, 'FrDt')),
-    to: isoDate(xmlText(b, 'ToDtTm') ?? xmlText(b, 'ToDt')),
-  }));
-  const froms = ranges.map((r) => r.from).filter((d): d is string => !!d).sort();
-  const tos = ranges.map((r) => r.to).filter((d): d is string => !!d).sort();
-  const balance = (code: string): number | null => {
-    const bal = xmlBlocks(xml, 'Bal').find((b) => new RegExp(`<(?:\\w+:)?Cd>\\s*${code}\\s*<`).test(b));
+  const blocks = [...xmlBlocks(xml, 'Stmt'), ...xmlBlocks(xml, 'Rpt')];
+  const all = (blocks.length > 0 ? blocks : [xml]).map((text) => {
+    const range = xmlBlocks(text, 'FrToDt')[0] ?? '';
+    return {
+      text,
+      iban: xmlText(text, 'IBAN'),
+      from: isoDate(xmlText(range, 'FrDtTm') ?? xmlText(range, 'FrDt')),
+      to: isoDate(xmlText(range, 'ToDtTm') ?? xmlText(range, 'ToDt')),
+    };
+  });
+  // The converter books the first statement's account only (splitByAccount).
+  const parts = all.filter((p) => p.iban === all[0].iban);
+  const froms = parts.map((p) => p.from).filter((d): d is string => !!d).sort();
+  const tos = parts.map((p) => p.to).filter((d): d is string => !!d).sort();
+  // Newest first is turned round, then sorted by day, as the converter does.
+  const dated = parts.every((p) => p.from);
+  const ordered = dated && parts[0].from! > parts[parts.length - 1].from! ? [...parts].reverse() : [...parts];
+  if (dated) ordered.sort((a, b) => a.from!.localeCompare(b.from!));
+  const earliest = ordered[0].text;
+  const latest = ordered[ordered.length - 1].text;
+  // One statement per day with operations (a range may have a single such day):
+  // the days say nothing about the range exported.
+  const dailyStatements = converter === 'bnp_xml' && parts.every((p) => p.from && p.from === p.to);
+  const balance = (text: string, code: string): number | null => {
+    const bal = xmlBlocks(text, 'Bal').find((b) => new RegExp(`<(?:\\w+:)?Cd>\\s*${code}\\s*<`).test(b));
     if (!bal) return null;
     const grosze = amountToGrosze(xmlText(bal, 'Amt'));
     if (grosze == null) return null;
     return xmlText(bal, 'CdtDbtInd') === 'DBIT' ? -grosze : grosze;
   };
-  const stmt = xmlBlocks(xml, 'Stmt')[0] ?? xmlBlocks(xml, 'Rpt')[0] ?? '';
   return {
     converter,
     account: digitsOnly(xmlText(xml, 'IBAN')),
-    from: froms[0] ?? null,
+    from: dailyStatements ? null : froms[0] ?? null,
     to: tos[tos.length - 1] ?? null,
-    opening: balance('OPBD'),
-    closing: balance('CLBD'),
-    number: converter === 'bnp_xml' ? xmlText(stmt, 'Id') : null,
+    opening: balance(earliest, 'OPBD'),
+    closing: balance(latest, 'CLBD'),
+    number: converter === 'bnp_xml' ? xmlText(earliest, 'Id') : null,
   };
 }
 

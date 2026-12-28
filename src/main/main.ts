@@ -2580,6 +2580,7 @@ function setupIpcHandlers() {
           // same way without AI.
           if (
             hasAppErrorCode(aiError, 'statementNoTransactions') ||
+            hasAppErrorCode(aiError, 'statementIncomplete') ||
             hasAppErrorCode(aiError, 'statementWrongFormat') ||
             hasAppErrorCode(aiError, 'statementUnknownFormat') ||
             hasAppErrorCode(aiError, 'fileEmpty')

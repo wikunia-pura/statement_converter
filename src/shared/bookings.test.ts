@@ -663,6 +663,15 @@ describe('statementCoverage', () => {
     });
   });
 
+  it('a BNP range export starts by the balance chain too, and its end is the last operation', () => {
+    const range = facts({ converter: 'bnp_xml', to: '2026-11-27' });
+    expect(statementCoverage(range, tx, [{ to: '2026-10-31', closing: 500 }])).toMatchObject({
+      from: '2026-11-01',
+      to: '2026-11-27',
+      note: { kind: 'end-from-transactions' },
+    });
+  });
+
   it('a part of the month converted on its own does not break the chain an older statement carries on', () => {
     // Latest first: 1–20.11 converted alone (closing 700), then October (closing 500 = this opening).
     const previous = [

@@ -256,6 +256,21 @@ const PYTANIA: Pytanie[] = [
     fakty: [['chmur'], ['tak', 'pobier']],
   },
   {
+    id: 'bnp-zakres-dat',
+    kontekst: { widok: 'converter' },
+    takzeZ: ['pulpit', 'history'],
+    pytanie: 'Pobrałam z BNP wyciąg za wybrane dni zamiast za cały miesiąc. Czy taki plik się skonwertuje?',
+    fakty: [['tak'], ['zakres', 'wybrane dni', 'wybranych dni'], ['wszystkie dni', 'każdy dzień', 'wszystkich dni']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'bnp-tylko-jeden-dzien',
+    kontekst: { widok: 'converter' },
+    pytanie: 'W skonwertowanym wyciągu z BNP mam operacje tylko z jednego dnia, a wpłat było dużo więcej. Co zrobić?',
+    fakty: [['Odrzu'], ['ponownie', 'jeszcze raz'], ['DOM']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'kontrola-ksiegowan-gdzie',
     kontekst: { widok: 'converter' },
     takzeZ: ['pulpit', 'zadania'],

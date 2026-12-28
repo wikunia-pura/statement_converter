@@ -1944,7 +1944,7 @@ export const translations = {
     ksPartialFromTransactions:
       'Okres policzony z dat operacji — nie ma pliku wyciągu (ani na tym komputerze, ani w chmurze) ani salda poprzedniego wyciągu, które potwierdziłyby, za jakie dni jest wyciąg.',
     ksPartialEndFromTransactions:
-      'Koniec okresu to ostatni dzień z operacjami — raporty dzienne PKO BP pod nazwą inną niż nadana przez bank (Raporty_MT940_…) nie mówią, do kiedy był eksport.',
+      'Koniec okresu to ostatni dzień z operacjami — wyciąg BNP pobrany za zakres dat i raporty dzienne PKO BP pod nazwą inną niż nadana przez bank (Raporty_MT940_…) nie mówią, do kiedy był eksport.',
     ksPartialChainOverlap:
       'Saldo otwarcia {opening} zł nie zgadza się z saldem zamknięcia poprzedniego wyciągu ({closing} zł, do {date}), a ten wyciąg zaczyna się nie później niż w dniu, w którym kończy się tamten — wyciągi się nakładają.',
     ksOverlapBadge: 'Nakładające się wyciągi',
@@ -7682,7 +7682,7 @@ export const translations = {
     ksPartialFromTransactions:
       'Period taken from the operation dates — there is no statement file (neither on this computer nor in the cloud) and no balance of a previous statement to confirm the days the statement covers.',
     ksPartialEndFromTransactions:
-      'The period ends on the last day with operations — PKO BP daily reports under a name other than the bank\'s (Raporty_MT940_…) do not say up to when they were exported.',
+      'The period ends on the last day with operations — a BNP statement downloaded for a date range and PKO BP daily reports under a name other than the bank\'s (Raporty_MT940_…) do not say up to when they were exported.',
     ksPartialChainOverlap:
       'Opening balance {opening} zł does not match the closing balance of the previous statement ({closing} zł, up to {date}), and this statement starts no later than the day that one ends — the statements overlap.',
     ksOverlapBadge: 'Overlapping statements',

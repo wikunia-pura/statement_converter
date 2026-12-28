@@ -547,7 +547,7 @@ export type CoverageNote =
   | { kind: 'chain-broken'; opening: number; previousClosing: number; previousTo: string }
   /** Nothing in the file or before it confirms the start: the days are the first and last operation. */
   | { kind: 'from-transactions' }
-  /** The start follows from the previous statement, but the file names no end: the end is the last operation (PKO BP's daily reports renamed). */
+  /** The start follows from the previous statement, but the file names no end: the end is the last operation (PKO BP's daily reports renamed, BNP's range export). */
   | { kind: 'end-from-transactions' };
 
 /** A statement's end and closing balance, as the next statement of the account checks against. */
@@ -573,14 +573,15 @@ function isoOfDay(day: number): string {
  * transaction — a quiet first week is not a missing one:
  * - the file's own period where the bank writes one (BNP, Erste, Pocztowy,
  *   PKO BP; BOŚ too, strictly — its range is typed in by whoever exports);
- * - ING, Alior, PKO SA (and PKO BP's daily reports renamed) write only the
+ * - ING, Alior, PKO SA (and PKO BP's daily reports renamed, and BNP's export
+ *   of a date range — a statement per day with operations) write only the
  *   end: the start is the day after the previous statement of the account
  *   whose closing balance is exactly this one's opening balance (`previous`,
  *   the statements of the account ending before this one, latest first — an
  *   earlier part of the month converted on its own, or a statement overlapping
  *   this one, does not break the chain while an older one carries on). No
  *   statement with that balance = operations missing;
- * - PKO BP's daily reports renamed write no end either: their last report is
+ * - of these, the daily ones (PKO BP, BNP) write no end either: the last is
  *   the last day with operations, so the end is a guess, noted as such;
  * - with no previous statement (a new community, a new account): ING and
  *   Alior number statements by month, so number N in month N starts on the 1st;
@@ -604,9 +605,10 @@ export function statementCoverage(
   const [y, m] = to.split('-').map(Number);
   const monthStart = Date.UTC(y, m - 1, 1) / 86_400_000;
   const previousMonthStart = Date.UTC(y, m - 2, 1) / 86_400_000;
-  // PKO BP's daily reports under a name not the bank's: the end is the last
-  // day with operations, not a declared one.
-  const endGuessed = facts.converter === 'pko_mt940';
+  // PKO BP's daily reports under a name not the bank's, or BNP's export of a
+  // date range (its monthly statement has a start, returned above): the end is
+  // the last day with operations, not a declared one.
+  const endGuessed = facts.converter === 'pko_mt940' || facts.converter === 'bnp_xml';
   // Only statements ending since the previous month count: one ending two
   // months back says nothing about the month in between.
   const candidates =

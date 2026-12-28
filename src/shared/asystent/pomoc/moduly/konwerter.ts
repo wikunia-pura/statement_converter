@@ -16,9 +16,11 @@ Widok Księgowania (w menu dawniej „Konwerter”) ma dwie zakładki: **Księgo
     {
       id: 'banki',
       tytul: 'Obsługiwane banki i formaty',
-      pytania: ['Jakie banki obsługuje aplikacja?', 'W jakim formacie pobrać wyciąg z banku?', 'Czy da się wczytać wyciąg z mojego banku?'],
+      pytania: ['Jakie banki obsługuje aplikacja?', 'W jakim formacie pobrać wyciąg z banku?', 'Czy da się wczytać wyciąg z mojego banku?', 'Czy wyciąg z BNP mogę pobrać za wybrane dni, czy musi być za cały miesiąc?', 'Po konwersji BNP jest tylko jeden dzień, brakuje wpłat'],
       tresc: `
-Konwertery: Santander (XML), PKO BP (MT940, także paczki ZIP z dziennymi raportami), BNP Paribas (XML), Alior Bank, PKO Biznes, PKO SA, ING Bank, BOŚ Bank (XML), Bank Pocztowy (MT940). Bank w aplikacji to wpis w module Banki z przypisanym konwerterem. Pliki w kodowaniu CP852, ISO-8859-2 i Windows-1250 są rozpoznawane same.`,
+Konwertery: Santander (XML), PKO BP (MT940, także paczki ZIP z dziennymi raportami), BNP Paribas (XML), Alior Bank, PKO Biznes, PKO SA, ING Bank, BOŚ Bank (XML), Bank Pocztowy (MT940). Bank w aplikacji to wpis w module Banki z przypisanym konwerterem. Pliki w kodowaniu CP852, ISO-8859-2 i Windows-1250 są rozpoznawane same.
+
+**BNP Paribas** — działają oba pliki XML: wyciąg za cały miesiąc i eksport za wybrany zakres dat. W eksporcie z zakresu bank zapisuje każdy dzień osobno, a aplikacja czyta wszystkie dni i układa je od najstarszego. Wersje do 15.1.0 czytały z takiego pliku tylko jeden dzień (ostatni): jeśli w starej konwersji brakuje wpłat z pozostałych dni, a nie jest jeszcze w DOM, odrzuć ją w Księgowaniach (⋯ → „Odrzuć”) i skonwertuj ten sam plik ponownie. Gdy jest już w DOM, najpierw sprawdź tam ten dzień, żeby nie zaksięgować go drugi raz.`,
     },
     {
       id: 'krok-po-kroku',
@@ -54,7 +56,8 @@ Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → F
 - **„To najprawdopodobniej zły plik”**: czerwona ramka pod nazwą pliku, gdy coś się nie zgadza z wspólnotą, dla której plik wczytano — numer rachunku z pliku należy do innej wspólnoty albo nie jest przypisany do tej, ten sam wyciąg był już konwertowany dla innej wspólnoty, albo bank wspólnoty z Adresów różni się od banku pliku. Ramka tylko ostrzega, konwersji nie blokuje; zwykle trzeba zamknąć okno i wrzucić właściwy plik.
 - **Uwaga do księgowania**: gdy wspólnota ma otwartą uwagę w Księgowaniach, pojawia się komunikat z jej treścią (raz na sesję), a pod adresem w tabeli — wyróżniona uwaga.
 - **Linie, których nie udało się odczytać**: ekran akceptacji otwiera się zawsze, z czerwoną ramką i listą linii (nieczytelna kwota, data, układ). Trzeba zaznaczyć „Rozumiem — tych pozycji nie będzie w pliku księgowym” i zaksięgować je ręcznie. Plik z kilkoma rachunkami (np. BNP) księguje tylko rachunek wspólnoty.
-- **„To nie jest wyciąg, który czyta ten bank”, „W pliku nie ma żadnej operacji”**: zły plik (np. ELIXIR zamiast MT940), nic się nie zapisuje. Gdy w wyciągu nie ma operacji, oznacz wspólnotę w Księgowaniach jako **nieksięgowalną**.`,
+- **„To nie jest wyciąg, który czyta ten bank”, „W pliku nie ma żadnej operacji”**: zły plik (np. ELIXIR zamiast MT940), nic się nie zapisuje. Gdy w wyciągu nie ma operacji, oznacz wspólnotę w Księgowaniach jako **nieksięgowalną**.
+- **„Nie udało się odczytać wszystkich operacji z tego pliku”**: plik XML (BNP, BOŚ) jest urwany albo uszkodzony. Nic się nie zapisuje — pobierz wyciąg z banku jeszcze raz i skonwertuj nowy plik.`,
     },
     {
       id: 'jak-rozpoznaje',

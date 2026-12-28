@@ -3,14 +3,16 @@
  * Parses ISO 20022 CAMT.053.001.02 bank statements into structured data.
  *
  * The XML uses namespace `urn:iso:std:iso:20022:tech:xsd:camt.053.001.02`.
- * xml2js with `normalizeTags: true` lowercases all tag names and with
- * `tagNameProcessors: [stripPrefix]` strips namespace prefixes.
+ * The bank exports either one monthly statement or, for a date range, one
+ * document per day glued into a single file — both are read here, see
+ * ../shared/camt-documents.
  */
 
-import { parseStringPromise, processors } from 'xml2js';
 import { BnpStatement, BnpTransaction } from './types';
 import { DroppedStatementLine } from '../../shared/types';
+import { AppError } from '../../shared/app-errors';
 import { asArray, entryExcerpt, isReversalEntry, readAmount, readEntryDetails, splitByAccount } from '../shared/camt';
+import { assertEveryEntryRead, chronological, parseCamtDocuments } from '../shared/camt-documents';
 
 export class BnpXmlParser {
   /**
@@ -57,33 +59,22 @@ export class BnpXmlParser {
     try {
       const cleanedContent = this.cleanXmlContent(xmlContent);
 
-      const result = await parseStringPromise(cleanedContent, {
-        explicitArray: false,
-        trim: true,
-        normalizeTags: true,
-        tagNameProcessors: [processors.stripPrefix],
-        attrkey: '$',
+      const envelopes = (await parseCamtDocuments(cleanedContent)).map((doc) => {
+        if (!doc.bktocstmrstmt) throw new Error('Missing <BkToCstmrStmt> element');
+        return doc.bktocstmrstmt;
       });
 
-      // Navigate to Stmt
-      const doc = result.document;
-      if (!doc) throw new Error('Missing <Document> root element');
-
-      const bkToCstmrStmt = doc.bktocstmrstmt;
-      if (!bkToCstmrStmt) throw new Error('Missing <BkToCstmrStmt> element');
-
-      // A file may carry several <Stmt> (xml2js then gives an array, which used
-      // to read as zero transactions). Account info comes from the first; the
-      // entries from every statement of that same account. A statement for
-      // another account is not merged in — its entries go to `dropped` (see
-      // splitByAccount).
-      const allStmts = asArray(bkToCstmrStmt.stmt);
+      // A file may carry several <Stmt>, in one document or in several. The
+      // entries of every statement of the first one's account are read, oldest
+      // day first. A statement for another account is not merged in — its
+      // entries go to `dropped` (see splitByAccount).
+      const allStmts = envelopes.flatMap((envelope) => asArray(envelope.stmt));
       if (allStmts.length === 0) throw new Error('Missing <Stmt> element');
-      const stmt = allStmts[0];
       const dropped: DroppedStatementLine[] = [];
-      const stmts = splitByAccount(allStmts, dropped);
+      const stmts = chronological(splitByAccount(allStmts, dropped));
+      const stmt = stmts[0];
 
-      const grpHdr = bkToCstmrStmt.grphdr || {};
+      const grpHdr = envelopes[0].grphdr || {};
 
       // Account info
       const acct = stmt.acct || {};
@@ -99,10 +90,9 @@ export class BnpXmlParser {
         lines.forEach((l: any) => ownerAddressLines.push(String(l)));
       }
 
-      // Period
-      const frTodt = stmt.frtodt || {};
-      const periodStart = this.get(frTodt, 'frdttm');
-      const periodEnd = this.get(frTodt, 'todttm');
+      // Period: from the earliest statement to the latest.
+      const periodStart = this.get(stmt, 'frtodt', 'frdttm');
+      const periodEnd = this.get(stmts[stmts.length - 1], 'frtodt', 'todttm');
 
       // Balances (for the log): opening of the first statement, closing of the last.
       let openingBalance = 0;
@@ -118,6 +108,7 @@ export class BnpXmlParser {
 
       // Transactions
       const transactions = stmts.flatMap((s: any) => this.parseEntries(s.ntry, dropped));
+      assertEveryEntryRead(cleanedContent, transactions.length + dropped.length);
 
       return {
         messageId: this.get(grpHdr, 'msgid'),
@@ -136,6 +127,7 @@ export class BnpXmlParser {
         dropped,
       };
     } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new Error(`Failed to parse BNP XML: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }

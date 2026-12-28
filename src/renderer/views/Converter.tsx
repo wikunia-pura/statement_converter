@@ -847,6 +847,9 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
           {files.length > 0 && (
             <>
               {!embedded && <hr className="card-separator" />}
+              {/* In the dashboard's dialog the drop zone gives way to the list, so a
+                  file turned away from the same drop is reported here. */}
+              {embedded && <DropRefusals refusals={dropRefusals} title={t.convDropRefusedTitle} />}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
                 <h2>{t.files}</h2>
               <div className="button-group" style={{ margin: 0 }}>

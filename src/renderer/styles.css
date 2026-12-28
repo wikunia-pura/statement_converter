@@ -3536,6 +3536,8 @@ body.dark-mode .loading-overlay {
   line-height: 1.4;
   cursor: default;
 }
+/* Above the file list, where the drop zone is gone. */
+:not(.drop-zone) > .drop-zone-refusal { max-width: none; margin: 0 0 var(--s-4); }
 .drop-zone-refusal__title { display: flex; align-items: center; gap: 6px; font-weight: 700; }
 .drop-zone-refusal__title > svg { flex-shrink: 0; }
 .drop-zone-refusal__line { padding-left: 20px; color: var(--text-secondary); }

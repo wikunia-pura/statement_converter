@@ -448,6 +448,18 @@ const Ksiegowania: React.FC<Props> = ({
     await load(true);
   };
 
+  const [openingSciagawka, setOpeningSciagawka] = useState(false);
+  const openSciagawka = async () => {
+    setOpeningSciagawka(true);
+    try {
+      if (!(await window.electronAPI.previewKsiegowaniaSciagawka())) notify.error(t.ksSciagawkaError);
+    } catch (err: unknown) {
+      notify.error(ipcErrorMessage(err, t.ksSciagawkaError));
+    } finally {
+      setOpeningSciagawka(false);
+    }
+  };
+
   // A conversion of a statement the folder scan pinned counts in that
   // statement's month, not in the month it happened to be converted in.
   const rows = useMemo(
@@ -1459,6 +1471,16 @@ const Ksiegowania: React.FC<Props> = ({
           <div className="ksieg-hero__nav">
             <button
               type="button"
+              className="ksieg-nav-today ksieg-nav-cheat"
+              onClick={() => void openSciagawka()}
+              disabled={openingSciagawka}
+              data-tip={t.ksSciagawkaHint}
+            >
+              <Icon name="file-text" size={15} />
+              {t.ksSciagawka}
+            </button>
+            <button
+              type="button"
               className="ksieg-nav-arrow"
               onClick={() => setMonthKey(shiftMonthKey(monthKey, -1))}
               data-tip={t.ksMonthPrev}
@@ -1530,9 +1552,6 @@ const Ksiegowania: React.FC<Props> = ({
         </div>
 
         <div className="ksieg-content">
-        {/* ------------------------ Categories / filters -------------------- */}
-        <BookingTiles totals={totals} language={language} filter={filter} onFilter={setFilter} order={tiles} />
-
         <KontroleKsiegowan
           language={language}
           userEmail={userEmail}
@@ -1540,6 +1559,9 @@ const Ksiegowania: React.FC<Props> = ({
           formatDateTime={formatDateTime}
           reloadKey={settleId}
         />
+
+        {/* ------------------------ Categories / filters -------------------- */}
+        <BookingTiles totals={totals} language={language} filter={filter} onFilter={setFilter} order={tiles} />
 
         {/* ----------------------------- Toolbar ---------------------------- */}
         <div className="ksieg-toolbars">
@@ -3192,7 +3214,7 @@ const PlikiSection: React.FC<{
       data-tip={`${t.ksFileOpen}: ${plik.relPath}`}
       onClick={() => actions.open(plik)}
     >
-      <Icon name={icon} size={13} />
+      <Icon name={icon} size={icon === 'file-pdf' ? 16 : 13} />
       <span className="ksieg-node__label">{plik.fileName}</span>
     </button>
   );
@@ -3272,7 +3294,7 @@ const PlikiSection: React.FC<{
               {fileButton(s.plik, 'file-text')}
               <span className="ksieg-plik__plus" aria-hidden="true">+</span>
               {s.pdf ? (
-                fileButton(s.pdf, 'paperclip', 'ksieg-node--pdf')
+                fileButton(s.pdf, 'file-pdf', 'ksieg-node--pdf')
               ) : (
                 <span className="ksieg-plik-chip ksieg-plik-chip--warn">{t.ksFileNoPdf}</span>
               )}
@@ -3359,7 +3381,7 @@ const PlikiSection: React.FC<{
         <div key={plik.id} className="ksieg-plik">
           <div className="ksieg-plik__main">
             <div className="ksieg-plik__files">
-              {fileButton(plik, 'paperclip', 'ksieg-node--pdf')}
+              {fileButton(plik, 'file-pdf', 'ksieg-node--pdf')}
               <span className="ksieg-plik-chip ksieg-plik-chip--warn" data-tip={t.ksFilePdfAloneHint}>
                 {t.ksFilePdfAlone}
               </span>
@@ -3500,7 +3522,7 @@ const FileRow: React.FC<{
               data-tip={`${t.ksFileOpen}: ${pdf.relPath}`}
               onClick={() => onOpenPlik(pdf)}
             >
-              <Icon name="paperclip" size={13} />
+              <Icon name="file-pdf" size={16} />
               <span className="ksieg-node__label">{pdf.fileName}</span>
             </button>
           )}

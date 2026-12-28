@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   answerAgreesWithRule,
   autoRulePreviewSection,
+  bulkRuleHit,
   certainRuleHit,
   indexRules,
   matchedPhraseOf,
@@ -10,6 +11,7 @@ import {
   ruleEventsAfterReview,
   snapshotRuleHits,
   statementMonthOf,
+  unfamiliarApartments,
   type RuleTrustRow,
 } from './rule-trust';
 import { certaintyFor, ruleFingerprint } from './apartment-mapping';
@@ -275,5 +277,56 @@ describe('autoRulePreviewSection', () => {
     const trn = hit({ accountOverride: '204-00017A', apartmentNumber: '17A' });
     const section = autoRulePreviewSection([{ index: 0, trn, rule: null }]);
     expect(section).toContain('Reguła: „—” → lokal 17A (konto 204-00017A)');
+  });
+});
+
+describe('a transfer that states another apartment than its rule', () => {
+  const other = hit({ statedApartments: ['200'] });
+  const withNumbers = (r: ApartmentMapping, numbers: string[]): ApartmentMapping => ({
+    ...r,
+    stats: { fingerprint: ruleFingerprint(r), months: ['2026-10'], deviated: 0, numbers },
+  });
+
+  it('is shown even when the rule is certain, and is left out of the bulk accept', () => {
+    const rules = rulesOf(certainRule());
+    expect(certainRuleHit(other, rules)).toBeNull();
+    expect(bulkRuleHit(other, rules)).toBeNull();
+    expect(plainRuleHit(other, rules)?.id).toBe('r1'); // the answer still counts for the rule
+  });
+
+  it.each([
+    ['the rule\'s own apartment', '14', certainRule()],
+    ['the same number with zeros in front', '014', certainRule()],
+    ['no apartment', null, certainRule()],
+    ['a number confirmed before', '200', withNumbers(certainRule(), ['200'])],
+    ['the reading the rule corrects', '1', certainRule({ recognizedApartment: '1' })],
+  ])('is no reason to ask with %s', (_name, stated, r) => {
+    expect(certainRuleHit(hit({ statedApartments: stated ? [stated] : [] }), rulesOf(r))?.id).toBe('r1');
+  });
+
+  it('is asked about when it states the rule\'s apartment and another one', () => {
+    expect(certainRuleHit(hit({ statedApartments: ['14', '200'] }), rulesOf(certainRule()))).toBeNull();
+  });
+
+  it('does not trust numbers recorded before the rule was edited', () => {
+    const stale = { ...rule(), stats: { fingerprint: 'other', months: [], deviated: 0, numbers: ['200'] } };
+    expect(unfamiliarApartments(other, stale)).toEqual(['200']);
+  });
+
+  it('is remembered when the user confirms the rule, not when they pick the other apartment', () => {
+    const rules = rulesOf(certainRule());
+    const events = (action: string, extracted: Partial<RuleTrustRow['extracted']> = {}) => {
+      const snaps = snapshotRuleHits([other], [0], rules);
+      return ruleEventsAfterReview(
+        snaps,
+        [{ ...other, extracted: { ...other.extracted, ...extracted }, reviewedByUser: { action } }],
+        rules,
+        '2026-12',
+      )[0];
+    };
+    expect(events('accept')).toMatchObject({ confirmed: 1, deviated: 0, numbers: ['200'] });
+    const overruled = events('manual', { apartmentNumber: '200' });
+    expect(overruled).toMatchObject({ confirmed: 0, deviated: 1 });
+    expect(overruled.numbers).toBeUndefined();
   });
 });

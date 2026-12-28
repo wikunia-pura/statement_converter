@@ -2,7 +2,8 @@
  * Checks on the apartment rules (`MAP:` lines) of an address-book TXT file.
  *
  * The rule form refuses a lettered apartment without its account and asks twice
- * about an account of an unusual width; the import used to take the same rules
+ * about an account of an unusual width, and refuses a payer whose transfers belong to
+ * many people (rule-payers.ts); the import used to take the same rules
  * without a word, and dropped a line it could not read just as silently.
  *
  * Importing an address's rules REPLACES the stored ones, so a bad line cannot simply
@@ -15,8 +16,9 @@
  */
 
 import { ApartmentMapping } from './types';
-import { formatApartmentMappingLine, mappingTargets, parseApartmentMappingLine, readMappingLine } from './apartment-mapping';
+import { formatApartmentMappingLine, mappingPhrases, mappingTargets, parseApartmentMappingLine, readMappingLine } from './apartment-mapping';
 import { isAccountSymbol, isLetteredApartment } from './apartment-account';
+import { refusedPayer } from './rule-phrase';
 import { accountWidthDoubt, knownAccountWidths } from './rule-quality';
 
 export interface MappingImportLine {
@@ -29,7 +31,8 @@ export interface MappingImportLine {
 export type MappingImportProblem =
   | { kind: 'unreadable'; lineNumber: number; text: string }
   | { kind: 'invalid-account'; lineNumber: number; apartment: string; account: string }
-  | { kind: 'lettered-without-account'; lineNumber: number; apartment: string };
+  | { kind: 'lettered-without-account'; lineNumber: number; apartment: string }
+  | { kind: 'refused-payer'; lineNumber: number; name: string };
 
 /** An account that was imported, but looks one character too wide or too narrow. */
 export interface MappingImportDoubt {
@@ -77,6 +80,9 @@ export function checkImportedMappings(
     mappings.push(mapping);
     if (storedLines.has(text.trim())) continue;
 
+    const refused = mappingPhrases(mapping).map(refusedPayer).find(Boolean);
+    if (refused) problems.push({ kind: 'refused-payer', lineNumber, name: refused.name });
+
     for (const target of content.targets) {
       const account = (target.kontoLokalu ?? '').trim();
       if (account && !isAccountSymbol(account)) {
@@ -109,6 +115,8 @@ export function describeMappingImportProblem(problem: MappingImportProblem): str
       return `wiersz ${problem.lineNumber}: „${problem.account}” przy lokalu ${problem.apartment} nie jest kontem (np. 204-000017)`;
     case 'lettered-without-account':
       return `wiersz ${problem.lineNumber}: lokal ${problem.apartment} ma literę, więc reguła musi podać konto lokalu`;
+    case 'refused-payer':
+      return `wiersz ${problem.lineNumber}: ${problem.name} płaci lub przekazuje wpłaty za wiele osób, więc nie może mieć reguły (usuń ten wiersz albo tę frazę)`;
   }
 }
 

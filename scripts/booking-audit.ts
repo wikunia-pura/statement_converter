@@ -10,7 +10,9 @@
  * with today's rules and without AI, and every payment is put next to
  *  - where the accounting file booked it,
  *  - what the user answered in acceptance (the "USER REVIEW SUMMARY" of the preview file),
- *  - where the same payer was booked in earlier conversions of the community.
+ *  - where the same payer was booked in earlier conversions of the community,
+ *  - what the title itself says: an apartment, or the contractor's account inside an invoice number.
+ * Payers with more than one apartment get a section of their own.
  * Rules and contractors are compared with the snapshot of the last closed audit: a rule
  * carries neither its author nor its creation date.
  *
@@ -105,6 +107,7 @@ interface ConversionRow {
   month_key: string | null;
   converted_at: string;
   booked_in_dom: boolean;
+  booked_in_dom_at: string | null;
   booked_in_dom_by: string | null;
   odrzucone_at: string | null;
   recznie: boolean | null;
@@ -157,6 +160,9 @@ interface Booking {
   account: string | null;
   /** 1-based, among all payments of the user's conversion (see numberBookings). */
   position?: number;
+  /** The document and the line of the accounting file ("BNK/0012", "34") that hold the account: how a person finds the entry in DOM. */
+  document: string;
+  line: string;
 }
 
 /**
@@ -168,26 +174,26 @@ function parseAccounting(text: string): { bookings: Booking[]; bank: string | nu
   const bookings: Booking[] = [];
   let bank: string | null = null;
   let opened: { date: string; title: string; amount: string } | null = null;
-  for (const line of text.split(/\r?\n/)) {
-    const cols = line.split('\t');
+  for (const row of text.split(/\r?\n/)) {
+    const cols = row.split('\t');
     if (cols.length < 7 || cols[0] === 'nr_dok') continue;
-    const [, , date, title, amount] = cols;
+    const [document, line, date, title, amount] = cols;
     const debit = cols[5].trim();
     const credit = cols[6].trim();
     const unrecognized = /^NIEROZPOZNAN(E|Y KONTRAHENT) #(\d+) /.exec(title);
     if (unrecognized) {
       bank = debit !== '-' ? debit : credit;
-      bookings.push({ kind: unrecognized[1] === 'E' ? 'income' : 'expense', date, title: title.slice(unrecognized[0].length), amount, account: null, position: Number(unrecognized[2]) });
+      bookings.push({ kind: unrecognized[1] === 'E' ? 'income' : 'expense', date, title: title.slice(unrecognized[0].length), amount, account: null, position: Number(unrecognized[2]), document, line });
       opened = null;
     } else if (credit === '-') {
       bank = debit;
       opened = { date, title, amount };
     } else if (debit === '-') {
-      if (opened) bookings.push({ kind: 'income', ...opened, account: credit });
+      if (opened) bookings.push({ kind: 'income', ...opened, account: credit, document, line });
       opened = null;
     } else {
       bank = credit;
-      bookings.push({ kind: 'expense', date, title, amount, account: debit });
+      bookings.push({ kind: 'expense', date, title, amount, account: debit, document, line });
       opened = null;
     }
   }
@@ -275,6 +281,8 @@ interface AuditRow {
   party: string | null;
   /** `undefined` when the accounting file has no such payment. */
   booked: string | null | undefined;
+  /** The entry in the accounting file: document and line, null when the file has no such payment. */
+  entry: { document: string; line: string } | null;
   answer: Answer | null;
   unseen: boolean;
   /** What today's converter would book on its own; null when it would not recognize it. */
@@ -288,6 +296,8 @@ interface AuditedConversion {
   id: number;
   adresId: number | null;
   convertedAt: string;
+  /** The bank account's symbol in the accounting file, e.g. 131-1. */
+  bankAccount: string | null;
   rows: AuditRow[];
   /** Bookings the statement does not explain. */
   extra: Booking[];
@@ -359,6 +369,7 @@ async function readConversion(
       text: `${trn.normalized?.descBase ?? ''} | ${trn.normalized?.descOpt ?? ''}`.replace(/\s+/g, ' ').trim(),
       party: partyOf(trn, own),
       booked,
+      entry: booking ? { document: booking.document, line: booking.line } : null,
       answer: answers.get(position) ?? null,
       unseen: unseen.has(position),
       today: mine?.account ?? null,
@@ -367,7 +378,7 @@ async function readConversion(
       rule: rule ? `„${mappingPhrases(rule).join(' | ')}” → ${targetsText(rule)}` : null,
     };
   });
-  return { id: conversion.id, adresId: conversion.adres_id, convertedAt: conversion.converted_at, rows, extra: free, dropped: result.dropped?.length ?? 0 };
+  return { id: conversion.id, adresId: conversion.adres_id, convertedAt: conversion.converted_at, bankAccount: bankAccountSymbol, rows, extra: free, dropped: result.dropped?.length ?? 0 };
 }
 
 // ── Judging what is worth a look ───────────────────────────────────────────
@@ -410,6 +421,31 @@ function textSupports(row: AuditRow, contractorsByAccount: ReadonlyMap<string, K
   );
 }
 
+/** The contractor's DOM account the office puts inside its invoice payments' numbers: 20100123 → 201-00123. */
+function invoiceAccount(row: AuditRow): string | null {
+  const digits = row.kind === 'expense' ? /(?<!\d)201(00\d{3})(?:\s*_{3,}|(?=\s|$))/.exec(row.text)?.[1] : undefined;
+  return digits ? `201-${digits}` : null;
+}
+
+/** The apartment number of an apartment account, without the group. */
+const apartmentOf = (account: string | null | undefined): number | null => {
+  const digits = /^20[45]-0*(\d+)$/.exec(account ?? '')?.[1];
+  return digits ? Number(digits) : null;
+};
+
+/** The apartment the title names in words ("lokal 12", "m. 12"); "lokal 11 2026" is a month. */
+function titleApartment(row: AuditRow): number | null {
+  if (row.kind !== 'income') return null;
+  const title = fold(row.text.split(' | ')[0]);
+  const found = new Set(
+    [...title.matchAll(/(?<![A-Z])(?:LOKALU?|LOK|MIESZKANI[EA]|M)\b[. ]*(?:NR[. ]*)?(\d{1,3})(?!\d|,\d|\s*\/|[ .-]*20\d\d)/g)].map((m) => Number(m[1])),
+  );
+  return found.size === 1 ? [...found][0] : null;
+}
+
+/** Accounts "to clarify", which a payer known from other months should not land on. */
+const CLARIFY = '235-1';
+
 /** Whether the file holds what the user answered; a mismatch is an app error, or this script pairing them wrong. */
 function contradicts(row: AuditRow): boolean {
   if (!row.answer || !row.booked) return false;
@@ -437,8 +473,19 @@ function reasonsToLook(row: AuditRow, history: History, contractorsByAccount: Re
   if (group && /^20[45]-/.test(row.booked ?? '') && !row.booked?.startsWith(group)) reasons.push(`INNA GRUPA KONT NIŻ RESZTA WYCIĄGU (${group})`);
   if (row.answer?.action === 'accept' && row.booked === null) reasons.push('ZAAKCEPTOWANO PUSTY WYNIK');
   if (row.booked === null) reasons.push('zaksięgowane jako nierozpoznane');
+  const invoice = invoiceAccount(row);
+  // Several payments booked the same way in spite of the title are a habit of the office, not a slip.
+  const habit = (row.party && row.booked && history.get(`${row.kind}|${row.party}`)?.get(row.booked)?.size) || 0;
+  if (invoice && row.booked && row.booked !== invoice && (row.booked === CLARIFY || habit < 3)) reasons.push(`W TYTULE FAKTURY STOI KONTO ${invoice}`);
+  const named = titleApartment(row);
+  const apartment = apartmentOf(row.booked);
+  // The same apartment: 1072 is 72's corridor, 1005 is 5's, 107 is 7A. 125 is not 5.
+  if (named && apartment && named !== apartment && apartment !== 1000 + Number(named) && String(apartment) !== `10${named}`) reasons.push(`W TYTULE JEST INNY LOKAL (${named})`);
+  if (/\bLOKAT[AY]?\b|PRZELEW WLASNY|\bZASILENIE\b/.test(fold(row.text)) && /^20[145]-|^404-/.test(row.booked ?? '')) reasons.push('LOKATA ALBO PRZELEW WŁASNY NA KONCIE LOKALU, KONTRAHENTA LUB PROWIZJI');
   if (row.booked && row.todayStatus === 'auto-approved' && !row.hold && row.today !== row.booked) reasons.push('konwerter dziś księguje inaczej');
   const before = row.party ? history.get(`${row.kind}|${row.party}`) : undefined;
+  const steady = [...(before ?? [])].filter(([account, paid]) => account !== CLARIFY && paid.size >= 2);
+  if (row.booked === CLARIFY && steady.length) reasons.push(`235-1, A ZWYKLE ${steady.map(([account]) => account).join(' / ')}`);
   const supported = textSupports(row, contractorsByAccount);
   // A hand-made choice that repeats the payer's only account so far, named in the text too, needs no second look.
   const usual = !!row.booked && supported && before?.size === 1 && (before.get(row.booked)?.size ?? 0) >= 2;
@@ -453,6 +500,61 @@ function reasonsToLook(row: AuditRow, history: History, contractorsByAccount: Re
   if (row.booked && before && !before.has(row.booked) && !intermediary) reasons.push('wcześniej ten płatnik/odbiorca szedł gdzie indziej');
   if (row.booked && !row.rule && !supported && !before?.has(row.booked)) reasons.push('treść nie potwierdza konta');
   return reasons;
+}
+
+/** An apartment not paid for this long before the payer's newest payment is history, looked at by an earlier audit. */
+const STALE_DAYS = 60;
+/** More apartments than this from one account: a post office or a payment operator, not an owner. */
+const MAX_OWNED = 4;
+
+/**
+ * Payers of the new statements whose payments went to more than one apartment so far:
+ * they own several, or were moved from one to another. With dates, amounts and what
+ * the rules know, because a rule that names fewer apartments books the rest wrong.
+ */
+function severalApartments(fresh: ReadonlyArray<AuditedConversion>, all: ReadonlyArray<AuditedConversion>, adresy: ReadonlyArray<Adres>): string[] {
+  const out: string[] = [];
+  // The files write 5.12.2026; sorting needs 2026-12-05.
+  const day = (date: string): string => {
+    const [d, m, y] = date.split('.');
+    return y ? `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}` : date;
+  };
+  for (const adresId of new Set(fresh.map((c) => c.adresId))) {
+    const adres = adresy.find((a) => a.id === adresId);
+    if (!adres) continue;
+    const paid = (rows: readonly AuditRow[]) => rows.filter((r) => r.kind === 'income' && r.party && apartmentOf(r.booked));
+    // A post office's account pays for many people: the name tells them apart.
+    const payer = (r: AuditRow): string => `${r.party}|${lettersOnly(fold(r.text.split(' | ')[1] ?? '').replace(/^W IMIENIU:/, '')).slice(0, 12)}`;
+    const current = new Set(paid(fresh.filter((c) => c.adresId === adresId).flatMap((c) => c.rows)).map(payer));
+    const byPayer = new Map<string, Map<string, AuditRow>>();
+    for (const row of paid(all.filter((c) => c.adresId === adresId).flatMap((c) => c.rows))) {
+      if (!current.has(payer(row))) continue;
+      const payments = byPayer.get(payer(row)) ?? new Map<string, AuditRow>();
+      byPayer.set(payer(row), payments.set(`${paymentKey(row)}|${row.booked}`, row));
+    }
+    for (const payments of byPayer.values()) {
+      const byApartment = new Map<number, AuditRow[]>();
+      for (const row of payments.values()) {
+        const apartment = apartmentOf(row.booked) as number;
+        byApartment.set(apartment, [...(byApartment.get(apartment) ?? []), row]);
+      }
+      const newest = Math.max(...[...payments.values()].map((r) => Date.parse(day(r.date))));
+      for (const [apartment, own] of byApartment) {
+        if (own.every((r) => newest - Date.parse(day(r.date)) > STALE_DAYS * 86_400_000)) byApartment.delete(apartment);
+      }
+      if (byApartment.size < 2 || byApartment.size > MAX_OWNED) continue;
+      const rows = [...payments.values()].sort((a, b) => day(a.date).localeCompare(day(b.date)));
+      const rules = [...new Set(rows.flatMap((r) => r.rule ?? []))];
+      out.push(`- ${adres.nazwa} · ${rows[rows.length - 1].text.split(' | ').slice(1).join(' | ').slice(0, 90)}`);
+      for (const [apartment, own] of [...byApartment].sort((a, b) => a[0] - b[0])) {
+        const dates = own.map((r) => day(r.date)).sort();
+        const amounts = [...new Set(own.map((r) => r.amount))];
+        out.push(`  - lokal ${apartment}: ×${own.length}, ${dates[0]} – ${dates[dates.length - 1]}, kwoty ${amounts.slice(0, 4).join(' / ')}${amounts.length > 4 ? ' …' : ''}; tytuł: ${own[own.length - 1].text.split(' | ')[0].slice(0, 90)}`);
+      }
+      out.push(`  - reguły: ${rules.length ? rules.join('; ') : 'żadna nie zadziałała'}`);
+    }
+  }
+  return out;
 }
 
 // ── Rules and contractors since the last audit ─────────────────────────────
@@ -542,7 +644,11 @@ function snapshotFromBackup(before: string): Snapshot | null {
 
 const ACTIONS: Record<Action, string> = { accept: 'zaakceptowano', reject: 'odrzucono', clarify: 'do wyjaśnienia (235-1)', manual: 'wpisano/wybrano ręcznie' };
 
-function rowText(row: AuditRow, reasons: string[], history: History, contractorsByAccount: ReadonlyMap<string, Kontrahent[]>): string {
+/** Where a person finds the entry in DOM and which side of it to correct: an income is booked on the credit side (Ma), an expense on the debit side (Wn). */
+const entryText = (row: AuditRow, bankAccount: string | null): string =>
+  row.entry ? `dokument ${row.entry.document}, rachunek ${bankAccount ?? '?'}, poz. ${row.entry.line}, konto do poprawy po stronie ${row.kind === 'income' ? 'Ma' : 'Wn'}` : 'brak w pliku księgowym';
+
+function rowText(row: AuditRow, reasons: string[], history: History, contractorsByAccount: ReadonlyMap<string, Kontrahent[]>, bankAccount: string | null): string {
   const named = (account: string | null | undefined): string => {
     if (account === undefined) return 'brak w pliku';
     if (account === null) return 'nierozpoznane';
@@ -553,6 +659,7 @@ function rowText(row: AuditRow, reasons: string[], history: History, contractors
   const lines = [
     `- #${row.position} ${row.kind === 'income' ? 'WPŁATA' : 'WYDATEK'} ${row.date} ${row.amount} zł → **${named(row.booked)}** — ${reasons.join(', ')}`,
     `  - treść: ${row.text.slice(0, 320)}`,
+    `  - zapis: ${entryText(row, bankAccount)}`,
     `  - decyzja: ${row.answer ? `${ACTIONS[row.answer.action]}${row.answer.details ? ` [${row.answer.details}]` : ''}` : row.unseen ? 'bez ekranu akceptacji (reguła pewna)' : 'bez udziału użytkownika'}; konwerter dziś (bez AI): ${named(row.today)}, ${row.todayStatus}${row.hold ? `, wstrzymane: ${row.hold}` : ''}${row.rule ? `; reguła ${row.rule}` : ''}`,
   ];
   if (before) lines.push(`  - historia: ${[...before.entries()].map(([account, payments]) => `${named(account)} ×${payments.size}`).join(', ')}`);
@@ -588,7 +695,7 @@ async function audit(session: Session): Promise<void> {
   if (from && !/^\d{4}-\d{2}-\d{2}$/.test(from)) throw new Error('--from: data w formacie RRRR-MM-DD.');
 
   const [conversions, archive, scanned, adresRows, contractorRows] = await Promise.all([
-    select<ConversionRow>('ksiegowania_konwersje', 'select=id,file_name,converter_name,status,input_path,output_path,input_hash,adres_id,adres_nazwa,month_key,converted_at,booked_in_dom,booked_in_dom_by,odrzucone_at,recznie&order=id.asc', session),
+    select<ConversionRow>('ksiegowania_konwersje', 'select=id,file_name,converter_name,status,input_path,output_path,input_hash,adres_id,adres_nazwa,month_key,converted_at,booked_in_dom,booked_in_dom_at,booked_in_dom_by,odrzucone_at,recznie&order=id.asc', session),
     select<ArchiveRow>('archiwum_pliki', 'select=rola,nazwa,klucz,obiekt,sha256,gzip,wpis_at,dodany_by&zrodlo=in.(konwersja,skan)&rola=in.(wyciag,ksiegowy,podglad)&order=id.asc', session),
     select<{ rel_path: string; file_hash: string | null }>('ksiegowania_pliki', 'select=rel_path,file_hash&order=id.asc', session),
     select<any>('adresy', 'select=id,nazwa,alternativeNames:alternative_names,swrkIdentifiers:swrk_identifiers,accountNumbers:account_numbers,accountTypes:account_types,bankId:bank_id,apartmentMappings:apartment_mappings&order=nazwa.asc', session),
@@ -708,13 +815,20 @@ async function audit(session: Session): Promise<void> {
     if (failure) out.push(`UWAGA: ${failure}${nextRetry[c.id] ? ' (spróbuję przy następnym audycie)' : ''}`);
     const result = audited.get(c.id);
     if (!result) continue;
+    if (c.odrzucone_at) { out.push(`${result.rows.length} operacji, nie oceniam: konwersja odrzucona.`); continue; }
 
     const siblings = [...audited.values()].filter((o) => o.id < c.id && o.adresId === c.adres_id && !discarded.has(o.id));
     const history = historyOf(siblings);
     // Overlapping statement files are everyday; the same payment ticked in DOM twice is not.
-    const domIds = new Set(conversions.filter((o) => o.booked_in_dom).map((o) => o.id));
-    const bookedBefore = new Map(siblings.filter((o) => domIds.has(o.id)).flatMap((o) => o.rows.map((r) => [paymentKey(r), o.id] as const)));
-    const repeated = c.odrzucone_at ? [] : result.rows.filter((r) => bookedBefore.has(paymentKey(r)));
+    // One statement converted again and ticked together with it is one booking. The moment alone
+    // does not say so: the bookings screen ticks a whole month, different statements included, at once.
+    const convertedAgain = (o: ConversionRow) =>
+      !!c.booked_in_dom_at && o.booked_in_dom_at === c.booked_in_dom_at && ((!!c.input_hash && o.input_hash === c.input_hash) || o.file_name === c.file_name);
+    const domIds = new Set(conversions.filter((o) => o.booked_in_dom && !convertedAgain(o)).map((o) => o.id));
+    // The same fee on the community's two bank accounts is two payments.
+    const otherAccount = (o: AuditedConversion) => !!o.bankAccount && !!result.bankAccount && o.bankAccount !== result.bankAccount;
+    const bookedBefore = new Map(siblings.filter((o) => domIds.has(o.id) && !otherAccount(o)).flatMap((o) => o.rows.map((r) => [paymentKey(r), o.id] as const)));
+    const repeated = result.rows.filter((r) => bookedBefore.has(paymentKey(r)));
 
     const count = (action: Action) => result.rows.filter((r) => r.answer?.action === action).length;
     payments += result.rows.length;
@@ -723,23 +837,27 @@ async function audit(session: Session): Promise<void> {
         `przegląd: zaakceptowano ${count('accept')}, ręcznie ${count('manual')}, do wyjaśnienia ${count('clarify')}, odrzucono ${count('reject')}; z reguł pewnych ${result.rows.filter((r) => r.unseen).length}`,
     );
     if (result.dropped) out.push(`UWAGA: linie wyciągu nieodczytane przez parser: ${result.dropped}`);
-    if (repeated.length) out.push(`UWAGA: ${repeated.length} z ${result.rows.length} operacji jest też w konwersjach już odhaczonych w DOM: ${[...new Set(repeated.map((r) => bookedBefore.get(paymentKey(r))))].join(', ')}`);
+    if (repeated.length) out.push(`UWAGA: ${repeated.length} z ${result.rows.length} operacji jest też w konwersjach odhaczonych w DOM osobno, możliwe podwójne księgowanie: ${[...new Set(repeated.map((r) => bookedBefore.get(paymentKey(r))))].join(', ')}`);
     for (const b of result.extra) out.push(`- W PLIKU, A NIE NA WYCIĄGU: ${b.date} ${b.amount} zł → ${b.account ?? 'nierozpoznane'} — ${b.title.slice(0, 200)}`);
     const group = usualGroup(result.rows);
     const looked = result.rows.map((row) => ({ row, reasons: reasonsToLook(row, history, contractorsByAccount, group) })).filter((r) => r.reasons.length);
     flagged += looked.length;
     if (looked.length === 0) out.push('Nic do sprawdzenia.');
     // Ten identical bank fees read as one entry with ten positions.
-    const groups = new Map<string, { text: string; positions: number[] }>();
+    const groups = new Map<string, { text: string; positions: number[]; lines: string[] }>();
     for (const { row, reasons } of looked) {
       const key = JSON.stringify([row.kind, row.amount, row.text, row.booked, row.today, row.answer?.action, reasons]);
-      const group = groups.get(key) ?? { text: rowText(row, reasons, history, contractorsByAccount), positions: [] };
+      const group = groups.get(key) ?? { text: rowText(row, reasons, history, contractorsByAccount, result.bankAccount), positions: [], lines: [] };
       group.positions.push(row.position);
+      if (row.entry) group.lines.push(row.entry.line);
       groups.set(key, group);
     }
-    for (const { text, positions } of groups.values()) out.push(positions.length > 1 ? `${text}\n  - to samo ×${positions.length}: ${positions.map((n) => `#${n}`).join(', ')}` : text);
+    for (const { text, positions, lines } of groups.values()) out.push(positions.length > 1 ? `${text}\n  - to samo ×${positions.length}: ${positions.map((n) => `#${n}`).join(', ')}; poz. w dokumencie: ${lines.join(', ')}` : text);
   }
 
+  const live = [...audited.values()].filter((c) => !discarded.has(c.id));
+  const freshIds = new Set(fresh.map((c) => c.id));
+  const several = severalApartments(live.filter((c) => freshIds.has(c.id)), live, adresy);
   const rules = before ? rulesSection(before, now) : ['(brak punktu odniesienia)'];
   const contractorChanges = before ? contractorsSection(before, now) : ['(brak punktu odniesienia)'];
   const summary =
@@ -749,6 +867,9 @@ async function audit(session: Session): Promise<void> {
     `# Audyt księgowań ${new Date().toLocaleString('pl-PL', { timeZone: 'Europe/Warsaw' })}`,
     summary,
     ...out,
+    '',
+    '## Płatnicy z więcej niż jednym lokalem (w nowych wyciągach)',
+    ...(several.length ? several : ['Brak.']),
     '',
     `## Reguły lokali — zmiany od ${before?.takenAt ?? '—'}`,
     ...(rules.length ? rules : ['Bez zmian.']),

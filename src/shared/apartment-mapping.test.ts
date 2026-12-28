@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  applyRuleEdit,
   buildApartmentMapping,
   conflictingRule,
   formatApartmentMappingLine,
@@ -218,5 +219,37 @@ describe('sanitizeApartmentMappings — what a save stores', () => {
   it('ignores a malformed phrase list instead of spreading it', () => {
     const rule = { id: 'r', matchText: 'JAN TESTOWY', additionalMatchTexts: 'ZLE' as unknown as string[], apartmentNumber: '1' } as ApartmentMapping;
     expect(sanitizeApartmentMappings([rule])).toEqual([{ id: 'r', matchText: 'JAN TESTOWY', apartmentNumber: '1' }]);
+  });
+});
+
+describe('applyRuleEdit — a rule changed elsewhere while the form was open', () => {
+  const base: ApartmentMapping = { id: 'r', matchText: 'JAN TESTOWY', apartmentNumber: '12' };
+  const form = (phrases: string[], extra = {}) => ({
+    phrases, recognizedApartment: null, targets: [{ apartmentNumber: '12' }], ...extra,
+  });
+
+  it('keeps a phrase another card added meanwhile, next to the one added here', () => {
+    const stored = { ...base, additionalMatchTexts: ['TESTOWY JAN'] };
+    expect(applyRuleEdit(base, form(['JAN TESTOWY', 'TESTWY JAM']), stored).phrases)
+      .toEqual(['JAN TESTOWY', 'TESTWY JAM', 'TESTOWY JAN']);
+  });
+
+  it('adds one phrase once when both added it, whatever the case', () => {
+    const stored = { ...base, additionalMatchTexts: ['Testowy Jan'] };
+    expect(applyRuleEdit(base, form(['JAN TESTOWY', 'TESTOWY JAN']), stored).phrases).toEqual(['JAN TESTOWY', 'TESTOWY JAN']);
+  });
+
+  it('removes what the form removed and does not bring back what was removed elsewhere', () => {
+    const wide = { ...base, additionalMatchTexts: ['A FRAZA', 'B FRAZA'] };
+    const stored = { ...base, additionalMatchTexts: ['A FRAZA'] };
+    expect(applyRuleEdit(wide, form(['JAN TESTOWY', 'B FRAZA', 'NOWA FRAZA']), stored).phrases).toEqual(['JAN TESTOWY', 'NOWA FRAZA']);
+  });
+
+  it('takes the stored reading and apartments unless the form changed them', () => {
+    const stored: ApartmentMapping = { ...base, apartmentNumber: '13', recognizedApartment: '1' };
+    expect(applyRuleEdit(base, form(['JAN TESTOWY']), stored))
+      .toMatchObject({ recognizedApartment: '1', targets: [{ apartmentNumber: '13' }] });
+    expect(applyRuleEdit(base, form(['JAN TESTOWY'], { recognizedApartment: '2', targets: [{ apartmentNumber: '14' }] }), stored))
+      .toMatchObject({ recognizedApartment: '2', targets: [{ apartmentNumber: '14' }] });
   });
 });

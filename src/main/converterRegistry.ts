@@ -29,7 +29,9 @@ import { statementFormatProblem } from '../shared/statement-format';
 import {
   autoRulePreviewSection,
   certainRuleHit,
+  bulkRuleHit,
   plainRuleHit,
+  unfamiliarApartments,
   indexRules,
   rowNeedsAccount,
   ruleEventsAfterReview,
@@ -40,6 +42,7 @@ import {
   type RuleTrustRow,
 } from '../shared/rule-trust';
 import { applyAutoCertainty } from '../shared/apartment-mapping';
+import { markStatedApartments } from '../shared/rule-stated-apartment';
 
 export interface ConvertResult {
   success: boolean;
@@ -849,7 +852,8 @@ class ConverterRegistry {
       // 3. Apartment number came from a user-defined mapping rule — always shown
       //    for confirmation ("assign, but show for acceptance"), unless the rule is
       //    certain AND nothing else holds the row (certainRuleHit: every guard
-      //    beats a certain rule; it removes only this reason), OR
+      //    beats a certain rule; it removes only this reason) AND the transfer does
+      //    not state another apartment than the rule's, OR
       // 4. Income transaction whose apartment carries a letter with no account
       //    symbol to book it to (17A). Checked independently of confidence because
       //    the AI can return such a number with a high score of its own, and the
@@ -976,7 +980,10 @@ class ConverterRegistry {
       },
     };
 
-    if (rules && plainRuleHit(trn, rules)) review.ruleHitOnly = true;
+    const rule = rules && plainRuleHit(trn, rules);
+    const stated = rule ? unfamiliarApartments(trn, rule) : [];
+    if (stated.length) review.extracted.statedApartments = stated;
+    if (rules && bulkRuleHit(trn, rules)) review.ruleHitOnly = true;
 
     // Add contractor info for expenses
     if (trn.transactionType === 'expense' && trn.matchedContractor) {
@@ -1433,6 +1440,7 @@ class ConverterRegistry {
         // loaded, never from what the rows carried: a rule's certainty is decided
         // now, so un-marking it takes effect at once.
         const rules = await this.rulesWithEarnedCertainty(addresses, result.processed);
+        markStatedApartments(result.processed, addresses, rules);
         const { review: reviewTransactions, autoRule: autoRuleRows } =
           this.extractReviewTransactions(result.processed, converterId, rules);
 

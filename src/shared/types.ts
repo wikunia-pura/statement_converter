@@ -187,6 +187,13 @@ export interface ApartmentMappingStats {
   months: string[];
   /** How many times the user overruled the rule since it last changed. */
   deviated: number;
+  /**
+   * Other apartment numbers these payments state although the user confirmed the
+   * rule's apartment (a payer who always writes their home number) — so a payment
+   * is not questioned over the same number again. See `unfamiliarApartments` in
+   * shared/rule-trust.ts. Absent = none seen.
+   */
+  numbers?: string[];
 }
 
 /** One apartment an ApartmentMapping may point at, with its optional account. */
@@ -412,11 +419,17 @@ export interface TransactionForReview {
      * reading — "4" on a row the rule booked to 43 (ApartmentMapping.recognizedApartment).
      */
     recognizedApartment?: string | null;
+    /**
+     * Other apartments the transfer states outright, not seen before on payments of
+     * the rule that decided this row — "200" where the rule says 150. Such a row is
+     * always shown, even when its rule is certain. Absent when there are none.
+     */
+    statedApartments?: string[];
   };
   /**
    * True when being a hit of a single-apartment rule is the ONLY thing keeping this
    * row in acceptance (no hold, no cut field, no undecided account, nothing below
-   * auto-approved). Such a row can be accepted in one go ("Akceptuj wszystkie z
+   * auto-approved, no other apartment stated in the transfer). Such a row can be accepted in one go ("Akceptuj wszystkie z
    * reguł"), and it is the kind a rule marked certain books on its own.
    */
   ruleHitOnly?: boolean;
@@ -2887,7 +2900,12 @@ export interface ArchiwumPlik {
 export interface ArchiwumPobieranieZdarzenie {
   id: string;
   etap: 'start' | 'postep' | 'gotowe' | 'anulowane' | 'blad';
+  /** The file's name; on `gotowe` the one it was saved under. */
   nazwa: string;
+  /** Saved in Downloads for the person; false = only read by the app (a conversion). */
+  doPobranych: boolean;
+  /** On `gotowe`: Downloads could not take it, so the temporary copy is what opens. */
+  tymczasowa?: boolean;
   pobrane: number;
   razem: number;
   przejsciowy?: boolean;
@@ -3629,6 +3647,7 @@ export const IPC_CHANNELS = {
   SET_RULE_CERTAIN: 'db:set-rule-certain',
   RULE_PAST_BOOKINGS: 'rules:past-bookings',
   RULE_PHRASE_AI: 'rules:phrase-ai',
+  RULE_OWNER_AI: 'rules:owner-ai',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
   // Documents of a community (supabase/adresy-dokumenty.sql)
   ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',
@@ -4053,6 +4072,7 @@ export const IPC_CHANNELS = {
   GET_KS_KONTROLE: 'ksiegowania:get-kontrole',
   SET_KS_KONTROLA_DONE: 'ksiegowania:set-kontrola-done',
   PREVIEW_KS_KONTROLA: 'ksiegowania:preview-kontrola',
+  PREVIEW_KS_SCIAGAWKA: 'ksiegowania:preview-sciagawka',
   ADD_KS_PRIORYTET: 'ksiegowania:add-priorytet',
   SET_KS_PRIORYTET_NOTATKA: 'ksiegowania:set-priorytet-notatka',
   REMOVE_KS_PRIORYTET: 'ksiegowania:remove-priorytet',

@@ -1010,7 +1010,9 @@ class DatabaseService {
 
   // ------------------------------ Adresy ------------------------------
 
-  async getAllAdresy(): Promise<Adres[]> {
+  /** `fresh` skips the cached list: for a caller about to write a changed copy of it back. */
+  async getAllAdresy(fresh = false): Promise<Adres[]> {
+    if (fresh) this.invalidateCache('adresy');
     const cached = this.cacheGet(this.cache.adresy);
     if (cached) return cached;
     const rows = await fetchAllPaged<any>('getAllAdresy', (from, to) =>
@@ -1713,7 +1715,7 @@ class DatabaseService {
    * rest of the address and the other rules as they are. Reads the address afresh —
    * the caller's copy may be stale — and returns what it stored: the rule as it is
    * now, or null when the rule is gone or cannot be certain (several apartments,
-   * a lettered one without its account). Taking the mark back also counts the rule
+   * a lettered one without its account, a payer of many). Taking the mark back also counts the rule
    * as overruled once, so the app, which marks rules by itself, leaves it alone.
    */
   async setRuleCertain(adresId: number, ruleId: string, certain: boolean, by?: string): Promise<ApartmentMapping | null> {
@@ -1751,6 +1753,7 @@ class DatabaseService {
           month: e.month,
           confirmed: e.confirmed,
           deviated: e.deviated,
+          ...(e.numbers ? { numbers: e.numbers } : {}),
         })),
       });
       if (error) throw new Error(`recordRuleEvents: ${error.message}`);

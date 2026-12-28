@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   bookedToRuleApartment,
+  numbersEvent,
   parseAccountingIncomes,
   seedEvents,
   seedFromHits,
@@ -98,6 +99,7 @@ describe('whyNotSeeded', () => {
     expect(whyNotSeeded(rule())).toBeNull();
     expect(whyNotSeeded(rule({ additionalApartments: [{ apartmentNumber: '15' }] }))).not.toBeNull();
     expect(whyNotSeeded(rule({ recognizedApartment: '1' }))).not.toBeNull();
+    expect(whyNotSeeded(rule({ matchText: 'INPOST PACZKOMATY' }))).toContain('wiele lokali');
   });
 
   it('does not seed a lettered apartment with no account of its own — its account cannot be derived', () => {
@@ -169,5 +171,24 @@ describe('seedEvents', () => {
       { rule_id: 'r1', fp: ruleFingerprint(rule()), month: '2026-02', confirmed: 0, deviated: 1 },
       { rule_id: 'r1', fp: ruleFingerprint(rule()), month: '2026-03', confirmed: 1, deviated: 0 },
     ]);
+  });
+});
+
+describe('other apartments stated by the payments', () => {
+  const april = { month: '2026-04', key: 'april' };
+
+  it('are kept when stated in two months, always booked to the rule, and travel with one event', () => {
+    const [seed] = seedFromHits([rule()], [[hit({ stated: ['020'] }), hit({ ...april, stated: ['20', '7'] })]]);
+    expect(seedEvents(seed).map((e) => e.numbers)).toEqual([undefined, ['20']]); // 7 was seen once
+    expect(numbersEvent(seed)).toMatchObject({ rule_id: 'r1', month: '2026-04', confirmed: 0, deviated: 0, numbers: ['20'] });
+  });
+
+  it('are left to the user when a payment stating them was ever booked elsewhere', () => {
+    const [seed] = seedFromHits([rule()], [[
+      hit({ stated: ['20'] }),
+      hit({ ...april, stated: ['20'] }),
+      hit({ month: '2026-05', key: 'may', stated: ['20'], account: '204-000020' }),
+    ]]);
+    expect(numbersEvent(seed)).toBeNull();
   });
 });

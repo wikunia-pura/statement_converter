@@ -15,13 +15,15 @@
  * A certain rule removes exactly one reason for review — that the row is a rule
  * hit — and nothing else: a held row (storno, batch booking, virtual account…),
  * a row whose account is undecided, a row without an apartment all stay in
- * acceptance. Pure functions over structural views of a processed transaction, so
+ * acceptance, and so does a payment that states another apartment than the rule's
+ * ({@link unfamiliarApartments}). Pure functions over structural views of a processed transaction, so
  * they are tested without the converters.
  */
 
 import type { Adres, ApartmentMapping, MatchedRuleRef, ReviewDecision } from './types';
 import { needsExplicitAccount } from './apartment-account';
 import { isRuleCertain, mappingPhrases, mappingTargets, phraseNeedle, ruleFingerprint } from './apartment-mapping';
+import { apartmentKey } from './payer-history';
 import { parseLooseDate, periodOfDates } from './statement-scan';
 
 /** The view of a processed transaction this module reads. */
@@ -37,6 +39,8 @@ export interface RuleTrustRow {
     holdReason?: string | null;
     truncatedField?: string | null;
     needsAccount?: boolean;
+    /** The apartments the transfer itself states, for a rule hit (rule-stated-apartment.ts). */
+    statedApartments?: string[];
   };
   reviewedByUser?: { action: string } | null;
 }
@@ -111,9 +115,37 @@ export function plainRuleHit(trn: RuleTrustRow, rules: RuleIndex): ApartmentMapp
   return rule;
 }
 
-/** The certain rule that lets this row skip acceptance, or null — see {@link plainRuleHit}. */
-export function certainRuleHit(trn: RuleTrustRow, rules: RuleIndex): ApartmentMapping | null {
+/**
+ * The apartments the transfer states although the rule that decided it says another —
+ * without the rule's own and those this rule's payments are known to carry (the
+ * payer's home number, confirmed before; the reading the rule corrects). Every one
+ * counts: "lokal 150 i 200" pays for 200 as well.
+ *
+ * A rule finds the payer, not what they pay for: whoever paid for 150 for half a year
+ * may start paying for 200, and only the title says so. Nobody would see it on a rule
+ * that is certain, so such a row is asked about — once per number.
+ */
+export function unfamiliarApartments(trn: RuleTrustRow, rule: ApartmentMapping): string[] {
+  const stated = trn.extracted?.statedApartments ?? [];
+  if (stated.length === 0) return [];
+  const known = [
+    ...mappingTargets(rule).map((target) => target.apartmentNumber),
+    ...(rule.recognizedApartment ? [rule.recognizedApartment] : []),
+    ...(rule.stats?.fingerprint === ruleFingerprint(rule) ? rule.stats.numbers ?? [] : []),
+  ];
+  const keys = new Set(known.map(apartmentKey));
+  return stated.filter((number) => !keys.has(apartmentKey(number)));
+}
+
+/** A plain rule hit nobody needs to look at one by one: "Akceptuj wszystkie z reguł" may take it. */
+export function bulkRuleHit(trn: RuleTrustRow, rules: RuleIndex): ApartmentMapping | null {
   const rule = plainRuleHit(trn, rules);
+  return rule && unfamiliarApartments(trn, rule).length === 0 ? rule : null;
+}
+
+/** The certain rule that lets this row skip acceptance, or null — see {@link bulkRuleHit}. */
+export function certainRuleHit(trn: RuleTrustRow, rules: RuleIndex): ApartmentMapping | null {
+  const rule = bulkRuleHit(trn, rules);
   return rule && isRuleCertain(rule) ? rule : null;
 }
 
@@ -138,6 +170,8 @@ export interface RuleHitSnapshot {
   ref: MatchedRuleRef;
   apartment: string;
   account: string;
+  /** The other apartments the transfer states, not known for this rule yet — see {@link unfamiliarApartments}. */
+  stated: string[];
 }
 
 /** Everything that happened to one rule in one statement month; what the database function takes. */
@@ -152,6 +186,8 @@ export interface RuleEvent {
   confirmed: number;
   /** Rows the user answered against the rule: another apartment, the clarification account, a rejection. */
   deviated: number;
+  /** Other apartments stated by the rows confirmed all the same; absent when there were none. */
+  numbers?: string[];
 }
 
 /**
@@ -170,12 +206,14 @@ export function snapshotRuleHits(
     if (seen.has(index)) continue;
     seen.add(index);
     const trn = transactions[index];
-    if (!trn || !plainRuleHit(trn, rules)) continue;
+    const rule = trn && plainRuleHit(trn, rules);
+    if (!rule) continue;
     out.push({
       index,
       ref: trn.extracted.matchedRule as MatchedRuleRef,
       apartment: (trn.extracted.apartmentNumber ?? '').trim(),
       account: (trn.extracted.accountOverride ?? '').trim(),
+      stated: unfamiliarApartments(trn, rule),
     });
   }
   return out;
@@ -224,8 +262,10 @@ export function ruleEventsAfterReview(
       confirmed: 0,
       deviated: 0,
     };
-    if (confirmed) event.confirmed += 1;
-    else event.deviated += 1;
+    if (confirmed) {
+      event.confirmed += 1;
+      if (snap.stated.length) event.numbers = [...new Set([...(event.numbers ?? []), ...snap.stated.map(apartmentKey)])];
+    } else event.deviated += 1;
     events.set(key, event);
   }
   return [...events.values()];

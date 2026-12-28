@@ -66,7 +66,7 @@ Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → F
       tresc: `
 **Wpłaty** (uznania) idą na konto lokalu. Numer lokalu bierze się po kolei z: **reguł lokali** wspólnoty (Adresy → Reguły numeru lokalu — fraza z opisu, np. nazwisko), pamięci wcześniejszych dopasowań, wzorców w tytule i adresie płatnika („M.12”, „lok 5”, „/12”), a dopiero na końcu z AI. Konto lokalu to prefiks + numer dopełniony zerami (np. 204-000031), chyba że reguła podaje własne konto. Wpłaty z rachunków wirtualnych SWRK są pomijane — rozlicza je moduł Scalanie wpłat.
 
-**Wydatki** (obciążenia) idą na konto kontrahenta. Kontrahent dopasowuje się po **całych słowach** nazwy i nazw alternatywnych (Kontrahenci), z NIP-u lub numeru konta; krótkie nazwy (2 znaki) dają tylko podpowiedź. Nierozpoznane trafiają do AI, a potem do Przeglądu transakcji. Prowizje i opłaty bankowe to zwykłe wydatki: dodaj kontrahenta typu „Pozostałe koszty” (np. „Prowizje bankowe”) z nazwami alternatywnymi z opisów banku, a będą się księgować same.
+**Wydatki** (obciążenia) idą na konto kontrahenta. Kontrahent dopasowuje się po **całych słowach** nazwy i nazw alternatywnych (Kontrahenci), z NIP-u lub numeru konta; krótkie nazwy (2 znaki) dają tylko podpowiedź. Najpierw liczy się odbiorca, potem tytuł — chyba że cały tytuł jest nazwą wpisu w Kontrahentach na koncie pieniężnym lub rozrachunkowym (np. „Założenie lokaty Overnight”, 135-1): wtedy wygrywa tytuł. Firmy (201) i konta kosztów tytułem nie wygrywają. Nierozpoznane trafiają do AI, a potem do Przeglądu transakcji. Prowizje i opłaty bankowe to zwykłe wydatki: dodaj kontrahenta typu „Pozostałe koszty” (np. „Prowizje bankowe”) z nazwami alternatywnymi z opisów banku, a będą się księgować same.
 
 **Typ kontrahenta** decyduje o kierunku: „Kontrahent” (wydatki), „Pozostałe koszty” (wydatki na konto kosztów), „Pozostałe przychody” (wpłaty spoza lokali, np. odsetki, najem).
 
@@ -104,19 +104,52 @@ Wpłata trafia na konto lokalu albo do pozostałych przychodów. Możliwości:
 - **Pozostałe przychody** — wybierz wpis typu „Pozostałe przychody” z Kontrahentów.
 - **Do wyjaśnienia (235-1)** — specjalne konto wyjaśnień (nie fundusz remontowy): pozycja zostaje zaksięgowana na 235-1 zamiast trafić do NIEROZPOZNANE i czeka na wyjaśnienie — „nie wiadomo, za który lokal”.
 - **Oznacz jako nierozpoznane** — pozycja trafi do „NIEROZPOZNANE” w pliku księgowym.
-- **Powiąż lokal** — zapisuje regułę lokalu z tej wpłaty, żeby kolejne rozpoznały się same. Po zapisaniu reguły z jednym lokalem ta wpłata jest od razu zaakceptowana na ten lokal („Akceptuj” jest zaznaczone) i nie trzeba nic więcej klikać. Aplikacja podpowiada frazę: nazwę płatnika bez daty księgowania i bez nazwy banku pośredniczącego; przy Revolut i Wise — nazwisko z tytułu przelewu, jeśli tam jest. Gdy sama nie ma czego podpowiedzieć (np. Autopay albo przelew bez nadawcy), frazę proponuje **AI** na podstawie tytułu przelewu: wpisuje ją tylko w puste pole, z dopiskiem, żeby sprawdzić, czy to na pewno płatnik. AI niczego nie zapisuje i nie omija blokad ani ostrzeżeń; przy wyłączonym „Używaj AI przy konwersji” nie jest pytane, a gdy jest niedostępne albo nie znajdzie nazwiska, frazę wpisujesz ręcznie.`,
+- **Powiąż lokal** — zapisuje regułę lokalu z tej wpłaty, żeby kolejne rozpoznały się same. Po zapisaniu reguły z jednym lokalem ta wpłata jest od razu zaakceptowana na ten lokal („Akceptuj” jest zaznaczone) i nie trzeba nic więcej klikać. Aplikacja podpowiada frazę: nazwę płatnika bez daty księgowania i bez nazwy banku pośredniczącego; przy Revolut i Wise — nazwisko z tytułu przelewu, jeśli tam jest. Gdy sama nie ma czego podpowiedzieć (np. Autopay, urząd dzielnicy, komornik albo przelew bez nadawcy), frazę proponuje **AI** na podstawie tytułu przelewu: wpisuje ją tylko w puste pole, z dopiskiem, żeby sprawdzić, czy to na pewno płatnik. AI niczego nie zapisuje i nie omija blokad ani ostrzeżeń; przy wyłączonym „Używaj AI przy konwersji” nie jest pytane, a gdy jest niedostępne albo nie znajdzie nazwiska, frazę wpisujesz ręcznie.`,
+    },
+    {
+      id: 'nowa-czy-istniejaca-regula',
+      tytul: '„Nowa reguła” czy „Dopisz do istniejącej” w „Powiąż lokal”',
+      pytania: [
+        'Zrobić nową regułę czy dopisać do istniejącej?',
+        'Dlaczego program sam wybrał „Dopisz do istniejącej”?',
+        'Skąd program wie, że ten płatnik ma już regułę?',
+        'Mąż i żona płacą za ten sam lokal, jedna reguła czy dwie?',
+      ],
+      tresc: `
+Ten sam płatnik, tylko inaczej zapisany przez bank → **„Dopisz do istniejącej”**. Inna osoba (np. małżonek albo najemca, który też płaci za ten lokal) → **„Nowa reguła”**. Po kliknięciu **Powiąż lokal** przy wpłacie w Przeglądzie transakcji aplikacja sama to sprawdza i podpowiada; zapisujesz zawsze Ty.
+- **Płatnik ma już regułę** — zaznaczone jest „Dopisz do istniejącej”, wybrana jest jego reguła, a fraza z przelewu jest już w niej dopisana. Sprawdź lokal i kliknij **„Dopisz frazę”**. Jeśli to jednak ktoś inny, wybierz „Nowa reguła”. Dopisanie frazy zeruje potwierdzone miesiące reguły; ramka o tym uprzedza.
+- **Jak to rozpoznaje** — najpierw porównuje imię i nazwisko z regułami tego lokalu (kolejność słów i adres nie mają znaczenia; samo wspólne nazwisko nie wystarcza). Gdy lokal nie jest jeszcze znany, porównuje z regułami całej wspólnoty. Jeśli tak nie znajdzie, pyta **AI** („AI sprawdza, czy ten płatnik ma już regułę…”), które radzi sobie też z uciętym albo zniekształconym nazwiskiem. Przy podpowiedzi AI sprawdź, czy to na pewno ta sama osoba.
+- **Lokal ma regułę, ale innego płatnika** — zostaje „Nowa reguła”, a niebieska ramka mówi, jaką regułę ten lokal już ma. Gdy jest jedna, w ramce jest też przycisk „Dopisz do reguły …”.
+- **Reguła pewna** — aplikacja ją pokaże, ale zostawi „Nowa reguła”, bo dopisanie frazy odebrałoby jej pewność. Tak samo zostawia wybór Tobie, gdy reguła obejmuje kilka lokali, a przy wpłacie lokal jest już podany, gdy wpisane konto lokalu różni się od konta w regule albo gdy reguła miałaby działać tylko przy innym odczytanym numerze.
+- Gdy zaczniesz zmieniać formularz, zanim AI odpowie, aplikacja niczego już w nim nie przestawi — pokaże tylko podpowiedź z przyciskiem.
+- Przy wyłączonym „Używaj AI przy konwersji” działa samo porównanie nazwisk. Przy dodawaniu reguły w **Adresach** tej podpowiedzi nie ma.`,
     },
     {
       id: 'reguly-pewne',
       tytul: 'Reguły pewne, „Akceptuj wszystkie z reguł” i pytanie „Na pewno inaczej?”',
-      pytania: ['Co to jest reguła pewna?', 'Co robi „Akceptuj wszystkie z reguł”?', 'Dlaczego wpłata zatwierdziła się sama?'],
+      pytania: ['Co to jest reguła pewna?', 'Dlaczego reguła nie staje się pewna?', 'Co robi „Akceptuj wszystkie z reguł”?', 'Dlaczego wpłata zatwierdziła się sama?'],
       tresc: `
-Wpłata dopasowana regułą lokalu z jednym lokalem normalnie czeka na Twoje „Akceptuj”. Cztery rzeczy ograniczają ten ręczny klik:
-- **Akceptuj wszystkie z reguł** — przycisk przy wpłatach; po potwierdzeniu (z liczbą wpłat) akceptuje naraz wszystkie wpłaty, których **jedynym** powodem przeglądu jest trafienie reguły z jednym lokalem. Wpłaty z kilkoma lokalami do wyboru, z ucięciem pola, bez konta, bez lokalu albo wstrzymane zostają do Twojej decyzji. Każda taka akceptacja liczy się jako potwierdzenie reguły.
-- **Reguła pewna** — aplikacja **sama** uznaje regułę za pewną, gdy została potwierdzona w co najmniej 3 różnych miesiącach wyciągów i ani razu nie wybrano czegoś innego niż reguła; pod wpłatą z takiej reguły widać wtedy informację, że stanie się pewna po tej konwersji. Od następnej konwersji wpłaty z tej reguły księgują się bez akceptacji. Aplikacja sprawdza to też na początku konwersji: reguła, która ma już dość potwierdzeń, działa jako pewna od razu, bez czekania na kolejne odpowiedzi. Wpłata, która została nierozpoznana, nie liczy się przeciwko regule. Ta sama aplikacja zdejmuje oznaczenie, gdy przy takiej regule ktoś odpowie inaczej niż reguła. Pewność można też nadać wcześniej ręcznie (przycisk „Oznacz regułę jako pewną” pod wpłatą albo w Adresach, Reguły lokali — z potwierdzeniem, które pokazuje frazę, lokal i historię). Oznaczenie ręczne aplikacja sama nie zdejmuje. „Cofnij pewność” (Adresy, Reguły lokali) cofa każde oznaczenie, a aplikacja nie nadaje go wtedy ponownie sama — zrobić to może już tylko człowiek, ręcznie. Reguła pewna **nie** omija innych powodów wstrzymania (ucięte pole, brak konta lokalu, wstrzymanie do przeglądu) — te nadal kierują wpłatę do akceptacji. Sam lokal z literą wspomniany w opisie (np. w adresie domowym płatnika) nie wstrzymuje wpłaty, o której lokalu zdecydowała reguła.
+Wpłata dopasowana regułą lokalu z jednym lokalem normalnie czeka na Twoje „Akceptuj”. Ten ręczny klik ograniczają „Akceptuj wszystkie z reguł” i reguły pewne:
+- **Akceptuj wszystkie z reguł** — przycisk przy wpłatach; po potwierdzeniu (z liczbą wpłat) akceptuje naraz wszystkie wpłaty, których **jedynym** powodem przeglądu jest trafienie reguły z jednym lokalem. Wpłaty z innym lokalem podanym w przelewie, z kilkoma lokalami do wyboru, z ucięciem pola, bez konta, bez lokalu albo wstrzymane zostają do Twojej decyzji. Każda taka akceptacja liczy się jako potwierdzenie reguły.
+- **Reguła pewna** — aplikacja **sama** uznaje regułę za pewną, gdy została potwierdzona w co najmniej 3 różnych miesiącach wyciągów i ani razu nie wybrano czegoś innego niż reguła; pod wpłatą z takiej reguły widać wtedy informację, że stanie się pewna po tej konwersji. Od następnej konwersji wpłaty z tej reguły księgują się bez akceptacji. Aplikacja sprawdza to też na początku konwersji: reguła, która ma już dość potwierdzeń, działa jako pewna od razu, bez czekania na kolejne odpowiedzi. Wpłata, która została nierozpoznana, nie liczy się przeciwko regule. Ta sama aplikacja zdejmuje oznaczenie, gdy przy takiej regule ktoś odpowie inaczej niż reguła. Pewność można też nadać wcześniej ręcznie (przycisk „Oznacz regułę jako pewną” pod wpłatą albo w Adresach, Reguły lokali — z potwierdzeniem, które pokazuje frazę, lokal i historię). Oznaczenie ręczne aplikacja sama nie zdejmuje. Nigdy nie będzie pewna — ani sama, ani ręcznie — reguła z **dwoma lub więcej lokalami** (zawsze pyta, o który chodzi) i reguła na płatnika, który płaci za wiele osób (np. InPost). „Cofnij pewność” (Adresy, Reguły lokali) cofa każde oznaczenie, a aplikacja nie nadaje go wtedy ponownie sama — zrobić to może już tylko człowiek, ręcznie. Reguła pewna **nie** omija innych powodów wstrzymania (ucięte pole, brak konta lokalu, inny lokal podany w przelewie, wstrzymanie do przeglądu) — te nadal kierują wpłatę do akceptacji. Sam lokal z literą wspomniany w opisie (np. w adresie domowym płatnika) nie wstrzymuje wpłaty, o której lokalu zdecydowała reguła.
 - **Zatwierdzone automatycznie z reguł pewnych** — zwinięta sekcja na ekranie przeglądu z listą takich wpłat (płatnik, kwota, fraza → lokal). Przy każdej jest „Wróć do akceptacji”, które cofa ją do ręcznej decyzji. Lista trafia też do pliku podglądu (-podglad), a po konwersji pojawia się krótka informacja z liczbą takich wpłat. Przy konwersji bez nadzoru (automatyczne zatwierdzanie) wpłaty nie są liczone jako potwierdzenie reguł.
 - **„Na pewno inaczej niż reguła?”** — gdy przy wpłacie z reguły, która się dotąd sprawdzała (potwierdzona w co najmniej 3 miesiącach albo pewna), wybierzesz inny lokal lub konto, odrzucisz ją albo oznaczysz jako do wyjaśnienia, aplikacja przed zakończeniem przeglądu pyta jednorazowo o wszystkie takie wpłaty. „Wróć do poprawy” wraca do ekranu; jeśli płatnik naprawdę zmienił lokal, popraw regułę przyciskiem „Edytuj powiązanie”.
 Liczniki potwierdzeń reguł wymagają jednorazowego zapisu w bazie przez administratora; bez niego wszystko działa, tylko podpowiedzi o pewności i pytania „Na pewno inaczej?” nie mają skąd brać historii.`,
+    },
+    {
+      id: 'inny-lokal-niz-regula',
+      tytul: '„W przelewie jest inny lokal niż w regule”',
+      pytania: [
+        'Ktoś płacił za lokal 150, a zaczął za 200 — czy reguła pewna to zauważy?',
+        'Co znaczy „W przelewie jest inny lokal niż w regule”?',
+        'Dlaczego wpłata z reguły pewnej czeka na akceptację?',
+      ],
+      tresc: `
+Gdy płatnik zaczyna płacić za inny lokal i pisze to w przelewie (reguła mówi 150, w tytule jest „lokal 200”), wpłata **nie księguje się sama, nawet z reguły pewnej**. Czeka w Przeglądzie transakcji z żółtą ramką, która podaje oba numery. „Akceptuj wszystkie z reguł” też jej nie obejmuje.
+- **Reguła ma rację** (np. ktoś zawsze wpisuje numer z domowego adresu) — kliknij „Akceptuj”. Aplikacja zapamięta tamten numer i przy tej regule więcej o niego nie zapyta.
+- **Wpłata jest za drugi lokal** — wpisz go w polu „Numer mieszkania”. Reguła, którą za pewną uznała aplikacja, traci wtedy pewność i kolejne wpłaty znów czekają na akceptację.
+- **Płatnik płaci teraz za oba lokale albo zmienił lokal na stałe** — popraw regułę przyciskiem „Edytuj powiązanie”: dodaj drugi lokal albo zmień numer.
+**Gdy w przelewie nie ma żadnego numeru** (samo „czynsz”), aplikacja nie ma skąd wiedzieć o zmianie i księguje według reguły — popraw regułę, gdy tylko dowiesz się o zmianie.`,
     },
     {
       id: 'wybierz-lokal',

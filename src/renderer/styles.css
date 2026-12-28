@@ -7313,6 +7313,10 @@ body.dark-mode .month-art {
   cursor: default;
 }
 
+/* "Ściągawka" is about every month: a little apart from the month switcher. */
+.ksieg-nav-cheat { display: inline-flex; align-items: center; gap: 6px; margin-right: var(--s-2); }
+.ksieg-nav-cheat:disabled { cursor: progress; }
+
 /* ------------------------------ Progress -------------------------------- */
 
 .ksieg-hero__progress {
@@ -7606,75 +7610,103 @@ body.dark-mode .month-art {
 }
 .ksieg-toolbar__notes.is-active .ksieg-toolbar__notes-count { color: inherit; }
 
-/* The booking audit's PDFs, above the toolbars: title, the PDFs, whose and which. */
+/* The booking audit's PDFs, under the banner: a header (whose, which), then one row per PDF. */
 .ksieg-kontrole {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  padding: var(--s-2) var(--s-3);
   border: 1px solid var(--border-default);
   border-radius: var(--r-md);
   background: var(--bg-surface);
+  overflow: hidden;
 }
-.ksieg-kontrole__list {
+.ksieg-kontrole__head {
   display: flex;
-  flex: 1 1 auto;
   flex-wrap: wrap;
-  gap: var(--s-2);
-  min-width: 0;
-  /* Months of done PDFs scroll inside the bar instead of pushing the list down. */
-  max-height: 124px;
-  overflow-y: auto;
-}
-.ksieg-kontrole__none { font-size: var(--fs-sm); color: var(--text-tertiary); }
-.ksieg-kontrole__view {
-  display: flex;
-  flex: 0 0 auto;
   align-items: center;
-  gap: var(--s-2);
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  cursor: pointer;
+  transition: background var(--t-fast);
 }
-.ksieg-kontrola {
-  display: inline-flex;
-  align-items: stretch;
-  max-width: 100%;
-  border: 1px solid var(--border-default);
-  border-radius: var(--r-md);
-  font-size: var(--fs-sm);
-  color: var(--text-primary);
-}
-.ksieg-kontrola__open {
+.ksieg-kontrole__head:hover { background: var(--bg-surface-hover); }
+.ksieg-kontrole__title {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  min-width: 0;
-  padding: 6px var(--s-3);
+  min-height: 36px;
+  padding: 0;
   border: none;
-  border-radius: var(--r-md) 0 0 var(--r-md);
   background: none;
   font: inherit;
+  font-size: var(--fs-base);
   font-weight: 600;
-  color: inherit;
-  cursor: pointer;
-}
-.ksieg-kontrola__open > svg { flex: none; color: var(--accent); }
-.ksieg-kontrola__open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ksieg-kontrola__open:hover { background: var(--bg-surface-hover); }
-.ksieg-kontrola__open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.ksieg-kontrola__done {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  padding: 0 var(--s-3);
-  border-left: 1px solid var(--border-default);
-  font-size: var(--fs-sm);
-  font-weight: 400;
   color: var(--text-secondary);
   cursor: pointer;
 }
-.ksieg-kontrola.is-done .ksieg-kontrola__open { font-weight: 400; color: var(--text-tertiary); }
-.ksieg-kontrola.is-done .ksieg-kontrola__open > svg { color: inherit; }
+.ksieg-kontrole__head:hover .ksieg-kontrole__title { color: var(--text-primary); }
+.ksieg-kontrole__title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+.ksieg-kontrole__none { font-size: var(--fs-sm); color: var(--text-tertiary); }
+.ksieg-kontrole__view { flex: 0 0 auto; margin-left: auto; cursor: default; }
+.ksieg-kontrole__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Five rows and a half: more of them scroll here instead of pushing the communities down. */
+  max-height: 220px;
+  overflow-y: auto;
+}
+.ksieg-kontrola {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 40px;
+  padding: 0 var(--s-4);
+  border-top: 1px solid var(--border-default);
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.ksieg-kontrola:hover { background: var(--bg-surface-hover); }
+/* A width of its own, so the periods stand under one another whatever the names. */
+.ksieg-kontrola__who { display: flex; flex: 0 1 220px; align-items: center; gap: var(--s-2); min-width: 0; font-weight: 600; }
+.ksieg-kontrola__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ksieg-kontrola__okres { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ksieg-kontrola.is-done { color: var(--text-secondary); }
+/* The row's two buttons share one shape: open the PDF (accent), mark it done (green,
+   as Pulpit's .pulpit-btn--done). */
+.ksieg-kontrola__open,
+.ksieg-kontrola__mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-md);
+  background: var(--accent-subtle);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t-fast), border-color var(--t-fast), color var(--t-fast);
+}
+.ksieg-kontrola__open:hover:not(:disabled) { border-color: var(--accent); }
+.ksieg-kontrola__open:focus-visible,
+.ksieg-kontrola__mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ksieg-kontrola__open:disabled,
+.ksieg-kontrola__mark:disabled { opacity: 0.6; cursor: progress; }
+/* Once done, the same green without the box: a state, no longer a call to act.
+   One width, nothing moves. */
+.ksieg-kontrola__mark {
+  min-width: 180px;
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success);
+}
+.ksieg-kontrola__mark:hover:not(:disabled) { border-color: var(--success); color: var(--success-hover); }
+.ksieg-kontrola__mark--done { border-color: transparent; background: none; }
 
 /* Only shown while the list is out of order on purpose (a tick changed a
    community's state but its row was held in place) — see Ksiegowania.tsx. */

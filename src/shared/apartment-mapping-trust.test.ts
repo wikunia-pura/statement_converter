@@ -70,6 +70,27 @@ describe('canBeCertain', () => {
     expect(canBeCertain(rule({ apartmentNumber: '17A' }))).toBe(false);
     expect(canBeCertain(rule({ apartmentNumber: '17A', kontoLokalu: '204-00017A' }))).toBe(true);
   });
+
+  it.each(['INPOST PACZKOMATY SP. Z O.O.', 'URZĄD DZIELNICY MOKOTÓW', 'KOMORNIK SĄDOWY PRZY SR', 'AUTOPAY S.A.'])(
+    'refuses %s, who pays for many, also as a further phrase',
+    (phrase) => {
+      expect(canBeCertain(rule({ matchText: phrase }))).toBe(false);
+      expect(canBeCertain(rule({ additionalMatchTexts: [phrase] }))).toBe(false);
+    },
+  );
+
+  it('lets no mark or run of months make such a rule certain', () => {
+    const inpost = rule({ matchText: 'INPOST PACZKOMATY' });
+    const fingerprint = ruleFingerprint(inpost);
+    const earned = {
+      ...inpost,
+      certain: certaintyFor(inpost, 'ola'),
+      stats: { fingerprint, months: ['2026-01', '2026-02', '2026-03'], deviated: 0 },
+    };
+    expect(isRuleCertain(earned)).toBe(false);
+    expect(applyAutoCertainty([earned]).rules.some(isRuleCertain)).toBe(false);
+    expect(sanitizeApartmentMappings([earned])?.[0]).not.toHaveProperty('certain');
+  });
 });
 
 describe('isRuleCertain', () => {

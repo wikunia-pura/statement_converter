@@ -17,6 +17,9 @@ import { POMOC } from './index';
 const PRZYKLADY = new Set<string>([
   'Nieobecność',
   'Urlop — Anna',
+  'Założenie lokaty Overnight',
+  'Winda',
+  'Założenie lokaty nr 5',
   'Alerty',
   'co ten komunikat znaczy i co mam zrobić',
   'Księgowania · miesiąc',

@@ -14,7 +14,7 @@ export const PULPIT: PomocModul = {
       tresc: `
 Pełna lista wspólnot do zaksięgowania w wybranym miesiącu jest w menu **Księgowania** → zakładka „Księgowania” (w menu dawniej „Konwerter”). Dawniej ten ekran był Pulpitem; teraz Pulpit to dashboard z tym, co wymaga uwagi (moduł „Pulpit — dashboard”), a na nim widżet Księgowania z Twoimi wspólnotami bieżącego miesiąca i najczęstszymi akcjami.
 
-Baner miesiąca: nazwa miesiąca z grafiką pory roku, strzałki ‹ ›, lista miesięcy, „Dziś”, kółeczko odświeżania (pobiera zmiany innych osób bez czyszczenia ekranu). Pod nazwą: ile wspólnot ma księgowanie i ile zostaje bez oznaczenia w DOM, zdanie z następnym krokiem i pasek „Zaksięgowane w DOM” (X z Y wspólnot, procent). Miesiąc z błędem konwersji nie jest skończony („Najpierw błędy…”).`,
+Baner miesiąca: nazwa miesiąca z grafiką pory roku, przycisk „Ściągawka” (na kogo uważać przy księgowaniu), strzałki ‹ ›, lista miesięcy, „Dziś”, kółeczko odświeżania (pobiera zmiany innych osób bez czyszczenia ekranu). Pod nazwą: ile wspólnot ma księgowanie i ile zostaje bez oznaczenia w DOM, zdanie z następnym krokiem i pasek „Zaksięgowane w DOM” (X z Y wspólnot, procent). Miesiąc z błędem konwersji nie jest skończony („Najpierw błędy…”).`,
     },
     {
       id: 'miesiac-wyciagu',
@@ -179,7 +179,7 @@ Kliknij awatar (albo puste kółko) przy wspólnocie: „Przypisz do mnie”, �
     },
     {
       id: 'kontrola-ksiegowan',
-      tytul: 'Kontrola księgowań (PDF-y z błędami do poprawy)',
+      tytul: 'Kontrola księgowań AI (PDF-y z błędami do poprawy)',
       pytania: [
         'Gdzie jest PDF z moimi błędami w księgowaniach?',
         'Co mam poprawić po sprawdzeniu księgowań?',
@@ -187,24 +187,46 @@ Kliknij awatar (albo puste kółko) przy wspólnocie: „Przypisz do mnie”, �
         'Zniknął mi PDF z kontroli księgowań',
       ],
       tresc: `
-PDF-y z kontroli są w menu **Księgowania** → zakładka „Księgowania”, na pasku **„Kontrola księgowań”** nad wyszukiwarką i filtrami. Każdy PDF to lista wpłat i wydatków jednej osoby z podanego okresu (np. „17–28 grudnia 2026”): co poprawić w DOM, co sprawdzić i na jakie konto.
+PDF-y z kontroli są w menu **Księgowania** → zakładka „Księgowania”, na liście **„Kontrola księgowań AI”** zaraz pod banerem, nad kafelkami i filtrami — jeden wiersz to jeden PDF. W PDF-ie wypisane są wpłaty i wydatki jednej osoby z podanego okresu (np. „17–28 grudnia 2026”): co poprawić w DOM, co sprawdzić i na jakie konto.
 
-1. Kliknij nazwę okresu z ikoną PDF — plik otwiera się w podglądzie aplikacji, stamtąd go wydrukujesz.
+1. Kliknij w wierszu przycisk **„Otwórz PDF”** (kliknięcie w sam wiersz robi to samo) — plik otwiera się w podglądzie aplikacji, stamtąd go wydrukujesz.
 2. Popraw w DOM to, co wypisano. Aplikacja niczego nie poprawia sama i nie sprawdza, czy poprawka jest zrobiona.
-3. Zaznacz przy PDF-ie pole **„Zrobione”**. Widzą to wszyscy; dymek nad polem mówi kto i kiedy. Pomyłkę cofasz odznaczeniem pola.
+3. Kliknij na końcu wiersza zielony przycisk **„Oznacz jako zrobione”**. Zmieni się w zielony napis **„Zrobione”**. Widzą to wszyscy; dymek nad nim mówi kto i kiedy. Pomyłkę cofasz, klikając ten napis.
 
-- Pasek zawsze otwiera się na **„Moje”**: tylko Twoje PDF-y, jeszcze niezrobione. **„Wszystkie”** pokazuje PDF-y całego zespołu, z imieniem przy każdym.
-- Nie widzisz PDF-a, który tu był? Jest już oznaczony jako zrobiony. Kliknij filtr **„Zrobione”** po prawej stronie paska, a zobaczysz zrobione; drugi klik wraca do niezrobionych.
-- „Nic do zrobienia” znaczy, że nie masz niezrobionych PDF-ów. Gdy nie ma jeszcze żadnego PDF-a dla nikogo, paska nie widać.
+- Lista zawsze otwiera się na **„Moje”**: tylko Twoje PDF-y. **„Wszystkie”** pokazuje PDF-y całego zespołu, z kolorową kulką i imieniem osoby przy każdym. Liczba obok mówi, ile PDF-ów jest jeszcze niezrobionych.
+- Nie widzisz PDF-a, który tu był? Zrobione PDF-y nie znikają, są na dole listy, na zielono — przewiń ją. Gdy widać sam pasek „Kontrola księgowań AI”, lista jest zwinięta: kliknij w dowolne miejsce tego paska, żeby ją rozwinąć (i tak samo zwinąć). Aplikacja zapamiętuje to na Twoim komputerze.
+- „Nic do zrobienia” znaczy, że nie ma dla Ciebie żadnego PDF-a. Gdy nie ma jeszcze żadnego PDF-a dla nikogo, listy nie widać.
 - PDF-ów nie dodaje się ani nie usuwa w aplikacji: trafiają tu same po sprawdzeniu księgowań. Nowe zobaczysz po odświeżeniu (kółeczko na banerze miesiąca).
-- PDF jest za okres pracy, nie za miesiąc wyciągu — pasek jest taki sam w każdym miesiącu.`,
+- PDF jest za okres pracy, nie za miesiąc wyciągu — lista jest taka sama w każdym miesiącu.`,
+    },
+    {
+      id: 'sciagawka',
+      tytul: 'Ściągawka: na kogo uważać przy księgowaniu',
+      pytania: [
+        'Gdzie jest ściągawka?',
+        'Na kogo uważać przy księgowaniu wpłat?',
+        'Gdzie jest lista osób, na które trzeba uważać przy wpłatach?',
+        'Jak dopisać kogoś do ściągawki?',
+      ],
+      tresc: `
+Menu **Księgowania** → zakładka „Księgowania” → przycisk **„Ściągawka”** na banerze miesiąca, po lewej od przełącznika miesięcy. Otworzy się PDF w podglądzie aplikacji; stamtąd go wydrukujesz.
+
+W ściągawce są osoby i firmy, przy których łatwo o pomyłkę: wspólnota, kto płaci i jak to księgować. Trzy listy:
+1. **płacą za więcej niż jeden lokal** — po czym poznać, za który lokal jest dana wpłata (zwykle po tytule, czasem po kwocie),
+2. **opłata dodatkowa na osobne konto** — np. korytarz, strych, pomieszczenie,
+3. **numer w adresie albo w tytule myli** — np. w przelewie jest adres domowy, a nie lokal.
+
+- Ściągawka jest jedna, wspólna dla wszystkich i taka sama w każdym miesiącu. Jest stała: nowe przypadki są do niej dopisywane po sprawdzaniu księgowań, a przycisk zawsze otwiera najnowszą wersję (potrzebny jest internet).
+- W aplikacji nie da się jej zmienić ani nic do niej dopisać. Aplikacja też z niej nie korzysta: to lista do czytania. Żeby aplikacja sama podpowiadała lokal, dodaj **regułę lokalu**: Adresy → wspólnota → reguły lokali. Gdy ktoś płaci za kilka lokali, wpisz w regule wszystkie, a przy wpłacie wybierzesz właściwy.
+- Nie myl jej z listą „Kontrola księgowań AI” pod banerem: tam są PDF-y jednej osoby z rzeczami do poprawy.
+- „Ściągawki jeszcze nie ma w chmurze” — nikt jej jeszcze nie wgrał, spróbuj później. „Nie udało się pobrać ściągawki” — sprawdź internet i kliknij jeszcze raz.`,
     },
     {
       id: 'otwieranie-plikow',
       tytul: 'Otwieranie plików z Księgowań',
       pytania: ['Nie mogę otworzyć pliku księgowego', 'Komunikat, że wyciągu nie ma na tym komputerze', 'Gdzie zapisuje się plik księgowy?'],
       tresc: `
-Pliki otwierają się z dysku komputera, na którym powstały; jeśli ich tam nie ma, aplikacja pobiera kopię z chmury. Tak samo konwersja wyciągu z Księgowań: gdy wyciąg zeskanowano na innym komputerze, aplikacja pobiera jego kopię z chmury i konwertuje ją (historia zapisuje oryginalną ścieżkę). Komunikat „Wyciągu … nie ma na tym komputerze ani w chmurze” znaczy, że tamten komputer nie zdążył wysłać pliku do chmury albo plik przeniesiono lub usunięto — trzeba przekonwertować go na komputerze, na którym jest, albo skopiować do folderu wyciągów. Plik księgowy zapisuje się w „Folderze wyjściowym” komputera, który robił konwersję (Ustawienia → Foldery) — żeby otwierał się wszystkim, ustaw ten folder na dysku wspólnym. Stan Księgowań (pliki księgowe, oznaczenia DOM) jest zapisany osobno od historii konwersji — „Wyczyść historię” go nie kasuje.`,
+Pliki otwierają się z dysku komputera, na którym powstały; jeśli ich tam nie ma, aplikacja pobiera kopię z chmury do folderu Pobrane i ją otwiera. Podobnie konwersja wyciągu z Księgowań: gdy wyciąg zeskanowano na innym komputerze, aplikacja pobiera jego kopię z chmury i konwertuje ją (historia zapisuje oryginalną ścieżkę). Komunikat „Wyciągu … nie ma na tym komputerze ani w chmurze” znaczy, że tamten komputer nie zdążył wysłać pliku do chmury albo plik przeniesiono lub usunięto — trzeba przekonwertować go na komputerze, na którym jest, albo skopiować do folderu wyciągów. Plik księgowy zapisuje się w „Folderze wyjściowym” komputera, który robił konwersję (Ustawienia → Foldery) — żeby otwierał się wszystkim, ustaw ten folder na dysku wspólnym. Stan Księgowań (pliki księgowe, oznaczenia DOM) jest zapisany osobno od historii konwersji — „Wyczyść historię” go nie kasuje.`,
     },
   ],
 };

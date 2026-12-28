@@ -5,8 +5,8 @@ import {
   hasDate,
   namesMonth,
   namesNoPayer,
-  paymentIntermediary,
   paysForMany,
+  refusedPayer,
   suggestRulePhrase,
 } from './rule-phrase';
 
@@ -25,31 +25,46 @@ describe('cleanRulePhrase — cut at the ends only', () => {
   );
 });
 
-describe('paymentIntermediary', () => {
+describe('refusedPayer — no rule may be built on these', () => {
   it.each([
     ['AUTOPAY SPÓŁKA AKCYJNA UL.POWSTAŃCÓW WARSZAWY 6', 'Autopay'],
     ['Revolut Bank UAB Konstitucijos 21B', 'Revolut'],
     ['HSBC BANK PLC 8 CANADA SQUARE', 'HSBC'],
     ['WISE EUROPERUE DU TRONE 100', 'Wise'],
-  ])('%s', (phrase, name) => expect(paymentIntermediary(phrase)).toBe(name));
+  ])('%s is an operator', (phrase, name) => expect(refusedPayer(phrase)).toEqual({ kind: 'operator', name }));
 
-  it.each(['WISEŁKA ANNA', 'JAN PAYUK', 'REVOLUTOWSKI ADAM', 'JAN TESTOWY'])('is not triggered by %s', (phrase) =>
-    expect(paymentIntermediary(phrase)).toBeNull());
+  it.each([
+    ['URZĄD DZIELNICY MOKOTÓW UL. INNA 5', 'Urząd dzielnicy'],
+    ['URZ¤D DZIELNICY MOKOTŕW', 'Urząd dzielnicy'],
+    ['WPŁATA Z URZĘDU DZIELNICY WOLA', 'Urząd dzielnicy'],
+    ['KOMORNIK SĄDOWY PRZY S.R. DLA M.ST. WARSZAWY', 'Komornik sądowy'],
+    ['KOMORNIK S¤DOWY PRZY SR', 'Komornik sądowy'],
+  ])('%s is an office', (phrase, name) => expect(refusedPayer(phrase)).toEqual({ kind: 'office', name }));
+
+  it.each([
+    'WISEŁKA ANNA', 'JAN PAYUK', 'REVOLUTOWSKI ADAM', 'JAN TESTOWY', 'JAN KOMORNICZAK', 'KOMORNIK STANISŁAW',
+    'ZARZĄD MIENIA SKARBU PAŃSTWA', 'INPOST PACZKOMATY SP. Z O.O.',
+  ])('is not triggered by %s', (phrase) => expect(refusedPayer(phrase)).toBeNull());
 });
 
 describe('suggestRulePhrase', () => {
   it('takes the person named in an operator\'s title, with the bank\'s own spacing', () => {
     expect(suggestRulePhrase('Revolut Bank UAB', '/OPF/AN/PL#123/ANNA TESTO WA/1/.PL/ANNA TESTOWA czynsz'))
-      .toEqual({ phrase: 'ANNA TESTO WA', intermediary: 'Revolut' });
+      .toEqual({ phrase: 'ANNA TESTO WA', refused: { kind: 'operator', name: 'Revolut' } });
   });
 
   it('offers nothing when the title names no person', () => {
     expect(suggestRulePhrase('AUTOPAY SPÓŁKA AKCYJNA', 'Wspolnota nr 1 - Identyfikator lokalu 70'))
-      .toEqual({ phrase: '', intermediary: 'Autopay' });
+      .toEqual({ phrase: '', refused: { kind: 'operator', name: 'Autopay' } });
+  });
+
+  it('does not offer an office that pays for many', () => {
+    expect(suggestRulePhrase('URZĄD DZIELNICY MOKOTÓW UL. INNA 5', 'opłata za lokal'))
+      .toEqual({ phrase: '', refused: { kind: 'office', name: 'Urząd dzielnicy' } });
   });
 
   it('cleans an ordinary payer', () => {
-    expect(suggestRulePhrase('JAN TESTOWY ELIXIR 24-11-2026', 'czynsz')).toEqual({ phrase: 'JAN TESTOWY', intermediary: null });
+    expect(suggestRulePhrase('JAN TESTOWY ELIXIR 24-11-2026', 'czynsz')).toEqual({ phrase: 'JAN TESTOWY', refused: null });
   });
 });
 
@@ -74,12 +89,8 @@ describe('what the phrase says', () => {
   });
 });
 
-describe('paysForMany — a payer whose transfers cover many apartments', () => {
+describe('paysForMany — questioned, but allowed', () => {
   it.each([
-    ['URZĄD DZIELNICY MOKOTÓW UL. INNA 5', 'Urząd dzielnicy'],
-    ['URZ¤D DZIELNICY MOKOTŕW', 'Urząd dzielnicy'],
-    ['KOMORNIK SĄDOWY PRZY S.R. DLA M.ST. WARSZAWY', 'Komornik sądowy'],
-    ['KOMORNIK S¤DOWY PRZY SR', 'Komornik sądowy'],
     ['INPOST PACZKOMATY SP. Z O.O.', 'InPost'],
   ])('%s', (phrase, name) => expect(paysForMany(phrase)).toBe(name));
 
@@ -100,6 +111,15 @@ describe('acceptProposedPhrase — the model only proposes', () => {
   it('takes a phrase that stands in the transfer', () => {
     expect(acceptProposedPhrase('ANNA TESTOWA', transfer)).toBe('ANNA TESTOWA');
   });
+
+  it.each(['URZĄD DZIELNICY MOKOTÓW', 'KOMORNIK SĄDOWY PRZY SR', 'INPOST PACZKOMATY'])(
+    'refuses %s, but takes the person its transfer names',
+    (payer) => {
+      const paid = { ...transfer, payer };
+      expect(acceptProposedPhrase(payer, paid)).toBeNull();
+      expect(acceptProposedPhrase('ANNA TESTOWA', paid)).toBe('ANNA TESTOWA');
+    },
+  );
 
   it.each([
     ['', 'nothing proposed'],

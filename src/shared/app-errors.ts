@@ -98,6 +98,14 @@ export const APP_ERRORS = {
     pl: 'Tego PDF-a z kontroli księgowań już nie ma — zastąpił go nowszy albo ktoś go usunął. Odśwież Księgowania.',
     en: 'This booking-check PDF no longer exists — a newer one replaced it or someone removed it. Refresh Bookings.',
   },
+  ksSciagawkaNieMa: {
+    pl: 'Ściągawki jeszcze nie ma w chmurze. Spróbuj później.',
+    en: 'The cheat sheet is not in the cloud yet. Try again later.',
+  },
+  ksSciagawkaPobieranie: {
+    pl: 'Nie udało się pobrać ściągawki z chmury. Sprawdź połączenie i kliknij „Ściągawka” jeszcze raz.',
+    en: 'Could not download the cheat sheet from the cloud. Check the connection and click “Cheat sheet” again.',
+  },
   przegladTypNazwa: {
     pl: 'Typ przeglądu musi mieć nazwę.',
     en: 'An inspection type needs a name.',

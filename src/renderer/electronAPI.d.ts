@@ -16,6 +16,7 @@ import type {
 import type { UpdateErrorEvent } from '../shared/update-errors';
 import type { PastBooking } from '../shared/payer-history';
 import type { RulePhraseAnswer, RulePhraseQuestion } from '../shared/rule-phrase';
+import type { RuleOwnerAnswer, RuleOwnerQuestion } from '../shared/rule-owner';
 import type { PitDane, PodatekPit } from '../shared/podatki-pit';
 import type { PodatekZusPlatnik, PodatekZusRozliczenie, ZusPlatnikDane, ZusRozliczenieDane } from '../shared/podatki-zus';
 import type { ZusSrodowisko, ZusWysylka } from '../shared/zus-ewd';
@@ -268,7 +269,8 @@ interface ElectronAPI {
   exportKontrahenciToFile: () => Promise<{ success: boolean; count?: number; filePath?: string; error?: string }>;
 
   // Adresy
-  getAdresy: () => Promise<Adres[]>;
+  /** `fresh`: read from the database rather than a list up to a minute old, before writing it back. */
+  getAdresy: (fresh?: boolean) => Promise<Adres[]>;
   addAdres: (
     nazwa: string,
     alternativeNames?: string[],
@@ -555,6 +557,8 @@ interface ElectronAPI {
   rulePastBookings: (adresNazwa: string) => Promise<PastBooking[] | null>;
   /** The phrase AI proposes for a transfer the fixed rules offer none for. Never rejects. */
   rulePhraseAi: (question: RulePhraseQuestion) => Promise<RulePhraseAnswer>;
+  /** Which of the given rules AI says is this payer's, when the fixed comparison found none. Never rejects. */
+  ruleOwnerAi: (question: RuleOwnerQuestion) => Promise<RuleOwnerAnswer>;
   /** Every community's documents, and whether the feature is there (false while its SQL has not been run). */
   adresyDokumenty: () => Promise<AdresDokumentyStan>;
   /** Pick a file to add; the path stays in the main process, the renderer gets a token. null = cancelled. */
@@ -1244,6 +1248,8 @@ interface ElectronAPI {
   setKsiegowanieKontrolaDone: (id: number, done: boolean) => Promise<KsiegowanieKontrola>;
   /** Show a PDF in the app's preview; false when it could not be opened. */
   previewKsiegowanieKontrola: (id: number) => Promise<boolean>;
+  /** Show the permanent list of payers to watch; false when it could not be opened. */
+  previewKsiegowaniaSciagawka: () => Promise<boolean>;
   /** Flag a community for the month; it goes to the end of that month's queue. */
   addKsiegowaniePriorytet: (
     monthKey: string,

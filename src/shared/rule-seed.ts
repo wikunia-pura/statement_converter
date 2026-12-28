@@ -23,7 +23,8 @@
  */
 
 import type { ApartmentMapping } from './types';
-import { canBeCertain, mappingTargets, ruleFingerprint } from './apartment-mapping';
+import { canBeCertain, mappingPhrases, mappingTargets, phraseNeedle, ruleFingerprint } from './apartment-mapping';
+import { sharedPayerIn } from './rule-payers';
 
 /** One income as the accounting file booked it. */
 export interface BookedIncome {
@@ -106,6 +107,8 @@ export interface RuleSeed {
   fingerprint: string;
   /** Per statement month: payments the rule decided, booked to its apartment / elsewhere. */
   months: Map<string, { confirmed: number; deviated: number }>;
+  /** Other apartments the payments state: the months they were booked to the rule's own apartment, and whether ever elsewhere. */
+  stated: Map<string, { months: Set<string>; elsewhere: boolean }>;
 }
 
 /**
@@ -114,6 +117,7 @@ export interface RuleSeed {
  */
 export function whyNotSeeded(rule: ApartmentMapping): string | null {
   if (mappingTargets(rule).length !== 1) return 'kilka lokali do wyboru';
+  if (mappingPhrases(rule).some((phrase) => sharedPayerIn(phraseNeedle(phrase)))) return 'płatnik, który płaci za wiele lokali';
   // The account of such an apartment cannot be told from its number, so a booking
   // to "another account" could not be told from a booking to this one.
   if (!canBeCertain(rule)) return 'lokal z literą bez własnego konta';
@@ -130,6 +134,8 @@ export interface StatementHit {
   key: string;
   /** The account the accounting file credited for it; null when it left the payment unrecognized. */
   account: string | null;
+  /** The apartments the transfer states against the rule (`unfamiliarApartments`), if any. */
+  stated?: string[];
 }
 
 /**
@@ -142,7 +148,7 @@ export function seedFromHits(rules: ReadonlyArray<ApartmentMapping>, statements:
   const seeds = new Map<string, RuleSeed>();
   for (const rule of rules) {
     if (whyNotSeeded(rule) !== null) continue;
-    seeds.set(rule.id, { rule, fingerprint: ruleFingerprint(rule), months: new Map() });
+    seeds.set(rule.id, { rule, fingerprint: ruleFingerprint(rule), months: new Map(), stated: new Map() });
   }
   const seen = new Set<string>();
   for (const hits of statements) {
@@ -153,17 +159,55 @@ export function seedFromHits(rules: ReadonlyArray<ApartmentMapping>, statements:
       if (seen.has(key)) continue;
       seen.add(key);
       const bucket = seed.months.get(hit.month) ?? { confirmed: 0, deviated: 0 };
-      if (bookedToRuleApartment(hit.account, seed.rule)) bucket.confirmed += 1;
+      const confirmed = bookedToRuleApartment(hit.account, seed.rule);
+      if (confirmed) bucket.confirmed += 1;
       else bucket.deviated += 1;
+      for (const number of new Set((hit.stated ?? []).map((n) => n.trim().toUpperCase().replace(/^0+(?=\w)/, '')))) {
+        const entry = seed.stated.get(number) ?? { months: new Set<string>(), elsewhere: false };
+        if (confirmed) entry.months.add(hit.month);
+        else entry.elsewhere = true;
+        seed.stated.set(number, entry);
+      }
       seed.months.set(hit.month, bucket);
     }
   }
   return [...seeds.values()];
 }
 
-/** The events the database function takes for a rule's seed — one per month that has any payment. */
-export function seedEvents(seed: RuleSeed): Array<{ rule_id: string; fp: string; month: string; confirmed: number; deviated: number }> {
-  return [...seed.months.entries()]
+/** One event of the database function `reguly_lokali_zdarzenia`. */
+export interface SeedEvent {
+  rule_id: string;
+  fp: string;
+  month: string;
+  confirmed: number;
+  deviated: number;
+  numbers?: string[];
+}
+
+/**
+ * The numbers the archive shows to be the payer's habit (`ApartmentMappingStats.numbers`):
+ * stated in two different months and always booked to the rule's apartment. One such
+ * payment may be a mistake nobody saw — asking once more is the cheaper error.
+ */
+export function habitualNumbers(seed: RuleSeed): string[] {
+  return [...seed.stated].filter(([, { months, elsewhere }]) => !elsewhere && months.size >= 2).map(([number]) => number);
+}
+
+/** The events the database function takes for a rule's seed — one per month that has any payment, the numbers with the last. */
+export function seedEvents(seed: RuleSeed): SeedEvent[] {
+  const events: SeedEvent[] = [...seed.months.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([month, n]) => ({ rule_id: seed.rule.id, fp: seed.fingerprint, month, confirmed: n.confirmed, deviated: n.deviated }));
+  const numbers = habitualNumbers(seed);
+  if (events.length > 0 && numbers.length > 0) events[events.length - 1].numbers = numbers;
+  return events;
+}
+
+/**
+ * The event that adds only the numbers to a rule that already has its record: it counts
+ * nothing, so sending it twice changes nothing. Null when the archive found none.
+ */
+export function numbersEvent(seed: RuleSeed): SeedEvent | null {
+  const [last] = seedEvents(seed).slice(-1);
+  return last?.numbers ? { ...last, confirmed: 0, deviated: 0 } : null;
 }

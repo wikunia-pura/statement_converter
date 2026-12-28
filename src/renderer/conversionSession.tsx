@@ -266,11 +266,11 @@ export const ConversionSessionProvider: React.FC<{
 
         // If skipUserApproval is enabled, auto-finalize without showing review screen
         // — unless the file lost lines the parser could not read, or holds a row
-        // that must never be booked unseen (storno, batch entry…): those need the
-        // review screen and the user's explicit word whatever the setting says.
+        // that must never be booked unseen (storno, batch entry, another apartment
+        // stated than its rule says…): those need the review screen and the user's explicit word whatever the setting says.
         const mustReview =
           (result.reviewData.droppedLines?.length ?? 0) > 0 ||
-          result.reviewData.transactions.some((tx) => !!tx.extracted.holdReason);
+          result.reviewData.transactions.some((tx) => !!tx.extracted.holdReason || !!tx.extracted.statedApartments?.length);
         if (settingsRef.current.skipUserApproval && !mustReview) {
           // Auto-approve all transactions
           const autoDecisions: ReviewDecision[] = result.reviewData.transactions.map(tx => ({

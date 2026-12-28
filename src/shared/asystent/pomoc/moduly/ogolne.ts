@@ -90,9 +90,9 @@ Każdy PDF otwierany z aplikacji (wyciąg, załącznik, wygenerowany dokument, p
     {
       id: 'chmura-plikow',
       tytul: 'Pliki z historii w chmurze',
-      pytania: ['Dlaczego plik pobiera się z chmury?', 'Nie mogę otworzyć pliku kolegi', 'Gdzie jest plik, którego nie mam na komputerze?'],
+      pytania: ['Dlaczego plik pobiera się z chmury?', 'Nie mogę otworzyć pliku kolegi', 'Gdzie jest plik, którego nie mam na komputerze?', 'Gdzie zapisał się plik pobrany z chmury?'],
       tresc: `
-Kopie plików z historii (konwersji, folderu wyciągów, odczytów, załączników mailingu, podpisanych PDF-ów) trafiają w tle do chmury. Gdy pliku nie ma na Twoim komputerze (np. wyciąg zeskanował ktoś inny), „Otwórz” pobiera kopię z chmury („Pobieranie pliku z chmury”, „Anuluj” przerywa). Pobrana kopia jest tymczasowa — zapisz ją, jeśli chcesz zachować. Stan chmury: Ustawienia → Administracja → „Pliki w chmurze”. Przy 85% zajętości aplikacja sama usuwa z chmury pliki najstarszych wpisów (do 70%); pliki na komputerach zostają. Plik kolegi otworzysz z chmury dopiero, gdy jego komputer ma aktualną wersję i zdążył go wysłać.`,
+Kopie plików z historii (konwersji, folderu wyciągów, odczytów, załączników mailingu, podpisanych PDF-ów) trafiają w tle do chmury. Gdy pliku nie ma na Twoim komputerze (np. wyciąg zeskanował ktoś inny), „Otwórz” pobiera kopię z chmury („Pobieranie pliku z chmury”, „Anuluj” przerywa), zapisuje ją w folderze **Pobrane** na Twoim komputerze i od razu otwiera. Zostaje tam, dopóki jej nie usuniesz; kolejne „Otwórz” otwiera tę samą kopię, a gdy w Pobranych jest już inny plik o tej nazwie, nowy dostaje numer (np. „-1”). Gdy zapis w Pobranych się nie uda (np. pełny dysk), aplikacja otwiera tymczasową kopię i o tym mówi — żeby ją zachować, zapisz ją w innym folderze. Wyjątek: wyciąg pobrany tylko do konwersji nie trafia do Pobranych. Stan chmury: Ustawienia → Administracja → „Pliki w chmurze”. Przy 85% zajętości aplikacja sama usuwa z chmury pliki najstarszych wpisów (do 70%); pliki na komputerach zostają. Plik kolegi otworzysz z chmury dopiero, gdy jego komputer ma aktualną wersję i zdążył go wysłać.`,
     },
     {
       id: 'ai-w-aplikacji',

@@ -25,6 +25,7 @@ import {
   ApartmentMappingTarget,
 } from './types';
 import { isAccountSymbol, needsExplicitAccount } from './apartment-account';
+import { sharedPayerIn } from './rule-payers';
 
 /** Case-insensitive identity of an apartment number, for dedupe. */
 const key = (apartmentNumber: string): string => apartmentNumber.trim().toUpperCase();
@@ -187,6 +188,8 @@ export const RULE_TRUST_MONTHS = 3;
 
 /** How many confirmed months a rule's record keeps — the newest; far more than the threshold. */
 const MAX_STATS_MONTHS = 24;
+/** The database function keeps as many (c_max_numbers). */
+const MAX_STATS_NUMBERS = 12;
 
 /** 53-bit string hash (cyrb53) as hex — deterministic and plenty for telling two rules apart. */
 function hashText(text: string): string {
@@ -226,12 +229,15 @@ export function ruleFingerprint(
 /**
  * True when the rule is clear enough to be vouched for: it names exactly one
  * apartment (a rule with several leaves the choice to the user, whatever they
- * think of the phrase), and that apartment's account is settled — a lettered
- * apartment without a stated account still needs the user's answer.
+ * think of the phrase), that apartment's account is settled — a lettered
+ * apartment without a stated account still needs the user's answer — and the
+ * phrase is not a payer of many (rule-payers.ts), whose next transfer may be for
+ * another apartment however often the last ones were for this one.
  */
 export function canBeCertain(mapping: ApartmentMapping): boolean {
   const targets = mappingTargets(mapping);
   if (targets.length !== 1) return false;
+  if (mappingPhrases(mapping).some((phrase) => sharedPayerIn(phraseNeedle(phrase)))) return false;
   return !needsExplicitAccount(targets[0].apartmentNumber, targets[0].kontoLokalu, '');
 }
 
@@ -365,8 +371,11 @@ function cleanStats(raw: ApartmentMappingStats | null | undefined): ApartmentMap
     .sort()
     .slice(-MAX_STATS_MONTHS);
   const deviated = Number.isFinite(raw.deviated) ? Math.max(0, Math.floor(raw.deviated)) : 0;
-  if (months.length === 0 && deviated === 0) return null;
-  return { fingerprint, months, deviated };
+  const numbers = Array.from(
+    new Set((Array.isArray(raw.numbers) ? raw.numbers : []).filter((n): n is string => typeof n === 'string' && !!n.trim())),
+  ).slice(-MAX_STATS_NUMBERS);
+  if (months.length === 0 && deviated === 0 && numbers.length === 0) return null;
+  return { fingerprint, months, deviated, ...(numbers.length ? { numbers } : {}) };
 }
 
 /**
@@ -427,6 +436,38 @@ export function withStoredTrust(
       ...(same?.stats ? { stats: same.stats } : {}),
     };
   });
+}
+
+/** What a rule form edits: the phrases, the reading they answer for and the apartments. */
+export interface RuleFormContent {
+  phrases: string[];
+  recognizedApartment: string | null;
+  targets: ApartmentMappingTarget[];
+}
+
+/**
+ * An edited rule put on top of the rule as it is stored now. A form holds the rule
+ * as it was when it was loaded (`base`); another card, or a colleague, may have added
+ * a phrase to it since, and saving the form whole would take that phrase away. So
+ * only what the form changed is applied: phrases added or removed meanwhile stay
+ * added or removed, and a reading or apartments the form left alone are the stored ones.
+ */
+export function applyRuleEdit(base: ApartmentMapping, form: RuleFormContent, stored: ApartmentMapping): RuleFormContent {
+  const needles = (phrases: string[]) => new Set(phrases.map(phraseNeedle));
+  const before = needles(mappingPhrases(base));
+  const now = needles(mappingPhrases(stored));
+  const inForm = needles(form.phrases);
+  const reading = (rule: ApartmentMapping) => normalizeRecognizedApartment(rule.recognizedApartment);
+  const key = (targets: ReadonlyArray<ApartmentMappingTarget>) =>
+    JSON.stringify(targets.map((target) => [target.apartmentNumber, target.kontoLokalu ?? '']));
+  return {
+    phrases: [
+      ...form.phrases.filter((phrase) => now.has(phraseNeedle(phrase)) || !before.has(phraseNeedle(phrase))),
+      ...mappingPhrases(stored).filter((phrase) => !before.has(phraseNeedle(phrase)) && !inForm.has(phraseNeedle(phrase))),
+    ],
+    recognizedApartment: form.recognizedApartment === reading(base) ? reading(stored) : form.recognizedApartment,
+    targets: key(form.targets) === key(mappingTargets(base)) ? mappingTargets(stored) : form.targets,
+  };
 }
 
 /**

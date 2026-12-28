@@ -29,7 +29,7 @@ import ModalDismiss, { ModalFooter, ModalHeader } from '../Modal';
 import { ipcErrorMessage } from '../../ipcError';
 import { foldText } from '../../../shared/text';
 import { RuleWarning, ruleWarnings, ruleWarningsKey } from '../../../shared/rule-quality';
-import { paymentIntermediary } from '../../../shared/rule-phrase';
+import { refusedPayer } from '../../../shared/rule-phrase';
 import RuleWarningsCallout from '../RuleWarnings';
 import { usePastBookings } from '../../hooks/usePastBookings';
 
@@ -102,9 +102,9 @@ const ApartmentMappingFormModal: React.FC<ApartmentMappingFormModalProps> = ({
       setError(t.fillAllFields);
       return;
     }
-    const intermediary = phrases.map(paymentIntermediary).find(Boolean);
-    if (intermediary) {
-      setError(t.ruleIntermediary.replace('{name}', intermediary));
+    const refused = phrases.map(refusedPayer).find(Boolean);
+    if (refused) {
+      setError((refused.kind === 'operator' ? t.ruleIntermediary : t.ruleOfficePayer).replace('{name}', refused.name));
       return;
     }
     const recognizedApartment = normalizeRecognizedApartment(recognized);

@@ -16,7 +16,8 @@
  * read and the SQL (supabase/reguly-lokali-licznik.sql) was run. It sends the same
  * events the app sends (the database function `reguly_lokali_zdarzenia`), skips a
  * rule that already has a record for its current phrases and apartment (so a second
- * run changes nothing). It never marks a rule certain itself: the app does that
+ * run changes nothing) — such a rule only gets the other apartment numbers its payments
+ * state (`stats.numbers`), which count nothing. It never marks a rule certain itself: the app does that
  * (`applyAutoCertainty`) at the next conversion the rule decides a payment of, for
  * every rule whose record shows enough months without an exception.
  *
@@ -38,15 +39,19 @@ import { ARCHIWUM_BUCKET, kluczSciezki, kluczSkanu } from '../src/shared/archiwu
 import { accountingOutputPath } from '../src/shared/outputPaths';
 import { mappingPhrases, mappingTargets, ruleFingerprint, sanitizeApartmentMappings } from '../src/shared/apartment-mapping';
 import { readFileWithEncoding, readStatementText } from '../src/shared/encoding';
-import { indexRules, plainRuleHit, statementMonthOf } from '../src/shared/rule-trust';
+import { indexRules, plainRuleHit, statementMonthOf, unfamiliarApartments } from '../src/shared/rule-trust';
+import { markStatedApartments } from '../src/shared/rule-stated-apartment';
 import {
   bookedToRuleApartment,
+  habitualNumbers,
+  numbersEvent,
   parseAccountingIncomes,
   seedEvents,
   seedFromHits,
   whyNotSeeded,
   type BookedIncome,
   type RuleSeed,
+  type SeedEvent,
   type StatementHit,
 } from '../src/shared/rule-seed';
 import type { Adres, ApartmentMapping } from '../src/shared/types';
@@ -197,8 +202,7 @@ const cel = (rule: ApartmentMapping): string => {
   return t ? `${t.apartmentNumber}${t.kontoLokalu ? ` (${t.kontoLokalu})` : ''}` : '?';
 };
 
-async function zapisz(adresId: number, seeds: RuleSeed[], jwt: string): Promise<void> {
-  const zdarzenia = seeds.flatMap(seedEvents);
+async function zapisz(adresId: number, zdarzenia: SeedEvent[], jwt: string): Promise<void> {
   if (zdarzenia.length === 0) return;
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/reguly_lokali_zdarzenia`, {
     method: 'POST',
@@ -311,6 +315,7 @@ async function main(): Promise<void> {
         const wynik = await cicho(() => konwerter.convert(bank.read(plik)));
         const miesiac = statementMonthOf(wynik.processed);
         if (!miesiac) { licznik.nieodczytane += 1; continue; }
+        markStatedApartments(wynik.processed, adresyDoKonwersji, reguly);
 
         // The booked incomes by date and amount; each is claimed by one payment only.
         const zaksiegowane = new Map<string, Array<{ income: BookedIncome; wziety: boolean }>>();
@@ -337,7 +342,7 @@ async function main(): Promise<void> {
           const numer = wystapienia.get(tozsamosc) ?? 0;
           wystapienia.set(tozsamosc, numer + 1);
           const adresId = (trn.extracted.matchedRule as { adresId: number }).adresId;
-          hity.set(adresId, [...(hity.get(adresId) ?? []), { rule: regula, month: miesiac, key: `${tozsamosc}#${numer}`, account: kandydat.income.account }]);
+          hity.set(adresId, [...(hity.get(adresId) ?? []), { rule: regula, month: miesiac, key: `${tozsamosc}#${numer}`, account: kandydat.income.account, stated: unfamiliarApartments(trn, regula) }]);
         }
         for (const [adresId, lista] of hity) trafienia.set(adresId, [...(trafienia.get(adresId) ?? []), lista]);
         licznik.przetworzone += 1;
@@ -362,8 +367,8 @@ async function main(): Promise<void> {
   for (const [opis, ile] of bledy) console.log(`  błąd (${ile}×): ${opis}`);
   if (bledy.size) console.log('');
 
-  let doZapisu = 0;
-  let zapisane = 0;
+  let nowychLicznikow = 0;
+  let zNumerami = 0;
   let doPropozycji = 0;
 
   for (const adres of adresy) {
@@ -372,7 +377,7 @@ async function main(): Promise<void> {
     if (reguly_adresu.length === 0) continue;
     const seeds = seedFromHits(reguly_adresu, trafienia.get(adres.id) ?? []);
     console.log(`── ${adres.nazwa} (id ${adres.id})`);
-    const doWpisania: RuleSeed[] = [];
+    const doWpisania: SeedEvent[] = [];
     for (const rule of reguly_adresu) {
       const frazy = mappingPhrases(rule).join(' | ');
       const powod = whyNotSeeded(rule);
@@ -389,27 +394,29 @@ async function main(): Promise<void> {
       const potwierdzone = miesiaceReguly.filter(([, n]) => n.confirmed > 0).map(([m]) => m);
       const odchylenia = miesiaceReguly.reduce((s, [, n]) => s + n.deviated, 0);
       const maLicznik = rule.stats?.fingerprint === ruleFingerprint(rule);
-      const uwagi = [odchylenia ? `wpłat gdzie indziej: ${odchylenia}` : null, maLicznik ? 'ma już licznik — nie ruszam' : null].filter(Boolean);
+      const uwagi = [odchylenia ? `wpłat gdzie indziej: ${odchylenia}` : null, maLicznik ? 'ma już licznik — nie ruszam' : null, habitualNumbers(wynik).length ? `inne numery w opisach: ${habitualNumbers(wynik).join(', ')}` : null].filter(Boolean);
       if (potwierdzone.length >= 3 && odchylenia === 0) doPropozycji += 1;
       console.log(
         `   · „${frazy}” → ${cel(rule)}: potwierdzona w ${potwierdzone.length} mies.` +
           (potwierdzone.length ? ` (${potwierdzone.slice(-6).join(', ')}${potwierdzone.length > 6 ? ', …' : ''})` : '') +
           (uwagi.length ? ` — ${uwagi.join('; ')}` : ''),
       );
-      if (!maLicznik) doWpisania.push(wynik);
+      const numery = numbersEvent(wynik);
+      if (!maLicznik) doWpisania.push(...seedEvents(wynik));
+      else if (numery) doWpisania.push(numery);
+      if (!maLicznik) nowychLicznikow += 1;
+      if (numery) zNumerami += 1;
     }
-    doZapisu += doWpisania.length;
     if (zapis && doWpisania.length > 0) {
       await zapisz(adres.id, doWpisania, jwt);
-      zapisane += doWpisania.length;
     }
     console.log('');
   }
 
   console.log(
     zapis
-      ? `Zapisano liczniki dla reguł: ${zapisane}.`
-      : `Do zapisania po ${'`--zapisz`'}: ${doZapisu} reguł, z czego ${doPropozycji} spełnia już próg „pewna” (≥3 miesiące bez odstępstw) — aplikacja sama oznaczy je jako pewne przy najbliższej konwersji z wpłatą z tej reguły; skrypt niczego nie oznacza.`,
+      ? `Zapisano liczniki dla reguł: ${nowychLicznikow}; inne numery z opisów dla reguł: ${zNumerami}.`
+      : `Do zapisania po ${'`--zapisz`'}: liczniki ${nowychLicznikow} reguł i inne numery z opisów ${zNumerami} reguł; ${doPropozycji} reguł spełnia już próg „pewna” (≥3 miesiące bez odstępstw) — aplikacja sama oznaczy je jako pewne przy najbliższej konwersji z wpłatą z tej reguły; skrypt niczego nie oznacza.`,
   );
 }
 

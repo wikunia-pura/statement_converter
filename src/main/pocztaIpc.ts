@@ -11,7 +11,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { dialog, ipcMain, powerMonitor, type BrowserWindow } from 'electron';
+import { app, dialog, ipcMain, powerMonitor, type BrowserWindow } from 'electron';
 import log from 'electron-log';
 import type DatabaseService from './database';
 import { pocztaWatek } from './pocztaWatek';
@@ -360,7 +360,9 @@ export function registerPocztaIpc(deps: PocztaIpcDeps, skaner: PocztaSkaner): vo
     const opis = mail?.zalaczniki.find((z) => z.nazwa === nazwa);
     if (!mail || !config || !opis) throw new AppError('pocztaGone');
     const okno = deps.getWindow();
-    const result = await dialog.showSaveDialog(okno!, { defaultPath: path.basename(opis.nazwa || 'zalacznik') });
+    const result = await dialog.showSaveDialog(okno!, {
+      defaultPath: path.join(app.getPath('downloads'), path.basename(opis.nazwa || 'zalacznik')),
+    });
     if (result.canceled || !result.filePath) return null;
     const wynik = await pocztaWatek.zalacznik({
       konfig: config,

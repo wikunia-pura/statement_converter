@@ -190,8 +190,8 @@ describe('ruleWarnings — who else the payer pays for', () => {
   });
 
   it('questions a payer who usually pays for many', () => {
-    expect(ruleWarnings([], { ...candidate, phrases: ['KOMORNIK SĄDOWY PRZY SR'] })).toEqual([
-      { kind: 'pays-for-many', phrase: 'KOMORNIK SĄDOWY PRZY SR', name: 'Komornik sądowy' },
+    expect(ruleWarnings([], { ...candidate, phrases: ['INPOST PACZKOMATY'] })).toEqual([
+      { kind: 'pays-for-many', phrase: 'INPOST PACZKOMATY', name: 'InPost' },
     ]);
   });
 });

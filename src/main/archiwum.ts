@@ -17,7 +17,8 @@
  *  - Without the SQL (supabase/archiwum-pliki.sql) nothing is sent and nothing
  *    fails: the feature switches itself off and looks again an hour later.
  *  - "Otwórz" on a path this computer does not have asks here (`otworzZChmury`):
- *    the newest copy recorded under that path is downloaded to a temp folder.
+ *    the newest copy recorded under that path is downloaded to Downloads (or to
+ *    a temp folder, when only the app itself reads it).
  *    Rows and objects are shared data any account can write, so the name is
  *    sanitised, an executable is refused and the bytes must match the hash.
  *  - Once per computer, the files of older entries that are still on its disk
@@ -36,6 +37,7 @@ import type { Polaczenie, ZadanieWysylki } from './archiwumPraca';
 import type DatabaseService from './database';
 import { checkLocalPathString, isExecutableName, safeFileName } from './pathGuards';
 import { isServerUnreachable } from './adminPassword';
+import { zapiszWPobranych, znajdzWPobranych } from './pobrane';
 import {
   ARCHIWUM_BUCKET,
   ARCHIWUM_KOLEJKA_MAX,
@@ -85,7 +87,7 @@ const PRZERWA_MS = 60 * 60 * 1000;
 const SIEROTY_CO_MS = 24 * 60 * 60 * 1000;
 /** Give up on a file after this many failed attempts (the network excepted). */
 const MAX_PROB = 8;
-/** Cloud files opened on this computer are kept this long in the temp folder. */
+/** Cloud files the app itself read are kept this long in the temp folder. */
 const TEMP_DNI = 7;
 /** The queue reaches the disk at most this often (the store rewrites the whole file on every set). */
 const ZAPIS_KOLEJKI_MS = 3000;
@@ -144,8 +146,8 @@ class Archiwum {
   /** The queue as last read or written; the store reads its file on every get. */
   private kolejkaPamiec: ArchiwumZadanie[] | null = null;
   private zapisKolejki: NodeJS.Timeout | null = null;
-  /** Downloads under way, by row id: a second click on the same file waits for the first. */
-  private readonly pobierania = new Map<number, Promise<WynikOtwarcia>>();
+  /** Downloads under way, by row id and destination: a second click on the same file waits for the first. */
+  private readonly pobierania = new Map<string, Promise<WynikOtwarcia>>();
   private readonly anulowania = new Map<string, () => void>();
 
   /** Created on first use, so importing this module never touches the disk. */
@@ -661,15 +663,20 @@ class Archiwum {
   }
 
   /**
-   * The cloud copy of a file this computer does not have, downloaded to a temp
-   * folder by the utility process — with its progress reported to `sink` (the
-   * window that asked shows it). Null when there is no copy: then nothing was
-   * shown, and the caller says "not found" as before. `requestedPath` is only a
-   * key here: nothing on disk is touched by it.
+   * The cloud copy of a file this computer does not have, downloaded by the
+   * utility process — with its progress reported to `sink` (the window that
+   * asked shows it). Null when there is no copy: then nothing was shown, and the
+   * caller says "not found" as before. `requestedPath` is only a key here:
+   * nothing on disk is touched by it.
+   *
+   * `doPobranych`: the person opens the file, so it is saved in Downloads — one
+   * already there is given back without asking the server. Without it the copy is
+   * the app's own reading (a conversion) and goes to a temp folder.
    */
   async otworzZChmury(
     requestedPath: string,
     sink: (zdarzenie: ArchiwumPobieranieZdarzenie) => void,
+    { doPobranych = false }: { doPobranych?: boolean } = {},
   ): Promise<WynikOtwarcia | null> {
     const z = this.zaleznosci;
     if (!z || typeof requestedPath !== 'string' || !requestedPath.trim()) return null;
@@ -693,10 +700,11 @@ class Archiwum {
       log.warn(`[ARCHIWUM] refused to open a cloud file named as a program: ${nazwa.slice(0, 120)}`);
       return null;
     }
-    const wTrakcie = this.pobierania.get(plik.id);
+    const klucz = `${plik.id}:${doPobranych}`;
+    const wTrakcie = this.pobierania.get(klucz);
     if (wTrakcie) return wTrakcie;
-    const pobranie = this.pobierz(plik, nazwa, sink).finally(() => this.pobierania.delete(plik!.id));
-    this.pobierania.set(plik.id, pobranie);
+    const pobranie = this.pobierz(plik, nazwa, sink, doPobranych).finally(() => this.pobierania.delete(klucz));
+    this.pobierania.set(klucz, pobranie);
     return pobranie;
   }
 
@@ -704,13 +712,18 @@ class Archiwum {
     plik: ArchiwumPlik,
     nazwa: string,
     sink: (zdarzenie: ArchiwumPobieranieZdarzenie) => void,
+    doPobranych = false,
   ): Promise<WynikOtwarcia> {
+    if (doPobranych) {
+      const juz = await znajdzWPobranych(app.getPath('downloads'), nazwa, plik.sha256);
+      if (juz) return { sciezka: juz };
+    }
     const id = randomUUID();
     let pobrane = 0;
     let razem = plik.rozmiar;
     const wyslij = (etap: ArchiwumPobieranieZdarzenie['etap'], extra: Partial<ArchiwumPobieranieZdarzenie> = {}) => {
       try {
-        sink({ id, etap, nazwa, pobrane, razem, ...extra });
+        sink({ id, etap, nazwa, doPobranych, pobrane, razem, ...extra });
       } catch {
         // The window is gone: the download goes on, the file still opens.
       }
@@ -739,9 +752,22 @@ class Archiwum {
     try {
       const wynik = await zlecenie.wynik;
       if (wynik.wynik === 'ok') {
-        wyslij('gotowe', { pobrane: razem });
+        let sciezka = wynik.sciezka;
+        let tymczasowa = false;
+        if (doPobranych) {
+          // Only whole, checked files reach Downloads: the download itself runs in the temp folder.
+          try {
+            sciezka = await zapiszWPobranych(wynik.sciezka, app.getPath('downloads'), nazwa);
+          } catch (error: unknown) {
+            // The file is here all the same: the temporary copy opens, and the person is told.
+            log.warn(`[ARCHIWUM] cloud copy not saved in Downloads: ${wiadomosc(error)}`);
+            tymczasowa = true;
+          }
+          if (!tymczasowa) await this.usunKopie(wynik.sciezka);
+        }
+        wyslij('gotowe', { pobrane: razem, nazwa: path.basename(sciezka), tymczasowa });
         log.info(`[ARCHIWUM] downloaded from the cloud: ${nazwa}`);
-        return { sciezka: wynik.sciezka };
+        return { sciezka };
       }
       if (wynik.wynik === 'anulowane') {
         wyslij('anulowane');
@@ -797,7 +823,7 @@ class Archiwum {
     return path.join(app.getPath('temp'), 'FileFunky-chmura');
   }
 
-  /** Cloud files opened days ago are not needed any more. */
+  /** Cloud files read days ago are not needed any more. */
   private sprzatnijTemp(): void {
     void (async () => {
       try {

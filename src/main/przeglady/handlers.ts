@@ -4,7 +4,7 @@
  * download, delete). Who did something comes from the session, never from the
  * renderer.
  */
-import { BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
@@ -153,7 +153,9 @@ export function registerPrzegladyHandlers(deps: PrzegladyDeps): void {
     const window = deps.getMainWindow();
     if (!window) return null;
     // Where to, before fetching: the dialog comes at once, and a cancel costs no download.
-    const result = await dialog.showSaveDialog(window, { defaultPath: safeFileName(zalacznik.nazwa, 'protokol.pdf') });
+    const result = await dialog.showSaveDialog(window, {
+      defaultPath: path.join(app.getPath('downloads'), safeFileName(zalacznik.nazwa, 'protokol.pdf')),
+    });
     if (result.canceled || !result.filePath) return null;
     await fs.promises.writeFile(result.filePath, await downloadZalacznik(zalacznik.obiekt));
     return result.filePath;

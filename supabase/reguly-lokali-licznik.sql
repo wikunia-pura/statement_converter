@@ -1,10 +1,15 @@
 -- Reguły lokali: the record of how often each rule was confirmed — "reguła pewna"
--- Run once in Supabase: SQL Editor → New Query → paste → Run. Idempotent.
+-- Run in Supabase: SQL Editor → New Query → paste → Run. Idempotent.
+-- RUN AGAIN after 2026-12-28 (the "numbers" of a record): until then the app keeps
+-- asking every month about a payer who always writes the same other number.
 --
 -- A rule of an address (adresy.apartment_mappings, one jsonb array) may carry
 --   "stats": { "fingerprint": "…", "months": ["2026-09", …], "deviated": 0 }
 -- = in how many different statement months the user accepted a hit of the rule
--- unchanged, and how many times they answered against it. Three months without
+-- unchanged, and how many times they answered against it. It may also hold
+--   "numbers": ["200", …]
+-- = other apartment numbers stated by payments the user confirmed all the same; a
+-- payment that states a number not listed here is shown even when the rule is certain. Three months without
 -- an overruling is when the app marks the rule certain by itself (in the client,
 -- after it records the answers of a conversion); a certain rule's hits are booked
 -- without a visit to the acceptance screen.
@@ -39,6 +44,7 @@ set search_path = public, pg_temp
 as $$
 declare
   c_max_months constant integer := 24;
+  c_max_numbers constant integer := 12;
   v_rules  jsonb;
   v_out    jsonb := '[]'::jsonb;
   v_rule   jsonb;
@@ -46,6 +52,7 @@ declare
   v_stats  jsonb;
   v_months jsonb;
   v_month  text;
+  v_numbers jsonb;
 begin
   if p_zdarzenia is null or jsonb_typeof(p_zdarzenia) <> 'array' then
     return;
@@ -95,11 +102,31 @@ begin
         ) kept;
       end if;
 
+      -- Numbers join in the order they were first seen; the newest c_max_numbers are kept.
+      v_numbers := coalesce(v_stats->'numbers', '[]'::jsonb);
+      if jsonb_typeof(v_numbers) <> 'array' then
+        v_numbers := '[]'::jsonb;
+      end if;
+      if jsonb_typeof(v_ev->'numbers') = 'array' then
+        select coalesce(jsonb_agg(n order by first_at), '[]'::jsonb)
+        into v_numbers
+        from (
+          select n, min(at) as first_at
+          from jsonb_array_elements_text(v_numbers || (v_ev->'numbers')) with ordinality as t(n, at)
+          group by n
+          order by first_at desc
+          limit c_max_numbers
+        ) kept;
+      end if;
+
       v_stats := jsonb_build_object(
         'fingerprint', v_ev->>'fp',
         'months', v_months,
         'deviated', coalesce((v_stats->>'deviated')::integer, 0) + greatest(coalesce((v_ev->>'deviated')::integer, 0), 0)
       );
+      if jsonb_array_length(v_numbers) > 0 then
+        v_stats := v_stats || jsonb_build_object('numbers', v_numbers);
+      end if;
       v_rule := jsonb_set(v_rule, '{stats}', v_stats, true);
     end loop;
 

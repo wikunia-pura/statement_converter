@@ -28,6 +28,7 @@ const IPC_CHANNELS = {
   SET_RULE_CERTAIN: 'db:set-rule-certain',
   RULE_PAST_BOOKINGS: 'rules:past-bookings',
   RULE_PHRASE_AI: 'rules:phrase-ai',
+  RULE_OWNER_AI: 'rules:owner-ai',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
   ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',
   ADRESY_DOKUMENT_PICK: 'adresy:dokument-pick',
@@ -405,6 +406,7 @@ const IPC_CHANNELS = {
   GET_KS_KONTROLE: 'ksiegowania:get-kontrole',
   SET_KS_KONTROLA_DONE: 'ksiegowania:set-kontrola-done',
   PREVIEW_KS_KONTROLA: 'ksiegowania:preview-kontrola',
+  PREVIEW_KS_SCIAGAWKA: 'ksiegowania:preview-sciagawka',
   ADD_KS_PRIORYTET: 'ksiegowania:add-priorytet',
   SET_KS_PRIORYTET_NOTATKA: 'ksiegowania:set-priorytet-notatka',
   REMOVE_KS_PRIORYTET: 'ksiegowania:remove-priorytet',
@@ -479,7 +481,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   exportKontrahenciToFile: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_KONTRAHENCI_TO_FILE),
 
   // Adresy
-  getAdresy: () => ipcRenderer.invoke(IPC_CHANNELS.GET_ADRESY),
+  getAdresy: (fresh?: boolean) => ipcRenderer.invoke(IPC_CHANNELS.GET_ADRESY, fresh),
   addAdres: (
     nazwa: string,
     alternativeNames?: string[],
@@ -747,6 +749,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.SET_RULE_CERTAIN, adresId, ruleId, certain),
   rulePastBookings: (adresNazwa: string) => ipcRenderer.invoke(IPC_CHANNELS.RULE_PAST_BOOKINGS, adresNazwa),
   rulePhraseAi: (question: unknown) => ipcRenderer.invoke(IPC_CHANNELS.RULE_PHRASE_AI, question),
+  ruleOwnerAi: (question: unknown) => ipcRenderer.invoke(IPC_CHANNELS.RULE_OWNER_AI, question),
   adresyDokumenty: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENTY_GET),
   adresDokumentPick: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENT_PICK),
   adresDokumentAdd: (token: string, adresId: number, opis: unknown) =>
@@ -1273,6 +1276,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setKsiegowanieKontrolaDone: (id: number, done: boolean) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_KS_KONTROLA_DONE, id, done),
   previewKsiegowanieKontrola: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.PREVIEW_KS_KONTROLA, id),
+  previewKsiegowaniaSciagawka: () => ipcRenderer.invoke(IPC_CHANNELS.PREVIEW_KS_SCIAGAWKA),
   addKsiegowaniePriorytet: (monthKey: string, adresId: number | null, adresNazwa: string, notatka: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.ADD_KS_PRIORYTET, monthKey, adresId, adresNazwa, notatka),
   setKsiegowaniePriorytetNotatka: (id: number, notatka: string, mentions: string[]) =>

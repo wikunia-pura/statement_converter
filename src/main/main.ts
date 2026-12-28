@@ -101,6 +101,7 @@ import {
 } from './adresDokumenty';
 import type { AdresDokument, AdresDokumentOdmowa } from '../shared/adres-dokumenty';
 import { KONTROLE_BUCKET } from '../shared/ksiegowania-kontrole';
+import { sciagawkaCopy } from './sciagawka';
 import { randomUUID } from 'crypto';
 import {
   consumeSessionExpiryNotice,
@@ -204,6 +205,8 @@ import { registerPozwyHandlers } from './pozwy/handlers';
 import { payerHistory } from './payerHistory';
 import { proposeRulePhrase } from './rulePhraseAi';
 import type { RulePhraseAnswer } from '../shared/rule-phrase';
+import { proposeRuleOwner } from './ruleOwnerAi';
+import type { RuleOwnerAnswer } from '../shared/rule-owner';
 import { registerPrzegladyHandlers } from './przeglady/handlers';
 import { registerRecognitionReportHandlers } from './recognitionReport';
 import { removeZalaczniki as removePrzegladyZalaczniki } from './przeglady/storage';
@@ -1109,8 +1112,8 @@ function setupIpcHandlers() {
   });
 
   // Database - Adresy
-  ipcMain.handle(IPC_CHANNELS.GET_ADRESY, async () => {
-    return await database.getAllAdresy();
+  ipcMain.handle(IPC_CHANNELS.GET_ADRESY, async (_, fresh?: boolean) => {
+    return await database.getAllAdresy(fresh === true);
   });
 
   ipcMain.handle(
@@ -1173,25 +1176,61 @@ function setupIpcHandlers() {
     }
   });
 
-  ipcMain.handle(IPC_CHANNELS.RULE_PHRASE_AI, async (_, question: unknown): Promise<RulePhraseAnswer> => {
-    const field = (name: string): string => {
-      const value = (question as Record<string, unknown> | null)?.[name];
-      return typeof value === 'string' ? value.slice(0, 1000) : '';
-    };
+  /** Asks AI about a rule, unless it is switched off or has no key; what fails is "unavailable". */
+  const askRuleAi = async <T>(
+    ask: (apiKey: string, model: string) => Promise<T>,
+  ): Promise<T | { status: 'off' | 'unavailable' }> => {
     const alwaysUseAI = database.getSetting('alwaysUseAI') as unknown;
     if (alwaysUseAI === false || alwaysUseAI === 'false') return { status: 'off' };
     const apiKey = converterRegistry.getAnthropicApiKey();
     if (!apiKey) return { status: 'unavailable' };
     try {
-      return await proposeRulePhrase(
-        { community: field('community'), apartment: field('apartment'), payer: field('payer'), title: field('title') },
-        apiKey,
-        database.getAiModel(),
-      );
+      return await ask(apiKey, database.getAiModel());
     } catch (error: unknown) {
       log.warn(`[RULE-AI] ${error instanceof Error ? error.message : String(error)}`);
       return { status: 'unavailable' };
     }
+  };
+  /** A text of a question from the window, cut to a length a transfer never reaches. */
+  const ruleQuestionField = (question: unknown, name: string): string => {
+    const value = (question as Record<string, unknown> | null)?.[name];
+    return typeof value === 'string' ? value.slice(0, 1000) : '';
+  };
+  const ruleQuestionTexts = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((text): text is string => typeof text === 'string').map((text) => text.slice(0, 300)) : [];
+
+  ipcMain.handle(IPC_CHANNELS.RULE_PHRASE_AI, async (_, question: unknown): Promise<RulePhraseAnswer> =>
+    askRuleAi((apiKey, model) => proposeRulePhrase(
+      {
+        community: ruleQuestionField(question, 'community'),
+        apartment: ruleQuestionField(question, 'apartment'),
+        payer: ruleQuestionField(question, 'payer'),
+        title: ruleQuestionField(question, 'title'),
+      },
+      apiKey,
+      model,
+    )));
+
+  ipcMain.handle(IPC_CHANNELS.RULE_OWNER_AI, async (_, question: unknown): Promise<RuleOwnerAnswer> => {
+    const asked = (question as { rules?: unknown } | null)?.rules;
+    const rules = (Array.isArray(asked) ? asked : []).map((rule: unknown) => ({
+      id: ruleQuestionField(rule, 'id'),
+      phrases: ruleQuestionTexts((rule as { phrases?: unknown } | null)?.phrases),
+      apartments: ruleQuestionTexts((rule as { apartments?: unknown } | null)?.apartments),
+    }));
+    if (!rules.length) return { status: 'none' };
+    return askRuleAi((apiKey, model) => proposeRuleOwner(
+      {
+        community: ruleQuestionField(question, 'community'),
+        apartment: ruleQuestionField(question, 'apartment'),
+        payer: ruleQuestionField(question, 'payer'),
+        title: ruleQuestionField(question, 'title'),
+        phrase: ruleQuestionField(question, 'phrase'),
+        rules,
+      },
+      apiKey,
+      model,
+    ));
   });
 
   // ---------------------------- Konto typy ----------------------------
@@ -2788,12 +2827,16 @@ function setupIpcHandlers() {
     if (filePath) return openLocalFile(filePath);
     log.warn(`[OPEN] refused or missing (${refusal}):`, String(requestedPath).slice(0, 300));
     // Not on this computer (deleted, another machine's path): the cloud copy of
-    // it, when there is one, downloaded to a temp folder in the background
-    // process — the window that asked shows its progress — and checked like any
-    // other path before it opens.
-    const copy = await archiwum.otworzZChmury(String(requestedPath ?? ''), (zdarzenie) => {
-      if (!event.sender.isDestroyed()) event.sender.send('archiwum:pobieranie', zdarzenie);
-    });
+    // it, when there is one, downloaded to Downloads in the background process —
+    // the window that asked shows its progress — and checked like any other path
+    // before it opens.
+    const copy = await archiwum.otworzZChmury(
+      String(requestedPath ?? ''),
+      (zdarzenie) => {
+        if (!event.sender.isDestroyed()) event.sender.send('archiwum:pobieranie', zdarzenie);
+      },
+      { doPobranych: true },
+    );
     if (!copy) return false;
     // Cancelled, or failed: the download window has told the person already —
     // true, so the caller does not add "file not found" on top.
@@ -5662,7 +5705,7 @@ function setupIpcHandlers() {
       // Ask where to save BEFORE fetching: the dialog appears at once, and
       // cancelling costs no download.
       const result = await dialog.showSaveDialog(mainWindow!, {
-        defaultPath: path.basename(zalacznik.nazwa || 'zalacznik'),
+        defaultPath: path.join(app.getPath('downloads'), path.basename(zalacznik.nazwa || 'zalacznik')),
       });
       if (result.canceled || !result.filePath) return null;
       try {
@@ -6065,6 +6108,11 @@ function setupIpcHandlers() {
     return showPreview(copy, kontrola.nazwa);
   });
 
+  ipcMain.handle(IPC_CHANNELS.PREVIEW_KS_SCIAGAWKA, async () => {
+    const copy = checkOpenablePath(await sciagawkaCopy());
+    return copy ? showPreview(copy, 'Ściągawka.pdf') : false;
+  });
+
   ipcMain.handle(
     IPC_CHANNELS.ADD_KS_PRIORYTET,
     async (_, monthKey: string, adresId: number | null, adresNazwa: string, notatka: string) =>
@@ -6363,7 +6411,7 @@ function setupIpcHandlers() {
     if (!dokument) throw new AppError('adresDokumentNieMa');
     // Where to, before fetching: the dialog comes at once, and a cancel costs no download.
     const result = await dialog.showSaveDialog(mainWindow!, {
-      defaultPath: safeFileName(dokument.nazwa, 'uchwala.pdf'),
+      defaultPath: path.join(app.getPath('downloads'), safeFileName(dokument.nazwa, 'uchwala.pdf')),
     });
     if (result.canceled || !result.filePath) return null;
     await fs.promises.writeFile(result.filePath, await downloadDokument(dokument.obiekt));

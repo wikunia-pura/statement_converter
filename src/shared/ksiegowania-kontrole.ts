@@ -1,5 +1,5 @@
 /**
- * "Kontrola księgowań": the PDFs of the booking audit, one per employee and
+ * "Kontrola księgowań AI": the PDFs of the booking audit, one per employee and
  * period, listed above the filters of Księgowania. The rows are in
  * `ksiegowania_kontrole`, the bytes in the private bucket `kontrole-ksiegowan`
  * (supabase/ksiegowania-kontrole.sql). scripts/booking-audit-pdf.ts puts them
@@ -11,6 +11,13 @@ export const KONTROLE_BUCKET = 'kontrole-ksiegowan';
 
 /** An object key as the audit script makes it. */
 export const KONTROLA_OBIEKT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/;
+
+/**
+ * "Ściągawka": the one permanent list of payers to watch, for everybody. A fixed
+ * key in the same bucket and no row, so it is on nobody's list of PDFs to do;
+ * `booking-audit-pdf.ts --sciagawka --upload` replaces it in place.
+ */
+export const SCIAGAWKA_OBIEKT = 'sciagawka.pdf';
 
 export interface KsiegowanieKontrola {
   id: number;
@@ -49,16 +56,28 @@ export function kontroleOsoby(
 }
 
 /**
- * What the bar lists, newest first: the PDFs still to go through, or the done
- * ones. `trzymane` are those (un)marked since the list was last chosen — they
- * stay in place, so a click never makes the thing just clicked disappear.
+ * The rows of the list, one per PDF: those still to go through on top, the done
+ * ones under them. The newest period comes first, and within a period people go
+ * by name. `miejsca` holds, for each PDF (un)marked since the list was last
+ * chosen, whether it was done before that: it stays where it stood, so a click
+ * never moves the thing just clicked.
  */
 export function kontroleNaLiscie(
   list: readonly KsiegowanieKontrola[],
-  zrobione: boolean,
-  trzymane: ReadonlySet<number>,
+  miejsca: ReadonlyMap<number, boolean>,
+  nameOf: (email: string) => string = (email) => email,
 ): KsiegowanieKontrola[] {
-  return list
-    .filter((k) => (k.zrobioneAt !== null) === zrobione || trzymane.has(k.id))
-    .sort((a, b) => b.dodanyAt.localeCompare(a.dodanyAt) || b.id - a.id);
+  /** A period is as new as its last PDF: one person's file sent again must not split it. */
+  const newest = new Map<string, string>();
+  for (const k of list) if (k.dodanyAt > (newest.get(k.okres) ?? '')) newest.set(k.okres, k.dodanyAt);
+  const added = (k: KsiegowanieKontrola) => newest.get(k.okres) ?? '';
+  const down = (k: KsiegowanieKontrola) => Number(miejsca.get(k.id) ?? k.zrobioneAt !== null);
+  return [...list].sort(
+    (a, b) =>
+      down(a) - down(b) ||
+      added(b).localeCompare(added(a)) ||
+      a.okres.localeCompare(b.okres) ||
+      nameOf(a.email).localeCompare(nameOf(b.email), 'pl') ||
+      b.id - a.id,
+  );
 }

@@ -40,6 +40,15 @@ describe('checkImportedMappings — rules read from an address-book file', () =>
     ]);
   });
 
+  it('refuses a payer no rule may be built on, unless the rule is stored already', () => {
+    const line = '  MAP: URZĄD DZIELNICY MOKOTÓW => 17';
+    const check = checkImportedMappings(lines(line), []);
+    expect(check.mappings).toBeNull();
+    expect(check.problems).toEqual([{ kind: 'refused-payer', lineNumber: 1, name: 'Urząd dzielnicy' }]);
+    const stored = { id: 'r', matchText: 'URZĄD DZIELNICY MOKOTÓW', apartmentNumber: '17' };
+    expect(checkImportedMappings(lines(line), [stored]).problems).toEqual([]);
+  });
+
   it('refuses an account that is not a symbol instead of dropping it, and reports it once', () => {
     const check = checkImportedMappings(lines('  MAP: JAN TESTOWY => 17 | KONTO: 204000017', '  MAP: ANNA TESTOWA => 5B | KONTO: 5B'), []);
     expect(check.mappings).toBeNull();

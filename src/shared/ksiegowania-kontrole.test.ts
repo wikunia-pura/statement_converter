@@ -29,12 +29,24 @@ describe('the audit PDFs above the bookings', () => {
     expect(ids(kontroleOsoby(list, 'wszystkie', undefined))).toEqual([1, 2, 3, 4]);
   });
 
-  it('lists what is still to do or what is done, newest first', () => {
-    expect(ids(kontroleNaLiscie(list, false, new Set()))).toEqual([4, 2, 1]);
-    expect(ids(kontroleNaLiscie(list, true, new Set()))).toEqual([3]);
+  it('lists what is still to do, newest first, and the done ones under it', () => {
+    expect(ids(kontroleNaLiscie(list, new Map()))).toEqual([4, 2, 1, 3]);
   });
 
-  it('keeps a PDF just marked in its place', () => {
-    expect(ids(kontroleNaLiscie(list, false, new Set([3])))).toEqual([4, 3, 2, 1]);
+  it('keeps a period together, people by name, also when one PDF of it was sent again', () => {
+    const okresy = [
+      { ...pdf(1, 'b@example.pl'), okres: 'grudzień' },
+      { ...pdf(2, 'a@example.pl'), okres: 'grudzień' },
+      { ...pdf(3, 'a@example.pl'), okres: 'listopad' },
+      { ...pdf(4, 'b@example.pl'), okres: 'grudzień' },
+    ];
+    expect(ids(kontroleNaLiscie(okresy, new Map()))).toEqual([2, 4, 1, 3]);
+    const names = (email: string) => (email.startsWith('a') ? 'Żaneta' : 'Adam');
+    expect(ids(kontroleNaLiscie(okresy, new Map(), names))).toEqual([4, 1, 2, 3]);
+  });
+
+  it('keeps a PDF just marked or unmarked in its place', () => {
+    expect(ids(kontroleNaLiscie(list, new Map([[3, false]])))).toEqual([4, 3, 2, 1]);
+    expect(ids(kontroleNaLiscie(list, new Map([[4, true]])))).toEqual([2, 1, 4, 3]);
   });
 });

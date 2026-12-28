@@ -51,10 +51,12 @@ const ArchiwumPobieranieModal: React.FC<Props> = ({ language }) => {
         if (biezaceId.current === z.id) setBiezace(z);
         return;
       }
-      // Too quick for the window to show: still said, so a copy from the cloud
-      // is never mistaken for the file itself.
-      if (z.etap === 'gotowe' && biezaceId.current === z.id && !widoczneRef.current) {
-        notifyRef.current.info(tRef.current.archDlOpened.replace('{name}', z.nazwa));
+      // Saved in Downloads: always said, with the name it got there. A copy only
+      // read by the app is said when it was too quick for the window to show.
+      if (z.etap === 'gotowe' && (z.doPobranych || (biezaceId.current === z.id && !widoczneRef.current))) {
+        const tt = tRef.current;
+        const tekst = z.tymczasowa ? tt.archDlTemp : z.doPobranych ? tt.archDlSaved : tt.archDlRead;
+        notifyRef.current.info(tekst.replace('{name}', z.nazwa));
       }
       if (biezaceId.current === z.id) {
         biezaceId.current = null;
@@ -89,7 +91,7 @@ const ArchiwumPobieranieModal: React.FC<Props> = ({ language }) => {
         <div className="modal-body">
           <div className="callout callout--muted">
             <Icon name="info" size={16} />
-            <div className="callout__body">{t.archDlIntro}</div>
+            <div className="callout__body">{biezace.doPobranych ? t.archDlIntro : t.archDlIntroRead}</div>
           </div>
           <div
             className="conversion-progress-bar"

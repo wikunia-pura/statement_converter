@@ -2,10 +2,13 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { ConversionReviewData, ReviewDecision, TransactionForReview, Kontrahent, KontrahentTyp, ApartmentMapping, ApartmentMappingTarget, ContractorSortOrder, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine, ReviewHoldReason } from '../../shared/types';
 import { composeApartmentAccount, isLetteredApartment, resolveApartmentAccount } from '../../shared/apartment-account';
 import { RuleContext, RuleWarning, accountWidthDoubt, knownAccountWidths, ruleWarnings, ruleWarningsKey } from '../../shared/rule-quality';
-import { RulePhraseAnswer, paymentIntermediary, suggestRulePhrase } from '../../shared/rule-phrase';
+import { RulePhraseAnswer, refusedPayer, suggestRulePhrase } from '../../shared/rule-phrase';
+import { RuleOwnerAnswer, RuleOwnerRow, canTakePhrase, findPayerRule, ownerCandidates } from '../../shared/rule-owner';
 import { usePastBookings } from '../hooks/usePastBookings';
 import RuleWarningsCallout from './RuleWarnings';
+import RuleOwnerNote, { RuleOwnerHint, currentHint } from './RuleOwnerNote';
 import {
+  applyRuleEdit,
   buildApartmentMapping,
   canBeCertain,
   conflictingRule,
@@ -22,6 +25,7 @@ import {
 } from '../../shared/apartment-mapping';
 import { acceptDecision, isAcceptance, savedRuleDecision } from '../../shared/review-decision';
 import { answerAgreesWithRule } from '../../shared/rule-trust';
+import { apartmentKey } from '../../shared/payer-history';
 import { fill, monthsLabel, ruleChangeQuestion, ruleHistoryText, ruleTargetText } from '../ruleTrustText';
 import ApartmentTargetsEditor, {
   ApartmentTargetDraft,
@@ -497,14 +501,15 @@ interface TransactionCardProps {
   /** The statement's other payments a rule saved from this row could wrongly catch. */
   getOtherReadPayments: (trn: TransactionForReview) => NonNullable<RuleContext['payments']>;
   /** Persist an apartment-mapping rule under the current address and mark the
-   *  given transaction as matched by it. Pass editId to update an existing rule.
+   *  given transaction as matched by it. Pass the rule being edited to update it.
    *  False when the user backed out of changing a proven rule: nothing was saved. */
   onSaveApartmentMapping: (
     index: number,
     phrases: string[],
     targets: ApartmentMappingTarget[],
     recognizedApartment: string | null,
-    editId?: string,
+    /** The rule being edited, as the form loaded it; absent for a new one. */
+    base?: ApartmentMapping,
   ) => Promise<boolean>;
   /** Ask whether to mark the matched rule certain (confirmation, then saved). */
   onMarkRuleCertain: (rule: ApartmentMapping) => void;
@@ -613,8 +618,20 @@ const TransactionCard = React.memo(function TransactionCard({
   const [ruleError, setRuleError] = useState<string | null>(null);
   /** What looks off about the rule; shown on the first click, the next click saves. */
   const [ruleWarningList, setRuleWarningList] = useState<RuleWarning[]>([]);
+  /**
+   * What the form says of rules that exist already: the one of this payer (found by
+   * the name, or by AI), else those on this apartment. Null when there is nothing to say.
+   */
+  const [ruleOwner, setRuleOwner] = useState<RuleOwnerHint | null>(null);
+  /** Counts openings of the form: an answer to an earlier one is dropped. */
+  const ruleOpening = useRef(0);
+  /** Whether the user has changed the form since it opened — then nothing is chosen for them. */
+  const ruleFormTouched = useRef(false);
+  /** The question last put to AI and its answer, so reopening the form does not ask again. */
+  const ownerRequest = useRef<{ key: string; answer: Promise<RuleOwnerAnswer> } | null>(null);
   /** Any change to the rule makes the user look at its warnings afresh. */
   const ruleTouched = () => {
+    ruleFormTouched.current = true;
     if (ruleError) setRuleError(null);
     if (ruleWarningList.length) setRuleWarningList([]);
   };
@@ -681,9 +698,9 @@ const TransactionCard = React.memo(function TransactionCard({
 
   /**
    * The phrase this row offers a rule: the payer as the bank wrote them here, without
-   * the booking date and the passing bank — and never a payment operator.
+   * the booking date and the passing bank — and never a payer no rule may be built on.
    */
-  const { phrase: rowPhrase, intermediary: rowIntermediary } = React.useMemo(
+  const { phrase: rowPhrase, refused: rowRefusedPayer } = React.useMemo(
     () => suggestRulePhrase(trn.original.counterparty || '', trn.original.description || ''),
     [trn.original.counterparty, trn.original.description],
   );
@@ -701,8 +718,15 @@ const TransactionCard = React.memo(function TransactionCard({
     !existingRule && phraseAdvice !== null && phraseAdvice.status !== 'off'
     && (phraseAdvice.status !== 'found' || rulePhrases.includes(phraseAdvice.phrase));
   const offeredPhrase = rowPhrase || (phraseAdvice?.status === 'found' ? phraseAdvice.phrase : '');
-  const askForPhrase = async () => {
-    if (rowPhrase || (phraseAdvice && phraseAdvice.status !== 'unavailable')) return;
+  const phraseRequest = useRef<Promise<string> | null>(null);
+  /** The phrase to build a rule on, asked of AI when the fixed rules offer none; '' for none. */
+  const askForPhrase = (): Promise<string> => {
+    if (offeredPhrase) return Promise.resolve(offeredPhrase);
+    if (phraseAdvice && phraseAdvice.status !== 'unavailable') return phraseRequest.current ?? Promise.resolve('');
+    phraseRequest.current = requestPhrase();
+    return phraseRequest.current;
+  };
+  const requestPhrase = async (): Promise<string> => {
     setPhraseAdvice({ status: 'searching' });
     const answer = await window.electronAPI
       .rulePhraseAi({
@@ -717,10 +741,18 @@ const TransactionCard = React.memo(function TransactionCard({
     if (answer.status === 'found' && ruleModeRef.current === 'new') {
       setRulePhrases((current) => (current.length ? current : [answer.phrase]));
     }
+    return answer.status === 'found' ? answer.phrase : '';
   };
+
+  /**
+   * The rule in the form, as it was loaded: what tells the user's changes from those made
+   * elsewhere since. Null for a new rule.
+   */
+  const ruleBase = useRef<ApartmentMapping | null>(null);
 
   /** Load a rule into the form — the matched one, or the one the phrase is added to. */
   const loadRule = (rule: ApartmentMapping, extraPhrase?: string) => {
+    ruleBase.current = rule;
     setRulePhrases(mappingPhrases({
       matchText: rule.matchText,
       additionalMatchTexts: [...(rule.additionalMatchTexts ?? []), ...(extraPhrase ? [extraPhrase] : [])],
@@ -732,11 +764,14 @@ const TransactionCard = React.memo(function TransactionCard({
   const openRuleForm = () => {
     setRuleMode('new');
     setRuleAppendId('');
+    setRuleOwner(null);
+    ruleFormTouched.current = false;
+    ruleOpening.current += 1;
     if (existingRule) {
       loadRule(existingRule);
     } else {
       loadNewRule();
-      void askForPhrase();
+      void lookForOwnRule(ruleOpening.current);
     }
     setRuleError(null);
     setRuleWarningList([]);
@@ -744,9 +779,14 @@ const TransactionCard = React.memo(function TransactionCard({
     setRuleFormOpen(true);
   };
 
-  /** A rule of this row's own, from what the row and the user already say. */
-  const loadNewRule = () => {
-    setRulePhrases(offeredPhrase ? [offeredPhrase] : []);
+  /** Closed, the form waits for no answer: what is still being looked up is dropped. */
+  const closeRuleForm = () => {
+    ruleOpening.current += 1;
+    setRuleFormOpen(false);
+  };
+
+  /** What a rule of this row's own would hold, from what the row and the user already say. */
+  const newRuleDraft = (): { target: ApartmentMappingTarget; reading: string } => {
     // What the user already stated for this row — the apartment they typed or
     // picked, or the account — so "assign it once, then make it stick" needs no
     // retyping.
@@ -756,23 +796,118 @@ const TransactionCard = React.memo(function TransactionCard({
     // apartment: then the rule should fire on that reading only.
     const read = normalizeRecognizedApartment(trn.extracted.apartmentNumber);
     const typed = normalizeRecognizedApartment(stated);
-    setRuleRecognized(
-      read && (trn.extracted.truncatedField || (typed && typed !== read)) ? read : '',
-    );
     const typedAccount = manualAccount && composeApartmentAccount(apartmentPrefix, manualAccount);
-    setRuleTargetDrafts(
-      apartmentTargetDrafts([
-        {
-          apartmentNumber: stated || trn.extracted.apartmentNumber || '',
-          kontoLokalu: typedAccount || mappingChoice?.kontoLokalu || trn.extracted.accountOverride || '',
-        },
-      ]),
-    );
+    return {
+      reading: read && (trn.extracted.truncatedField || (typed && typed !== read)) ? read : '',
+      target: {
+        apartmentNumber: stated || trn.extracted.apartmentNumber || '',
+        kontoLokalu: typedAccount || mappingChoice?.kontoLokalu || trn.extracted.accountOverride || '',
+      },
+    };
+  };
+
+  /** The rules and the row as they are when an answer comes, not when it was asked for. */
+  const latest = useRef({ addressMappings, existingRule, newRuleDraft });
+  latest.current = { addressMappings, existingRule, newRuleDraft };
+
+  const loadNewRule = () => {
+    const { target, reading } = newRuleDraft();
+    ruleBase.current = null;
+    setRulePhrases(offeredPhrase ? [offeredPhrase] : []);
+    setRuleRecognized(reading);
+    setRuleTargetDrafts(apartmentTargetDrafts([target]));
+  };
+
+  /**
+   * Look for a rule this payer already has: by the name first, then by asking AI.
+   * One that is found is chosen in the form ("add to an existing one") when adding
+   * the phrase costs nothing and the user has not started on the form themselves;
+   * otherwise it is only pointed at, and so are other payers' rules on the apartment.
+   */
+  const lookForOwnRule = async (opening: number) => {
+    const draft = newRuleDraft();
+    const { target, reading } = draft;
+    /** The form is not the one this was started for, or the row now says another apartment. */
+    const outdated = () => {
+      if (opening !== ruleOpening.current) return true;
+      if (!latest.current.existingRule && JSON.stringify(latest.current.newRuleDraft()) === JSON.stringify(draft)) return false;
+      setRuleOwner(null);
+      return true;
+    };
+    const phrase = await askForPhrase();
+    if (outdated()) return;
+    const row: RuleOwnerRow = {
+      phrase,
+      apartment: target.apartmentNumber,
+      account: target.kontoLokalu ?? '',
+      reading: rowReading(trn),
+      newRuleReading: normalizeRecognizedApartment(reading),
+      communityName: adresName ?? '',
+    };
+    const candidates = ownerCandidates(latest.current.addressMappings, row);
+    if (!candidates.length) return;
+
+    const point = (rule: ApartmentMapping, by: 'name' | 'ai') => {
+      setRuleOwner({ status: 'found', rule, by });
+      if (ruleFormTouched.current || !canTakePhrase(rule, row)) return;
+      setRuleMode('append');
+      setRuleAppendId(rule.id);
+      loadRule(rule, phrase);
+    };
+    const named = findPayerRule(candidates, row);
+    if (named) {
+      point(named, 'name');
+      return;
+    }
+    // Without a name there is nothing to compare, by AI either.
+    if (phrase) {
+      const question = {
+        community: row.communityName,
+        apartment: row.apartment,
+        payer: trn.original.counterparty || '',
+        title: trn.original.description || '',
+        phrase,
+        rules: candidates.map((rule) => ({
+          id: rule.id,
+          phrases: mappingPhrases(rule),
+          apartments: mappingTargets(rule).map((each) => each.apartmentNumber),
+        })),
+      };
+      const key = JSON.stringify(question);
+      if (ownerRequest.current?.key !== key) {
+        ownerRequest.current = {
+          key,
+          answer: window.electronAPI.ruleOwnerAi(question).catch((): RuleOwnerAnswer => ({ status: 'unavailable' })),
+        };
+      }
+      const request = ownerRequest.current;
+      setRuleOwner({ status: 'searching' });
+      const answer = await request.answer;
+      // Only an answer is kept: what was off or out of reach may work next time.
+      if ((answer.status === 'off' || answer.status === 'unavailable') && ownerRequest.current === request) {
+        ownerRequest.current = null;
+      }
+      if (outdated()) return;
+      if (answer.status === 'unavailable' && !row.apartment.trim()) {
+        setRuleOwner({ status: 'unavailable' });
+        return;
+      }
+      // The rule as it is now: another card may have added to it, or it may be gone.
+      const owner = answer.status === 'found'
+        ? ownerCandidates(latest.current.addressMappings, row).find((rule) => rule.id === answer.ruleId)
+        : undefined;
+      if (owner) {
+        point(owner, 'ai');
+        return;
+      }
+    }
+    setRuleOwner(row.apartment.trim() ? { status: 'apartment', apartment: row.apartment.trim(), rules: candidates } : null);
   };
 
   /** New rule, or this row's phrase added to one the payer already has. */
   const switchRuleMode = (mode: 'new' | 'append') => {
     if (mode === ruleMode) return;
+    ruleFormTouched.current = true;
     setRuleMode(mode);
     setRuleAppendId('');
     setRuleError(null);
@@ -782,6 +917,7 @@ const TransactionCard = React.memo(function TransactionCard({
 
   const pickAppendRule = (id: string) => {
     const rule = addressMappings.find((m) => m.id === id);
+    ruleFormTouched.current = true;
     setRuleAppendId(rule ? id : '');
     setRuleError(null);
     setRuleWarningList([]);
@@ -814,8 +950,9 @@ const TransactionCard = React.memo(function TransactionCard({
   const pastBookings = usePastBookings(adresName, ruleFormOpen);
 
   const submitRule = async () => {
+    ruleFormTouched.current = true;
     const phrases = rulePhrases.map((phrase) => phrase.trim()).filter(Boolean);
-    const editId = existingRule?.id ?? (ruleMode === 'append' ? ruleAppendId : undefined);
+    const base = ruleBase.current ?? undefined;
     if (ruleMode === 'append' && !existingRule && !ruleAppendId) {
       setRuleError(t.ruleAppendPickMissing);
       return;
@@ -824,9 +961,9 @@ const TransactionCard = React.memo(function TransactionCard({
       setRuleError(t.fillAllFields);
       return;
     }
-    const intermediary = phrases.map(paymentIntermediary).find(Boolean);
-    if (intermediary) {
-      setRuleError(t.ruleIntermediary.replace('{name}', intermediary));
+    const refused = phrases.map(refusedPayer).find(Boolean);
+    if (refused) {
+      setRuleError((refused.kind === 'operator' ? t.ruleIntermediary : t.ruleOfficePayer).replace('{name}', refused.name));
       return;
     }
     const recognizedApartment = normalizeRecognizedApartment(ruleRecognized);
@@ -861,7 +998,7 @@ const TransactionCard = React.memo(function TransactionCard({
       const found = ruleWarnings(
         addressMappings,
         { phrases, recognizedApartment, targets: apartmentTargetsFromDrafts(ruleTargetDrafts) },
-        editId || undefined,
+        base?.id,
         { communityName: adresName, payments: getOtherReadPayments(trn), pastBookings: await pastBookings() },
       );
       if (found.length && ruleWarningsKey(found) !== ruleWarningsKey(ruleWarningList)) {
@@ -873,12 +1010,12 @@ const TransactionCard = React.memo(function TransactionCard({
         phrases,
         apartmentTargetsFromDrafts(ruleTargetDrafts),
         recognizedApartment,
-        editId || undefined,
+        base,
       );
       if (!saved) return;
       setRuleSaved(true);
       setRuleWarningList([]);
-      setRuleFormOpen(false);
+      closeRuleForm();
     } catch (e: unknown) {
       setRuleError(ipcErrorMessage(e, t.errorUnexpected));
     } finally {
@@ -1233,6 +1370,24 @@ const TransactionCard = React.memo(function TransactionCard({
       </div>
     )}
 
+    {!!trn.extracted.statedApartments?.length && (
+      <div className="callout callout--warning review-card__reasoning" role="note">
+        <Icon name="alert-triangle" size={16} />
+        <div className="callout__body">
+          <span className="callout__title">{t.revStatedTitle}:</span>{' '}
+          {fill(t.revStatedBody, {
+            // The row's own apartment, not the rule's: the rule may have been edited on another
+            // card since, and "Akceptuj" still books what this row says.
+            apartment: trn.extracted.apartmentNumber ?? '',
+            stated: trn.extracted.statedApartments.join(', '),
+            accept: t.revAccept,
+            field: t.manualApartmentNumber,
+            edit: t.editApartmentLink,
+          })}
+        </div>
+      </div>
+    )}
+
     {truncatedField && (() => {
       const shownField = truncatedField.length > 36 ? truncatedField.slice(-36).trimStart() : truncatedField;
       let pdfNote: string;
@@ -1451,7 +1606,7 @@ const TransactionCard = React.memo(function TransactionCard({
             {trn.transactionType === 'income' && (
               <button
                 type="button"
-                onClick={() => (ruleFormOpen ? setRuleFormOpen(false) : openRuleForm())}
+                onClick={() => (ruleFormOpen ? closeRuleForm() : openRuleForm())}
                 disabled={adresId == null || ruleSaving}
                 className={`button button-info${ruleFormOpen ? ' is-selected' : ''}`}
                 data-tip={adresId == null ? t.apartmentMappingNeedsAddress : (existingRule ? t.editApartmentLink : t.saveApartmentMappingRule)}
@@ -1580,6 +1735,7 @@ const TransactionCard = React.memo(function TransactionCard({
             // added to that rule rather than starting a second one.
             const offerAppend = !existingRule && addressMappings.length > 0;
             const awaitingPick = offerAppend && ruleMode === 'append' && !ruleAppendId;
+            const ownerHint = ruleOwner && currentHint(ruleOwner, addressMappings);
             return (
               <div className="inline-form">
                 <div className="form-field__hint">{t.apartmentMappingsHint}</div>
@@ -1593,6 +1749,15 @@ const TransactionCard = React.memo(function TransactionCard({
                     selected={[ruleMode]}
                     onToggle={switchRuleMode}
                     disabled={ruleSaving}
+                  />
+                )}
+                {offerAppend && ownerHint && (
+                  <RuleOwnerNote
+                    language={language}
+                    hint={ownerHint}
+                    appendId={ruleMode === 'append' ? ruleAppendId : null}
+                    disabled={ruleSaving}
+                    onAppendTo={(rule) => { setRuleMode('append'); pickAppendRule(rule.id); }}
                   />
                 )}
                 {offerAppend && ruleMode === 'append' && (
@@ -1613,11 +1778,15 @@ const TransactionCard = React.memo(function TransactionCard({
                 )}
                 {!awaitingPick && (
                   // What is being checked and saved is what was there when Save was clicked.
-                  <fieldset className="form-lock" disabled={ruleSaving}>
-                    {!existingRule && rowIntermediary && (
+                  // Typing counts as a change at once, also a phrase not added to the list yet.
+                  <fieldset className="form-lock" disabled={ruleSaving} onInput={() => { ruleFormTouched.current = true; }}>
+                    {!existingRule && rowRefusedPayer && (
                       <div className="review-card__manual-hint review-card__manual-hint--warning">
                         <Icon name="alert-triangle" size={12} />{' '}
-                        {(offeredPhrase ? t.ruleIntermediaryPayer : t.ruleIntermediary).replace('{name}', rowIntermediary)}
+                        {(rowRefusedPayer.kind === 'operator'
+                          ? (offeredPhrase ? t.ruleIntermediaryPayer : t.ruleIntermediary)
+                          : (offeredPhrase ? t.ruleOfficePayerTitle : t.ruleOfficePayer)
+                        ).replace('{name}', rowRefusedPayer.name)}
                       </div>
                     )}
                     {showPhraseAdvice && phraseAdvice && (
@@ -1678,7 +1847,7 @@ const TransactionCard = React.memo(function TransactionCard({
                   <button
                     type="button"
                     className="button button-small button-secondary"
-                    onClick={() => setRuleFormOpen(false)}
+                    onClick={closeRuleForm}
                     disabled={ruleSaving}
                   >
                     {t.cancel}
@@ -2475,13 +2644,25 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     phrases: string[],
     targets: ApartmentMappingTarget[],
     recognizedApartment: string | null,
-    editId?: string,
+    base?: ApartmentMapping,
   ): Promise<boolean> => {
     if (reviewData.adresId == null) throw new Error(t.apartmentMappingNeedsAddress);
-    const adresy = await window.electronAPI.getAdresy();
+    const adresy = await window.electronAPI.getAdresy(true);
     const adres = adresy.find(a => a.id === reviewData.adresId);
     if (!adres) throw new Error('Address not found');
     const current = adres.apartmentMappings || [];
+    // Editing rebuilds the rule from the form, so clearing an account or removing an
+    // apartment actually takes effect; only the note (which this form has no field
+    // for) is carried over from the stored rule, with what others changed in it since.
+    const editId = base?.id;
+    const edited = editId ? current.find(m => m.id === editId) : undefined;
+    if (editId && !edited) {
+      setAddressMappings(current);
+      throw new Error(t.ruleGone);
+    }
+    if (base && edited) {
+      ({ phrases, targets, recognizedApartment } = applyRuleEdit(base, { phrases, targets, recognizedApartment }, edited));
+    }
     // Block a duplicate against *other* rules: one of the phrases (case and
     // diacritics aside) another rule already answers for the same reading.
     const conflict = conflictingRule(
@@ -2492,10 +2673,6 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     if (conflict) {
       throw new Error(t.apartmentMappingDuplicate.replace('{phrase}', conflict.phrase).replace('{rule}', conflict.rule.matchText));
     }
-    // Editing rebuilds the rule from the form, so clearing an account or removing an
-    // apartment actually takes effect; only the note (which this form has no field
-    // for) is carried over from the stored rule.
-    const edited = editId ? current.find(m => m.id === editId) : undefined;
     const mapping = buildApartmentMapping(
       {
         id: editId
@@ -2560,6 +2737,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
                 // A rule's answer is not checked against the cut field — the same
                 // as on the next run, where the guard leaves rule matches alone.
                 truncatedField: null,
+                statedApartments: undefined,
                 holdReason: trn.extracted.holdReason === 'truncated-field' ? null : trn.extracted.holdReason,
               },
               // The server's verdict was about the rule as it stood before this edit.
@@ -2701,7 +2879,11 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     for (const decision of decisions.values()) {
       const trn = byIndex.get(decision.index);
       const ref = trn?.extracted.matchedRule;
-      if (!trn || trn.ruleHitOnly !== true || !ref || ref.adresId !== reviewData.adresId) continue;
+      const stated = trn?.extracted.statedApartments ?? [];
+      if (!trn || (trn.ruleHitOnly !== true && !stated.length) || !ref || ref.adresId !== reviewData.adresId) continue;
+      // The apartment the transfer itself states needs no second thought: the card has just said so.
+      const typed = decision.action === 'manual' ? decision.manualApartmentNumber?.trim() : '';
+      if (typed && stated.some(number => apartmentKey(number) === apartmentKey(typed))) continue;
       const rule = addressMappings.find(m => m.id === ref.ruleId);
       if (!rule || !shouldAskBeforeDeviating(rule) || answerAgreesWithRule(decision, rule)) continue;
       const certain = isRuleCertain(rule);

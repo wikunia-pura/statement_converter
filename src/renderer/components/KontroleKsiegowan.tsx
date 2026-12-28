@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppUser } from '../../shared/types';
-import { personLabel } from '../../shared/app-users';
+import { personColor, personLabel } from '../../shared/app-users';
 import { kontroleNaLiscie, kontroleOsoby, type KsiegowanieKontrola } from '../../shared/ksiegowania-kontrole';
 import { translations, Language } from '../translations';
 import { ipcErrorMessage } from '../ipcError';
@@ -19,10 +19,22 @@ interface Props {
 }
 
 const NONE: ReadonlySet<number> = new Set();
+const NOT_MOVED: ReadonlyMap<number, boolean> = new Map();
+const COLLAPSED_KEY = 'ksiegowania-kontrole-collapsed';
+
+/** Whether this viewer folded the list. A per-person convenience: storage may be unavailable. */
+function readCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /**
- * The booking audit's PDFs above the filters of Księgowania: open one, tick it
- * off once gone through. Opens on the signed-in person's own PDFs still to do.
+ * The booking audit's PDFs right under the banner of Księgowania, above the tiles and filters: open one, mark
+ * it done once gone through. Opens on the signed-in person's own PDFs, the done
+ * ones at the bottom in green. The list folds to its heading.
  * Shows nothing while there is no PDF at all, or no table for them.
  */
 const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, formatDateTime, reloadKey }) => {
@@ -30,9 +42,9 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
   const notify = useNotify();
   const [kontrole, setKontrole] = useState<KsiegowanieKontrola[]>([]);
   const [zakres, setZakres] = useState<'moje' | 'wszystkie'>('moje');
-  const [zrobione, setZrobione] = useState(false);
-  /** (Un)ticked since the list was last chosen: kept in place, so a click never makes its row vanish. */
-  const [trzymane, setTrzymane] = useState<ReadonlySet<number>>(NONE);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  /** (Un)marked since the list was last chosen, with what they were before: a click never moves its row. */
+  const [miejsca, setMiejsca] = useState<ReadonlyMap<number, boolean>>(NOT_MOVED);
   const [busy, setBusy] = useState<ReadonlySet<number>>(NONE);
 
   const loadSeq = useRequestSeq();
@@ -46,7 +58,7 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
         .then((stan) => {
           if (!loadSeq.isLatest(ticket)) return;
           setKontrole(stan.kontrole);
-          if (!keepTicked) setTrzymane(NONE);
+          if (!keepTicked) setMiejsca(NOT_MOVED);
         })
         // An extra on this screen: offline it keeps what it had, and the dashboard itself says what is wrong.
         .catch(() => undefined)
@@ -59,16 +71,32 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
   useEffect(() => load(false), [reloadKey, load]);
 
   const osoby = useMemo(() => kontroleOsoby(kontrole, zakres, userEmail), [kontrole, zakres, userEmail]);
-  const lista = useMemo(() => kontroleNaLiscie(osoby, zrobione, trzymane), [osoby, zrobione, trzymane]);
-  /** How many PDFs the scope holds under the current filter. */
+  const userOf = useCallback(
+    (email: string) => users.find((u) => u.email.trim().toLowerCase() === email.trim().toLowerCase()),
+    [users],
+  );
+  const nameOf = useCallback(
+    (email: string) => {
+      const user = userOf(email);
+      return user ? personLabel(user) : email;
+    },
+    [userOf],
+  );
+  const lista = useMemo(() => kontroleNaLiscie(osoby, miejsca, nameOf), [osoby, miejsca, nameOf]);
+  /** How many PDFs the scope still has to go through. */
   const ile = (z: 'moje' | 'wszystkie') =>
-    kontroleOsoby(kontrole, z, userEmail).filter((k) => (k.zrobioneAt !== null) === zrobione).length;
+    kontroleOsoby(kontrole, z, userEmail).filter((k) => k.zrobioneAt === null).length;
 
   if (kontrole.length === 0) return null;
 
-  const nameOf = (email: string) => {
-    const user = users.find((u) => u.email.trim().toLowerCase() === email.trim().toLowerCase());
-    return user ? personLabel(user) : email;
+  const toggleCollapsed = () => {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      window.localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0');
+    } catch {
+      /* the fold just does not survive a restart */
+    }
   };
 
   /** One action per PDF at a time: a second click while it runs does nothing. */
@@ -102,7 +130,7 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
       k.id,
       async () => {
         const saved = await window.electronAPI.setKsiegowanieKontrolaDone(k.id, k.zrobioneAt === null);
-        setTrzymane((prev) => new Set(prev).add(k.id));
+        setMiejsca((prev) => (prev.has(k.id) ? prev : new Map(prev).set(k.id, k.zrobioneAt !== null)));
         setKontrole((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
         // A list being read since before this save would put the old mark back: read anew.
         if (loading.current) load(true);
@@ -112,74 +140,94 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
 
   return (
     <section className="ksieg-kontrole" aria-label={t.ksKontroleTitle}>
-      <span className="ksieg-toolbar__label">{t.ksKontroleTitle}</span>
-      <div className="ksieg-kontrole__list">
-        {lista.length === 0 && (
-          <span className="ksieg-kontrole__none">{zrobione ? t.ksKontroleNoneDone : t.ksKontroleNone}</span>
-        )}
-        {lista.map((k) => {
-          const done = k.zrobioneAt !== null;
-          return (
-            <div key={k.id} className={`ksieg-kontrola${done ? ' is-done' : ''}`}>
-              <button
-                type="button"
-                className="ksieg-kontrola__open"
-                onClick={() => void open(k)}
-                data-tip={`${t.ksKontroleOpen}: ${k.nazwa}`}
-              >
-                <Icon name="file-pdf" size={16} />
-                <span>{zakres === 'wszystkie' ? `${nameOf(k.email)} · ${k.okres}` : k.okres}</span>
-              </button>
-              <label
-                className="ksieg-kontrola__done"
-                data-tip={
-                  k.zrobioneAt !== null
-                    ? t.ksKontroleDoneBy
-                        .replace('{who}', nameOf(k.zrobioneBy))
-                        .replace('{when}', formatDateTime(k.zrobioneAt))
-                    : t.ksKontroleMarkHint
-                }
-              >
-                <input type="checkbox" checked={done} disabled={busy.has(k.id)} onChange={() => void mark(k)} />
-                <span>{t.ksKontroleMark}</span>
-              </label>
-            </div>
-          );
-        })}
-      </div>
-      <div className="ksieg-kontrole__view">
-        <div className="kal-view-toggle">
-          {(['moje', 'wszystkie'] as const).map((z) => (
-            <button
-              key={z}
-              type="button"
-              className={zakres === z ? 'is-active' : ''}
-              aria-pressed={zakres === z}
-              onClick={() => {
-                setZakres(z);
-                setTrzymane(NONE);
-              }}
-            >
-              <span>{z === 'moje' ? t.ksKontroleMine : t.ksKontroleAll}</span>
-              <span className="ksieg-toolbar__notes-count">{ile(z)}</span>
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className={`ksieg-toolbar__notes${zrobione ? ' is-active' : ''}`}
-          aria-pressed={zrobione}
-          onClick={() => {
-            setZrobione(!zrobione);
-            setTrzymane(NONE);
-          }}
-          data-tip={t.ksKontroleDoneFilterHint}
-        >
-          <Icon name="check" size={14} />
-          <span>{t.ksKontroleDoneFilter}</span>
-          <span className="ksieg-toolbar__notes-count">{osoby.filter((k) => k.zrobioneAt !== null).length}</span>
+      {/* One target, as in FormSection: the whole bar folds the list. The button is there for the
+          keyboard (its click bubbles up to the bar); the Moje/Wszystkie switch does not fold. */}
+      <div className="ksieg-kontrole__head" onClick={toggleCollapsed}>
+        <button type="button" className="ksieg-kontrole__title" aria-expanded={!collapsed}>
+          <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} size={14} />
+          <span>{t.ksKontroleTitle}</span>
+          {collapsed && ile(zakres) > 0 && <span className="ksieg-toolbar__notes-count">{ile(zakres)}</span>}
         </button>
+        {!collapsed && lista.length === 0 && <span className="ksieg-kontrole__none">{t.ksKontroleNone}</span>}
+        {!collapsed && (
+          <div className="kal-view-toggle ksieg-kontrole__view" onClick={(e) => e.stopPropagation()}>
+            {(['moje', 'wszystkie'] as const).map((z) => (
+              <button
+                key={z}
+                type="button"
+                className={zakres === z ? 'is-active' : ''}
+                aria-pressed={zakres === z}
+                onClick={() => {
+                  setZakres(z);
+                  setMiejsca(NOT_MOVED);
+                }}
+              >
+                <span>{z === 'moje' ? t.ksKontroleMine : t.ksKontroleAll}</span>
+                <span className="ksieg-toolbar__notes-count">{ile(z)}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+      {!collapsed && lista.length > 0 && (
+        <ul className="ksieg-kontrole__list">
+          {lista.map((k) => (
+            // The whole row opens the PDF; the button is the visible way (its click bubbles up to the row).
+            <li
+              key={k.id}
+              className={`ksieg-kontrola${k.zrobioneAt !== null ? ' is-done' : ''}`}
+              onClick={() => void open(k)}
+            >
+              {zakres === 'wszystkie' && (
+                <span className="ksieg-kontrola__who">
+                  <span
+                    className="zad-avatar"
+                    style={{ ['--avatar' as string]: personColor(userOf(k.email) ?? { email: k.email }) }}
+                    aria-hidden="true"
+                  />
+                  <span className="ksieg-kontrola__name">{nameOf(k.email)}</span>
+                </span>
+              )}
+              <span className="ksieg-kontrola__okres">{k.okres}</span>
+              <button type="button" className="ksieg-kontrola__open" disabled={busy.has(k.id)} aria-label={`${t.ksKontroleOpen}: ${nameOf(k.email)}, ${k.okres}`}>
+                <Icon name="eye" size={14} />
+                <span>{t.ksKontroleOpen}</span>
+              </button>
+              {k.zrobioneAt !== null ? (
+                <button
+                  type="button"
+                  className="ksieg-kontrola__mark ksieg-kontrola__mark--done"
+                  disabled={busy.has(k.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void mark(k);
+                  }}
+                  data-tip={t.ksKontroleDoneBy
+                    .replace('{who}', nameOf(k.zrobioneBy))
+                    .replace('{when}', formatDateTime(k.zrobioneAt))}
+                >
+                  <Icon name="check" size={14} />
+                  <span>{t.ksKontroleDone}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="ksieg-kontrola__mark"
+                  disabled={busy.has(k.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void mark(k);
+                  }}
+                  data-tip={t.ksKontroleMarkHint}
+                >
+                  <Icon name="check" size={14} />
+                  <span>{t.ksKontroleMark}</span>
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 };

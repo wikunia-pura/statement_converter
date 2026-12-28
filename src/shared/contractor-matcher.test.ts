@@ -142,6 +142,63 @@ describe('ContractorMatcher — NIP and wrapped names', () => {
   });
 });
 
+describe('ContractorMatcher — a title that is the whole name of an entry', () => {
+  const community = k('Wspólnota Mieszkaniowa Lipowa 1');
+  const deposit = k('Założenie lokaty', { alternativeNames: ['Otwarcie lokaty'], kontoKontrahenta: '135-1' });
+  const power = k('Energia elektryczna', { kontoKontrahenta: '425-2' });
+  const supplier = k('Prąd S.A.');
+  const m = new ContractorMatcher([community, deposit, power, supplier]);
+  const payee = 'WSPÓLNOTA MIESZKANIOWA LIPOWA 1UL. LIPOWA 100-001 WARSZAWA';
+
+  it('wins over the counterparty, by name or alternative name', () => {
+    expect(m.match(tx('ZALOZENIE LOKATY', payee))).toMatchObject({ contractor: deposit, confidence: 100, matchedIn: 'desc-base' });
+    expect(matched(m, tx('Otwarcie lokaty', payee))).toBe('Założenie lokaty');
+    expect(matched(m, tx('Założenie lo katy', payee))).toBe('Założenie lokaty');
+  });
+
+  it('only when it is the whole title: otherwise the counterparty decides', () => {
+    expect(matched(m, tx('Założenie lokaty 12/2026', payee))).toBe('Wspólnota Mieszkaniowa Lipowa 1');
+    expect(matched(m, tx('FV 5/2026', payee))).toBe('Wspólnota Mieszkaniowa Lipowa 1');
+    expect(matched(m, tx('Energia elektryczna FV 7/2026', 'PRĄD S.A. WARSZAWA'))).toBe('Prąd S.A.');
+    expect(matched(m, tx('', payee))).toBe('Wspólnota Mieszkaniowa Lipowa 1');
+  });
+
+  it('respects the direction: an income entry never takes an expense', () => {
+    const income = k('Zwrot lokaty', { typy: ['Pozostałe przychody'], kontoKontrahenta: '135-1' });
+    const both = new ContractorMatcher([community, income]);
+    expect(matched(both, tx('Zwrot lokaty', payee), EXPENSE_MATCH_TYPES)).toBe('Wspólnota Mieszkaniowa Lipowa 1');
+    expect(matched(both, tx('Zwrot lokaty', payee), INCOME)).toBe('Zwrot lokaty');
+  });
+
+  it('not for a cost account or another supplier: a supplier is known by who is paid', () => {
+    const cleaner = k('Czyste Schody', { alternativeNames: ['Usługi sprzątania'] });
+    const all = new ContractorMatcher([power, supplier, cleaner]);
+    expect(matched(all, tx('Energia elektryczna', 'PRĄD S.A. WARSZAWA'))).toBe('Prąd S.A.');
+    expect(matched(all, tx('Usługi sprzątania', 'PRĄD S.A. WARSZAWA'))).toBe('Prąd S.A.');
+    // Nobody known is paid: the title is all there is.
+    expect(matched(all, tx('Energia elektryczna', 'KTOŚ NIEZNANY'))).toBe('Energia elektryczna');
+  });
+
+  it('any settlement title, not only a deposit: the board\'s costs paid to a known person', () => {
+    const board = k('Rozrachunki - Koszty Zarządu', { alternativeNames: ['Koszty zarządu'], kontoKontrahenta: '240-4' });
+    const person = k('Testowy Jan', { kontoKontrahenta: '231-1' });
+    expect(matched(new ContractorMatcher([board, person]), tx('KOSZTY ZARZĄDU', 'TESTOWY JAN'))).toBe('Rozrachunki - Koszty Zarządu');
+  });
+
+  it('entries of that title on different accounts do not win: the counterparty decides', () => {
+    const other = k('Lokata druga', { alternativeNames: ['Założenie lokaty'], kontoKontrahenta: '133-2' });
+    const both = new ContractorMatcher([community, { ...deposit, kontoKontrahenta: '133-1' }, other]);
+    expect(matched(both, tx('Założenie lokaty', payee))).toBe('Wspólnota Mieszkaniowa Lipowa 1');
+  });
+
+  it('two entries of one name: the counterparty found by its NIP stays', () => {
+    const first = k('Serwis Dźwigów', { nip: '1111111111' });
+    const second = k('Serwis Dźwigów', { nip: '2222222222' });
+    const twins = new ContractorMatcher([first, second]);
+    expect(twins.match(tx('Serwis dźwigów', 'NIP 2222222222')).contractor).toBe(second);
+  });
+});
+
 describe('ContractorMatcher — typ gates the direction', () => {
   const przychod = k('Najem Reklamy', { typy: ['Pozostałe przychody'] });
   const koszt = k('Sprzatanie Testowe', { typy: ['Pozostałe koszty'] });

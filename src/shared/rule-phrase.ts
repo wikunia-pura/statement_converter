@@ -8,7 +8,8 @@
  *    rule never fires again — one community collected twelve rules for two people,
  *  - it can start with the name of the bank that passed the transfer on,
  *  - it can be a payment operator (Autopay, Revolut …) behind which every payment
- *    is somebody else's: a rule on it books strangers to one apartment.
+ *    is somebody else's: a rule on it books strangers to one apartment,
+ *  - it can be an office paying for a different person each time (rule-payers.ts).
  *
  * All of it is decided by fixed rules, not by a model: the same text always gets the
  * same answer, offline, and the reason can be shown to the user.
@@ -18,6 +19,7 @@
  */
 
 import { phraseNeedle, phraseOccursIn } from './apartment-mapping';
+import { SharedPayer, sharedPayerIn } from './rule-payers';
 
 /** Shorter than this, what is left after cutting is no longer a payer's name. */
 const MIN_LEFT = 5;
@@ -39,49 +41,16 @@ export function cleanRulePhrase(raw: string): string {
 /** Whether the phrase holds a full date, wherever it stands. */
 export const hasDate = (phrase: string): boolean => ANY_DATE.test(phrase);
 
-/**
- * Companies that pass other people's payments on. Matched on the folded text and by
- * whole words, so a surname that merely contains one of them is left alone.
- */
-const INTERMEDIARIES: ReadonlyArray<readonly [name: string, pattern: RegExp]> = [
-  ['Autopay', /\bautopay\b/],
-  ['Blue Media', /\bblue media\b/],
-  ['Przelewy24', /\bprzelewy ?24\b|\bdialcom ?24\b/],
-  ['PayU', /\bpayu\b/],
-  ['PayPro', /\bpaypro\b/],
-  ['Tpay', /\btpay\b|\bkrajowy integrator platnosci\b/],
-  ['Dotpay', /\bdotpay\b/],
-  ['Revolut', /\brevolut\b/],
-  ['Wise', /\bwise (?:europe|payments)/],
-  ['Paysera', /\bpaysera\b/],
-  ['ZEN.COM', /\bzen\.com\b/],
-  ['Western Union', /\bwestern union\b/],
-  ['HSBC', /\bhsbc bank\b/],
-];
-
-/** The payment operator a phrase names, or null when it names none. */
-export function paymentIntermediary(phrase: string): string | null {
-  const needle = phraseNeedle(phrase).replace(/\s+/g, ' ');
-  return INTERMEDIARIES.find(([, pattern]) => pattern.test(needle))?.[0] ?? null;
+/** A payer no rule may be built on (rule-payers.ts), or null when the phrase names none. */
+export function refusedPayer(phrase: string): SharedPayer | null {
+  const payer = sharedPayerIn(phraseNeedle(phrase));
+  return payer && payer.kind !== 'company' ? payer : null;
 }
 
-/**
- * Payers who usually pay for many people at once: a district office for its flats, a
- * bailiff for debtors, a parcel-locker company for its machines. Unlike an operator
- * they are the payer, and in one community may pay for one apartment only — so a
- * rule on them is questioned, not refused. "\S{1,3}" is a Polish letter some banks'
- * files damage ("URZ¤D").
- */
-const PAY_FOR_MANY: ReadonlyArray<readonly [name: string, pattern: RegExp]> = [
-  ['Urząd dzielnicy', /\burz\S{1,3}d dzielnicy\b/],
-  ['Komornik sądowy', /\bkomornik s\S{1,3}d/],
-  ['InPost', /\binpost\b/],
-];
-
-/** The payer of many the phrase names, or null when it names none. */
+/** A payer who usually pays for many but may be given a rule, or null when the phrase names none. */
 export function paysForMany(phrase: string): string | null {
-  const needle = phraseNeedle(phrase).replace(/\s+/g, ' ');
-  return PAY_FOR_MANY.find(([, pattern]) => pattern.test(needle))?.[0] ?? null;
+  const payer = sharedPayerIn(phraseNeedle(phrase));
+  return payer?.kind === 'company' ? payer.name : null;
 }
 
 /**
@@ -97,16 +66,16 @@ function originalPayer(description: string): string {
 export interface SuggestedPhrase {
   /** Empty when the transfer names nobody a rule could be built on. */
   phrase: string;
-  /** The payment operator the transfer came through, if any. */
-  intermediary: string | null;
+  /** The payer no rule may be built on, when the transfer came from one: an operator, an office. */
+  refused: SharedPayer | null;
 }
 
 /** The phrase a transfer offers a new rule. */
 export function suggestRulePhrase(counterparty: string, description: string): SuggestedPhrase {
-  const intermediary = paymentIntermediary(counterparty);
+  const refused = refusedPayer(counterparty);
   return {
-    phrase: intermediary ? originalPayer(description) : cleanRulePhrase(counterparty),
-    intermediary,
+    phrase: refused ? originalPayer(description) : cleanRulePhrase(counterparty),
+    refused,
   };
 }
 
@@ -120,7 +89,7 @@ const MONTH = /\b(?:styczen|luty|marzec|kwiecien|czerwiec|lipiec|sierpien|wrzesi
 export const namesMonth = (phrase: string): boolean => MONTH.test(phraseNeedle(phrase).replace(/\s+/g, ' '));
 
 /** Words that say which apartment, or what for, but not who pays. */
-const NOT_A_PAYER = new Set([
+export const NOT_A_PAYER: ReadonlySet<string> = new Set([
   'lokal', 'lokalu', 'lok', 'mieszkanie', 'mieszkania', 'miesz', 'identyfikator', 'numer', 'nr', 'ident',
   'ul', 'ulica', 'aleja', 'al', 'wspolnota', 'wspolnoty', 'czynsz', 'oplata', 'zaliczka', 'zaliczki', 'wplata',
   'eksploatacja', 'fundusz', 'remontowy', 'za', 'front', 'warszawa',
@@ -148,7 +117,7 @@ export type RulePhraseAnswer =
 
 /**
  * A phrase the model proposed, held to the fixed checks: it stands in the transfer,
- * names a payer and not an operator, and holds nothing that changes with the month.
+ * names a payer whose transfers are their own, and holds nothing that changes with the month.
  * Null when it fails any of them — then the user types the phrase.
  */
 export function acceptProposedPhrase(proposed: string, { community, payer, title }: RulePhraseQuestion): string | null {
@@ -156,7 +125,7 @@ export function acceptProposedPhrase(proposed: string, { community, payer, title
   const usable =
     phrase.length >= MIN_LEFT
     && phraseOccursIn({ original: { counterparty: payer, description: title } }, [phrase])
-    && !paymentIntermediary(phrase)
+    && !sharedPayerIn(phraseNeedle(phrase))
     && !hasDate(phrase)
     && !namesMonth(phrase)
     && !namesNoPayer(phrase, community);

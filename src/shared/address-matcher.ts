@@ -168,6 +168,30 @@ const GENERIC_PATTERN_2 = new RegExp(
  * "UL. JADŹWINGÓW 5/7" in a payer's address as building 5, apartment 7.
  */
 const ADDRESS_NAME = /^(.+?)\s+(\d+[A-Za-z]?(?:\/\d+[A-Za-z]?)?)$/;
+/**
+ * What {@link AddressMatcher.statedApartments} reads, on lower-case text without Polish
+ * marks in which this community's own "street building" is replaced by one sign.
+ */
+const OWN_ADDRESS = '§';
+/** The year of "12/2026" — but not apartment 2008, which exists. */
+const YEAR = '20[23][0-9](?![0-9])';
+/** Not a date ("11 2026", "01.2026", "1-2026"), an amount ("500,00", "50 zl") or part of a longer number. */
+const STATED_NUMBER = String.raw`(?!(?:0?[1-9]|1[0-2])\s+${YEAR})[0-9]{1,4}${APT_LETTER}(?![0-9]|[.-][0-9]|,[0-9]{2}(?![0-9])|\s*\/\s*[0-9]|\s*(?:pln|zl)\b)`;
+/** "200", or the last part of "5/200": before the slash is the building or the community's code. */
+const STATED_ITEM = String.raw`(?:[0-9]{1,3}[a-z]?\s*\/\s*(?!${YEAR}))?${STATED_NUMBER}`;
+/** "150", "150 i 200", "150, 5/200". */
+const STATED_LIST = String.raw`(${STATED_ITEM}(?:\s*(?:,|\+|&|\bi\b|\boraz\b)\s*${STATED_ITEM})*)`;
+const STATED_ITEMS = /(?:([0-9]{1,3})[a-z]?\s*\/\s*)?([0-9]{1,4}(?:[a-z](?![a-z]))?)/g;
+const STATED_NAMED = new RegExp(
+  String.raw`\b(?:lokal(?:e|i|u|ami)?|lok|loc|mieszkani[a-z]{1,3}|m)(?![a-z])[.:]?\s*(?:(?:nr|numer|id)\b[.:]?\s*)?${STATED_LIST}`,
+  'g',
+);
+/** "identyfikator lokalu 26", "id: 27/26", "identyfikator 27 26" — of a pair the second is the apartment, the first the community's code. */
+const STATED_IDENTIFIER = new RegExp(
+  String.raw`\b(?:identyfikator|id)\b[.:]?\s*(?:(?:lokalu?\b[.:]?\s*)?[0-9]{1,3}\s*\/\s*|[0-9]{1,3}\s+(?=${STATED_NUMBER}))?(?:lokalu?\b[.:]?\s*)?(?!${YEAR})(${STATED_NUMBER})`,
+  'g',
+);
+const STATED_AT_ADDRESS = new RegExp(String.raw`${OWN_ADDRESS}\s*\/\s*(?!${YEAR})${STATED_LIST}`, 'g');
 const STREET_BLACKLIST =
   /^(czynsz|zaliczka|zaliczki|fundusz|remontowy|remontowa|opłata|oplata|rata|wpłata|wplata|przelew|należność|naleznosc|płatność|platnosc|faktura|rachunek|za\s+)/i;
 
@@ -277,6 +301,8 @@ interface CompiledAddress {
    * the slash maskCompoundBuildings takes out.
    */
   compoundPatterns: RegExp[];
+  /** Each "street building" of this community on its own — "Testowa 5", never the beginning of "Testowa 55" or "5a". */
+  ownAddress: RegExp[];
 }
 
 // === MAIN CLASS ===
@@ -356,7 +382,16 @@ export class AddressMatcher {
         new RegExp(`(${this.flexifyStreetName(named[1].toLowerCase())}\\s*${first}\\s*)\\/\\s*${second}(?![0-9])`, 'gi'),
       ];
     });
-    return { mainStreet, variations, mappings, compoundPatterns };
+    const ownAddress = nameVariations.flatMap((addrName) => {
+      const named = addrName.match(ADDRESS_NAME);
+      const street = named ? named[1] : addrName;
+      const building = named ? named[2] : mainBuilding;
+      if (!building) return [];
+      const number = this.escapeRegex(building.toLowerCase()).replace('/', '\\s*[/-]\\s*');
+      // After the number: no digit, and no letter of its own but the "m" of "5m200".
+      return [new RegExp(`${this.flexifyStreetName(street.toLowerCase())}\\s*${number}(?![0-9]|[a-ln-z](?![a-z]))`, 'g')];
+    });
+    return { mainStreet, variations, mappings, compoundPatterns, ownAddress };
   }
 
   /**
@@ -866,6 +901,39 @@ export class AddressMatcher {
   private gluedToForeignStreet(text: string, matchIndex: number): boolean {
     const before = this.normalizePolishChars(text.slice(0, matchIndex));
     return FOREIGN_STREET_BEFORE_APARTMENT.test(before);
+  }
+
+  /**
+   * Every apartment the text states outright, whatever the rules say, in the order
+   * they stand.
+   *
+   * Asked about a payment an apartment rule has already decided, to notice that the
+   * payer now writes another number (rule-stated-apartment.ts). It reads more strictly
+   * than match(), which is looking for its best guess: here a wrong number costs a
+   * question every month, and a missed one a payment booked unseen. So a number counts
+   * only when it is named ("lokal 200", "m. 200", "lokale 150 i 200", "ID lokalu
+   * 106/200") or stands behind this community's own address and a slash ("Testowa 5/200").
+   * A month, a year, an amount and the payer's home on another street do not.
+   */
+  statedApartments(text: string): string[] {
+    let scan = this.normalizePolishChars(stripAddressCodes(text).toLowerCase());
+    for (const compiled of this.compiled) {
+      for (const own of compiled.ownAddress) scan = scan.replace(own, OWN_ADDRESS);
+    }
+    const found: string[] = [];
+    const take = (list: string) => {
+      for (const [, before, apartment] of list.matchAll(STATED_ITEMS)) {
+        // "mieszkanie 12/26" is December 2026; "lokal 45/24" is apartment 24.
+        if (before && Number(before) <= 12 && /^(?:2[4-9]|3[0-9])[a-z]?$/.test(apartment)) continue;
+        found.push(this.normalizeApartment(apartment));
+      }
+    };
+    const marks = [...scan.matchAll(STATED_IDENTIFIER), ...scan.matchAll(STATED_NAMED), ...scan.matchAll(STATED_AT_ADDRESS)];
+    for (const mark of marks.sort((a, b) => a.index! - b.index!)) {
+      if (mark[0].startsWith('id')) found.push(this.normalizeApartment(mark[1]));
+      else if (!FOREIGN_STREET_BEFORE_APARTMENT.test(scan.slice(0, mark.index))) take(mark[1]);
+    }
+    return [...new Set(found)];
   }
 
   /**

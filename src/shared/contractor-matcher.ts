@@ -53,6 +53,15 @@ export const GLUED_MATCH_CONFIDENCE = 65;
 /** Shortest name (letters and digits, spaces removed) trusted as a glued-on prefix. */
 const GLUED_MIN_LENGTH = 12;
 
+/**
+ * Accounts a payment's title may choose over its counterparty: money and
+ * settlements (groups 1 and 2 of the chart of accounts — deposits, own transfers,
+ * wages, the board's costs), which say what a payment IS. A supplier (201-…) is
+ * known by who is paid, and a cost account ("Winda", "Energia elektryczna", 4xx,
+ * 851) is what a supplier's invoice is FOR: titled so, it still goes to the supplier.
+ */
+const TITLE_DECIDES = /^(?!201-)[12]\d\d-/;
+
 /** Precomputed, transaction-independent derived data for one alternative name. */
 interface DerivedAlt {
   /** normalizeText(altName); '' when too short to match on (see MIN_NAME_LENGTH) */
@@ -312,8 +321,28 @@ export class ContractorMatcher {
   }
 
   /**
+   * The entries whose name (or alternative name) is the WHOLE title, spaces and
+   * diacritics aside, on an account a title may choose (see TITLE_DECIDES).
+   */
+  private namedByTitle(transaction: AITransaction, pool: DerivedContractor[]): Array<{ contractor: Kontrahent; matchedText: string }> {
+    const title = this.prepareText(transaction.descBase, transaction.descBaseParts).noSpace;
+    if (!title) return [];
+    return pool.flatMap(({ contractor, nameNoSpace, alts }) => {
+      if (!TITLE_DECIDES.test(contractor.kontoKontrahenta)) return [];
+      if (nameNoSpace === title) return [{ contractor, matchedText: contractor.nazwa }];
+      const alt = alts.findIndex(a => a.noSpace === title);
+      return alt === -1 ? [] : [{ contractor, matchedText: contractor.alternativeNames![alt] }];
+    });
+  }
+
+  /**
    * Match transaction with contractor
-   * Priority: desc-opt > desc-base
+   * Priority: a title that is the whole name of a money or settlement entry > desc-opt > desc-base
+   *
+   * The counterparty normally says what the payment is for and the title only
+   * adds to it ("FV 12/2026"), so desc-opt goes first. "Założenie lokaty
+   * Overnight" is the other way round: the title is an entry of its own, while
+   * the counterparty — the community itself — may be on the list as well.
    *
    * When `allowedTypes` is provided, only contractors with those typ values are considered.
    * This enforces the semantic rule: expense pipeline rejects 'Pozostałe przychody',
@@ -327,6 +356,14 @@ export class ContractorMatcher {
     if (transaction.descOpt && transaction.descOpt.trim() !== '') {
       const match = this.findBestMatch(transaction.descOpt, transaction.descOptParts, pool);
       if (match.contractor && match.confidence > GLUED_MATCH_CONFIDENCE) {
+        const titled = this.namedByTitle(transaction, pool);
+        // The counterparty may be one of several entries of that name (told apart
+        // by NIP): then both fields agree, and it is the surer of them.
+        // Entries of that title on different accounts say nothing: the counterparty decides.
+        const oneAccount = new Set(titled.map(t => t.contractor.kontoKontrahenta)).size === 1;
+        if (oneAccount && !titled.some(t => t.contractor === match.contractor)) {
+          return { ...titled[0], confidence: 100, matchedIn: 'desc-base' };
+        }
         return {
           ...match,
           matchedIn: 'desc-opt',

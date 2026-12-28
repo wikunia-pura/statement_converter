@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import yaml from 'js-yaml';
 import { app } from 'electron';
-import { Adres, Converter, TransactionForReview, ConversionReviewData, CLARIFICATION_ACCOUNT, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine } from '../shared/types';
+import { Adres, Converter, Kontrahent, TransactionForReview, ConversionReviewData, CLARIFICATION_ACCOUNT, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine } from '../shared/types';
 import { readFileWithEncoding, readStatementText, writeFileWin1250 } from '../shared/encoding';
 import { isAccountSymbol, isLetteredApartment } from '../shared/apartment-account';
 import type { BaseConverterConfig, BaseImportResult, BaseProcessedTransaction, ConversionProgressCallback, ConvertOptions } from '../shared/base-converter';
@@ -40,6 +40,37 @@ import {
   type RuleTrustRow,
 } from '../shared/rule-trust';
 import { applyAutoCertainty } from '../shared/apartment-mapping';
+import {
+  applyExpenseAutoCertainty,
+  autoExpenseRulePreviewSection,
+  certainExpenseRuleHit,
+  expenseRuleEventsAfterReview,
+  expenseRuleKey,
+  indexExpenseRules,
+  plainExpenseRuleHit,
+  snapshotExpenseRuleHits,
+  takesExpenses,
+  type ExpenseRuleEvent,
+  type ExpenseRuleIndex,
+  type ExpenseTrustRow,
+} from '../shared/expense-rules';
+import { loanPartOf } from '../shared/loan-instalment';
+import { normalizeRecipientAccount } from '../shared/recipient-account';
+import { contractorFromTitle, titleAccountIndex } from '../shared/title-account';
+
+/** What the acceptance gate and its cards read besides the processed rows. */
+interface ReviewRules {
+  incomes: RuleIndex;
+  expenses: ExpenseRuleIndex;
+  /** Contractors by the accounting symbol a title may quote. */
+  titleAccounts: ReadonlyMap<string, Kontrahent>;
+}
+
+const reviewRules = (incomes: RuleIndex, contractors: ReadonlyArray<Kontrahent>): ReviewRules => ({
+  incomes,
+  expenses: indexExpenseRules(contractors),
+  titleAccounts: titleAccountIndex(contractors.filter(takesExpenses)),
+});
 
 export interface ConvertResult {
   success: boolean;
@@ -528,7 +559,7 @@ class ConverterRegistry {
       const contractors = dbInstance ? await dbInstance.getAllKontrahenci() : [];
       const addresses = dbInstance ? await dbInstance.getAllAdresy() : [];
       const matchingData = JSON.stringify([
-        contractors.map((k) => [k.id, k.nazwa, k.kontoKontrahenta, k.nip ?? '', k.alternativeNames ?? [], k.typy ?? []]),
+        contractors.map((k) => [k.id, k.nazwa, k.kontoKontrahenta, k.nip ?? '', k.alternativeNames ?? [], k.typy ?? [], k.reguly ?? []]),
         addresses.map((a) => [a.id, a.nazwa, a.alternativeNames ?? [], a.apartmentMappings ?? []]),
       ]);
       const fingerprint = crypto.createHash('sha1').update(matchingData).digest('hex').slice(0, 16);
@@ -833,7 +864,7 @@ class ConverterRegistry {
   private extractReviewTransactions(
     transactions: any[], // ProcessedTransaction from either converter
     converterId: string,
-    rules: RuleIndex,
+    rules: ReviewRules,
   ): { review: TransactionForReview[]; autoRule: TransactionForReview[] } {
     const review: TransactionForReview[] = [];
     const autoRule: TransactionForReview[] = [];
@@ -857,15 +888,18 @@ class ConverterRegistry {
       // Expenses keep 10.1.0's gate — a contractor matched from 70 up is booked
       // unseen; whole-word matching and the minimum name length are what now keep
       // a stray "FR" out — unless the row is held. Incomes keep the status gate:
-      // a payment booked to the wrong apartment is the costly mistake.
+      // a payment booked to the wrong apartment is the costly mistake. A contractor
+      // rule's hit waits as an apartment rule's does (3), until the rule is certain.
       const expenseConfident =
         trn.transactionType === 'expense' &&
         !trn.extracted.holdReason &&
         (trn.matchedContractor?.confidence || 0) >= 70;
-      const certainHit = certainRuleHit(trn, rules) !== null;
+      const certainHit = trn.transactionType === 'expense'
+        ? certainExpenseRuleHit(trn, rules.expenses) !== null
+        : certainRuleHit(trn, rules.incomes) !== null;
       const needsReview = (trn.status !== 'auto-approved' && !expenseConfident)
         || (trn.transactionType === 'income' && !trn.extracted.apartmentNumber)
-        || (trn.extracted.matchedByManualMapping === true && !certainHit)
+        || ((trn.extracted.matchedByManualMapping === true || !!trn.extracted.matchedExpenseRule) && !certainHit)
         || (trn.transactionType === 'income' && this.needsAccountDecision(trn));
 
       if (needsReview) {
@@ -903,6 +937,23 @@ class ConverterRegistry {
     }
   }
 
+  /** The same for the contractor rules that decided the statement's expenses. */
+  private async contractorsWithEarnedCertainty(contractors: Kontrahent[], processed: ReadonlyArray<ExpenseTrustRow>): Promise<Kontrahent[]> {
+    if (!dbInstance) return contractors;
+    const hit = new Set(processed.flatMap((trn) => trn.extracted?.matchedExpenseRule?.kontrahentId ?? []));
+    const pending = contractors.filter(
+      (k) => hit.has(k.id) && applyExpenseAutoCertainty(k, k.reguly ?? []).changes.length > 0,
+    );
+    if (pending.length === 0) return contractors;
+    try {
+      for (const kontrahent of pending) await dbInstance.syncExpenseRuleCertainty(kontrahent.id);
+      return await dbInstance.getAllKontrahenci();
+    } catch (error) {
+      console.warn('Expense rule certainty could not be updated before the review:', error);
+      return contractors;
+    }
+  }
+
   /**
    * Apartment-account prefix handed to the review screen, so the "Konto lokalu"
    * field shows the same fixed part the exporters will use.
@@ -936,7 +987,7 @@ class ConverterRegistry {
     trn: any,
     index: number,
     converterId: string,
-    rules?: RuleIndex,
+    rules: ReviewRules,
   ): TransactionForReview {
     // The same figure the review gate reads, so the card shows why it is here.
     const confidence = trn.transactionType === 'income'
@@ -968,6 +1019,7 @@ class ConverterRegistry {
         reasoning: trn.extracted.reasoning,
         matchedByManualMapping: trn.extracted.matchedByManualMapping === true,
         ...(trn.extracted.matchedRule ? { matchedRule: trn.extracted.matchedRule } : {}),
+        ...(trn.extracted.matchedExpenseRule ? { matchedExpenseRule: trn.extracted.matchedExpenseRule } : {}),
         accountOverride: trn.extracted.accountOverride ?? null,
         needsAccount: this.needsAccountDecision(trn),
         holdReason: trn.extracted.holdReason ?? null,
@@ -976,7 +1028,16 @@ class ConverterRegistry {
       },
     };
 
-    if (rules && plainRuleHit(trn, rules)) review.ruleHitOnly = true;
+    if (plainRuleHit(trn, rules.incomes) || plainExpenseRuleHit(trn, rules.expenses)) review.ruleHitOnly = true;
+
+    if (trn.transactionType === 'expense') {
+      review.original.recipientAccount = normalizeRecipientAccount(trn.normalized.counterpartyAccount);
+      const loanPart = loanPartOf(`${trn.normalized.descBase} ${trn.normalized.descOpt}`, amount);
+      if (loanPart) review.loanPart = loanPart;
+      const quoted = contractorFromTitle(trn.normalized.descBase ?? '', rules.titleAccounts);
+      const bookedTo = trn.matchedContractor?.contractor?.kontoKontrahenta?.trim();
+      if (quoted && quoted.kontoKontrahenta.trim() !== bookedTo) review.titleContractorId = quoted.id;
+    }
 
     // Add contractor info for expenses
     if (trn.transactionType === 'expense' && trn.matchedContractor) {
@@ -1093,9 +1154,11 @@ class ConverterRegistry {
 
     conversionCache.updateProcessedTransactions(tempConversionId, cached.processedTransactions);
 
+    // Unmatched rows only, so no apartment rule can be behind any of them.
+    const rules = reviewRules(new Map(), contractors);
     return {
       updated: targets.map(({ index }) =>
-        this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId)
+        this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId, rules)
       ),
       matchedCount,
       processedCount: targets.length,
@@ -1106,14 +1169,23 @@ class ConverterRegistry {
    * The preview-file section for the rows `indexes` of `transactions` — what certain
    * rules booked without the acceptance screen. Empty when there are none.
    */
-  private autoRuleSection(transactions: any[], indexes: number[], rules: RuleIndex): string {
-    return autoRulePreviewSection(
-      indexes.map(index => {
+  private autoRuleSection(transactions: any[], indexes: number[], rules: ReviewRules): string {
+    const isExpense = (index: number) => transactions[index]?.transactionType === 'expense';
+    const incomes = autoRulePreviewSection(
+      indexes.filter(index => !isExpense(index)).map(index => {
         const trn = transactions[index];
         const ref = trn?.extracted?.matchedRule;
-        return { index, trn, rule: (ref && rules.get(`${ref.adresId}:${ref.ruleId}`)) || null };
+        return { index, trn, rule: (ref && rules.incomes.get(`${ref.adresId}:${ref.ruleId}`)) || null };
       }),
     );
+    const expenses = autoExpenseRulePreviewSection(
+      indexes.filter(isExpense).map(index => {
+        const trn = transactions[index];
+        const ref = trn.extracted?.matchedExpenseRule;
+        return { index, trn, hit: (ref && rules.expenses.get(expenseRuleKey(ref))) || null };
+      }),
+    );
+    return incomes + expenses;
   }
 
   /**
@@ -1122,11 +1194,15 @@ class ConverterRegistry {
    * already written, and a slow network must not hold the "finish" button — the call
    * goes on in the background and a failure is only noted.
    */
-  private async recordRuleEvents(events: RuleEvent[]): Promise<void> {
-    if (!dbInstance || events.length === 0) return;
-    const sent = dbInstance.recordRuleEvents(events).catch((err: unknown) => {
-      console.warn(`[rules] could not record ${events.length} rule confirmation(s): ${err instanceof Error ? err.message : err}`);
-    });
+  private async recordRuleEvents(incomes: RuleEvent[], expenses: ExpenseRuleEvent[]): Promise<void> {
+    if (!dbInstance || incomes.length + expenses.length === 0) return;
+    const noted = (count: number) => (err: unknown) => {
+      console.warn(`[rules] could not record ${count} rule confirmation(s): ${err instanceof Error ? err.message : err}`);
+    };
+    const sent = Promise.all([
+      incomes.length > 0 ? dbInstance.recordRuleEvents(incomes).catch(noted(incomes.length)) : undefined,
+      expenses.length > 0 ? dbInstance.recordExpenseRuleEvents(expenses).catch(noted(expenses.length)) : undefined,
+    ]).then(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const waited = new Promise<void>(resolve => {
       timer = setTimeout(resolve, RULE_EVENTS_WAIT_MS);
@@ -1432,7 +1508,10 @@ class ConverterRegistry {
         // Check if transactions need review. Rules are read from the addresses just
         // loaded, never from what the rows carried: a rule's certainty is decided
         // now, so un-marking it takes effect at once.
-        const rules = await this.rulesWithEarnedCertainty(addresses, result.processed);
+        const rules = reviewRules(
+          await this.rulesWithEarnedCertainty(addresses, result.processed),
+          await this.contractorsWithEarnedCertainty(contractors, result.processed),
+        );
         const { review: reviewTransactions, autoRule: autoRuleRows } =
           this.extractReviewTransactions(result.processed, converterId, rules);
 
@@ -1541,12 +1620,10 @@ class ConverterRegistry {
       
       // What the answers will say about the rules is read from the rows as they
       // stand now, before the answers change them.
-      const rules = indexRules(adresy);
-      const ruleHits = snapshotRuleHits(
-        cached.processedTransactions,
-        decisions.map(decision => decision.index),
-        rules,
-      );
+      const rules = reviewRules(indexRules(adresy), kontrahenci);
+      const answered = decisions.map(decision => decision.index);
+      const ruleHits = snapshotRuleHits(cached.processedTransactions, answered, rules.incomes);
+      const expenseRuleHits = snapshotExpenseRuleHits(cached.processedTransactions, answered, rules.expenses);
 
       // Apply user decisions to transactions
       const updatedTransactions = this.applyReviewDecisions(cached.processedTransactions, decisions, kontrahenci);
@@ -1698,8 +1775,10 @@ class ConverterRegistry {
       // that cannot be written (no network, the database function not installed yet)
       // costs the rule a confirmation, never the conversion.
       if (!options.unattended) {
+        const month = statementMonthOf(updatedTransactions);
         await this.recordRuleEvents(
-          ruleEventsAfterReview(ruleHits, updatedTransactions, rules, statementMonthOf(updatedTransactions)),
+          ruleEventsAfterReview(ruleHits, updatedTransactions, rules.incomes, month),
+          expenseRuleEventsAfterReview(expenseRuleHits, updatedTransactions, rules.expenses, month),
         );
       }
 

@@ -57,6 +57,9 @@ function liniaTransakcji(trn: TransactionForReview, nr: number, d: PrzegladDoOpi
         ? `Dopasowany kontrahent: ${m.contractorName}${m.contractorAccount ? ` (konto ${m.contractorAccount})` : ''}, pewność ${m.confidence}%`
         : 'Kontrahent niedopasowany',
     );
+    if (trn.extracted.matchedExpenseRule) czesci.push('Dopasowanie z reguły wydatku');
+    if (trn.ruleHitOnly) czesci.push('Trafienie reguły wydatku to jedyny powód przeglądu (można „Akceptuj wszystkie z reguł”)');
+    if (trn.loanPart) czesci.push(trn.loanPart === 'capital' ? 'Rata kredytu: kapitał' : 'Rata kredytu: odsetki');
   }
   const powod = d.powodWstrzymania(trn);
   if (powod) czesci.push(`Wstrzymana, bo: ${powod}`);

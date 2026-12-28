@@ -11,6 +11,7 @@ import {
   Adres,
   KontrahentTyp,
   ApartmentMapping,
+  ExpenseRule,
   KontoTyp,
   BackupData,
   BackupSectionKey,
@@ -210,6 +211,15 @@ import {
   withStoredTrust,
 } from '../shared/apartment-mapping';
 import type { RuleEvent } from '../shared/rule-trust';
+import {
+  applyExpenseAutoCertainty,
+  buildExpenseRule,
+  markExpenseRuleCertain,
+  sanitizeExpenseRules,
+  takeExpenseCertaintyBack,
+  withStoredExpenseTrust,
+  type ExpenseRuleEvent,
+} from '../shared/expense-rules';
 import { DEFAULT_AI_MODEL, resolveAiModel } from '../shared/ai-models';
 import { EDeklaracjeSrodowisko, EDeklaracjeWysylka, normalizeSrodowisko } from '../shared/e-deklaracje';
 import { WysylkaRozstrzygniecie, czekaNaUpo, niepewnaOtwarta } from '../shared/e-deklaracje';
@@ -363,6 +373,33 @@ async function withKsPlikFacts<T extends { error: { message: string } | null }>(
     return run();
   }
   return result;
+}
+/**
+ * `kontrahenci.reguly` comes with reguly-wydatkow.sql. Until it is run contractors
+ * load without their expense rules (`reguly` undefined), and the forms do not offer them.
+ */
+let kontrahentRulesColumn = true;
+const kontrahentCols = (): string => (kontrahentRulesColumn ? `${KONTRAHENT_COLS}, reguly` : KONTRAHENT_COLS);
+/** Run a `kontrahenci` query once more without the rules when the database does not have them yet. */
+async function withKontrahentRules<T extends { error: { message: string } | null }>(run: () => PromiseLike<T>): Promise<T> {
+  const result = await run();
+  if (result.error && kontrahentRulesColumn && missingColumn(result.error.message, ['reguly'])) {
+    log.warn('[KONTRAHENCI] column kontrahenci.reguly is missing — run reguly-wydatkow.sql');
+    kontrahentRulesColumn = false;
+    return run();
+  }
+  return result;
+}
+/** A `kontrahenci` row as the app's model. */
+function kontrahentOf(row: any): Kontrahent {
+  const { reguly, ...rest } = row;
+  return {
+    ...rest,
+    typy: normalizeTypy(row),
+    alternativeNames: row.alternativeNames ?? [],
+    nip: row.nip ?? undefined,
+    ...(reguly === undefined ? {} : { reguly: sanitizeExpenseRules(reguly) }),
+  } as Kontrahent;
 }
 const KS_UWAGA_COLS =
   'id, adresId:adres_id, adresNazwa:adres_nazwa, tresc, mentions, createdBy:created_by, createdAt:created_at, resolvedAt:resolved_at, resolvedBy:resolved_by';
@@ -897,19 +934,16 @@ class DatabaseService {
     const cached = this.cacheGet(this.cache.kontrahenci);
     if (cached) return cached;
     const rows = await fetchAllPaged<any>('getAllKontrahenci', (from, to) =>
-      getSupabase()
-        .from('kontrahenci')
-        .select(KONTRAHENT_COLS)
-        .order('nazwa', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to),
+      withKontrahentRules(() =>
+        getSupabase()
+          .from('kontrahenci')
+          .select(kontrahentCols())
+          .order('nazwa', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to),
+      ),
     );
-    const data = rows.map(k => ({
-      ...k,
-      typy: normalizeTypy(k),
-      alternativeNames: k.alternativeNames ?? [],
-      nip: k.nip ?? undefined,
-    })) as Kontrahent[];
+    const data = rows.map(kontrahentOf);
     this.cache.kontrahenci = this.cacheSet(data);
     return data;
   }
@@ -920,8 +954,12 @@ class DatabaseService {
     nip?: string,
     alternativeNames?: string[],
     typy?: KontrahentTyp[],
+    reguly?: ExpenseRule[],
   ): Promise<Kontrahent> {
     const finalTypy: KontrahentTyp[] = typy && typy.length > 0 ? typy : ['Kontrahent'];
+    // A rule's trust is given by the app or with its own button, never by a form.
+    const rules = sanitizeExpenseRules(reguly).map(({ certain: _c, stats: _s, ...rule }) => rule);
+    if (rules.length > 0) await this.requireExpenseRules();
     const { data, error } = await getSupabase()
       .from('kontrahenci')
       .insert({
@@ -932,12 +970,21 @@ class DatabaseService {
         typ: finalTypy[0],
         typy: finalTypy,
         alternative_names: alternativeNames ?? [],
+        ...(rules.length > 0 ? { reguly: rules } : {}),
       })
       .select(KONTRAHENT_COLS)
       .single();
     const row = unwrap(data, error, 'addKontrahent') as any;
     this.invalidateCache('kontrahenci');
-    return { ...row, typy: normalizeTypy(row), nip: row.nip ?? undefined } as Kontrahent;
+    return kontrahentOf(kontrahentRulesColumn ? { ...row, reguly: rules } : row);
+  }
+
+  /** Refuses to go on when the database has nowhere to keep expense rules yet. */
+  private async requireExpenseRules(): Promise<void> {
+    if (kontrahentRulesColumn) {
+      await withKontrahentRules(() => getSupabase().from('kontrahenci').select(kontrahentCols()).limit(1));
+    }
+    if (!kontrahentRulesColumn) throw new AppError('expenseRulesNotInstalled');
   }
 
   async updateKontrahent(
@@ -947,11 +994,19 @@ class DatabaseService {
     nip?: string,
     alternativeNames?: string[],
     typy?: KontrahentTyp[],
+    reguly?: ExpenseRule[],
   ): Promise<void> {
     const patch: Record<string, unknown> = {
       nazwa,
       konto_kontrahenta: kontoKontrahenta,
     };
+    const rules = reguly === undefined ? undefined : sanitizeExpenseRules(reguly);
+    if (rules && rules.length > 0) await this.requireExpenseRules();
+    if (rules && kontrahentRulesColumn) {
+      // The caller's list may be minutes old: each rule's trust is what is stored now.
+      const stored = await this.getKontrahentById(id);
+      if (stored) patch.reguly = withStoredExpenseTrust({ id, kontoKontrahenta }, rules, stored, stored.reguly ?? []);
+    }
     if (nip !== undefined) patch.nip = nip || null;
     if (typy !== undefined) {
       const finalTypy: KontrahentTyp[] = typy.length > 0 ? typy : ['Kontrahent'];
@@ -977,14 +1032,71 @@ class DatabaseService {
   }
 
   async getKontrahentById(id: number): Promise<Kontrahent | undefined> {
-    const { data, error } = await getSupabase()
-      .from('kontrahenci')
-      .select(KONTRAHENT_COLS)
-      .eq('id', id)
-      .maybeSingle();
+    const { data, error } = await withKontrahentRules(() =>
+      getSupabase().from('kontrahenci').select(kontrahentCols()).eq('id', id).maybeSingle(),
+    );
     if (error) throw new Error(`getKontrahentById: ${error.message}`);
-    if (!data) return undefined;
-    return { ...(data as any), typy: normalizeTypy(data as any), nip: (data as Kontrahent).nip ?? undefined } as Kontrahent;
+    return data ? kontrahentOf(data) : undefined;
+  }
+
+  private async storeExpenseRules(id: number, rules: ReadonlyArray<ExpenseRule>, what: string): Promise<void> {
+    const { error } = await getSupabase().from('kontrahenci').update({ reguly: rules }).eq('id', id);
+    if (error) throw new Error(`${what}: ${error.message}`);
+    this.invalidateCache('kontrahenci');
+  }
+
+  /** Adds one rule to a contractor (or replaces the one with its id), leaving everything else as it is now. Returns the contractor. */
+  async addExpenseRule(kontrahentId: number, rule: ExpenseRule): Promise<Kontrahent | null> {
+    await this.requireExpenseRules();
+    const kontrahent = await this.getKontrahentById(kontrahentId);
+    const valid = buildExpenseRule(rule);
+    if (!kontrahent || !valid) return null;
+    const stored = kontrahent.reguly ?? [];
+    // An edit that changes only the note keeps what the rule has earned.
+    const [added] = withStoredExpenseTrust(kontrahent, [valid], kontrahent, stored);
+    const reguly = [...stored.filter((r) => r.id !== added.id), added];
+    await this.storeExpenseRules(kontrahentId, reguly, 'addExpenseRule');
+    return { ...kontrahent, reguly };
+  }
+
+  /** setRuleCertain for a contractor's rule: the rule as stored, or null when it is gone. */
+  async setExpenseRuleCertain(kontrahentId: number, ruleId: string, certain: boolean, by?: string): Promise<ExpenseRule | null> {
+    const kontrahent = await this.getKontrahentById(kontrahentId);
+    const rule = kontrahent?.reguly?.find((r) => r.id === ruleId);
+    if (!kontrahent || !rule) return null;
+    const next = certain ? markExpenseRuleCertain(rule, kontrahent, by) : takeExpenseCertaintyBack(rule, kontrahent);
+    await this.storeExpenseRules(kontrahentId, kontrahent.reguly!.map((r) => (r.id === ruleId ? next : r)), 'setExpenseRuleCertain');
+    return next;
+  }
+
+  /** recordRuleEvents for contractor rules (supabase/reguly-wydatkow.sql): one atomic merge per contractor. */
+  async recordExpenseRuleEvents(events: ExpenseRuleEvent[]): Promise<void> {
+    const byKontrahent = new Map<number, ExpenseRuleEvent[]>();
+    for (const e of events) byKontrahent.set(e.kontrahentId, [...(byKontrahent.get(e.kontrahentId) ?? []), e]);
+    for (const [id, list] of byKontrahent) {
+      const { error } = await getSupabase().rpc('reguly_wydatkow_zdarzenia', {
+        p_kontrahent_id: id,
+        p_zdarzenia: list.map((e) => ({
+          rule_id: e.ruleId,
+          fp: e.fingerprint,
+          month: e.month,
+          confirmed: e.confirmed,
+          deviated: e.deviated,
+        })),
+      });
+      if (error) throw new Error(`recordExpenseRuleEvents: ${error.message}`);
+      await this.syncExpenseRuleCertainty(id);
+    }
+    if (byKontrahent.size > 0) this.invalidateCache('kontrahenci');
+  }
+
+  /** syncRuleCertainty for a contractor's rules. */
+  async syncExpenseRuleCertainty(kontrahentId: number): Promise<RuleCertaintyChange[]> {
+    const kontrahent = await this.getKontrahentById(kontrahentId);
+    if (!kontrahent) return [];
+    const { rules, changes } = applyExpenseAutoCertainty(kontrahent, kontrahent.reguly ?? []);
+    if (changes.length > 0) await this.storeExpenseRules(kontrahentId, rules, 'syncExpenseRuleCertainty');
+    return changes;
   }
 
   // ------------------------------ Adresy ------------------------------
@@ -8713,6 +8825,9 @@ class DatabaseService {
 
     // Nothing points at contractors.
     const kontrahentIds = idsOf(d.kontrahenci);
+    // Named only when the backup has any: a database without the column
+    // (reguly-wydatkow.sql not run) must still take an older backup.
+    const withRules = d.kontrahenci.some((k) => sanitizeExpenseRules(k.reguly).length > 0);
     put(
       'kontrahenci',
       d.kontrahenci.map((k, i) => {
@@ -8725,6 +8840,7 @@ class DatabaseService {
           typ: typy[0],
           typy,
           alternative_names: k.alternativeNames ?? [],
+          ...(withRules ? { reguly: sanitizeExpenseRules(k.reguly) } : {}),
           created_at: k.createdAt,
         };
       }),

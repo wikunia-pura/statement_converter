@@ -113,6 +113,7 @@ export class AliorConverter extends BaseConverter<AliorTransaction> {
     return {
       descBase: transaction.details.description.join(' '),
       descOpt,
+      counterpartyAccount: transaction.details.counterpartyIBAN || transaction.details.accountNumber,
       cutFields: cutFieldsOf(transaction),
       exeDate: transaction.valueDate,
       creatDate: transaction.entryDate,

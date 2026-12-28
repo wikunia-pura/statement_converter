@@ -70,7 +70,38 @@ export interface Kontrahent {
    */
   typy: KontrahentTyp[];
   alternativeNames?: string[];
+  /**
+   * Rules that send an expense to this contractor (shared/expense-rules.ts).
+   * Absent when the database has no such column yet, empty when there are none.
+   */
+  reguly?: ExpenseRule[];
   createdAt: string;
+}
+
+/**
+ * A rule that recognises an expense by who was paid — the recipient's bank account —
+ * or, where the bank's file has no account, by a phrase of the transfer. It belongs
+ * to a contractor and works in every community; with both an account and phrases,
+ * both have to fit. The counterpart of ApartmentMapping on the income side, with the
+ * same trust: it waits in acceptance until it is certain.
+ */
+export interface ExpenseRule {
+  id: string;
+  /** The recipient's account, 26 digits. */
+  account?: string;
+  /** Any of these has to stand in the transfer's text; empty when the account decides alone. */
+  phrases: string[];
+  note?: string;
+  /** As ApartmentMapping.certain, bound to `expenseRuleFingerprint`. */
+  certain?: ApartmentMappingCertainty;
+  /** As ApartmentMapping.stats; written by `reguly_wydatkow_zdarzenia` (supabase/reguly-wydatkow.sql). */
+  stats?: ApartmentMappingStats;
+}
+
+/** Which rule decided an expense: its contractor and its id there. */
+export interface MatchedExpenseRuleRef {
+  kontrahentId: number;
+  ruleId: string;
 }
 
 /**
@@ -376,6 +407,8 @@ export interface TransactionForReview {
     amount: number;
     description: string;
     counterparty: string;
+    /** The other side's bank account (26 digits), where the bank's file has one. */
+    recipientAccount?: string | null;
   };
   // AI/Regex extracted data
   extracted: {
@@ -390,6 +423,8 @@ export interface TransactionForReview {
     matchedByManualMapping?: boolean;
     /** The rule that decided the row, when `matchedByManualMapping` — what "mark as certain" and the confirmation counts attach to. */
     matchedRule?: MatchedRuleRef;
+    /** The contractor rule that decided an expense. */
+    matchedExpenseRule?: MatchedExpenseRuleRef;
     /** Explicit account symbol from the matching rule's "konto lokalu", when set. */
     accountOverride?: string | null;
     /**
@@ -413,8 +448,8 @@ export interface TransactionForReview {
     recognizedApartment?: string | null;
   };
   /**
-   * True when being a hit of a single-apartment rule is the ONLY thing keeping this
-   * row in acceptance (no hold, no cut field, no undecided account, nothing below
+   * True when being a hit of a single-apartment rule (or, for an expense, of a
+   * contractor rule) is the ONLY thing keeping this row in acceptance (no hold, no cut field, no undecided account, nothing below
    * auto-approved). Such a row can be accepted in one go ("Akceptuj wszystkie z
    * reguł"), and it is the kind a rule marked certain books on its own.
    */
@@ -426,6 +461,10 @@ export interface TransactionForReview {
     confidence: number;
     manuallySelectedId?: number; // ID of contractor manually selected by user
   };
+  /** The contractor whose accounting symbol the title quotes, when the row is not booked to it — offered with one click. */
+  titleContractorId?: number;
+  /** The part of a loan instalment this operation is, when its title says so. */
+  loanPart?: 'capital' | 'interest';
 }
 
 /**
@@ -453,7 +492,9 @@ export const CLARIFICATION_ACCOUNT = '235-1';
  *  - virtual-account-debit: a PKO MT940 debit marked as a virtual-account (SWRK)
  *    movement — money leaving such an account, e.g. a returned payment;
  *  - truncated-field: the apartment number ends exactly where the bank cut the
- *    field off at its length limit, so it may be the head of a longer number.
+ *    field off at its length limit, so it may be the head of a longer number;
+ *  - title-account: the transfer's title quotes the accounting symbol of another
+ *    contractor than the one matched by name.
  */
 export type ReviewHoldReason =
   | 'reversal'
@@ -464,7 +505,8 @@ export type ReviewHoldReason =
   | 'short-name'
   | 'foreign-address'
   | 'virtual-account-debit'
-  | 'truncated-field';
+  | 'truncated-field'
+  | 'title-account';
 
 /**
  * A statement line the parser could not turn into a transaction. Such a line is
@@ -3168,7 +3210,8 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * Data that lives INSIDE an existing row needs no section of its own: rule
  * trust (`ApartmentMapping.certain` / `.stats`) is part of the rule's JSON in
  * `adresy.apartment_mappings`, so it goes out with the address in the backup and
- * comes back with it (the restore writes the rules as they are; the fingerprint
+ * comes back with it, and a contractor's expense rules (`Kontrahent.reguly`)
+ * travel with the contractor the same way (the restore writes the rules as they are; the fingerprint
  * binding keeps a stale mark from counting).
  *
  * Out of scope on purpose: `app_config` and `restore_staging` (infrastructure,
@@ -3548,6 +3591,8 @@ export const IPC_CHANNELS = {
   UPDATE_ADRES: 'db:update-adres',
   SET_RULE_CERTAIN: 'db:set-rule-certain',
   RULE_PAST_BOOKINGS: 'rules:past-bookings',
+  ADD_EXPENSE_RULE: 'db:add-expense-rule',
+  SET_EXPENSE_RULE_CERTAIN: 'db:set-expense-rule-certain',
   RULE_PHRASE_AI: 'rules:phrase-ai',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
   // Documents of a community (supabase/adresy-dokumenty.sql)

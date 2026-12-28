@@ -79,6 +79,7 @@ const HOLD_REASONS: Record<ReviewHoldReason, string> = {
   'foreign-address': 'numer z domowego adresu płatnika',
   'virtual-account-debit': 'obciążenie rachunku wirtualnego',
   'truncated-field': 'pole ucięte przez bank',
+  'title-account': 'konto innego kontrahenta w tytule',
 };
 
 const DECISIONS: Record<ReviewDecision['action'], string> = {

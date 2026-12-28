@@ -90,6 +90,7 @@ export class PKOSAConverter extends BaseConverter<PKOSATransaction> {
     return {
       descBase: transaction.description,
       descOpt,
+      counterpartyAccount: transaction.accountNumber,
       cutFields: [
         ...cutAtCapacity(transaction.raw.fields[2], COUNTERPARTY_CAPACITY),
         ...cutAtCapacity(transaction.raw.fields[1], ELIXIR_TEXT_CAPACITY),

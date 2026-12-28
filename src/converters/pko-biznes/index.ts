@@ -124,6 +124,7 @@ export class PKOBiznesConverter extends BaseConverter<PKOBiznesTransaction> {
     return {
       descBase: transaction.description,
       descOpt,
+      counterpartyAccount: transaction.counterpartyIBAN,
       cutFields: cutFieldsOf(transaction),
       exeDate: formattedDate,
       creatDate: formattedDate, // PKO Biznes doesn't distinguish execution vs creation date

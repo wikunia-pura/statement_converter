@@ -104,6 +104,7 @@ export class PocztowyConverter extends BaseConverter<PocztowyTransaction> {
       // The description chunks are cuts of one string — join without a separator.
       descBase: transaction.details.description.join(''),
       descOpt: transaction.details.counterpartyName,
+      counterpartyAccount: transaction.details.counterpartyIBAN,
       cutFields: cutFieldsOf(transaction),
       exeDate: transaction.valueDate,
       creatDate: transaction.entryDate,

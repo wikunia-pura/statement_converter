@@ -54,7 +54,9 @@ Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → F
       tresc: `
 **Wpłaty** (uznania) idą na konto lokalu. Numer lokalu bierze się po kolei z: **reguł lokali** wspólnoty (Adresy → Reguły numeru lokalu — fraza z opisu, np. nazwisko), pamięci wcześniejszych dopasowań, wzorców w tytule i adresie płatnika („M.12”, „lok 5”, „/12”), a dopiero na końcu z AI. Konto lokalu to prefiks + numer dopełniony zerami (np. 204-000031), chyba że reguła podaje własne konto. Wpłaty z rachunków wirtualnych SWRK są pomijane — rozlicza je moduł Scalanie wpłat.
 
-**Wydatki** (obciążenia) idą na konto kontrahenta. Kontrahent dopasowuje się po **całych słowach** nazwy i nazw alternatywnych (Kontrahenci), z NIP-u lub numeru konta; krótkie nazwy (2 znaki) dają tylko podpowiedź. Nierozpoznane trafiają do AI, a potem do Przeglądu transakcji. Prowizje i opłaty bankowe to zwykłe wydatki: dodaj kontrahenta typu „Pozostałe koszty” (np. „Prowizje bankowe”) z nazwami alternatywnymi z opisów banku, a będą się księgować same.
+**Wydatki** (obciążenia) idą na konto kontrahenta. Najpierw decydują **reguły wydatków** (rachunek odbiorcy albo fraza → kontrahent; działają we wszystkich wspólnotach). Potem kontrahent dopasowuje się po **całych słowach** nazwy i nazw alternatywnych (Kontrahenci), z NIP-u lub numeru konta; krótkie nazwy (2 znaki) dają tylko podpowiedź. Nierozpoznane trafiają do AI, a potem do Przeglądu transakcji. Prowizje i opłaty bankowe to zwykłe wydatki: dodaj kontrahenta typu „Pozostałe koszty” (np. „Prowizje bankowe”) z nazwami alternatywnymi z opisów banku, a będą się księgować same.
+
+**Rata kredytu** — gdy opis podaje kapitał i odsetki, a tylko jedna z tych kwot jest niezerowa i równa kwocie przelewu, aplikacja wie, co to za część: odsetki dopasowuje do kontrahenta „Odsetki od kredytu…” (gdy są osobne wpisy dla kolejnych kredytów, np. I i II, wybiera pierwszy i czeka na akceptację), a przy kapitale pokazuje tylko podpowiedź „Rata kredytu — kapitał” i czeka na wybór konta.
 
 **Typ kontrahenta** decyduje o kierunku: „Kontrahent” (wydatki), „Pozostałe koszty” (wydatki na konto kosztów), „Pozostałe przychody” (wpłaty spoza lokali, np. odsetki, najem).
 
@@ -91,10 +93,23 @@ Wpłata trafia na konto lokalu albo do pozostałych przychodów. Możliwości:
 - **Powiąż lokal** — zapisuje regułę lokalu z tej wpłaty, żeby kolejne rozpoznały się same. Aplikacja podpowiada frazę: nazwę płatnika bez daty księgowania i bez nazwy banku pośredniczącego; przy Revolut i Wise — nazwisko z tytułu przelewu, jeśli tam jest. Gdy sama nie ma czego podpowiedzieć (np. Autopay albo przelew bez nadawcy), frazę proponuje **AI** na podstawie tytułu przelewu: wpisuje ją tylko w puste pole, z dopiskiem, żeby sprawdzić, czy to na pewno płatnik. AI niczego nie zapisuje i nie omija blokad ani ostrzeżeń; przy wyłączonym „Używaj AI przy konwersji” nie jest pytane, a gdy jest niedostępne albo nie znajdzie nazwiska, frazę wpisujesz ręcznie.`,
     },
     {
+      id: 'reguly-wydatkow',
+      tytul: 'Reguły wydatków, „Poprzednio wybrano” i propozycja reguły',
+      tresc: `
+**Reguła wydatku** mówi: przelew na ten **rachunek odbiorcy** albo z tą **frazą** księguj na tego kontrahenta. Działa we wszystkich wspólnotach (w odróżnieniu od reguły lokalu, która należy do jednej).
+- **Zapis**: przycisk „Zapisz regułę” pod wydatkiem w Przeglądzie transakcji albo sekcja „Reguły wydatków” w karcie kontrahenta. Przy wydatku aplikacja sama wpisuje rachunek odbiorcy; frazę podpowiada tylko wtedy, gdy wyciąg nie podaje rachunku. Gdy podasz i rachunek, i frazę, muszą zgadzać się oba.
+- **Podpowiedź „Poprzednio wybrano: … ”** — przy nierozpoznanym wydatku albo wpłacie pokazuje, co wybrano ostatnio dla tego samego odbiorcy lub płatnika w tej wspólnocie, z miesiącem. Jedno kliknięcie „Wybierz” ustawia ten wybór; aplikacja nigdy nie ustawia go sama. Nie ma jej przy zwrotach.
+- **Propozycja reguły** — gdy drugi raz wybierzesz to samo, aplikacja pyta, czy zapisać to jako regułę, i ma gotową treść: „Zapisz regułę”, „Zmień” (poprawisz przed zapisem) albo „Nie proponuj więcej” (na tym komputerze nie zapyta już o tego odbiorcę). Nie pyta, gdy wcześniejsze wybory były różne.
+- **Kiedy księguje się sama**: nowa reguła tylko dopasowuje kontrahenta, a wydatek czeka na akceptację („Akceptuj wszystkie z reguł” akceptuje je naraz). Po potwierdzeniach w 3 różnych miesiącach bez wyjątku staje się **pewna** i jej wydatki księgują się bez akceptacji. Pewność można też nadać ręcznie i cofnąć („Cofnij pewność” w karcie kontrahenta).
+- **Ostrzeżenia przed zapisem**: fraza bardzo krótka, z datą albo z nazwą miesiąca; ten odbiorca był już w tej wspólnocie księgowany na innym koncie; reguła złapie też inne przelewy z wyciągu; rata kredytu. „Zapisz mimo to” zapisuje. Nie da się zapisać reguły na samą nazwę pośrednika płatności ani drugiej takiej samej reguły prowadzącej na inne konto.
+- **Zmiana rachunku, frazy albo konta kontrahenta** zeruje potwierdzone miesiące i pewność reguły.
+Reguły wydatków wymagają jednorazowej zmiany w bazie przez administratora; bez niej przyciski reguł przy wydatkach i sekcja w karcie kontrahenta się nie pokazują, a „Poprzednio wybrano” działa.`,
+    },
+    {
       id: 'reguly-pewne',
       tytul: 'Reguły pewne, „Akceptuj wszystkie z reguł” i pytanie „Na pewno inaczej?”',
       tresc: `
-Wpłata dopasowana regułą lokalu z jednym lokalem normalnie czeka na Twoje „Akceptuj”. Cztery rzeczy ograniczają ten ręczny klik:
+To samo dotyczy reguł wydatków (rachunek odbiorcy lub fraza → kontrahent). Wpłata dopasowana regułą lokalu z jednym lokalem normalnie czeka na Twoje „Akceptuj”. Cztery rzeczy ograniczają ten ręczny klik:
 - **Akceptuj wszystkie z reguł** — przycisk przy wpłatach; po potwierdzeniu (z liczbą wpłat) akceptuje naraz wszystkie wpłaty, których **jedynym** powodem przeglądu jest trafienie reguły z jednym lokalem. Wpłaty z kilkoma lokalami do wyboru, z ucięciem pola, bez konta, bez lokalu albo wstrzymane zostają do Twojej decyzji. Każda taka akceptacja liczy się jako potwierdzenie reguły.
 - **Reguła pewna** — aplikacja **sama** uznaje regułę za pewną, gdy została potwierdzona w co najmniej 3 różnych miesiącach wyciągów i ani razu nie wybrano czegoś innego niż reguła; pod wpłatą z takiej reguły widać wtedy informację, że stanie się pewna po tej konwersji. Od następnej konwersji wpłaty z tej reguły księgują się bez akceptacji. Aplikacja sprawdza to też na początku konwersji: reguła, która ma już dość potwierdzeń, działa jako pewna od razu, bez czekania na kolejne odpowiedzi. Wpłata, która została nierozpoznana, nie liczy się przeciwko regule. Ta sama aplikacja zdejmuje oznaczenie, gdy przy takiej regule ktoś odpowie inaczej niż reguła. Pewność można też nadać wcześniej ręcznie (przycisk „Oznacz regułę jako pewną” pod wpłatą albo w Adresach, Reguły lokali — z potwierdzeniem, które pokazuje frazę, lokal i historię). Oznaczenie ręczne aplikacja sama nie zdejmuje. „Cofnij pewność” (Adresy, Reguły lokali) cofa każde oznaczenie, a aplikacja nie nadaje go wtedy ponownie sama — zrobić to może już tylko człowiek, ręcznie. Reguła pewna **nie** omija innych powodów wstrzymania (ucięte pole, brak konta lokalu, wstrzymanie do przeglądu) — te nadal kierują wpłatę do akceptacji. Sam lokal z literą wspomniany w opisie (np. w adresie domowym płatnika) nie wstrzymuje wpłaty, o której lokalu zdecydowała reguła.
 - **Zatwierdzone automatycznie z reguł pewnych** — zwinięta sekcja na ekranie przeglądu z listą takich wpłat (płatnik, kwota, fraza → lokal). Przy każdej jest „Wróć do akceptacji”, które cofa ją do ręcznej decyzji. Lista trafia też do pliku podglądu (-podglad), a po konwersji pojawia się krótka informacja z liczbą takich wpłat. Przy konwersji bez nadzoru (automatyczne zatwierdzanie) wpłaty nie są liczone jako potwierdzenie reguł.
@@ -131,6 +146,7 @@ Gdy aplikacja rozpoznała transakcję źle (inny lokal, inny kontrahent, niepotr
 Ramka „Wstrzymane do przeglądu” zbiera pozycje, których aplikacja celowo nie księguje sama:
 - **Storno** — bank cofnął wcześniejsze księgowanie; sprawdź, czego dotyczy.
 - **Księgowanie zbiorcze** — jedna kwota za kilku kontrahentów.
+- **Inne konto w tytule** — tytuł przelewu zawiera konto księgowe (np. 20100026 = 201-00026) innego kontrahenta niż dopasowany; wybierz właściwego. „Konto z tytułu przelewu” pod wydatkiem podpowiada go jednym kliknięciem.
 - **Obciążenie rachunku wirtualnego (SWRK)** — np. zwrot wpłaty mieszkańcowi (wpłaty SWRK rozlicza Scalanie wpłat, obciążeń nie).
 - **Niepoprawne konto wpisu „Pozostałe przychody”** — popraw symbol konta w Kontrahentach.
 - **AI nie zwróciło odpowiedzi** — wskaż lokal ręcznie.

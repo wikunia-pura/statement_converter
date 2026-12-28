@@ -4,8 +4,9 @@
  * same in both.
  */
 
-import { ApartmentMapping } from '../shared/types';
+import { ApartmentMapping, ExpenseRule, Kontrahent } from '../shared/types';
 import { isRuleCertain, mappingPhrases, mappingTargets, ruleTrustStats } from '../shared/apartment-mapping';
+import { expenseRuleLabel, expenseRuleStats, isExpenseRuleCertain } from '../shared/expense-rules';
 import { translations, Language } from './translations';
 import { plural } from './plural';
 
@@ -36,14 +37,25 @@ export const ruleTargetText = (rule: ApartmentMapping, t: Strings): string => {
 };
 
 /** What the rule's record says: confirmed in N months, overruled N times — or that it has no record yet. */
-export const ruleHistoryText = (rule: ApartmentMapping, t: Strings, language: Language): string => {
-  const { confirmed, deviated } = ruleTrustStats(rule);
+const historyText = ({ confirmed, deviated }: { confirmed: number; deviated: number }, t: Strings, language: Language): string => {
   const parts = [
     confirmed > 0 ? fill(t.ruleHistoryConfirmed, { months: monthsLabel(confirmed, language) }) : t.ruleHistoryNone,
   ];
   if (deviated > 0) parts.push(fill(t.ruleHistoryDeviated, { times: timesLabel(deviated, language) }));
   return parts.join(' ');
 };
+
+export const ruleHistoryText = (rule: ApartmentMapping, t: Strings, language: Language): string =>
+  historyText(ruleTrustStats(rule), t, language);
+
+type RuleOwner = Pick<Kontrahent, 'id' | 'nazwa' | 'kontoKontrahenta'>;
+
+export const expenseRuleHistoryText = (rule: ExpenseRule, owner: RuleOwner, t: Strings, language: Language): string =>
+  historyText(expenseRuleStats(rule, owner), t, language);
+
+/** "Hydro Serwis (201-00026)" — what an expense rule books to. */
+export const expenseRuleTargetText = (owner: Pick<Kontrahent, 'nazwa' | 'kontoKontrahenta'>): string =>
+  owner.kontoKontrahenta.trim() ? `${owner.nazwa} (${owner.kontoKontrahenta.trim()})` : owner.nazwa;
 
 /** A rule on one line: "phrase; phrase → apartment 14, apartment 15 (account …)". */
 const ruleLine = (rule: ApartmentMapping, t: Strings): string => {
@@ -67,3 +79,19 @@ export const ruleChangeQuestion = (
     `${t.ruleChangeBefore} ${ruleLine(before, t)}\n${t.ruleChangeAfter} ${ruleLine(after, t)}`,
     t.ruleChangeOutro,
   ].join('\n\n');
+
+/** The same question for an expense rule; `before` and `after` may belong to two contractors. */
+export const expenseRuleChangeQuestion = (
+  before: { rule: ExpenseRule; owner: RuleOwner },
+  after: { rule: ExpenseRule; owner: RuleOwner },
+  t: Strings,
+  language: Language,
+): string => {
+  const line = ({ rule, owner }: { rule: ExpenseRule; owner: RuleOwner }) =>
+    `${expenseRuleLabel(rule)} → ${expenseRuleTargetText(owner)}`;
+  return [
+    `${isExpenseRuleCertain(before.rule, before.owner) ? `${t.ruleChangeCertain} ` : ''}${expenseRuleHistoryText(before.rule, before.owner, t, language)}`,
+    `${t.ruleChangeBefore} ${line(before)}\n${t.ruleChangeAfter} ${line(after)}`,
+    t.expRuleChangeOutro,
+  ].join('\n\n');
+};

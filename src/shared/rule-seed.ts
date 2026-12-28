@@ -88,6 +88,42 @@ export function parseAccountingIncomes(text: string): BookedIncome[] {
   return out;
 }
 
+/** One expense as the accounting file booked it. */
+export interface BookedExpense {
+  date: string;
+  title: string;
+  amount: string;
+  /** The contractor's account debited; null for a row booked as unrecognized. */
+  account: string | null;
+  /** For an unrecognized row, its number among the statement's expenses; null for a booked one. */
+  expenseNo: number | null;
+}
+
+const UNRECOGNIZED_EXPENSE = /^NIEROZPOZNANY KONTRAHENT #(\d+) /;
+
+/**
+ * The expenses of one accounting file: a booked one is the only kind of line with
+ * an account on both sides (the contractor's, then the bank's); an unrecognized one
+ * is the single "NIEROZPOZNANY KONTRAHENT #n …" line.
+ */
+export function parseAccountingExpenses(text: string): BookedExpense[] {
+  const out: BookedExpense[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const cols = line.split('\t');
+    if (cols.length < 7 || cols[0] === 'nr_dok') continue;
+    const [, , date, title, amount] = cols;
+    const debit = cols[5].trim();
+    const credit = cols[6].trim();
+    const unrecognized = UNRECOGNIZED_EXPENSE.exec(title);
+    if (unrecognized) {
+      out.push({ date, title: title.replace(UNRECOGNIZED_EXPENSE, ''), amount, account: null, expenseNo: Number(unrecognized[1]) });
+    } else if (debit !== '-' && credit !== '-' && debit && credit) {
+      out.push({ date, title, amount, account: debit, expenseNo: null });
+    }
+  }
+  return out;
+}
+
 /** True when the account is the one the rule books to (its own symbol, or the apartment's derived one). */
 export function bookedToRuleApartment(account: string | null, rule: ApartmentMapping): boolean {
   if (!account) return false;

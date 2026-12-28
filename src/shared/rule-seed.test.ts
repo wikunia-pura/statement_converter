@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   bookedToRuleApartment,
+  parseAccountingExpenses,
   parseAccountingIncomes,
   seedEvents,
   seedFromHits,
@@ -71,6 +72,23 @@ describe('parseAccountingIncomes', () => {
     expect(parseAccountingIncomes(file.replace(/\n/g, '\r\n'))).toHaveLength(2);
     expect(parseAccountingIncomes('')).toEqual([]);
     expect(parseAccountingIncomes('nr_dok\tnr_poz\tdata_p\ttresc\tkwota\tk_wn\tk_ma')).toEqual([]);
+  });
+});
+
+describe('parseAccountingExpenses', () => {
+  it('reads booked and unrecognized expenses, and never the lines of an income', () => {
+    const file = [
+      'nr_dok\tnr_poz\tdata_p\ttresc\tkwota\tk_wn\tk_ma',
+      line('BNK/0326', 1, '3.03.2026', 'NIEROZPOZNANE #1 WPLATA', '120,00', '131-1', NO),
+      line('BNK/0326', 2, '5.03.2026', 'CZYNSZ', '500,00', '131-1', NO),
+      line('BNK/0326', 3, '5.03.2026', 'CZYNSZ', '500,00', NO, '204-000014'),
+      line('BNK/0326', 4, '7.03.2026', 'NIEROZPOZNANY KONTRAHENT #1 FAKTURA', '80,00', NO, '131-1'),
+      line('BNK/0326', 5, '10.03.2026', 'PRAD', '70,00', '202-1-3', '131-1'),
+    ].join('\r\n');
+    expect(parseAccountingExpenses(file)).toEqual([
+      { date: '7.03.2026', title: 'FAKTURA', amount: '80,00', account: null, expenseNo: 1 },
+      { date: '10.03.2026', title: 'PRAD', amount: '70,00', account: '202-1-3', expenseNo: null },
+    ]);
   });
 });
 

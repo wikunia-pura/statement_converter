@@ -65,7 +65,7 @@ export function phraseNeedle(phrase: string): string {
  * phrase once — compared as the matcher compares them (phraseNeedle), so
  * "LAKOWA" and "Łąkowa" are one phrase.
  */
-function cleanPhrases(raw: ReadonlyArray<string | null | undefined>): string[] {
+export function cleanPhrases(raw: ReadonlyArray<string | null | undefined>): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const value of raw) {
@@ -189,7 +189,7 @@ export const RULE_TRUST_MONTHS = 3;
 const MAX_STATS_MONTHS = 24;
 
 /** 53-bit string hash (cyrb53) as hex — deterministic and plenty for telling two rules apart. */
-function hashText(text: string): string {
+export function hashText(text: string): string {
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < text.length; i++) {
@@ -345,7 +345,7 @@ export function losesRuleTrust(before: ApartmentMapping, after: ApartmentMapping
 }
 
 /** A mark of certainty as storage may hand it over — or null when it is not one. */
-function cleanCertainty(raw: ApartmentMappingCertainty | null | undefined): ApartmentMappingCertainty | null {
+export function cleanCertainty(raw: ApartmentMappingCertainty | null | undefined): ApartmentMappingCertainty | null {
   if (!raw || typeof raw !== 'object') return null;
   const fingerprint = typeof raw.fingerprint === 'string' ? raw.fingerprint.trim() : '';
   const at = typeof raw.at === 'string' ? raw.at.trim() : '';
@@ -355,7 +355,7 @@ function cleanCertainty(raw: ApartmentMappingCertainty | null | undefined): Apar
 }
 
 /** A confirmation record as storage may hand it over: valid months only, each once, oldest first, capped. */
-function cleanStats(raw: ApartmentMappingStats | null | undefined): ApartmentMappingStats | null {
+export function cleanStats(raw: ApartmentMappingStats | null | undefined): ApartmentMappingStats | null {
   if (!raw || typeof raw !== 'object') return null;
   const fingerprint = typeof raw.fingerprint === 'string' ? raw.fingerprint.trim() : '';
   if (!fingerprint) return null;

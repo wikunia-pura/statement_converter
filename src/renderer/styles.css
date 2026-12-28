@@ -940,6 +940,11 @@ body.dark-mode .welcome__rule {
   gap: 5px;
 }
 
+.review-card__suggestion {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .review-card__manual-hint--warning {
   color: var(--warning);
 }

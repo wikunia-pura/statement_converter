@@ -103,6 +103,7 @@ import {
   SESSION_EXPIRED_MESSAGE,
 } from './supabaseClient';
 import { SUPABASE_TARGET } from './supabaseTarget';
+import type { ExpenseRule } from '../shared/types';
 import { formatApartmentMappingLine, inheritRuleTrust } from '../shared/apartment-mapping';
 import {
   checkImportedMappings,
@@ -730,12 +731,12 @@ function setupIpcHandlers() {
     return await database.getAllKontrahenci();
   });
 
-  ipcMain.handle(IPC_CHANNELS.ADD_KONTRAHENT, async (_, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[]) => {
-    return await database.addKontrahent(nazwa, kontoKontrahenta, nip, alternativeNames, typy as any);
+  ipcMain.handle(IPC_CHANNELS.ADD_KONTRAHENT, async (_, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[], reguly?: ExpenseRule[]) => {
+    return await database.addKontrahent(nazwa, kontoKontrahenta, nip, alternativeNames, typy as any, reguly);
   });
 
-  ipcMain.handle(IPC_CHANNELS.UPDATE_KONTRAHENT, async (_, id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[]) => {
-    await database.updateKontrahent(id, nazwa, kontoKontrahenta, nip, alternativeNames, typy as any);
+  ipcMain.handle(IPC_CHANNELS.UPDATE_KONTRAHENT, async (_, id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[], reguly?: ExpenseRule[]) => {
+    await database.updateKontrahent(id, nazwa, kontoKontrahenta, nip, alternativeNames, typy as any, reguly);
     return true;
   });
 
@@ -1151,6 +1152,15 @@ function setupIpcHandlers() {
   ipcMain.handle(IPC_CHANNELS.SET_RULE_CERTAIN, async (_, adresId: number, ruleId: string, certain: boolean) => {
     const who = (await authService.getSession().catch(() => null))?.email ?? '';
     return await database.setRuleCertain(adresId, ruleId, certain, who);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.ADD_EXPENSE_RULE, async (_, kontrahentId: number, rule: ExpenseRule) => {
+    return await database.addExpenseRule(kontrahentId, rule);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SET_EXPENSE_RULE_CERTAIN, async (_, kontrahentId: number, ruleId: string, certain: boolean) => {
+    const who = (await authService.getSession().catch(() => null))?.email ?? '';
+    return await database.setExpenseRuleCertain(kontrahentId, ruleId, certain, who);
   });
 
   // The two below help fill in a rule and never stand in the way of saving one: what

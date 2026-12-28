@@ -27,6 +27,8 @@ const IPC_CHANNELS = {
   UPDATE_ADRES: 'db:update-adres',
   SET_RULE_CERTAIN: 'db:set-rule-certain',
   RULE_PAST_BOOKINGS: 'rules:past-bookings',
+  ADD_EXPENSE_RULE: 'db:add-expense-rule',
+  SET_EXPENSE_RULE_CERTAIN: 'db:set-expense-rule-certain',
   RULE_PHRASE_AI: 'rules:phrase-ai',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
   ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',
@@ -456,10 +458,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Kontrahenci
   getKontrahenci: () => ipcRenderer.invoke(IPC_CHANNELS.GET_KONTRAHENCI),
-  addKontrahent: (nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[]) =>
-    ipcRenderer.invoke(IPC_CHANNELS.ADD_KONTRAHENT, nazwa, kontoKontrahenta, nip, alternativeNames, typy),
-  updateKontrahent: (id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[]) =>
-    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_KONTRAHENT, id, nazwa, kontoKontrahenta, nip, alternativeNames, typy),
+  addKontrahent: (nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[], reguly?: unknown[]) =>
+    ipcRenderer.invoke(IPC_CHANNELS.ADD_KONTRAHENT, nazwa, kontoKontrahenta, nip, alternativeNames, typy, reguly),
+  updateKontrahent: (id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[], reguly?: unknown[]) =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_KONTRAHENT, id, nazwa, kontoKontrahenta, nip, alternativeNames, typy, reguly),
   deleteKontrahent: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.DELETE_KONTRAHENT, id),
   deleteAllKontrahenci: () => ipcRenderer.invoke(IPC_CHANNELS.DELETE_ALL_KONTRAHENCI),
   importKontrahenciFromFile: () => ipcRenderer.invoke(IPC_CHANNELS.IMPORT_KONTRAHENCI_FROM_FILE),
@@ -731,6 +733,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.SET_ADRES_ZARZAD, id, zarzad),
   setRuleCertain: (adresId: number, ruleId: string, certain: boolean) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_RULE_CERTAIN, adresId, ruleId, certain),
+  addExpenseRule: (kontrahentId: number, rule: unknown) => ipcRenderer.invoke(IPC_CHANNELS.ADD_EXPENSE_RULE, kontrahentId, rule),
+  setExpenseRuleCertain: (kontrahentId: number, ruleId: string, certain: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SET_EXPENSE_RULE_CERTAIN, kontrahentId, ruleId, certain),
   rulePastBookings: (adresNazwa: string) => ipcRenderer.invoke(IPC_CHANNELS.RULE_PAST_BOOKINGS, adresNazwa),
   rulePhraseAi: (question: unknown) => ipcRenderer.invoke(IPC_CHANNELS.RULE_PHRASE_AI, question),
   adresyDokumenty: () => ipcRenderer.invoke(IPC_CHANNELS.ADRESY_DOKUMENTY_GET),

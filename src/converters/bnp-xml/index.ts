@@ -90,6 +90,7 @@ export class BnpXmlConverter extends BaseConverter<BnpTransaction> {
     return {
       descBase: transaction.description,
       descOpt,
+      counterpartyAccount: transaction.counterpartyAccount,
       cutFields: transaction.cutFields,
       exeDate: transaction.bookingDate,
       creatDate: transaction.valueDate,

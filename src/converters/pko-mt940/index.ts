@@ -117,6 +117,7 @@ export class PKOBPMT940Converter extends BaseConverter<MT940Transaction> {
       descOpt: transaction.details.counterpartyName,
       descBaseParts: transaction.details.description,
       descOptParts: transaction.details.counterpartyNameParts,
+      counterpartyAccount: transaction.details.counterpartyIBAN || transaction.details.accountNumber,
       cutFields: cutFieldsOf(transaction),
       exeDate: transaction.valueDate,
       creatDate: transaction.entryDate,

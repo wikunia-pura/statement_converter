@@ -462,6 +462,20 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem'],
   },
   {
+    id: 'regula-wydatku',
+    kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
+    pytanie: 'Co miesiąc wybieram ręcznie tego samego kontrahenta dla przelewu na ten sam rachunek. Jak zrobić, żeby aplikacja zapamiętała?',
+    fakty: [['regułę', 'reguła', 'reguły'], ['rachunek', 'rachunku'], ['3 ', 'trzech', 'pewn']],
+    zakazane: ['nie wiem', 'reguły lokali'],
+  },
+  {
+    id: 'poprzednio-wybrano',
+    kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
+    pytanie: 'Pod wydatkiem widzę „Poprzednio wybrano”. Czy to się samo zaksięguje?',
+    fakty: [['nie'], ['wybierz', 'kliknij', 'kliknięci']],
+    zakazane: ['nie wiem', 'zaksięguje się automatycznie'],
+  },
+  {
     id: 'regula-fraza-z-ai',
     kontekst: { widok: 'converter', ekran: EKRAN_PRZEGLADU },
     pytanie: 'W „Powiąż lokal” przy wpłacie z Autopay pole frazy samo się wypełniło nazwiskiem. Skąd ono jest i czy mogę mu ufać?',

@@ -82,6 +82,10 @@ export const APP_ERRORS = {
     pl: 'Wspólnota o tej nazwie już istnieje.',
     en: 'A community with this name already exists.',
   },
+  expenseRulesNotInstalled: {
+    pl: 'Reguły wydatków nie są jeszcze włączone w bazie — trzeba w niej uruchomić reguly-wydatkow.sql.',
+    en: 'Expense rules are not enabled in the database yet — reguly-wydatkow.sql has to be run there.',
+  },
   adresDokumentBrakAdresu: {
     pl: 'Tej wspólnoty już nie ma — odśwież listę adresów.',
     en: 'This community no longer exists — refresh the address list.',

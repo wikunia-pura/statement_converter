@@ -53,6 +53,7 @@ export const SLOWNIK: PomocModul = {
 - **Priorytet** — kolejka wspólnot do zrobienia najpierw (z notatką). **Uwaga** — notatka przy wspólnocie w Księgowaniach, otwarta do rozwiązania; w uwagach i priorytetach można oznaczać osoby znakiem @.
 - **Kto księguje** — przypisanie osoby do wspólnoty na dany miesiąc.
 - **Reguła lokalu** — fraza z opisu przelewu przypisana do lokalu wspólnoty (Adresy).
+- **Reguła wydatku** — rachunek odbiorcy albo fraza przypisana do kontrahenta, dla wszystkich wspólnot (Kontrahenci).
 - **Pan Funky** — ten asystent. **Baza wiedzy** — opisy modułów, z których korzysta.
 - **Nazwy alternatywne** — inne zapisy nazwy wspólnoty albo kontrahenta, którymi bank opisuje przelewy.`,
     },

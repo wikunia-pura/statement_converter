@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { apartmentKey, bookedElsewhere, parsePreviewIncomes, pastBookings } from './payer-history';
+import { apartmentKey, bookedElsewhere, parsePreviewIncomes, pastBookings, pastExpenses } from './payer-history';
 
 const LINE = '━'.repeat(40);
 
@@ -42,8 +42,8 @@ const two = [
 describe('parsePreviewIncomes', () => {
   it('keeps the title and the payer, not the account number or what the app recognised', () => {
     expect(parsePreviewIncomes(preview(two))).toEqual([
-      { amount: 500, text: 'CZYNSZ ANNA TESTOWA' },
-      { amount: 300, text: 'OPLATA JAN INNY' },
+      { amount: 500, text: 'CZYNSZ ANNA TESTOWA', recipient: null },
+      { amount: 300, text: 'OPLATA JAN INNY', recipient: null },
     ]);
   });
 });
@@ -89,5 +89,32 @@ describe('bookedElsewhere', () => {
 
   it('knows the rule’s apartment by its own account too', () => {
     expect(bookedElsewhere('ANNA TESTOWA', [{ apartmentNumber: 'X', kontoLokalu: '204-000015' }, { apartmentNumber: '7' }], history)).toEqual([]);
+  });
+});
+
+describe('pastExpenses', () => {
+  const spent = [
+    '=== WYDATKI (EXPENSES) ===',
+    ...[
+      ['-10.00', 'FV 1', 'FIRMA A', 'PL61109010140000071219812874'],
+      ['-20.00', 'FV 2', 'FIRMA B', ''],
+    ].flatMap(([amount, title, payee, iban], at) => [
+      LINE, `#${at + 1}`, LINE, `  Amount: ${amount}`, `  Description: ${title}`, `  Counterparty: ${payee}`, `  IBAN: ${iban}`,
+      '💼 MATCHED CONTRACTOR:', '   Contractor Name: X', '',
+    ]),
+  ].join('\n');
+  const line = (title: string, amount: string, debit: string) => `1\t1\t5.11.2026\t${title}\t${amount}\t${debit}\t131-1`;
+
+  it('takes the account each expense was finally booked to', () => {
+    const accounting = [HEADER, ...booked(1, 'CZYNSZ', '500,00', '204-000015'), line('NIEROZPOZNANY KONTRAHENT #1 FV 1', '10,00', '   -'), line('FV 2', '20,00', '201-00002')].join('\n');
+    expect(pastExpenses(spent, accounting)).toEqual([
+      { text: 'FV 2 FIRMA B', recipient: null, account: '201-00002', month: '2026-11', payment: '5.11.2026|20,00|FV 2' },
+    ]);
+    const both = [HEADER, line('FV 1', '10,00', '201-00001'), line('FV 2', '20,00', '201-00002')].join('\n');
+    expect(pastExpenses(spent, both)?.[0]).toMatchObject({ recipient: '61109010140000071219812874', account: '201-00001' });
+  });
+
+  it('is not used when an amount differs', () => {
+    expect(pastExpenses(spent, [HEADER, line('FV 1', '11,00', '201-00001'), line('FV 2', '20,00', '201-00002')].join('\n'))).toBeNull();
   });
 });

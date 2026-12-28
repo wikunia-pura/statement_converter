@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { cleanRulePhrase, hasDate, namesMonth, namesNoPayer, paymentIntermediary, suggestRulePhrase } from './rule-phrase';
+import {
+  acceptProposedPhrase,
+  cleanRulePhrase,
+  hasDate,
+  namesMonth,
+  namesNoPayer,
+  paymentIntermediary,
+  paysForMany,
+  suggestRulePhrase,
+} from './rule-phrase';
 
 describe('cleanRulePhrase — cut at the ends only', () => {
   it.each([
@@ -63,4 +72,40 @@ describe('what the phrase says', () => {
     expect(namesNoPayer('SŁONECZNA 5 M 5A')).toBe(false);
     expect(namesNoPayer('NOWAK LOK 5', 'Słoneczna 5')).toBe(false);
   });
+});
+
+describe('paysForMany — a payer whose transfers cover many apartments', () => {
+  it.each([
+    ['URZĄD DZIELNICY MOKOTÓW UL. INNA 5', 'Urząd dzielnicy'],
+    ['URZ¤D DZIELNICY MOKOTŕW', 'Urząd dzielnicy'],
+    ['KOMORNIK SĄDOWY PRZY S.R. DLA M.ST. WARSZAWY', 'Komornik sądowy'],
+    ['KOMORNIK S¤DOWY PRZY SR', 'Komornik sądowy'],
+    ['INPOST PACZKOMATY SP. Z O.O.', 'InPost'],
+  ])('%s', (phrase, name) => expect(paysForMany(phrase)).toBe(name));
+
+  it.each(['JAN KOMORNICZAK', 'KOMORNIK STANISŁAW', 'JAN TESTOWY', 'od Bank Pocztowy S.A. w imieniu: JAN TESTOWY'])(
+    'says nothing of %s',
+    (phrase) => expect(paysForMany(phrase)).toBeNull(),
+  );
+});
+
+describe('acceptProposedPhrase — the model only proposes', () => {
+  const transfer = {
+    community: 'Testowa 5',
+    apartment: '7',
+    payer: 'AUTOPAY SPÓŁKA AKCYJNA',
+    title: 'Opłata za lokal ANNA TESTOWA listopad 24-11-2026',
+  };
+
+  it('takes a phrase that stands in the transfer', () => {
+    expect(acceptProposedPhrase('ANNA TESTOWA', transfer)).toBe('ANNA TESTOWA');
+  });
+
+  it.each([
+    ['', 'nothing proposed'],
+    ['ANNA', 'too short'],
+    ['BARBARA TESTOWA', 'not in the transfer'],
+    ['AUTOPAY SPÓŁKA AKCYJNA', 'an operator'],
+    ['ANNA TESTOWA listopad', 'a month'],
+  ])('refuses "%s" (%s)', (phrase) => expect(acceptProposedPhrase(phrase, transfer)).toBeNull());
 });

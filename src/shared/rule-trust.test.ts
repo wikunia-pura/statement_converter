@@ -6,6 +6,7 @@ import {
   indexRules,
   matchedPhraseOf,
   plainRuleHit,
+  rowNeedsAccount,
   ruleEventsAfterReview,
   snapshotRuleHits,
   statementMonthOf,
@@ -79,13 +80,27 @@ describe('plainRuleHit', () => {
     expect(plainRuleHit(hit({ apartmentNumber: '17A', accountOverride: '204-00017A' }), rulesOf(withAccount))?.id).toBe('r1');
   });
 
-  it('is null when the transaction text reads as a lettered apartment the plain number hides', () => {
-    const row = hit({}, { normalized: { descBase: 'CZYNSZ LOK 14A', descOpt: 'JAN TESTOWY', exeDate: '2026-11-05' } });
-    expect(plainRuleHit(row, rules)).toBeNull();
+  it('trusts the rule over a lettered apartment the text merely mentions', () => {
+    const row = hit({}, { normalized: { descBase: 'CZYNSZ', descOpt: 'JAN TESTOWY UL. INNA 3 M 7B', exeDate: '2026-11-05' } });
+    expect(plainRuleHit(row, rules)?.id).toBe('r1');
   });
 
   it('compares apartments without case', () => {
     expect(plainRuleHit(hit({ apartmentNumber: ' 14 ' }), rules)?.id).toBe('r1');
+  });
+});
+
+describe('rowNeedsAccount', () => {
+  const text = { normalized: { descBase: 'CZYNSZ LOK 14A', descOpt: 'JAN TESTOWY', exeDate: '2026-11-05' } };
+
+  it('re-reads the text when no rule decided: a plain number may hide a lettered apartment', () => {
+    expect(rowNeedsAccount(hit({ matchedByManualMapping: false }, text))).toBe(true);
+  });
+
+  it('does not doubt the apartment a rule gave, but still asks for the account of a lettered one', () => {
+    expect(rowNeedsAccount(hit({}, text))).toBe(false);
+    expect(rowNeedsAccount(hit({ apartmentNumber: '14A' }, text))).toBe(true);
+    expect(rowNeedsAccount(hit({ apartmentNumber: '14A', accountOverride: '204-00014A' }, text))).toBe(false);
   });
 });
 

@@ -3547,6 +3547,8 @@ export const IPC_CHANNELS = {
   ADD_ADRES: 'db:add-adres',
   UPDATE_ADRES: 'db:update-adres',
   SET_RULE_CERTAIN: 'db:set-rule-certain',
+  RULE_PAST_BOOKINGS: 'rules:past-bookings',
+  RULE_PHRASE_AI: 'rules:phrase-ai',
   SET_ADRES_ZARZAD: 'db:set-adres-zarzad',
   // Documents of a community (supabase/adresy-dokumenty.sql)
   ADRESY_DOKUMENTY_GET: 'adresy:dokumenty-get',

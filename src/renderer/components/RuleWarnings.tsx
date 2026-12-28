@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ApartmentMapping } from '../../shared/types';
 import { RuleWarning } from '../../shared/rule-quality';
 import { mappingTargets } from '../../shared/apartment-mapping';
@@ -11,7 +11,7 @@ const ruleTargetsLabel = (rule: ApartmentMapping): string =>
     .map((target) => (target.kontoLokalu ? `${target.apartmentNumber} (${target.kontoLokalu})` : target.apartmentNumber))
     .join(', ');
 
-/** Transfers named in the "also catches" warning; the rest is an ellipsis. */
+/** Transfers or apartments named in one warning; the rest is an ellipsis. */
 const OTHERS_SHOWN = 3;
 
 /** Placeholders filled without String.replace's `$` patterns: phrases are bank text. */
@@ -40,6 +40,17 @@ export function ruleWarningText(warning: RuleWarning, language: Language): strin
           .slice(0, OTHERS_SHOWN)
           .map((other) => `${other.payer} (${other.apartment})`)
           .join('; ') + (warning.others.length > OTHERS_SHOWN ? '…' : ''),
+      });
+    case 'pays-for-many':
+      return fill(t.ruleWarnPaysForMany, { phrase: warning.phrase, name: warning.name });
+    case 'booked-elsewhere':
+      return fill(t.ruleWarnBookedElsewhere, {
+        phrase: warning.phrase,
+        apartments: warning.apartments
+          .slice(0, OTHERS_SHOWN)
+          .map(({ account, count, lastMonth, apartment }) =>
+            fill(t.ruleWarnBookedElsewhereItem, { apartment, account, count, month: lastMonth.split('-').reverse().join('.') }))
+          .join('; ') + (warning.apartments.length > OTHERS_SHOWN ? '…' : ''),
       });
     case 'overlap':
       return t.ruleWarnOverlap
@@ -77,13 +88,19 @@ interface RuleWarningsCalloutProps {
  */
 const RuleWarningsCallout: React.FC<RuleWarningsCalloutProps> = ({ language, warnings, onAppendTo, onReplacePhrase }) => {
   const t = translations[language];
+  // The form is often taller than the screen: a warning below the fold would leave
+  // only "Save anyway" in sight, with nothing saying why.
+  const callout = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (warnings.length) callout.current?.scrollIntoView({ block: 'nearest' });
+  }, [warnings]);
   if (warnings.length === 0) return null;
   const appendTarget = onAppendTo
     ? warnings.find((w): w is Extract<RuleWarning, { kind: 'near-duplicate' }> => w.kind === 'near-duplicate' && w.sameTargets)
     : undefined;
   const dated = warnings.find((w): w is Extract<RuleWarning, { kind: 'dated' }> => w.kind === 'dated' && w.cleaned !== null);
   return (
-    <div className="callout callout--warning" role="alert">
+    <div ref={callout} className="callout callout--warning" role="alert">
       <Icon name="alert-triangle" size={16} />
       <div className="callout__body">
         <div className="callout__title">{t.ruleWarnTitle}</div>

@@ -50,6 +50,13 @@ export const SHORT_MATCH_CONFIDENCE = 60;
  */
 export const GLUED_MATCH_CONFIDENCE = 65;
 
+/**
+ * An expense that nothing holds is booked without acceptance from this confidence
+ * up (10.1.0's gate, lower than the incomes'). Whoever asks "does the app book this
+ * expense on its own?" has to ask with this number, not with the row's status.
+ */
+export const EXPENSE_BOOKING_CONFIDENCE = 70;
+
 /** Shortest name (letters and digits, spaces removed) trusted as a glued-on prefix. */
 const GLUED_MIN_LENGTH = 12;
 

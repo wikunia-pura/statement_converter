@@ -87,6 +87,7 @@ const HOLD_REASON_KEYS = {
   'virtual-account-debit': 'revHoldVirtualAccountDebit',
   'truncated-field': 'revHoldTruncatedField',
   'title-account': 'revHoldTitleAccount',
+  'loan-choice': 'revHoldLoanChoice',
 } as const satisfies Record<ReviewHoldReason, string>;
 
 /** Why a statement line could not be read, as listed above the review. */

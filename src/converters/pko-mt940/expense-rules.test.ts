@@ -78,7 +78,9 @@ describe('PKO BP MT940 — how an expense is decided', () => {
     const twoLoans = [...contractors, contractor(5, 'Odsetki od kredytu II', '850-71')];
     const unsure = await convert(statement(['KAPITAL: 0,00', 'ODSETKI: 250,00', 'ODSETKI SKAPIT.: 0,00'], 'BANK TESTOWY'), twoLoans);
     expect(unsure.matchedContractor?.contractor?.id).toBe(4);
-    expect(unsure.status).toBe('needs-review');
+    // From 70 up only a hold keeps an expense off the books, not the status.
+    expect(unsure.extracted.holdReason).toBe('loan-choice');
+    expect(interest.extracted.holdReason ?? null).toBeNull();
     const capital = await convert(statement(['KAPITAL: 250,00', 'ODSETKI: 0,00', 'ODSETKI SKAPIT.: 0,00'], 'BANK TESTOWY'), contractors);
     expect(capital.matchedContractor?.contractor ?? null).toBeNull();
   });

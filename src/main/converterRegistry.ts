@@ -19,7 +19,7 @@ import { PKOSAConverter } from '../converters/pko-sa';
 import { INGConverter } from '../converters/ing';
 import { PocztowyConverter } from '../converters/pocztowy';
 import { AIExtractor } from '../shared/ai-extractor';
-import { ContractorMatcher } from '../shared/contractor-matcher';
+import { ContractorMatcher, EXPENSE_BOOKING_CONFIDENCE } from '../shared/contractor-matcher';
 import { MatchCache } from '../shared/match-cache';
 import { matchExpensesWithAI } from '../shared/expense-ai-matcher';
 import DatabaseService from './database';
@@ -893,7 +893,7 @@ class ConverterRegistry {
       const expenseConfident =
         trn.transactionType === 'expense' &&
         !trn.extracted.holdReason &&
-        (trn.matchedContractor?.confidence || 0) >= 70;
+        (trn.matchedContractor?.confidence || 0) >= EXPENSE_BOOKING_CONFIDENCE;
       const certainHit = trn.transactionType === 'expense'
         ? certainExpenseRuleHit(trn, rules.expenses) !== null
         : certainRuleHit(trn, rules.incomes) !== null;
@@ -1391,6 +1391,7 @@ class ConverterRegistry {
           // Use user-selected "Pozostałe koszty" entry (for expense)
           const selectedEntry = contractors.find(k => k.id === decision.manualRemainingCostId);
           if (selectedEntry) {
+            const original = trn.matchedContractor.contractor;
             trn.matchedContractor.contractor = selectedEntry;
             trn.matchedContractor.confidence = 100;
             trn.matchedContractor.matchedIn = 'manual' as any;
@@ -1399,8 +1400,8 @@ class ConverterRegistry {
               ...trn.reviewedByUser,
               action: 'manual',
               originalContractorValue: {
-                name: trn.matchedContractor.contractor?.nazwa || null,
-                account: trn.matchedContractor.contractor?.kontoKontrahenta || null
+                name: original?.nazwa || null,
+                account: original?.kontoKontrahenta || null
               },
               manualRemainingCostId: decision.manualRemainingCostId
             };
@@ -1749,7 +1750,7 @@ class ConverterRegistry {
               }
               
               // Show the manually selected contractor
-              if (trn.reviewedByUser.manualContractorId && trn.matchedContractor?.contractor) {
+              if ((trn.reviewedByUser.manualContractorId || trn.reviewedByUser.manualRemainingCostId) && trn.matchedContractor?.contractor) {
                 newPreviewOutput += `     Ręcznie wybrano: ${trn.matchedContractor.contractor.nazwa}\n`;
                 newPreviewOutput += `     Konto kontrahenta: ${trn.matchedContractor.contractor.kontoKontrahenta}\n`;
                 newPreviewOutput += `     NIP: ${trn.matchedContractor.contractor.nip || 'N/A'}\n`;

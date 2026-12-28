@@ -366,8 +366,10 @@ let ksPlikFactsColumn = true;
 const ksPlikCols = (): string => (ksPlikFactsColumn ? `${KS_PLIK_COLS}, statementFacts:statement_facts` : KS_PLIK_COLS);
 /** Run a `ksiegowania_pliki` query once more without the facts column when the database does not have it yet. */
 async function withKsPlikFacts<T extends { error: { message: string } | null }>(run: () => PromiseLike<T>): Promise<T> {
+  const asked = ksPlikFactsColumn;
   const result = await run();
-  if (result.error && ksPlikFactsColumn && missingColumn(result.error.message, ['statement_facts'])) {
+  // `asked`, not the flag now: another query may have cleared it while this one ran.
+  if (result.error && asked && missingColumn(result.error.message, ['statement_facts'])) {
     log.warn('[KSIEGOWANIA] column ksiegowania_pliki.statement_facts is missing — run ksiegowania-salda.sql');
     ksPlikFactsColumn = false;
     return run();
@@ -382,8 +384,9 @@ let kontrahentRulesColumn = true;
 const kontrahentCols = (): string => (kontrahentRulesColumn ? `${KONTRAHENT_COLS}, reguly` : KONTRAHENT_COLS);
 /** Run a `kontrahenci` query once more without the rules when the database does not have them yet. */
 async function withKontrahentRules<T extends { error: { message: string } | null }>(run: () => PromiseLike<T>): Promise<T> {
+  const asked = kontrahentRulesColumn;
   const result = await run();
-  if (result.error && kontrahentRulesColumn && missingColumn(result.error.message, ['reguly'])) {
+  if (result.error && asked && missingColumn(result.error.message, ['reguly'])) {
     log.warn('[KONTRAHENCI] column kontrahenci.reguly is missing — run reguly-wydatkow.sql');
     kontrahentRulesColumn = false;
     return run();

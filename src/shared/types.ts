@@ -494,7 +494,9 @@ export const CLARIFICATION_ACCOUNT = '235-1';
  *  - truncated-field: the apartment number ends exactly where the bank cut the
  *    field off at its length limit, so it may be the head of a longer number;
  *  - title-account: the transfer's title quotes the accounting symbol of another
- *    contractor than the one matched by name.
+ *    contractor than the one matched by name;
+ *  - loan-choice: loan interest, while the contractors hold an interest entry for
+ *    more than one loan — the first is picked, a person says which it is.
  */
 export type ReviewHoldReason =
   | 'reversal'
@@ -506,7 +508,8 @@ export type ReviewHoldReason =
   | 'foreign-address'
   | 'virtual-account-debit'
   | 'truncated-field'
-  | 'title-account';
+  | 'title-account'
+  | 'loan-choice';
 
 /**
  * A statement line the parser could not turn into a transaction. Such a line is

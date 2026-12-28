@@ -4964,6 +4964,7 @@ export const translations = {
     revHoldVirtualAccountDebit:
       'Obciążenie oznaczone jako ruch na rachunku wirtualnym (SWRK), np. zwrot wpłaty mieszkańcowi. Wpłaty SWRK rozlicza moduł Scalanie wpłat, ale obciążeń nie obejmuje — sprawdź, czego dotyczy, zanim je zaksięgujesz.',
     // E-perf: error boundary and load failures
+    revHoldLoanChoice: 'Odsetki od kredytu, a w Kontrahentach są osobne wpisy dla kilku kredytów — potwierdź, którego dotyczą.',
     revHoldTitleAccount: 'W tytule przelewu jest konto innego kontrahenta niż dopasowany — sprawdź, które jest właściwe.',
     revHoldTruncatedField:
       'Numer lokalu stoi na samym końcu pola, które bank uciął na limicie długości — może być dłuższy.',
@@ -10678,6 +10679,7 @@ export const translations = {
     revHoldVirtualAccountDebit:
       'A debit marked as a virtual-account (SWRK) movement, e.g. a payment returned to a resident. “Merge deposits” settles SWRK payments in, but not debits — check what it refers to before booking it.',
     // E-perf: error boundary and load failures
+    revHoldLoanChoice: 'Loan interest, and Contractors hold separate entries for several loans — confirm which loan it is.',
     revHoldTitleAccount: 'The transfer title names the account of another contractor than the matched one — check which is right.',
     revHoldTruncatedField:
       'The apartment number stands at the very end of a field the bank cut off at its length limit — it may be longer.',

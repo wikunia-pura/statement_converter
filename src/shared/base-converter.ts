@@ -21,7 +21,7 @@ import { AIExtractor } from './ai-extractor';
 import { ExtractionCache, extractionCacheScope } from './extraction-cache';
 import { MatchCache } from './match-cache';
 import { AddressMatcher, AddressMatchResult } from './address-matcher';
-import { ContractorMatcher, MatchedContractor, GLUED_MATCH_CONFIDENCE, SHORT_MATCH_CONFIDENCE } from './contractor-matcher';
+import { ContractorMatcher, MatchedContractor, EXPENSE_BOOKING_CONFIDENCE, GLUED_MATCH_CONFIDENCE, SHORT_MATCH_CONFIDENCE } from './contractor-matcher';
 import {
   EXPENSE_MATCH_TYPES,
   DEFAULT_EXPENSE_AI_BATCH_SIZE,
@@ -53,7 +53,7 @@ const GLUED_EXPENSE_CONFIDENCE = 88;
 
 /** Loan interest recognised from the split in the title: exact, but the contractor is found by its name. */
 const LOAN_INTEREST_CONFIDENCE = 90;
-/** … and there are entries for more than one loan: picked, but it waits in acceptance. */
+/** … and there are entries for more than one loan: picked, but held ('loan-choice'). */
 const LOAN_INTEREST_UNSURE_CONFIDENCE = 70;
 
 /** The warning a held row carries in the preview file, per reason. */
@@ -67,6 +67,7 @@ const HOLD_WARNINGS: Record<ReviewHoldReason, string> = {
   'foreign-address': 'Apartment number taken from an address on another street (the payer\'s own home?) - confirm the apartment',
   'virtual-account-debit': 'Debit marked as a virtual-account (SWRK) movement - check it before booking',
   'truncated-field': 'The apartment number ends where the bank cut the field off at its length limit - it may be longer, check the PDF statement',
+  'loan-choice': 'Loan interest, and there is an interest entry for more than one loan - confirm which loan it is',
   'title-account': 'The title quotes the account of another contractor than the one matched - check which is right',
 };
 
@@ -917,6 +918,10 @@ export abstract class BaseConverter<TRaw> {
         const reasoning = 'Odsetki od kredytu — cała kwota operacji w tytule';
         const extracted = this.buildExpenseExtracted(transaction, 'regex', []);
         extracted.reasoning = reasoning;
+        if (!this.loanInterest.certain && this.holdReason(transaction) === null) {
+          extracted.holdReason = 'loan-choice';
+          extracted.warnings.push(HOLD_WARNINGS['loan-choice']);
+        }
         processed.push(
           this.createProcessedTransaction(transaction, extracted, 'expense', {
             contractor: this.loanInterest.contractor,
@@ -1002,7 +1007,7 @@ export abstract class BaseConverter<TRaw> {
   private bookedByNameAlike(norm: NormalizedTransaction, byName: MatchedContractor, ruled: Kontrahent): boolean {
     return (
       byName.contractor !== null
-      && byName.confidence >= this.config.confidenceThresholds.autoApprove
+      && byName.confidence >= EXPENSE_BOOKING_CONFIDENCE
       && byName.contractor.kontoKontrahenta.trim() === ruled.kontoKontrahenta.trim()
       && !this.titleNamesOther(norm, byName.contractor)
     );

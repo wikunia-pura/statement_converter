@@ -25,6 +25,7 @@
  */
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import { EXPENSE_BOOKING_CONFIDENCE } from '../src/shared/contractor-matcher';
 import { expenseRuleFingerprint, expenseRuleLabel, indexExpenseRules, plainExpenseRuleHit, sanitizeExpenseRules } from '../src/shared/expense-rules';
 import {
   ArchivedExpense,
@@ -146,7 +147,7 @@ async function main(): Promise<void> {
           community: wspolnota,
           recipient: normalizeRecipientAccount(trn.normalized?.counterpartyAccount),
           account: para.wpis.account,
-          automatic: trn.status === 'auto-approved' && !trn.extracted.holdReason,
+          automatic: !trn.extracted.holdReason && (trn.matchedContractor?.confidence ?? 0) >= EXPENSE_BOOKING_CONFIDENCE,
           loan: loanPartOf(tekst, Number(para.wpis.amount.replace(/\s/g, '').replace(',', '.'))) !== null,
           hit: plainExpenseRuleHit(trn, reguly),
         };

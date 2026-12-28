@@ -147,7 +147,7 @@ export async function matchExpensesWithAI(
             EXPENSE_MATCH_TYPES
           );
           // The account the title quotes comes first; it needs no resemblance of names.
-          const quoted = contractorFromTitle(t.descBase, titleAccounts);
+          const quoted = contractorFromTitle(t, titleAccounts);
           return quoted ? [quoted, ...top.filter((c) => c.id !== quoted.id)] : top;
         });
 

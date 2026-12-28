@@ -234,6 +234,8 @@ interface ConversionResult {
   duplicateWarning?: boolean;
   error?: string;
   warningMessage?: string;  // Info message (not an error, but user should know)
+  /** The AI gave no answer for some expenses: they wait for a person, whatever "skip approval" says. */
+  expenseAiFailed?: boolean;
   /**
    * The output file was written, but its record (the dashboard's, or the history
    * log line) was not — the raw reason. The conversion still counts as done.
@@ -342,6 +344,8 @@ interface ElectronAPI {
     updated?: TransactionForReview[];
     matchedCount?: number;
     processedCount?: number;
+    /** Some of the requests failed; the others' answers are in `updated`. */
+    warningMessage?: string;
   }>;
   touchConversion: (tempConversionId: string) => Promise<boolean>;
   openFile: (filePath: string) => Promise<boolean>;

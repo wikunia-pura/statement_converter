@@ -14,6 +14,7 @@ import SearchableSelect from '../components/SearchableSelect';
 import { findAdresByAccountNumbers, normalizeAccount } from '../../shared/account-extractor';
 import { statementMismatches, StatementMismatch } from '../../shared/statement-mismatch';
 import { localizeErrorMessage } from '../../shared/app-errors';
+import { withoutRefusedStatements } from '../../shared/drop-refusal';
 import { resolveOutputFilePath } from '../../shared/outputPaths';
 import ConversionHistoryTimeline from '../components/ConversionHistoryTimeline';
 import { PostingNoteNotice, PostingNoteNoticeItem, uwagaMeta } from '../components/PostingNotes';
@@ -457,7 +458,7 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
     statements.forEach((file, idx) => {
       const month = months[idx];
       if (!month || month === dropForMonthKey) return;
-      refused.add(file.fileName.replace(/\.[^.]+$/, '').toLowerCase());
+      refused.add(file.filePath);
       reasons.push({
         fileName: file.fileName,
         reason: t.ksDropWrongMonthReason.replace('{month}', label(month)).replace('{current}', label(dropForMonthKey)),
@@ -465,7 +466,7 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
     });
     // After `keepStatementFormat`, which starts the drop's list afresh.
     if (reasons.length > 0) setDropRefusals((prev) => [...prev, ...reasons]);
-    return newFiles.filter((f) => !refused.has(f.fileName.replace(/\.[^.]+$/, '').toLowerCase()));
+    return withoutRefusedStatements(newFiles, refused);
   };
 
   /**
@@ -485,11 +486,11 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
     statements.forEach((file, idx) => {
       const problem = problems[idx];
       if (!problem) return;
-      refused.add(file.fileName.replace(/\.[^.]+$/, '').toLowerCase());
+      refused.add(file.filePath);
       reasons.push({ fileName: file.fileName, reason: localizeErrorMessage(problem, language) });
     });
     setDropRefusals(reasons);
-    return newFiles.filter((f) => !refused.has(f.fileName.replace(/\.[^.]+$/, '').toLowerCase()));
+    return withoutRefusedStatements(newFiles, refused);
   };
 
   const addFiles = async (droppedFiles: { fileName: string; filePath: string }[], bankId: number) => {

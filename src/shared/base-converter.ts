@@ -313,7 +313,8 @@ export function isBillingError(error: any): boolean {
     return true;
   }
 
-  if (error.status === 402 || error.status === 429) return true;
+  // 429 alone is a rate limit, not an empty account: that one says "quota" (above).
+  if (error.status === 402) return true;
 
   return false;
 }
@@ -915,7 +916,7 @@ export abstract class BaseConverter<TRaw> {
 
   /** Whether the title quotes the account of another contractor than this one. */
   private titleNamesOther(norm: NormalizedTransaction, contractor: Kontrahent): boolean {
-    const quoted = contractorFromTitle(norm.descBase, this.titleAccounts);
+    const quoted = contractorFromTitle(norm, this.titleAccounts);
     return quoted !== null && quoted.kontoKontrahenta.trim() !== contractor.kontoKontrahenta.trim();
   }
 

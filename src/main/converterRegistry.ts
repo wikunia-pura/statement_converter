@@ -996,7 +996,7 @@ class ConverterRegistry {
     if (rules && bulkRuleHit(trn, rules)) review.ruleHitOnly = true;
 
     if (trn.transactionType === 'expense') {
-      const quoted = contractorFromTitle(trn.normalized.descBase ?? '', titleAccounts);
+      const quoted = contractorFromTitle(trn.normalized, titleAccounts);
       const bookedTo = trn.matchedContractor?.contractor?.kontoKontrahenta?.trim();
       if (quoted && quoted.kontoKontrahenta.trim() !== bookedTo) review.titleContractorId = quoted.id;
     }
@@ -1028,7 +1028,7 @@ class ConverterRegistry {
     tempConversionId: string,
     indices: number[],
     onProgress?: (e: { completed: number; total: number; inFlight: number }) => void
-  ): Promise<{ updated: TransactionForReview[]; matchedCount: number; processedCount: number }> {
+  ): Promise<{ updated: TransactionForReview[]; matchedCount: number; processedCount: number; aiError?: unknown }> {
     const cached = conversionCache.get(tempConversionId);
     if (!cached) {
       throw new Error('Conversion not found or expired. Please try again.');
@@ -1075,6 +1075,7 @@ class ConverterRegistry {
     let total = 0;
     let completed = 0;
     let started = 0;
+    const failures: unknown[] = [];
     const matches = await matchExpensesWithAI(
       targets.map(({ trn }) => trn.normalized),
       {
@@ -1087,14 +1088,17 @@ class ConverterRegistry {
           else completed += 1;
           onProgress?.({ completed, total, inFlight: started - completed });
         },
+        // What the other batches answered is kept (and was paid for).
+        onBatchError: (error) => { failures.push(error); },
       }
     );
+    if (failures.length > 0 && failures.length === total) throw failures[0];
 
     const titleAccounts = expenseTitleAccounts(contractors);
     let matchedCount = 0;
     targets.forEach(({ index, trn }, i) => {
       const match = matches[i];
-      const quoted = contractorFromTitle(trn.normalized.descBase ?? '', titleAccounts);
+      const quoted = contractorFromTitle(trn.normalized, titleAccounts);
       const titleDisagrees = quoted !== null
         && quoted.kontoKontrahenta.trim() !== match?.contractor?.kontoKontrahenta?.trim();
       if (match?.contractor) matchedCount++;
@@ -1129,6 +1133,7 @@ class ConverterRegistry {
       ),
       matchedCount,
       processedCount: targets.length,
+      ...(failures.length > 0 ? { aiError: failures[0] } : {}),
     };
   }
 

@@ -268,7 +268,9 @@ export const ConversionSessionProvider: React.FC<{
         // — unless the file lost lines the parser could not read, or holds a row
         // that must never be booked unseen (storno, batch entry, another apartment
         // stated than its rule says…): those need the review screen and the user's explicit word whatever the setting says.
+        // So do expenses the AI gave no answer for: the user was just told to pick them by hand.
         const mustReview =
+          !!result.expenseAiFailed ||
           (result.reviewData.droppedLines?.length ?? 0) > 0 ||
           result.reviewData.transactions.some((tx) => !!tx.extracted.holdReason || !!tx.extracted.statedApartments?.length);
         if (settingsRef.current.skipUserApproval && !mustReview) {

@@ -2291,9 +2291,10 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
       const processed = result.processedCount ?? 0;
       if (matched > 0) {
         notify.success(`${t.rerunExpenseAIMatched} ${matched}/${processed}`);
-      } else {
+      } else if (!result.warningMessage) {
         notify.warning(t.rerunExpenseAINoMatches);
       }
+      if (result.warningMessage) notify.warning(result.warningMessage);
     } catch (error) {
       notify.error(
         `${t.rerunExpenseAIFailed}: ${ipcErrorMessage(error, t.errorUnexpected)}`,

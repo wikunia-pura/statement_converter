@@ -92,6 +92,7 @@ const DropStatementGate: React.FC<{
             <span className="ks-drop-gate__label">{t.ksDropGateToTick.replace('{n}', String(toTick))}</span>
           </div>
         )}
+        {unrecognizedHint}
         <p className="ks-drop-gate__hint">{t.ksDropGateFoundHint}</p>
       </>
     );

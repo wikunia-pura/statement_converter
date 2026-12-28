@@ -1769,21 +1769,27 @@ class DatabaseService {
    * Lets the app judge the certainty of an address's rules by their records
    * (`applyAutoCertainty`): rules confirmed in enough months without an exception
    * are marked certain, and a rule the app marked loses the mark when it has been
-   * overruled. Reads the address afresh and writes only when something changed, so
-   * a colleague's save is not overwritten for nothing. Returns what changed.
+   * overruled. Reads the address afresh and writes only when something changed, and
+   * only while the rules it judged still carry the record it judged them by and no
+   * rule was added: a colleague's overruling or new rule saved in between wins, and
+   * the next conversion judges again. Returns what changed.
    */
   async syncRuleCertainty(adresId: number): Promise<RuleCertaintyChange[]> {
     const adres = await this.getAdresById(adresId);
     const rules = adres?.apartmentMappings ?? [];
     const { rules: next, changes } = applyAutoCertainty(rules);
     if (changes.length === 0) return [];
-    const { error } = await getSupabase()
+    const judged = changes.map(({ ruleId }) => ({ id: ruleId, stats: rules.find((r) => r.id === ruleId)?.stats }));
+    const { data, error } = await getSupabase()
       .from('adresy')
       .update({ apartment_mappings: this.sanitizeApartmentMappings(next) })
-      .eq('id', adresId);
+      .eq('id', adresId)
+      .filter('apartment_mappings', 'cs', JSON.stringify(judged))
+      .is(`apartment_mappings->${rules.length}`, null)
+      .select('id');
     if (error) throw new Error(`syncRuleCertainty: ${error.message}`);
     this.invalidateCache('adresy');
-    return changes;
+    return data.length > 0 ? changes : [];
   }
 
   async getAdresById(id: number): Promise<Adres | undefined> {

@@ -1171,7 +1171,7 @@ export function uzycieHistorii(wynik: PozewWynik, historia: PozewHistoria): Poze
   const objete = new Set(historia.przelewy.filter((p) => poprawnaData(p.data)).map((p) => p.data.slice(0, 7)));
   const out: PozewHistoriaUzycie = { uzyte: [], zKsiegowan: [], niepasujace: [] };
   for (const m of wynik.miesiace) {
-    if (m.mies === 0 || m.ma <= 0 || !objete.has(m.klucz)) continue;
+    if (m.mies === 0 || m.ma + (m.dopisane ?? 0) <= 0 || !objete.has(m.klucz)) continue;
     if (!m.przelewyNiezgodne && m.przelewy.some((p) => p.zHistorii)) out.uzyte.push(m.klucz);
     else if (!m.przelewyNiezgodne && m.przelewy.length > 0) out.zKsiegowan.push(m.klucz);
     else out.niepasujace.push(m.klucz);

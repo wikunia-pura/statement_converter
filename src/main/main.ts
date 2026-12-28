@@ -272,8 +272,8 @@ function isBillingError(error: any): boolean {
     return true;
   }
   
-  // Check for API error status codes
-  if (error.status === 402 || error.status === 429) return true;
+  // 429 alone is a rate limit, not an empty account: that one says "quota" (above).
+  if (error.status === 402) return true;
   
   return false;
 }
@@ -2606,7 +2606,7 @@ function setupIpcHandlers() {
             return {
               needsReview: true,
               reviewData: result.reviewData,
-              ...(result.expenseAiError ? { warningMessage: expenseAiWarning(result.expenseAiError) } : {}),
+              ...(result.expenseAiError ? { warningMessage: expenseAiWarning(result.expenseAiError), expenseAiFailed: true } : {}),
             };
           }
 
@@ -2810,7 +2810,9 @@ function setupIpcHandlers() {
             }
           }
         );
-        return { success: true, ...result };
+        const { aiError, ...rest } = result;
+        if (aiError) log.warn('[RERUN-EXPENSE-AI] some batches failed:', getErrorMessage(aiError));
+        return { success: true, ...rest, ...(aiError ? { warningMessage: expenseAiWarning(aiError) } : {}) };
       } catch (error: unknown) {
         const errorMessage = error instanceof Error ? error.message : 'Unknown error';
         log.error('[RERUN-EXPENSE-AI] failed:', errorMessage);
@@ -6575,6 +6577,8 @@ function setupAutoUpdater() {
     log.info('Full info:', JSON.stringify(info, null, 2));
     pendingUpdate = { version: info.version, releaseDate: info.releaseDate };
     if (mainWindow) {
+      // The update dialog blocks all work and is a modal of the page, which a preview would cover.
+      closePreview();
       mainWindow.webContents.send('update-available', info);
     }
   });

@@ -38,10 +38,19 @@ export function titleAccountIndex(contractors: ReadonlyArray<Kontrahent>): Reado
   return index;
 }
 
-/** The contractor whose account the title quotes; null when it quotes none, or two different ones. */
-export function contractorFromTitle(title: string, index: ReadonlyMap<string, Kontrahent>): Kontrahent | null {
+/**
+ * The contractor whose account the title quotes; null when it quotes none, or two
+ * different ones. Some formats join a title's lines with nothing between them, so it is
+ * read both ways: joined (a code split between two lines) and line by line (a code that
+ * starts right after a line ending in a digit).
+ */
+export function contractorFromTitle(
+  { descBase, descBaseParts }: { descBase?: string; descBaseParts?: string[] },
+  index: ReadonlyMap<string, Kontrahent>,
+): Kontrahent | null {
   const found = new Map<string, Kontrahent>();
-  for (const [code] of title.matchAll(/(?<!\d)\d{8}(?!\d)/g)) {
+  const text = [descBase ?? '', ...(descBaseParts ?? [])].join('\n');
+  for (const [code] of text.matchAll(/(?<!\d)\d{8}(?!\d)/g)) {
     const contractor = looksLikeDate(code) ? undefined : index.get(code);
     if (contractor) found.set(code, contractor);
   }

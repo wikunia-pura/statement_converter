@@ -43,7 +43,7 @@ Konwertery: Santander (XML), PKO BP (MT940, także paczki ZIP z dziennymi raport
       tytul: 'Pliki wynikowe i ich nazwy',
       pytania: ['Gdzie jest plik po konwersji?', 'Gdzie zapisał się zrobiony plik?', 'Który plik wgrać do DOM?', 'Co znaczy nazwa pliku wynikowego?'],
       tresc: `
-Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → Foldery): **podgląd** (podfolder „podglad”) i **plik księgowy** (podfolder „accounting”) do importu w DOM. Nazwa ma adres, typ konta, datę i godzinę, np. „Aleja_Lotnikow_20_Eksploatacja_20260924_143025.txt”. Plik księgowy każdego banku ma ten sam układ kolumn i pełny tytuł przelewu. Numer dokumentu (BNK/MM) bierze miesiąc z wyciągu. Wpłaty i wydatki nierozpoznane trafiają do sekcji „NIEROZPOZNANE” pliku księgowego.`,
+Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → Foldery): **podgląd** (podfolder „podglad”) i **plik księgowy** (podfolder „accounting”) do importu w DOM. Nazwa ma adres, typ konta, datę i godzinę, np. „Lipowa_1_Eksploatacja_20260924_143025.txt”. Plik księgowy każdego banku ma ten sam układ kolumn i pełny tytuł przelewu. Numer dokumentu (BNK/MM) bierze miesiąc z wyciągu. Wpłaty i wydatki nierozpoznane trafiają do sekcji „NIEROZPOZNANE” pliku księgowego.`,
     },
     {
       id: 'ostrzezenia',

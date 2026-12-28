@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ASYSTENT_MODELE } from '../../shared/asystent/modele';
-import type { AsystentAdminStan, AsystentDoPoprawy } from '../../shared/asystent/typy';
+import { MAX_POPRAWIONYCH, type AsystentAdminStan, type AsystentDoPoprawy } from '../../shared/asystent/typy';
 import { formatDateTime } from '../../shared/format';
 import { FormField, FormSection } from '../components/FormSection';
 import Icon from '../components/Icon';
@@ -12,7 +12,7 @@ import Select from '../components/Select';
 import TableScroll from '../components/TableScroll';
 import { ipcErrorMessage } from '../ipcError';
 import { translations, Language } from '../translations';
-import { TrescMarkdown } from './AsystentPanel';
+import TrescMarkdown from './TrescMarkdown';
 
 /** How many "do poprawy" answers show before "Pokaż więcej". */
 const NA_STRONE = 10;
@@ -351,7 +351,8 @@ const AsystentAdminCard: React.FC<{ language: Language }> = ({ language }) => {
                   <Icon name={widacPoprawione ? 'chevron-down' : 'chevron-right'} size={13} />{' '}
                   {(widacPoprawione ? t.asyAdminUkryjPoprawione : t.asyAdminPokazPoprawione).replace(
                     '{count}',
-                    String(stan.poprawione.length),
+                    // The list is cut at the limit; the number says so.
+                    `${stan.poprawione.length}${stan.poprawione.length >= MAX_POPRAWIONYCH ? '+' : ''}`,
                   )}
                 </button>
                 {widacPoprawione && (

@@ -944,6 +944,9 @@ async function sedzia(client: Anthropic, p: Pytanie, odpowiedz: string): Promise
 
 /** Offline: which expected facts of the base reach the model without any tool call? */
 function sprawdzDostepnoscFaktow(pytania: Pytanie[], args: Args): void {
+  if (args.only && !pytania.some((q) => args.only!.has(q.id))) {
+    throw new Error('--only: nie ma pytania o takim id.');
+  }
   const baza = norm(POMOC.map(tekstModulu).join('\n'));
   let stracone = 0;
   let razem = 0;

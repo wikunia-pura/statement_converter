@@ -105,6 +105,9 @@ export interface AsystentDoPoprawy {
   poprawioneBy: string;
 }
 
+/** How many answers marked as fixed Administracja lists. */
+export const MAX_POPRAWIONYCH = 50;
+
 /** Administracja → Asystent AI. */
 export interface AsystentAdminStan {
   ustawienia: AsystentUstawienia;
@@ -113,7 +116,7 @@ export interface AsystentAdminStan {
   wgKonta: { email: string; kosztUsd: number; odpowiedzi: number }[];
   /** Still to fix, newest first, at most 200. */
   doPoprawy: AsystentDoPoprawy[];
-  /** Marked as dealt with, last marked first, at most 50. */
+  /** Marked as dealt with, last marked first, at most MAX_POPRAWIONYCH. */
   poprawione: AsystentDoPoprawy[];
 }
 

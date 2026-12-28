@@ -22,6 +22,7 @@ import {
   AsystentWiadomosc,
   AsystentZuzycieWpis,
   tytulRozmowy,
+  MAX_POPRAWIONYCH,
 } from '../../shared/asystent/typy';
 import {
   DOMYSLNY_LIMIT_USD,
@@ -251,22 +252,15 @@ export async function ocenOdpowiedz(
   const r = row as { rozmowaId?: number; rola?: string } | null;
   if (!r || r.rola !== 'assistant') throw new AppError('asystentRozmowaNieznana');
   await rozmowaAutora(Number(r.rozmowaId), email);
+  // A 👎 given after the answer was marked as fixed puts it back on the "Do poprawy" list.
+  const otworz = ocena === -1 && (await sprawdzPoprawione()) ? { poprawione_at: null, poprawione_by: '' } : {};
   const { data, error } = await getSupabase()
     .from('asystent_wiadomosci')
-    .update({ ocena, ocena_komentarz: ocena === -1 ? komentarz.trim().slice(0, 2000) : '' })
+    .update({ ocena, ocena_komentarz: ocena === -1 ? komentarz.trim().slice(0, 2000) : '', ...otworz })
     .eq('id', wiadomoscId)
     .select(WIADOMOSC_COLS)
     .single();
   if (error || !data) throw blad('asystent: ocena', error ?? { message: 'no row' });
-  // A 👎 given after the answer was marked as fixed puts it back on the list. The rating is
-  // saved already, so a failure here is only logged.
-  if (ocena === -1) {
-    try {
-      if (await sprawdzPoprawione()) await zapiszPoprawione(wiadomoscId, null, '');
-    } catch (err) {
-      console.warn('[asystent] rating of', wiadomoscId, 'did not reopen it:', err instanceof Error ? err.message : err);
-    }
-  }
   return wiadomoscZ(data as Record<string, unknown>);
 }
 
@@ -392,7 +386,7 @@ async function doPoprawy(): Promise<{ doPoprawy: AsystentDoPoprawy[]; poprawione
   const [otwarte, zrobione] = await Promise.all([
     (zeZnakiem ? zapytanie().is('poprawione_at', null) : zapytanie()).order('created_at', { ascending: false }).limit(200),
     zeZnakiem
-      ? zapytanie().not('poprawione_at', 'is', null).order('poprawione_at', { ascending: false }).limit(50)
+      ? zapytanie().not('poprawione_at', 'is', null).order('poprawione_at', { ascending: false }).limit(MAX_POPRAWIONYCH)
       : { data: [], error: null },
   ]);
   if (otwarte.error) throw blad('asystent: do poprawy', otwarte.error);
@@ -424,20 +418,22 @@ export async function oznaczPoprawione(wiadomoscId: number, poprawione: boolean,
 async function zPytaniami(odpowiedzi: AsystentWiadomosc[]): Promise<AsystentDoPoprawy[]> {
   if (odpowiedzi.length === 0) return [];
   const rozmowaIds = [...new Set(odpowiedzi.map((w) => w.rozmowaId))];
-  const [{ data: rozmowy, error: e1 }, { data: pytania, error: e2 }] = await Promise.all([
+  const [{ data: rozmowy, error: e1 }, pytania] = await Promise.all([
     getSupabase().from('asystent_rozmowy').select(ROZMOWA_COLS).in('id', rozmowaIds),
-    getSupabase()
-      .from('asystent_wiadomosci')
-      .select('id, rozmowaId:rozmowa_id, tresc')
-      .in('rozmowa_id', rozmowaIds)
-      .eq('rola', 'user')
-      .order('id', { ascending: true }),
+    wszystkie<{ id: number; rozmowaId: number; tresc: string }>('asystent: do poprawy', (from, to) =>
+      getSupabase()
+        .from('asystent_wiadomosci')
+        .select('id, rozmowaId:rozmowa_id, tresc')
+        .in('rozmowa_id', rozmowaIds)
+        .eq('rola', 'user')
+        .order('id', { ascending: true })
+        .range(from, to),
+    ),
   ]);
   if (e1) throw blad('asystent: do poprawy', e1);
-  if (e2) throw blad('asystent: do poprawy', e2);
   const autor = new Map((rozmowy ?? []).map((r) => [Number((r as { id: number }).id), String((r as { autorEmail?: string }).autorEmail ?? '')]));
   const pytaniaWg = new Map<number, { id: number; tresc: string }[]>();
-  for (const p of (pytania ?? []) as { id: number; rozmowaId: number; tresc: string }[]) {
+  for (const p of pytania) {
     const list = pytaniaWg.get(Number(p.rozmowaId)) ?? [];
     list.push({ id: Number(p.id), tresc: String(p.tresc ?? '') });
     pytaniaWg.set(Number(p.rozmowaId), list);

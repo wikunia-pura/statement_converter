@@ -63,12 +63,25 @@ function newTranslationKeys() {
   return [...new Set(added.filter((k) => !removed.has(k)))];
 }
 
-/** Sections the knowledge base gains: every section has exactly one `pytania:` line. */
+/** Ids of the sections in one knowledge-base file: the `id:` whose object goes on to a `pytania:` line. */
+function sectionIds(spec) {
+  let text;
+  try {
+    text = execFileSync('git', ['show', spec], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return []; // Not there on that side: a file added or deleted.
+  }
+  return [...text.matchAll(/\bid:\s*'([^']+)',\s*\n\s*tytul:[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*pytania:/g)].map((m) => m[1]);
+}
+
+/** Sections the knowledge base gains. By id, so removing one never hides a new one; a renamed or moved one counts as new. */
 function newSections() {
-  if (!kbStaged) return 0;
-  const diff = git('diff', '--cached', '-U0', '--', KB_DIR).split('\n');
-  const count = (sign) => diff.filter((l) => new RegExp(`^\\${sign}\\s+pytania:\\s*\\[`).test(l)).length;
-  return count('+') - count('-');
+  return nameStatus
+    .filter((f) => f.file.startsWith(`${KB_DIR}moduly/`))
+    .flatMap(({ file }) => {
+      const before = sectionIds(`HEAD:${file}`);
+      return sectionIds(`:${file}`).filter((id) => !before.includes(id));
+    });
 }
 
 const newKeys = newTranslationKeys();
@@ -105,9 +118,9 @@ if ((newKeys.length > 0 || newScreens.length > 0) && !kbStaged && !optOut) {
 }
 
 const sections = newSections();
-if (sections > 0 && !evalOptOut && !nameStatus.some((f) => f.file === EVAL)) {
+if (sections.length > 0 && !evalOptOut && !nameStatus.some((f) => f.file === EVAL)) {
   problems.push(
-    `The knowledge base gains ${sections} section(s) but ${EVAL} is not staged.\n` +
+    `The knowledge base gains ${sections.length} section(s) (${sections.slice(0, 5).join(', ')}) but ${EVAL} is not staged.\n` +
       '  Add a question for each in plain office words (made-up data), or, when an existing question already\n' +
       '  covers it, add a line to the message: "Assistant-Eval: n/a — <reason>".',
   );

@@ -2642,11 +2642,17 @@ function setupIpcHandlers() {
             };
           } catch (fallbackError: unknown) {
             if (isConversionCancelled(fallbackError)) throw fallbackError;
-            // If even standard conversion fails, throw original AI error
             log.error('[Fallback Failed]:', fallbackError);
-            // A coded refusal already says it in the app's language: hand it on as it is.
-            if (parseAppError(aiErrorMessage)) throw aiError;
-            throw new AppError('conversionBothFailed', { reason: aiErrorMessage });
+            // What stopped the run without AI is what is left to fix (a folder that cannot be written, no
+            // connection). A coded refusal already says it in the app's language: hand it on as it is.
+            const fallbackErrorMessage = getErrorMessage(fallbackError);
+            if (parseAppError(fallbackErrorMessage)) throw fallbackError;
+            // The AI's own message only when it is another one, and readable (not a coded refusal).
+            const reason =
+              parseAppError(aiErrorMessage) || aiErrorMessage === fallbackErrorMessage
+                ? fallbackErrorMessage
+                : `${fallbackErrorMessage} · AI: ${aiErrorMessage}`;
+            throw new AppError('conversionBothFailed', { reason });
           }
         }
       } catch (error: unknown) {

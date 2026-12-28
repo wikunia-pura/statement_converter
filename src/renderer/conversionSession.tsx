@@ -4,7 +4,7 @@ import { translations, Language } from './translations';
 import { useNotify } from './components/Notifications';
 import { useStableCallback } from './hooks/useStableCallback';
 import { ipcErrorMessage } from './ipcError';
-import { parseAppError } from '../shared/app-errors';
+import { parseAppError, type AppErrorCode } from '../shared/app-errors';
 
 /**
  * A run of conversions — "Konwertuj wszystkie", or one file's "Konwertuj" —
@@ -55,14 +55,27 @@ export const useConversionSession = (): ConversionSession => {
 // session is just gone. Tell the user plainly and let them re-run the file.
 const isExpiredConversionError = (err?: string) => !!err && err.includes('not found or expired');
 
+/** Coded refusals that a wrong bank can cause: the file was not what that bank's converter reads. */
+const WRONG_BANK_CODES: ReadonlySet<string> = new Set<AppErrorCode>([
+  'converterNotFound',
+  'conversionBothFailed',
+  'statementNoTransactions',
+  'statementUnknownFormat',
+  'statementWrongFormat',
+]);
+
 /**
- * "Sprawdź bank/konwerter" helps only when a file could not be read. A coded
- * refusal (no output folder, the bank deleted, no internet) and a billing
+ * "Sprawdź bank/konwerter" helps only when a file could not be read. Any other
+ * coded refusal (no output folder, the bank deleted, no internet) and a billing
  * error already say what is wrong, and the advice would send people to the
  * wrong place — the office asked Pan Funky about exactly that.
  */
-const bankMayBeWrong = (raw?: string) =>
-  !raw || (!parseAppError(raw) && !raw.includes('💸') && !raw.includes('Brak kasiory'));
+const bankMayBeWrong = (raw?: string) => {
+  if (!raw) return true;
+  if (raw.includes('💸') || raw.includes('Brak kasiory')) return false;
+  const coded = parseAppError(raw);
+  return !coded || WRONG_BANK_CODES.has(coded.code);
+};
 
 /** A failure main returned as data, as the user reads it: a coded refusal in the app's language. */
 const shownError = (raw?: string) => (raw ? ipcErrorMessage(raw, raw) : raw);

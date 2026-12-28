@@ -402,6 +402,9 @@ const IPC_CHANNELS = {
   GET_KS_NIEKSIEGOWALNE: 'ksiegowania:get-nieksiegowalne',
   ADD_KS_NIEKSIEGOWALNE: 'ksiegowania:add-nieksiegowalne',
   REMOVE_KS_NIEKSIEGOWALNE: 'ksiegowania:remove-nieksiegowalne',
+  GET_KS_KONTROLE: 'ksiegowania:get-kontrole',
+  SET_KS_KONTROLA_DONE: 'ksiegowania:set-kontrola-done',
+  PREVIEW_KS_KONTROLA: 'ksiegowania:preview-kontrola',
   ADD_KS_PRIORYTET: 'ksiegowania:add-priorytet',
   SET_KS_PRIORYTET_NOTATKA: 'ksiegowania:set-priorytet-notatka',
   REMOVE_KS_PRIORYTET: 'ksiegowania:remove-priorytet',
@@ -1266,6 +1269,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.ADD_KS_NIEKSIEGOWALNE, monthKey, adresId, adresNazwa),
   removeKsiegowanieNieksiegowalne: (monthKey: string, adresNazwa: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.REMOVE_KS_NIEKSIEGOWALNE, monthKey, adresNazwa),
+  getKsiegowaniaKontrole: () => ipcRenderer.invoke(IPC_CHANNELS.GET_KS_KONTROLE),
+  setKsiegowanieKontrolaDone: (id: number, done: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SET_KS_KONTROLA_DONE, id, done),
+  previewKsiegowanieKontrola: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.PREVIEW_KS_KONTROLA, id),
   addKsiegowaniePriorytet: (monthKey: string, adresId: number | null, adresNazwa: string, notatka: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.ADD_KS_PRIORYTET, monthKey, adresId, adresNazwa, notatka),
   setKsiegowaniePriorytetNotatka: (id: number, notatka: string, mentions: string[]) =>

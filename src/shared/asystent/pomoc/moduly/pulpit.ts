@@ -178,6 +178,28 @@ Dobrze jest też zostawić uwagę do księgowania albo @oznaczyć osobę, która
 Kliknij awatar (albo puste kółko) przy wspólnocie: „Przypisz do mnie”, „Nieprzypisane” albo osoba z listy. Przypisanie dotyczy wybranego miesiąca. Kilka naraz: zaznacz wspólnoty → „Przypisz zaznaczone…”. Filtr „Kto księguje” („Moje”, „Nieprzypisane”, osoba) jest zapamiętany na tym komputerze.`,
     },
     {
+      id: 'kontrola-ksiegowan',
+      tytul: 'Kontrola księgowań (PDF-y z błędami do poprawy)',
+      pytania: [
+        'Gdzie jest PDF z moimi błędami w księgowaniach?',
+        'Co mam poprawić po sprawdzeniu księgowań?',
+        'Jak oznaczyć, że poprawiłam wszystko z PDF-a?',
+        'Zniknął mi PDF z kontroli księgowań',
+      ],
+      tresc: `
+PDF-y z kontroli są w menu **Księgowania** → zakładka „Księgowania”, na pasku **„Kontrola księgowań”** nad wyszukiwarką i filtrami. Każdy PDF to lista wpłat i wydatków jednej osoby z podanego okresu (np. „17–28 grudnia 2026”): co poprawić w DOM, co sprawdzić i na jakie konto.
+
+1. Kliknij nazwę okresu z ikoną PDF — plik otwiera się w podglądzie aplikacji, stamtąd go wydrukujesz.
+2. Popraw w DOM to, co wypisano. Aplikacja niczego nie poprawia sama i nie sprawdza, czy poprawka jest zrobiona.
+3. Zaznacz przy PDF-ie pole **„Zrobione”**. Widzą to wszyscy; dymek nad polem mówi kto i kiedy. Pomyłkę cofasz odznaczeniem pola.
+
+- Pasek zawsze otwiera się na **„Moje”**: tylko Twoje PDF-y, jeszcze niezrobione. **„Wszystkie”** pokazuje PDF-y całego zespołu, z imieniem przy każdym.
+- Nie widzisz PDF-a, który tu był? Jest już oznaczony jako zrobiony. Kliknij filtr **„Zrobione”** po prawej stronie paska, a zobaczysz zrobione; drugi klik wraca do niezrobionych.
+- „Nic do zrobienia” znaczy, że nie masz niezrobionych PDF-ów. Gdy nie ma jeszcze żadnego PDF-a dla nikogo, paska nie widać.
+- PDF-ów nie dodaje się ani nie usuwa w aplikacji: trafiają tu same po sprawdzeniu księgowań. Nowe zobaczysz po odświeżeniu (kółeczko na banerze miesiąca).
+- PDF jest za okres pracy, nie za miesiąc wyciągu — pasek jest taki sam w każdym miesiącu.`,
+    },
+    {
       id: 'otwieranie-plikow',
       tytul: 'Otwieranie plików z Księgowań',
       pytania: ['Nie mogę otworzyć pliku księgowego', 'Komunikat, że wyciągu nie ma na tym komputerze', 'Gdzie zapisuje się plik księgowy?'],

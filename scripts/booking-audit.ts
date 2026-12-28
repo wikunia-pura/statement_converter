@@ -22,7 +22,6 @@
  * booked rows it remembers hold real office data and stay in AUDIT_DIR (default
  * ~/Library/Application Support/filefunky-audyt).
  */
-import { execFileSync } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -44,10 +43,8 @@ import { PKOBiznesConverter } from '../src/converters/pko-biznes';
 import { PKOSAConverter } from '../src/converters/pko-sa';
 import { INGConverter } from '../src/converters/ing';
 import { PocztowyConverter } from '../src/converters/pocztowy';
+import { SUPABASE_URL, headers, signIn, signOut, type Session } from './booking-audit-session';
 
-const SUPABASE_URL = 'https://xyvltgegptamtlzsdjwo.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_7iJwmFOM5lUI4tOTzbYLcg_VVOS5CXF';
-const KEYCHAIN_ITEM = 'filefunky-audyt';
 const AUDIT_DIR = process.env.AUDIT_DIR ?? path.join(os.homedir(), 'Library', 'Application Support', 'filefunky-audyt');
 const ROWS_DIR = path.join(AUDIT_DIR, 'wiersze');
 const REPORTS_DIR = path.join(AUDIT_DIR, 'raporty');
@@ -57,37 +54,6 @@ const PENDING_FILE = path.join(AUDIT_DIR, 'stan-do-zatwierdzenia.json');
 const MAX_TRIES = 3;
 
 // ── Production, read-only ──────────────────────────────────────────────────
-
-interface Session {
-  jwt: string;
-}
-
-const headers = (jwt: string): Record<string, string> => ({ apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${jwt}` });
-
-async function signIn(): Promise<Session> {
-  const read = (...args: string[]) => execFileSync('security', ['find-generic-password', '-s', KEYCHAIN_ITEM, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  let email: string | undefined;
-  let password: string;
-  try {
-    email = /"acct"<blob>="([^"]+)"/.exec(read())?.[1];
-    password = read('-w').replace(/\n$/, '');
-  } catch {
-    throw new Error(`Brak hasła w Pęku kluczy (pozycja „${KEYCHAIN_ITEM}”) albo pęk jest zablokowany.`);
-  }
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  const body = (await res.json()) as { access_token?: string; error_code?: string };
-  if (!res.ok || !body.access_token) throw new Error(`Logowanie nieudane: HTTP ${res.status} ${body.error_code ?? ''}`);
-  return { jwt: body.access_token };
-}
-
-/** Closes this session only; without `scope=local` it would sign the user out everywhere. */
-async function signOut({ jwt }: Session): Promise<void> {
-  await fetch(`${SUPABASE_URL}/auth/v1/logout?scope=local`, { method: 'POST', headers: headers(jwt) }).catch(() => undefined);
-}
 
 async function select<T>(table: string, query: string, { jwt }: Session): Promise<T[]> {
   const out: T[] = [];

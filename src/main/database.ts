@@ -125,6 +125,7 @@ import {
   type AdresDokument,
   type AdresDokumentyStan,
 } from '../shared/adres-dokumenty';
+import { KONTROLA_OBIEKT, type KsiegowaniaKontroleStan, type KsiegowanieKontrola } from '../shared/ksiegowania-kontrole';
 import { normalizePozewDane } from '../shared/pozwy';
 import {
   PRZEGLAD_ZALACZNIK_OBIEKT,
@@ -356,6 +357,8 @@ const KS_PRZYPISANIE_COLS =
   'id, monthKey:month_key, adresId:adres_id, adresNazwa:adres_nazwa, email, assignedBy:assigned_by, assignedAt:assigned_at';
 const KS_NIEKSIEGOWALNE_COLS =
   'id, monthKey:month_key, adresId:adres_id, adresNazwa:adres_nazwa, createdBy:created_by, createdAt:created_at';
+const KS_KONTROLA_COLS =
+  'id, email, okres, nazwa, obiekt, rozmiar, dodanyAt:dodany_at, zrobioneAt:zrobione_at, zrobioneBy:zrobione_by';
 const KS_PLIK_COLS =
   'id, monthKey:month_key, kind, status, errorMessage:error_message, adresId:adres_id, adresNazwa:adres_nazwa, ' +
   'accountNumber:account_number, accountTypeName:account_type_name, bankId:bank_id, bankName:bank_name, ' +
@@ -7906,6 +7909,69 @@ class DatabaseService {
     if (error) throw new Error(`removeKsiegowanieNieksiegowalne: ${error.message}`);
   }
 
+  // The booking audit's PDFs (supabase/ksiegowania-kontrole.sql). The rows are
+  // written by scripts/booking-audit-pdf.ts; the app only marks them done.
+
+  private static kontrolaRow(row: unknown): KsiegowanieKontrola {
+    const r = (row ?? {}) as Partial<Record<keyof KsiegowanieKontrola, unknown>>;
+    return {
+      id: Number(r.id),
+      email: String(r.email ?? ''),
+      okres: String(r.okres ?? ''),
+      nazwa: String(r.nazwa ?? ''),
+      obiekt: String(r.obiekt ?? ''),
+      rozmiar: Number(r.rozmiar) || 0,
+      dodanyAt: String(r.dodanyAt ?? ''),
+      zrobioneAt: r.zrobioneAt == null ? null : String(r.zrobioneAt),
+      zrobioneBy: String(r.zrobioneBy ?? ''),
+    };
+  }
+
+  /** Everyone's PDFs. Throws when the table is missing — the backup names that section as skipped. */
+  async getKsiegowaniaKontrole(): Promise<KsiegowanieKontrola[]> {
+    const rows = await fetchAllPaged<unknown>('getKsiegowaniaKontrole', (from, to) =>
+      getSupabase()
+        .from('ksiegowania_kontrole')
+        .select(KS_KONTROLA_COLS)
+        .order('id', { ascending: true })
+        .range(from, to),
+    );
+    return rows.map(DatabaseService.kontrolaRow);
+  }
+
+  /** For the view: the PDFs, or "not there" while the SQL has not been run. */
+  async getKsiegowaniaKontroleStan(): Promise<KsiegowaniaKontroleStan> {
+    try {
+      return { dostepne: true, kontrole: await this.getKsiegowaniaKontrole() };
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!isMissingRelationOrColumn(message)) throw error;
+      return { dostepne: false, kontrole: [] };
+    }
+  }
+
+  async getKsiegowanieKontrola(id: number): Promise<KsiegowanieKontrola | null> {
+    const { data, error } = await getSupabase()
+      .from('ksiegowania_kontrole')
+      .select(KS_KONTROLA_COLS)
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new Error(`getKsiegowanieKontrola: ${error.message}`);
+    return data ? DatabaseService.kontrolaRow(data) : null;
+  }
+
+  async setKsiegowanieKontrolaDone(id: number, done: boolean, by: string): Promise<KsiegowanieKontrola> {
+    const { data, error } = await getSupabase()
+      .from('ksiegowania_kontrole')
+      .update({ zrobione_at: done ? new Date().toISOString() : null, zrobione_by: done ? by : '' })
+      .eq('id', id)
+      .select(KS_KONTROLA_COLS)
+      .maybeSingle();
+    if (error) throw new Error(`setKsiegowanieKontrolaDone: ${error.message}`);
+    if (!data) throw new AppError('ksKontrolaNieMa');
+    return DatabaseService.kontrolaRow(data);
+  }
+
   /**
    * Flag a community for a month. It joins the END of that month's queue — the
    * first one flagged is first, the next is second — which is the whole rule the
@@ -8598,6 +8664,7 @@ class DatabaseService {
       zebrania,
       ksiegowaniaPrzypisania,
       ksiegowaniaNieksiegowalne,
+      ksiegowaniaKontrole,
       zebraniaSprawozdania,
       zebraniaWspolnoty,
       zebraniaUstawienia,
@@ -8654,6 +8721,7 @@ class DatabaseService {
       this.getZebrania(),
       optionalSection('ksiegowaniaPrzypisania', () => this.getKsiegowaniaPrzypisania()),
       optionalSection('ksiegowaniaNieksiegowalne', () => this.getKsiegowaniaNieksiegowalne()),
+      optionalSection('ksiegowaniaKontrole', () => this.getKsiegowaniaKontrole()),
       optionalSection('zebraniaSprawozdania', () => this.getSprawozdaniaFull()),
       optionalSection('zebraniaWspolnoty', () => this.getZebraniaWspolnoty()),
       optionalSection('zebraniaUstawienia', () => this.getZebraniaUstawieniaRow()),
@@ -8712,6 +8780,7 @@ class DatabaseService {
         ksiegowaniaUwagi,
         ksiegowaniaPrzypisania,
         ksiegowaniaNieksiegowalne,
+        ksiegowaniaKontrole,
         ksiegowaniaPliki,
         ksiegowaniaKonwersje,
         notificationPrefs,
@@ -9880,6 +9949,27 @@ class DatabaseService {
         created_at: n.createdAt,
       }));
       put('ksiegowania_nieksiegowalne', lastPer(rows, (r) => `${r.month_key}|${r.adres_nazwa}`));
+    }
+    // The booking audit's PDFs. The bytes stay in their bucket, so a row whose object key is not one of ours is left out.
+    if (d.ksiegowaniaKontrole) {
+      const ids = idsOf(d.ksiegowaniaKontrole);
+      const rows = d.ksiegowaniaKontrole.flatMap((k, i) => {
+        if (!KONTROLA_OBIEKT.test(String(k.obiekt ?? '')) || !k.email || !k.nazwa) return [];
+        return [
+          {
+            id: ids[i],
+            email: k.email,
+            okres: k.okres ?? '',
+            nazwa: k.nazwa,
+            obiekt: k.obiekt,
+            rozmiar: Number(k.rozmiar) || 0,
+            dodany_at: k.dodanyAt || now,
+            zrobione_at: k.zrobioneAt || null,
+            zrobione_by: k.zrobioneBy ?? '',
+          },
+        ];
+      });
+      put('ksiegowania_kontrole', lastPer(lastPer(rows, (r) => r.obiekt), (r) => `${r.email}|${r.nazwa}`));
     }
     if (d.ksiegowaniaUwagi) {
       const ids = idsOf(d.ksiegowaniaUwagi);

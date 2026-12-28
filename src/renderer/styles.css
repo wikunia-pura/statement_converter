@@ -7606,6 +7606,76 @@ body.dark-mode .month-art {
 }
 .ksieg-toolbar__notes.is-active .ksieg-toolbar__notes-count { color: inherit; }
 
+/* The booking audit's PDFs, above the toolbars: title, the PDFs, whose and which. */
+.ksieg-kontrole {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+}
+.ksieg-kontrole__list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  min-width: 0;
+  /* Months of done PDFs scroll inside the bar instead of pushing the list down. */
+  max-height: 124px;
+  overflow-y: auto;
+}
+.ksieg-kontrole__none { font-size: var(--fs-sm); color: var(--text-tertiary); }
+.ksieg-kontrole__view {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--s-2);
+}
+.ksieg-kontrola {
+  display: inline-flex;
+  align-items: stretch;
+  max-width: 100%;
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  color: var(--text-primary);
+}
+.ksieg-kontrola__open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+  padding: 6px var(--s-3);
+  border: none;
+  border-radius: var(--r-md) 0 0 var(--r-md);
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+.ksieg-kontrola__open > svg { flex: none; color: var(--accent); }
+.ksieg-kontrola__open > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ksieg-kontrola__open:hover { background: var(--bg-surface-hover); }
+.ksieg-kontrola__open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ksieg-kontrola__done {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 var(--s-3);
+  border-left: 1px solid var(--border-default);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ksieg-kontrola.is-done .ksieg-kontrola__open { font-weight: 400; color: var(--text-tertiary); }
+.ksieg-kontrola.is-done .ksieg-kontrola__open > svg { color: inherit; }
+
 /* Only shown while the list is out of order on purpose (a tick changed a
    community's state but its row was held in place) — see Ksiegowania.tsx. */
 .ksieg-resort {

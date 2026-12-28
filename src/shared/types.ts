@@ -7,6 +7,7 @@ import type { ZusSrodowisko, ZusWysylka } from './zus-ewd';
 import type { EDeklaracjeSrodowisko, EDeklaracjeWysylka } from './e-deklaracje';
 import type { Pozew, PozwyStawkaZapis } from './pozwy';
 import type { AdresDokument } from './adres-dokumenty';
+import type { KsiegowanieKontrola } from './ksiegowania-kontrole';
 import type { Przeglad, PrzegladTyp, PrzegladWspolnota, PrzegladZalacznik } from './przeglady';
 import type { AsystentRozmowaZWiadomosciami, AsystentUstawienia, AsystentZuzycieWpis } from './asystent/typy';
 import type { PulpitUstawienia } from './pulpit';
@@ -3338,6 +3339,8 @@ export interface BackupData {
     ksiegowaniaPrzypisania?: KsiegowaniePrzypisanie[];
     /** Communities marked "nieksięgowalna" for a month. Absent in backups written before it existed. */
     ksiegowaniaNieksiegowalne?: KsiegowanieNieksiegowalne[];
+    /** The booking audit's PDFs: only their descriptions; the bytes stay in the bucket `kontrole-ksiegowan`. */
+    ksiegowaniaKontrole?: KsiegowanieKontrola[];
     /**
      * Files the folder scan pinned to communities. Only the records travel —
      * the files stay in the statements folder. Absent in backups written
@@ -3490,6 +3493,7 @@ export interface BackupCounts {
   ksiegowaniaUwagi: number;
   ksiegowaniaPrzypisania: number;
   ksiegowaniaNieksiegowalne: number;
+  ksiegowaniaKontrole: number;
   ksiegowaniaPliki: number;
   ksiegowaniaKonwersje: number;
   mailingTypy: number;
@@ -3550,6 +3554,7 @@ export function countBackup(data: BackupData): BackupCounts {
     ksiegowaniaUwagi: data.data.ksiegowaniaUwagi?.length ?? 0,
     ksiegowaniaPrzypisania: data.data.ksiegowaniaPrzypisania?.length ?? 0,
     ksiegowaniaNieksiegowalne: data.data.ksiegowaniaNieksiegowalne?.length ?? 0,
+    ksiegowaniaKontrole: data.data.ksiegowaniaKontrole?.length ?? 0,
     ksiegowaniaPliki: data.data.ksiegowaniaPliki?.length ?? 0,
     ksiegowaniaKonwersje: data.data.ksiegowaniaKonwersje?.length ?? 0,
     mailingTypy: data.data.mailingTypy?.length ?? 0,
@@ -4044,6 +4049,10 @@ export const IPC_CHANNELS = {
   GET_KS_NIEKSIEGOWALNE: 'ksiegowania:get-nieksiegowalne',
   ADD_KS_NIEKSIEGOWALNE: 'ksiegowania:add-nieksiegowalne',
   REMOVE_KS_NIEKSIEGOWALNE: 'ksiegowania:remove-nieksiegowalne',
+  // The booking audit's PDFs (supabase/ksiegowania-kontrole.sql)
+  GET_KS_KONTROLE: 'ksiegowania:get-kontrole',
+  SET_KS_KONTROLA_DONE: 'ksiegowania:set-kontrola-done',
+  PREVIEW_KS_KONTROLA: 'ksiegowania:preview-kontrola',
   ADD_KS_PRIORYTET: 'ksiegowania:add-priorytet',
   SET_KS_PRIORYTET_NOTATKA: 'ksiegowania:set-priorytet-notatka',
   REMOVE_KS_PRIORYTET: 'ksiegowania:remove-priorytet',

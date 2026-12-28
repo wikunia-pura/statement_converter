@@ -1,16 +1,25 @@
 /**
  * Turns the judged findings of a booking audit into one printable PDF per employee.
  *
- *   npx tsx scripts/booking-audit-pdf.ts <findings.json>
+ *   npx tsx scripts/booking-audit-pdf.ts <findings.json>            # only the files on this Mac
+ *   npx tsx scripts/booking-audit-pdf.ts <findings.json> --upload   # and into the app: Księgowania → "Kontrola księgowań"
  *
  * The findings are written by hand (or by the daily audit) after reading the raw report of
  * scripts/booking-audit.ts. They hold real payments, so both the JSON and the PDFs stay
  * outside this public repository, in the audit's own folder.
+ *
+ * `--upload` writes to production, and only there: one object in the bucket
+ * `kontrole-ksiegowan` and one row in `ksiegowania_kontrole` per PDF
+ * (supabase/ksiegowania-kontrole.sql). The same person and file name sent again replaces
+ * the earlier PDF, unless it is already marked done — that one is left alone.
  */
+import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { KONTROLE_BUCKET } from '../src/shared/ksiegowania-kontrole';
+import { SUPABASE_URL, headers, signIn, signOut, type Session } from './booking-audit-session';
 
 interface Payment {
   /** Operation date as on the statement; a range is fine ("2–30.11.2026"). */
@@ -30,14 +39,17 @@ interface Item {
   /** Community, bank and month: where to look. */
   statement: string;
   payments: Payment[];
-  why: string;
-  todo: string;
+  /** Left out when one explanation at the top of the page covers every item. */
+  why?: string;
+  todo?: string;
 }
 
 interface Person {
   name: string;
   /** File name part, e.g. "a-przykladowa". */
   slug: string;
+  /** The e-mail they sign in to the app with; needed by `--upload`. */
+  email?: string;
   fix: Item[];
   check: Item[];
   tips: string[];
@@ -48,8 +60,22 @@ interface Findings {
   /** Day of the audit (ISO) or a range, used in the file names. */
   day: string;
   period: string;
+  /** Replaces the standard "how to use this page" steps when the page is about one single thing. */
+  how?: { steps: string[]; note: string };
+  /** Replaces the sentence under "Do sprawdzenia". */
+  checkLead?: string;
   people: Person[];
 }
+
+const HOW: NonNullable<Findings['how']> = {
+  steps: [
+    'Otwórz w DOM wskazaną wspólnotę i miesiąc.',
+    'Znajdź przelew po **dacie i kwocie**.',
+    'Zmień konto z kolumny **„Jest”** na konto z ostatniej kolumny.',
+    'Odhacz kratkę i przejdź do następnego.',
+  ],
+  note: 'Coś jest już poprawione? Odhacz i idź dalej. Nie masz pewności? Zapytaj, zanim zmienisz.',
+};
 
 const OUT_DIR = path.join(os.homedir(), 'Library', 'Application Support', 'filefunky-audyt', 'pdf');
 
@@ -76,7 +102,7 @@ function itemHtml(item: Item, number: number, kind: 'fix' | 'check'): string {
       <td class="target">${p.target ? esc(p.target) : '<span>sprawdź</span>'}</td>
     </tr>`).join('');
   return `
-  <article class="${kind}">
+  <article class="${kind}${item.payments.length > 12 ? ' long' : ''}">
     <h3><span class="no">${number}</span>${esc(item.title)}</h3>
     <p class="where">Wyciąg: <b>${esc(item.statement)}</b></p>
     <table>
@@ -84,13 +110,14 @@ function itemHtml(item: Item, number: number, kind: 'fix' | 'check'): string {
       <thead><tr><th></th><th>Data</th><th class="amount">Kwota</th><th>Kto</th><th>Jest</th><th></th><th>${kind === 'fix' ? 'Ma być' : 'Raczej ma być'}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <p><span class="label">Dlaczego</span>${rich(item.why)}</p>
-    <p class="todo"><span class="label">Co zrobić</span>${rich(item.todo)}</p>
+    ${item.why ? `<p><span class="label">Dlaczego</span>${rich(item.why)}</p>` : ''}
+    ${item.todo ? `<p class="todo"><span class="label">Co zrobić</span>${rich(item.todo)}</p>` : ''}
   </article>`;
 }
 
 function pageHtml(person: Person, findings: Findings): string {
   let number = 0;
+  const how = findings.how ?? HOW;
   const section = (title: string, lead: string, items: Item[], kind: 'fix' | 'check') =>
     items.length ? `<section><h2 class="${kind}">${title}</h2><p class="lead">${lead}</p>${items.map((i) => itemHtml(i, ++number, kind)).join('')}</section>` : '';
   const tile = (n: number, text: string, kind: string) => `<div class="tile ${kind}"><b>${n}</b><span>${text}</span></div>`;
@@ -111,6 +138,7 @@ function pageHtml(person: Person, findings: Findings): string {
   h2 { font-size: 15pt; margin-top: 4mm; break-after: avoid; }
   .lead { color: #687086; margin-bottom: 3mm; break-after: avoid; }
   article { border: 1pt solid #e3e6ee; border-left: 3pt solid #c98672; border-radius: 2.5mm; padding: 3.2mm 5mm; margin-bottom: 3mm; break-inside: avoid; }
+  article.long { break-inside: auto; } tr { break-inside: avoid; }
   article.check { border-left-color: #cdae62; }
   h3 { font-size: 12.5pt; line-height: 1.3; display: flex; align-items: center; gap: 2.5mm; }
   .no { flex: none; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: #eceef4; font-size: 10pt; display: grid; place-items: center; }
@@ -121,7 +149,7 @@ function pageHtml(person: Person, findings: Findings): string {
   td { border-top: .75pt solid #e9ebf2; padding: 1.4mm 1.5mm; vertical-align: top; }
   .tick i { display: block; width: 4mm; height: 4mm; margin-top: .3mm; border: 1pt solid #8d94a6; border-radius: 1mm; }
   .date, .amount, .now, .target { white-space: nowrap; } .amount { text-align: right; font-weight: 600; }
-  .who small { display: block; font-size: 8.8pt; color: #687086; }
+  .who { overflow-wrap: anywhere; } .who small { display: block; font-size: 8.8pt; color: #687086; }
   .now { color: #a4553f; } .arrow { color: #8d94a6; } .target { font-weight: 700; color: #2f7355; } .target span { font-weight: 500; color: #8a6a1f; }
   .acc { white-space: nowrap; }
   article p + p { margin-top: 1.5mm; }
@@ -137,13 +165,10 @@ function pageHtml(person: Person, findings: Findings): string {
     ${person.check.length ? tile(person.check.length, `${plural(person.check.length, 'rzecz', 'rzeczy', 'rzeczy')} do sprawdzenia`, 'check') : ''}
   </div>
   <div class="how"><h2>Jak z tego korzystać</h2><ol>
-    <li>Otwórz w DOM wskazaną wspólnotę i miesiąc.</li>
-    <li>Znajdź przelew po <b>dacie i kwocie</b>.</li>
-    <li>Zmień konto z kolumny <b>„Jest”</b> na konto z ostatniej kolumny.</li>
-    <li>Odhacz kratkę i przejdź do następnego.</li>
-  </ol><p>Coś jest już poprawione? Odhacz i idź dalej. Nie masz pewności? Zapytaj, zanim zmienisz.</p></div>
+    ${how.steps.map((step) => `<li>${rich(step)}</li>`).join('')}
+  </ol><p>${rich(how.note)}</p></div>
   ${section('Do poprawy', 'Tu wiadomo, jakie konto ma być.', person.fix, 'fix')}
-  ${section('Do sprawdzenia', 'Tu konto może być dobre albo złe. Najpierw sprawdź, potem ewentualnie zmień.', person.check, 'check')}
+  ${section('Do sprawdzenia', findings.checkLead ?? 'Tu konto może być dobre albo złe. Najpierw sprawdź, potem ewentualnie zmień.', person.check, 'check')}
   ${person.tips.length ? `<div class="tips"><h2>Na przyszłość</h2><ol>${person.tips.map((t) => `<li>${rich(t)}</li>`).join('')}</ol></div>` : ''}
   ${person.accounts.length ? `<div class="accounts"><h2>Konta z tej kartki</h2><div>${person.accounts.map((a) => `<p><b>${esc(a.symbol)}</b> ${esc(a.name)}</p>`).join('')}</div></div>` : ''}
   </body></html>`;
@@ -163,22 +188,83 @@ function chromeBinary(): string {
   return found;
 }
 
-const source = process.argv[2];
-if (!source) throw new Error('Podaj plik z ustaleniami: npx tsx scripts/booking-audit-pdf.ts <findings.json>');
-const findings = JSON.parse(fs.readFileSync(source, 'utf8')) as Findings;
-fs.mkdirSync(OUT_DIR, { recursive: true, mode: 0o700 });
-const chrome = chromeBinary();
-for (const person of findings.people) {
-  if (person.fix.length + person.check.length === 0) continue;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'audyt-pdf-'));
+/** One request to production; throws with what the server said. */
+async function send(session: Session, method: string, url: string, body?: BodyInit, extra: Record<string, string> = {}): Promise<Response> {
+  const res = await fetch(`${SUPABASE_URL}${url}`, { method, headers: { ...headers(session.jwt), ...extra }, body });
+  if (!res.ok) throw new Error(`${method} ${url.split('?')[0]}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
+  return res;
+}
+
+/** Puts one PDF in the app; says what it did. */
+async function upload(session: Session, file: string, person: Person, okres: string): Promise<string> {
+  const email = person.email!.trim().toLowerCase();
+  const nazwa = path.basename(file);
+  const table = '/rest/v1/ksiegowania_kontrole';
+  const same = `email=eq.${encodeURIComponent(email)}&nazwa=eq.${encodeURIComponent(nazwa)}`;
+  const find = async () =>
+    ((await (await send(session, 'GET', `${table}?${same}&select=id,obiekt,zrobione_at`)).json()) as Array<{ id: number; obiekt: string; zrobione_at: string | null }>)[0];
+  const old = await find();
+  if (old?.zrobione_at) return 'już oznaczony jako zrobiony, zostaje bez zmian';
+
+  const bytes = fs.readFileSync(file);
+  const obiekt = `${randomUUID()}.pdf`;
+  await send(session, 'POST', `/storage/v1/object/${KONTROLE_BUCKET}/${obiekt}`, new Uint8Array(bytes), { 'Content-Type': 'application/pdf' });
+  const drop = (key: string) => send(session, 'DELETE', `/storage/v1/object/${KONTROLE_BUCKET}/${key}`);
   try {
-    const html = path.join(tmp, 'page.html');
-    fs.writeFileSync(html, pageHtml(person, findings), { mode: 0o600 });
-    const pdf = path.join(OUT_DIR, `kontrola-ksiegowan-${findings.day}-${person.slug}.pdf`);
-    execFileSync(chrome, ['--headless', '--disable-gpu', '--no-first-run', `--user-data-dir=${path.join(tmp, 'profile')}`, '--no-pdf-header-footer', `--print-to-pdf=${pdf}`, `file://${html}`], { stdio: 'ignore', timeout: 60_000 });
-    fs.chmodSync(pdf, 0o600);
-    console.log(pdf);
+    const row = { email, okres, nazwa, obiekt, rozmiar: bytes.length, dodany_at: new Date().toISOString() };
+    const json = { 'Content-Type': 'application/json', Prefer: 'return=representation' };
+    const res = old
+      ? // `is.null`: marked done in the meantime, it stays as it is.
+        await send(session, 'PATCH', `${table}?id=eq.${old.id}&zrobione_at=is.null`, JSON.stringify(row), json)
+      : await send(session, 'POST', table, JSON.stringify(row), json);
+    if (((await res.json()) as unknown[]).length !== 1) throw new Error('wiersz nie został zapisany (oznaczony lub usunięty w tej chwili)');
+  } catch (error) {
+    // The file went up but its row did not: it would be a file nobody lists.
+    await drop(obiekt).catch(() => undefined);
+    throw error;
+  }
+  if (old) await drop(old.obiekt).catch(() => console.warn(`Stary plik został w chmurze: ${old.obiekt}`));
+  return old ? 'podmieniony w aplikacji' : 'dodany do aplikacji';
+}
+
+async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const toApp = args.includes('--upload');
+  const source = args.find((a) => !a.startsWith('--'));
+  if (!source) throw new Error('Podaj plik z ustaleniami: npx tsx scripts/booking-audit-pdf.ts <findings.json> [--upload]');
+  const findings = JSON.parse(fs.readFileSync(source, 'utf8')) as Findings;
+  const people = findings.people.filter((p) => p.fix.length + p.check.length > 0);
+  // Before any work: a PDF without its owner would be on nobody's list.
+  const nobody = toApp ? people.filter((p) => !p.email?.includes('@')) : [];
+  if (nobody.length) throw new Error(`Brak pola "email" w ustaleniach: ${nobody.map((p) => p.slug).join(', ')}`);
+
+  fs.mkdirSync(OUT_DIR, { recursive: true, mode: 0o700 });
+  const chrome = chromeBinary();
+  const made: Array<{ person: Person; pdf: string }> = [];
+  for (const person of people) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'audyt-pdf-'));
+    try {
+      const html = path.join(tmp, 'page.html');
+      fs.writeFileSync(html, pageHtml(person, findings), { mode: 0o600 });
+      const pdf = path.join(OUT_DIR, `kontrola-ksiegowan-${findings.day}-${person.slug}.pdf`);
+      execFileSync(chrome, ['--headless', '--disable-gpu', '--no-first-run', `--user-data-dir=${path.join(tmp, 'profile')}`, '--no-pdf-header-footer', `--print-to-pdf=${pdf}`, `file://${html}`], { stdio: 'ignore', timeout: 60_000 });
+      fs.chmodSync(pdf, 0o600);
+      console.log(pdf);
+      made.push({ person, pdf });
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
+  }
+  if (!toApp || made.length === 0) return;
+  const session = await signIn();
+  try {
+    for (const { person, pdf } of made) console.log(`${path.basename(pdf)}: ${await upload(session, pdf, person, findings.period)}`);
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    await signOut(session);
   }
 }
+
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+});

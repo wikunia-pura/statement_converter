@@ -57,6 +57,7 @@ export type IconName =
   | 'calendar'
   | 'book'
   | 'file-check'
+  | 'file-pdf'
   | 'clock'
   | 'user-plus'
   | 'home'
@@ -153,6 +154,16 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
       <path d="M14 3v6h6" />
       <path d="M9 15l2 2 4-4" />
+    </>
+  ),
+  // A page with "PDF" written across its foot; 16 px or more, or the letters blur.
+  'file-pdf': (
+    <>
+      <path d="M20 11V9l-6-6H6a2 2 0 0 0-2 2v6" />
+      <path d="M14 3v6h6" />
+      <path d="M2.5 21v-6.5h1.75a2 2 0 0 1 0 4H2.5" />
+      <path d="M9.75 14.5v6.5h1a2.75 2.75 0 0 0 2.75-2.75v-1a2.75 2.75 0 0 0-2.75-2.75z" />
+      <path d="M17.5 21v-6.5h4M17.5 18h3" />
     </>
   ),
   flag: (

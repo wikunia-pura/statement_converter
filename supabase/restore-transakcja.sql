@@ -115,6 +115,9 @@ declare
     ['ksiegowania_priorytety', 'zastap'],
     ['ksiegowania_przypisania', 'zastap'],
     ['ksiegowania_nieksiegowalne', 'zastap'],
+    -- Descriptions of the booking audit's PDFs (ksiegowania-kontrole.sql): point
+    -- at nothing; the bytes stay in the bucket.
+    ['ksiegowania_kontrole', 'zastap'],
     ['ksiegowania_uwagi', 'zastap'],
     ['ksiegowania_konwersje', 'zastap'],
     ['ksiegowania_pliki', 'zastap'],

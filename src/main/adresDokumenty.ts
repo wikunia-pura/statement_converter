@@ -70,11 +70,11 @@ export async function uploadDokument(filePath: string): Promise<{ obiekt: string
   return { obiekt, nazwa, rozmiar: buffer.length };
 }
 
-export async function downloadDokument(obiekt: string): Promise<Buffer> {
+export async function downloadDokument(obiekt: string, bucket: string = ADRES_DOKUMENTY_BUCKET): Promise<Buffer> {
   if (!ADRES_DOKUMENT_OBIEKT.test(obiekt)) throw new AppError('zalacznikInvalid');
-  const { data, error } = await getSupabase().storage.from(ADRES_DOKUMENTY_BUCKET).download(obiekt);
+  const { data, error } = await getSupabase().storage.from(bucket).download(obiekt);
   if (error || !data) {
-    log.warn(`[ADRESY] document download failed: ${error?.message ?? 'no data'}`);
+    log.warn(`[DOKUMENTY] download from ${bucket} failed: ${error?.message ?? 'no data'}`);
     throw new AppError('adresDokumentPobieranie');
   }
   return Buffer.from(await data.arrayBuffer());
@@ -83,15 +83,16 @@ export async function downloadDokument(obiekt: string): Promise<Buffer> {
 /**
  * A copy on this computer to show: in the system's temp folder, under the
  * object's key. A key never changes its bytes, so a copy already there is
- * shown again without asking the server.
+ * shown again without asking the server. Another bucket keyed the same way
+ * (the booking audit's PDFs) uses it too.
  */
-export async function localDokumentCopy(obiekt: string): Promise<string> {
+export async function localDokumentCopy(obiekt: string, bucket: string = ADRES_DOKUMENTY_BUCKET): Promise<string> {
   if (!ADRES_DOKUMENT_OBIEKT.test(obiekt)) throw new AppError('zalacznikInvalid');
   const dir = path.join(app.getPath('temp'), 'filefunky-dokumenty');
   const file = path.join(dir, obiekt);
   const stat = await fs.promises.stat(file).catch(() => null);
   if (stat?.isFile() && stat.size > 0) return file;
-  const bytes = await downloadDokument(obiekt);
+  const bytes = await downloadDokument(obiekt, bucket);
   await fs.promises.mkdir(dir, { recursive: true });
   // Through a temp name: a half-written copy must never be taken for a whole one.
   const tmp = `${file}.${process.pid}.tmp`;

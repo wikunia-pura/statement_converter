@@ -256,6 +256,21 @@ const PYTANIA: Pytanie[] = [
     fakty: [['chmur'], ['tak', 'pobier']],
   },
   {
+    id: 'kontrola-ksiegowan-gdzie',
+    kontekst: { widok: 'converter' },
+    takzeZ: ['pulpit', 'zadania'],
+    pytanie: 'Szef mówi, że mam PDF z błędami w moich księgowaniach. Gdzie to znajdę?',
+    fakty: [['Kontrola księgowań'], ['Księgowania']],
+    zakazane: ['nie wiem'],
+  },
+  {
+    id: 'kontrola-ksiegowan-zrobione',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Poprawiłam wszystko z PDF-a z kontroli i zaznaczyłam, a teraz go nie widzę. Gdzie jest?',
+    fakty: [['Zrobione'], ['filtr', 'kliknij', 'pasek', 'pasku']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'adresy-import-excel',
     kontekst: { widok: 'adresy' },
     pytanie: 'Czy mogę zaimportować listę wspólnot z Excela?',

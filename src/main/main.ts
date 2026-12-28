@@ -100,6 +100,7 @@ import {
   uploadDokument,
 } from './adresDokumenty';
 import type { AdresDokument, AdresDokumentOdmowa } from '../shared/adres-dokumenty';
+import { KONTROLE_BUCKET } from '../shared/ksiegowania-kontrole';
 import { randomUUID } from 'crypto';
 import {
   consumeSessionExpiryNotice,
@@ -6047,6 +6048,21 @@ function setupIpcHandlers() {
   ipcMain.handle(IPC_CHANNELS.REMOVE_KS_NIEKSIEGOWALNE, async (_, monthKey: string, adresNazwa: string) =>
     database.removeKsiegowanieNieksiegowalne(monthKey, adresNazwa),
   );
+
+  // The booking audit's PDFs: listed, opened in the preview, marked done.
+  ipcMain.handle(IPC_CHANNELS.GET_KS_KONTROLE, async () => database.getKsiegowaniaKontroleStan());
+
+  ipcMain.handle(IPC_CHANNELS.SET_KS_KONTROLA_DONE, async (_, id: number, done: boolean) =>
+    database.setKsiegowanieKontrolaDone(Number(id), done === true, await sessionEmail()),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.PREVIEW_KS_KONTROLA, async (_, id: number) => {
+    const kontrola = await database.getKsiegowanieKontrola(Number(id));
+    if (!kontrola) throw new AppError('ksKontrolaNieMa');
+    const copy = checkOpenablePath(await localDokumentCopy(kontrola.obiekt, KONTROLE_BUCKET));
+    if (!copy) return false;
+    return showPreview(copy, kontrola.nazwa);
+  });
 
   ipcMain.handle(
     IPC_CHANNELS.ADD_KS_PRIORYTET,

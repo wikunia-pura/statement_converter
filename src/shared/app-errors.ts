@@ -94,6 +94,10 @@ export const APP_ERRORS = {
     pl: 'Nie udało się pobrać dokumentu z chmury. Sprawdź połączenie i spróbuj ponownie.',
     en: 'Could not download the document from the cloud. Check the connection and try again.',
   },
+  ksKontrolaNieMa: {
+    pl: 'Tego PDF-a z kontroli księgowań już nie ma — zastąpił go nowszy albo ktoś go usunął. Odśwież Księgowania.',
+    en: 'This booking-check PDF no longer exists — a newer one replaced it or someone removed it. Refresh Bookings.',
+  },
   przegladTypNazwa: {
     pl: 'Typ przeglądu musi mieć nazwę.',
     en: 'An inspection type needs a name.',

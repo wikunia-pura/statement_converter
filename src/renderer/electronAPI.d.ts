@@ -47,6 +47,7 @@ import type {
 import type { Pozew, PozewDane, PozewKsiegowania, PozewSkrot, PozewStatus, PozwyHistoriaPostep,
   PozwyHistoriaWynik, PozwyStawkiStan, PozwyXlsWynik } from '../shared/pozwy';
 import type { AdresDokument, AdresDokumentOdmowa, AdresDokumentOpis, AdresDokumentyStan } from '../shared/adres-dokumenty';
+import type { KsiegowanieKontrola, KsiegowaniaKontroleStan } from '../shared/ksiegowania-kontrole';
 import type {
   Przeglad,
   PrzegladDane,
@@ -1237,6 +1238,12 @@ interface ElectronAPI {
   ) => Promise<KsiegowanieNieksiegowalne>;
   /** Take the mark off — the community is posted as usual that month again. */
   removeKsiegowanieNieksiegowalne: (monthKey: string, adresNazwa: string) => Promise<void>;
+  /** The booking audit's PDFs, everyone's; `dostepne: false` while their table is missing. */
+  getKsiegowaniaKontrole: () => Promise<KsiegowaniaKontroleStan>;
+  /** Mark a PDF gone through, or take the mark off. */
+  setKsiegowanieKontrolaDone: (id: number, done: boolean) => Promise<KsiegowanieKontrola>;
+  /** Show a PDF in the app's preview; false when it could not be opened. */
+  previewKsiegowanieKontrola: (id: number) => Promise<boolean>;
   /** Flag a community for the month; it goes to the end of that month's queue. */
   addKsiegowaniePriorytet: (
     monthKey: string,

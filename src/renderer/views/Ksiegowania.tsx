@@ -28,6 +28,7 @@ import { joinScanPath } from '../../shared/statement-scan';
 import { generateId } from '../../shared/utils';
 import StatementScanModal, { formatPeriod } from '../components/StatementScanModal';
 import DropStatementGate from '../components/DropStatementGate';
+import KontroleKsiegowan from '../components/KontroleKsiegowan';
 import ConversionModal from '../components/ConversionModal';
 import {
   AddressBookingGroup,
@@ -1531,6 +1532,14 @@ const Ksiegowania: React.FC<Props> = ({
         <div className="ksieg-content">
         {/* ------------------------ Categories / filters -------------------- */}
         <BookingTiles totals={totals} language={language} filter={filter} onFilter={setFilter} order={tiles} />
+
+        <KontroleKsiegowan
+          language={language}
+          userEmail={userEmail}
+          users={users}
+          formatDateTime={formatDateTime}
+          reloadKey={settleId}
+        />
 
         {/* ----------------------------- Toolbar ---------------------------- */}
         <div className="ksieg-toolbars">

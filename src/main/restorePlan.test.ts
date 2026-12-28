@@ -565,6 +565,13 @@ describe('planRestore', () => {
         czatWiadomosci: [{ id: 1, autorEmail: 'a@example.pl', tresc: 'hej 🙂', mentions: ['b@example.pl'], zalaczniki: [], createdAt: T }],
         pulpitUstawienia: { todoDni: 14, inProgressDni: 7, updatedAt: T, updatedBy: 'a' },
         ksiegowaniaNieksiegowalne: [{ id: 1, monthKey: '2026-01', adresNazwa: 'Lipowa 1', createdBy: 'a', createdAt: T }],
+        ksiegowaniaKontrole: [
+          {
+            id: 1, email: 'a@example.pl', okres: '1–5 stycznia 2026', nazwa: 'kontrola.pdf', rozmiar: 1,
+            obiekt: '00000001-0000-4000-8000-000000000000.pdf', dodanyAt: T, zrobioneAt: null, zrobioneBy: '',
+          },
+          { id: 2, email: 'a@example.pl', okres: 'x', nazwa: 'x.pdf', rozmiar: 1, obiekt: '../escape.pdf', dodanyAt: T, zrobioneAt: null, zrobioneBy: '' },
+        ],
         podatkiZus: [{ id: 1, nip: '1234563218', dane: {}, createdAt: T, createdBy: 'a', updatedAt: T, updatedBy: 'a' }],
         podatkiZusRozliczenia: [
           { id: 1, nip: '1234563218', okres: '2026-01', identyfikator: 1, dane: {}, createdAt: T, createdBy: 'a', updatedAt: T, updatedBy: 'a' },
@@ -574,6 +581,8 @@ describe('planRestore', () => {
       NO_LOOKUPS,
     );
     const checked = new Set<string>();
+    // The PDF whose object is not a key of ours stays out.
+    expect(rows(plan, 'ksiegowania_kontrole')!.map((r) => r.id)).toEqual([1]);
     for (const { tabela, wiersze } of plan.tables) {
       if (tabela === 'app_users' || wiersze.length === 0) continue;
       const cols = columns.get(tabela);
@@ -587,7 +596,7 @@ describe('planRestore', () => {
     }
     for (const t of [
       'adresy', 'pozwy_sadowe', 'pozwy_stawki', 'archiwum_pliki', 'adresy_dokumenty', 'asystent_rozmowy', 'asystent_wiadomosci',
-      'asystent_ustawienia', 'ksiegowania_nieksiegowalne', 'podatki_zus', 'podatki_zus_rozliczenia', 'podatki_zus_wysylki',
+      'asystent_ustawienia', 'ksiegowania_nieksiegowalne', 'ksiegowania_kontrole', 'podatki_zus', 'podatki_zus_rozliczenia', 'podatki_zus_wysylki',
       'pulpit_ustawienia', 'czat_wiadomosci',
     ]) {
       expect(checked.has(t), `${t} was not compared with its SQL`).toBe(true);

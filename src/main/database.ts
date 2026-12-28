@@ -9466,6 +9466,9 @@ class DatabaseService {
       );
       const wiadomosci = d.asystentRozmowy.flatMap((r, i) => (r.wiadomosci ?? []).map((w) => ({ ...w, rozmowaId: ids[i] })));
       const wiadomoscIds = idsOf(wiadomosci);
+      // The "Poprawione" columns only when the backup carries a mark: a restore names a column to
+      // every row or to none, and refuses one the database does not have (asystent-poprawione.sql).
+      const zPoprawionymi = wiadomosci.some((w) => w.poprawioneAt);
       put(
         'asystent_wiadomosci',
         wiadomosci.map((w, i) => ({
@@ -9477,6 +9480,7 @@ class DatabaseService {
           nie_wiem: w.nieWiem === true,
           ocena: w.ocena === 1 || w.ocena === -1 ? w.ocena : null,
           ocena_komentarz: w.ocenaKomentarz ?? '',
+          ...(zPoprawionymi ? { poprawione_at: w.poprawioneAt || null, poprawione_by: w.poprawioneBy ?? '' } : {}),
           model: w.model ?? null,
           koszt_usd: Number(w.kosztUsd) || 0,
           created_at: w.createdAt || now,

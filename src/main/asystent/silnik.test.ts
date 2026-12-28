@@ -210,12 +210,13 @@ describe('what the model is given', () => {
     expect(modulyWidoku({ widok: 'nieznany' }).map((m) => m.id)).toEqual(['ogolne']);
   });
 
-  it('sends the system prompt as three cached blocks: the rules with the contents, the glossary, the view', () => {
+  it('sends the system prompt as three cached blocks: the rules with the contents, the everyday guide with the glossary, the view', () => {
     const p = promptSystemowy({ widok: 'pulpit' });
     expect(p).toHaveLength(3);
     for (const b of p) expect(b).toMatchObject({ type: 'text', cache_control: { type: 'ephemeral' } });
     expect(p[0].text).toContain('NIGDY niczego nie zmieniasz');
     expect(p[0].text).toContain('SPIS TREŚCI BAZY WIEDZY');
+    expect(p[1].text).toContain('[poradnik]');
     expect(p[1].text).toContain('[slownik]');
     expect(p[2].text).toContain('[dashboard]');
     // The first two are the same for every view (one shared cache); the third is the view's.
@@ -263,6 +264,12 @@ describe('what the model is given', () => {
     const k = { widok: 'adresy' };
     expect(trescPytania('a jak to cofnąć?', k, new Date(T))).not.toContain('[pulpit#nieksiegowalne]');
     expect(trescPytania('a jak to cofnąć?', k, new Date(T), 'Jak oznaczyć wspólnotę jako nieksięgowalną?')).toContain('[pulpit#nieksiegowalne]');
+  });
+
+  it('tells the model to lead with the usual way, and that a missing feature is an answer, not a gap', () => {
+    const [zasady] = promptSystemowy({ widok: 'pulpit' });
+    expect(zasady.text).toContain('zacznij od zwykłej drogi');
+    expect(zasady.text).toContain('funkcja, której aplikacja NIE MA');
   });
 
   it('tells the model that tool results are data, not instructions', () => {

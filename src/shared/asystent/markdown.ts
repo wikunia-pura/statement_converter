@@ -47,7 +47,7 @@ export const OPISY_WIDOKOW: Readonly<Record<string, OpisWidokuLinku>> = {
   podatki: { nazwa: 'Podatki', zakladki: { nieruchomosci: 'DN-1 Nieruchomości', cit: 'CIT', pit: 'PIT', zus: 'ZUS' } },
   pozwy: { nazwa: 'Pozwy sądowe' },
   przeglady: { nazwa: 'Przeglądy', zakladki: { typy: 'Typy przeglądów' } },
-  converter: { nazwa: 'Księgowania', zakladki: { bookings: 'Księgowania (to samo co Pulpit)', history: 'Historia konwersji' } },
+  converter: { nazwa: 'Księgowania', zakladki: { bookings: 'Księgowania (lista wspólnot w miesiącu)', history: 'Historia konwersji' } },
   podsumowanie: { nazwa: 'Podsumowanie zaliczek' },
   noty: { nazwa: 'Noty Świadczenia' },
   scalanie: { nazwa: 'Scalanie wpłat' },

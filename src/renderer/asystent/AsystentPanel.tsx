@@ -95,7 +95,7 @@ const PROG_OSTRZEZENIA = 0.8;
 // The answer's markdown, drawn as elements
 // ---------------------------------------------------------------------------
 
-const Wstawki: React.FC<{ wstawki: Wstawka[]; onNawiguj: (cel: CelLinku) => void }> = ({ wstawki, onNawiguj }) => (
+const Wstawki: React.FC<{ wstawki: Wstawka[]; onNawiguj?: (cel: CelLinku) => void }> = ({ wstawki, onNawiguj }) => (
   <>
     {wstawki.map((w, i) => {
       switch (w.typ) {
@@ -116,7 +116,11 @@ const Wstawki: React.FC<{ wstawki: Wstawka[]; onNawiguj: (cel: CelLinku) => void
         case 'kod':
           return <code key={i}>{w.tekst}</code>;
         case 'link':
-          return (
+          return !onNawiguj ? (
+            <span key={i} className="asy-link asy-link--static">
+              {w.tekst}
+            </span>
+          ) : (
             <button key={i} type="button" className="asy-link" onClick={() => onNawiguj(w.cel)}>
               {w.tekst}
               <Icon name="arrow-right" size={13} />
@@ -129,7 +133,8 @@ const Wstawki: React.FC<{ wstawki: Wstawka[]; onNawiguj: (cel: CelLinku) => void
   </>
 );
 
-export const TrescMarkdown: React.FC<{ tekst: string; onNawiguj: (cel: CelLinku) => void }> = ({ tekst, onNawiguj }) => {
+/** An answer as the chat shows it. Without `onNawiguj` (Administration, where it is only read) the links do not click. */
+export const TrescMarkdown: React.FC<{ tekst: string; onNawiguj?: (cel: CelLinku) => void }> = ({ tekst, onNawiguj }) => {
   const bloki: Blok[] = useMemo(() => parsujMarkdown(tekst), [tekst]);
   return (
     <div className="asy-md">

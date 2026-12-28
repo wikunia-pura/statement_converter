@@ -6,6 +6,7 @@
  */
 
 import type { PomocModul } from '../index';
+import { PORADNIK } from './poradnik';
 import { OGOLNE } from './ogolne';
 import { PULPIT } from './pulpit';
 import { DASHBOARD } from './dashboard';
@@ -22,6 +23,7 @@ import { BLEDY } from './bledy';
 import { PRZEGLADY } from './przeglady';
 
 export const MODULY: PomocModul[] = [
+  PORADNIK,
   OGOLNE,
   DASHBOARD,
   PULPIT,

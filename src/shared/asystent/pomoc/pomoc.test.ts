@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { POMOC, POMOC_WERSJA, modulDlaWidoku, spisTresci, szukajWPomocy, tekstModulu } from './index';
+import { POMOC, POMOC_WERSJA, modulDlaWidoku, modulPomocy, spisTresci, szukajWPomocy, tekstModulu } from './index';
 import { WIDOKI_LINKOW } from '../markdown';
 import { RELEASES } from '../../release-notes';
 
@@ -34,6 +34,14 @@ describe('the knowledge base', () => {
     // (see dobor.ts and the prompt tests), so a question costs the same whatever it grows to.
     expect(spisTresci().length).toBeLessThan(12_000);
     for (const m of POMOC) expect(tekstModulu(m).length, m.id).toBeLessThan(45_000);
+  });
+
+  it('keeps a section to one matter, and the everyday guide short — it rides in every prompt', () => {
+    // A long section buries its answer and costs the question the room for another one: split it.
+    for (const m of POMOC.filter((x) => !x.katalog)) {
+      for (const s of m.sekcje) expect(s.tresc.length, `${m.id}#${s.id}`).toBeLessThan(3_600);
+    }
+    expect(tekstModulu(modulPomocy('poradnik')!).length).toBeLessThan(10_000);
   });
 
   it('says nothing about the code: no file names, tables or ticket keys', () => {

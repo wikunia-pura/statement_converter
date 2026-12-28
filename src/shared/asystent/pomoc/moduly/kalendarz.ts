@@ -9,20 +9,23 @@ export const KALENDARZ: PomocModul = {
     {
       id: 'widok',
       tytul: 'Widok kalendarza',
+      pytania: ['Jak znaleźć spotkanie?', 'Jak pokazać spotkania jako listę?', 'Czy inni widzą mój kalendarz?'],
       tresc: `
-Zakładki: **Kalendarz**, **Typy spotkań**, **Lokalizacje**. Siatka miesiąca (tydzień od poniedziałku) i panel wybranego dnia; przełącznik „Miesiąc” / „Lista”. W kratce dnia najwyżej trzy spotkania, reszta „+N więcej”. Na dole panelu „Najbliższe spotkania”. Nad kalendarzem: wyszukiwarka (nazwa, wspólnota, notatka, typ, lokalizacja, e-mail uczestnika), kolorowe filtry typów (najedź — liczba spotkań w miesiącu i roku), filtr „Materiały”, „PDF”, odświeżanie. Kalendarz jest wspólny dla całego biura.`,
+Zakładki: **Kalendarz**, **Typy spotkań**, **Lokalizacje**. Siatka miesiąca (tydzień od poniedziałku) i panel wybranego dnia; przełącznik „Miesiąc” / „Lista”. W kratce dnia najwyżej trzy spotkania, reszta „+N więcej”. Na dole panelu „Najbliższe”. Nad kalendarzem: wyszukiwarka (nazwa, wspólnota, notatka, typ, lokalizacja, e-mail uczestnika), kolorowe filtry typów (najedź — liczba spotkań w miesiącu i roku), filtr „Materiały”, „PDF”, odświeżanie. Kalendarz jest wspólny dla całego biura.`,
     },
     {
       id: 'nowe-spotkanie',
       tytul: 'Nowe spotkanie',
+      pytania: ['Jak dodać spotkanie?', 'Jak usunąć spotkanie?', 'Jak skopiować spotkanie na inny dzień?'],
       tresc: `
-Dwuklik w dzień (albo „+” w kratce, albo „Nowe spotkanie”). Najpierw **Typ spotkania** i **Adres / wspólnota** — z nich tytuł składa się sam („Zebranie wspólnoty — ul. Puławska 116”); wpisany ręcznie przestaje się aktualizować („Odtwórz z typu i adresu” wraca). Godzina „do” jest opcjonalna. **Termin**: potwierdzony (domyślnie) albo wstępny. **Lokalizacja** ze słownika. **Uczestnicy** z kont aplikacji („Dodaj wszystkich”, „Wyczyść”) — dodanie nie wysyła zaproszenia. Wybór wspólnoty dodaje jej zarząd; „Jednostka ZGN / pełnomocnik” wybierasz osobno. „Potrzebne materiały” i zadania dodasz w sekcji „Materiały i zadania”. Dodanie spotkania tego samego typu, które już jest, daje ostrzeżenie o duplikacie.
+Dwuklik w dzień (albo „+” w kratce, albo „Nowe spotkanie”). Wymagane są tylko nazwa, data i „Godzina od”; typ i wspólnota mogą zostać puste (tak wpisuje się np. nieobecność — patrz Najczęstsze zadania). Najpierw **Typ spotkania** i **Adres / wspólnota** — z nich tytuł składa się sam („Zebranie wspólnoty — ul. Puławska 116”); wpisany ręcznie przestaje się aktualizować („Odtwórz z typu i adresu” wraca). Godzina „do” jest opcjonalna. **Termin**: potwierdzony (domyślnie) albo wstępny. **Lokalizacja** ze słownika. **Uczestnicy** z kont aplikacji („Dodaj wszystkich”, „Wyczyść”) — dodanie nie wysyła zaproszenia. Wybór wspólnoty dodaje jej zarząd; „Jednostka ZGN / pełnomocnik” wybierasz osobno. „Potrzebne materiały” i zadania dodasz w sekcji „Materiały i zadania”. Dodanie spotkania tego samego typu, które już jest, daje ostrzeżenie o duplikacie.
 
 Edycja: dwuklik na spotkaniu albo ołówek na karcie; ikona dwóch kartek klonuje; kosz usuwa (bez cofania).`,
     },
     {
       id: 'terminy',
       tytul: 'Termin wstępny i zmieniony termin',
+      pytania: ['Jak zmienić termin spotkania?', 'Co znaczy pomarańczowa ramka na spotkaniu?', 'Jak potwierdzić wstępny termin?'],
       tresc: `
 - **Wstępny** termin: przerywana niebieska ramka, licznik „Termin wstępny” u góry miesiąca (kwadracik włącza filtr), „Potwierdź termin” na karcie.
 - **Zmieniony termin**: gdy ktoś zmieni datę lub godzinę, karta dostaje pomarańczową ramkę „Zmieniony termin spotkania — Poprzednio: …”, licznik u góry i powiadomienie. „Zapoznałem się” wycisza to wszystkim (wspólna baza). Zmiana nazwy czy uczestników się nie liczy.`,
@@ -30,22 +33,25 @@ Edycja: dwuklik na spotkaniu albo ołówek na karcie; ikona dwóch kartek klonuj
     {
       id: 'materialy',
       tytul: 'Materiały, termin wysyłki i dokumenty',
+      pytania: ['Jak oznaczyć, że materiały na zebranie są wysłane?', 'Do kiedy trzeba wysłać materiały?', 'Dlaczego nie mogę kliknąć „Przygotowane”?'],
       tresc: `
 Spotkanie z „Potrzebne materiały” ma sekcję **Materiały** z krokami „Przygotuj” → „Przygotowane” → „Wysłane” (każdy krok naprzód powiadamia biuro; „Cofnij” cofa bez powiadomienia). Zapis takiego spotkania tworzy od razu wpis w **Zebraniach** (wersja 1.0); stan materiałów jest wspólny z zebraniem. Kroki „Przygotowane” i „Wysłane” oraz wysyłka zawiadomienia są nieaktywne, dopóki dokumenty zebrania nie są gotowe — podpowiedź mówi, których brakuje.
 
 **Termin wysyłki** materiałów wylicza się z typu („Materiały wysłać X dni przed spotkaniem”, liczone od godziny spotkania); możesz wpisać inny dzień („Jak w typie” przywraca). Filtr „Materiały”: Niepotrzebne, Potrzebne, Do przygotowania, Przygotowane, Wysłane, Po terminie.
 
-**Dokumenty**: „Oznacz jako wysłane” z opisem, co poszło, albo „Wyślij mailingiem” (przechodzi do Mailingu z wybraną wspólnotą i paskiem „Ten mailing zostanie zapisany przy spotkaniu”). Gdy termin minie, a dokumenty nie wyszły, stopka karty robi się czerwona i pojawia się licznik „Wysyłka po terminie”. Typ bez liczby dni nie ma wymogu.`,
+**Po wysyłce** kliknij „Oznacz jako wysłane” w sekcji „Materiały” na karcie spotkania. Mailing do wspólnoty wysyłasz osobno, w module Mailing — karta spotkania nie ma do niego przycisku. Spotkania, których termin wysyłki minął, a materiały nie wyszły, pokazuje filtr „Materiały” → „Po terminie” (z liczbą) i powiadomienie „Materiały po terminie”. Typ bez liczby dni nie ma wymogu.`,
     },
     {
       id: 'zawiadomienie',
       tytul: 'Zawiadomienie o zebraniu',
+      pytania: ['Jak wysłać zawiadomienie o zebraniu?', 'Jak zrobić zawiadomienie dla właścicieli?'],
       tresc: `
 Na karcie spotkania z wybraną wspólnotą: „Zawiadomienie o zebraniu”. Potrzebny jest szablon typu „Zawiadomienie o zebraniu” (Mailing → Szablony). Termin, godzina, wspólnota i miejsce wstawiają się same. Uzupełnij pola z pomarańczową ramką (lista „Do uzupełnienia” po prawej), sprawdź „Do kogo”, kliknij „Zapisz”, a potem „Pobierz PDF”, „Pobierz e-mail” (.eml — gotowy szkic w Outlooku) albo **„Wyślij”** (ze skrzynki z Ustawień, trafia do historii Mailingu przy spotkaniu). „Wyślij” jest nieaktywny, gdy brakuje pól, adresatów albo skrzynki — najedź, żeby zobaczyć, czego. Zawiadomienie zapisuje się przy aktualnej wersji zebrania.`,
     },
     {
       id: 'typy-lokalizacje-pdf',
       tytul: 'Typy spotkań, lokalizacje, kalendarz w PDF',
+      pytania: ['Jak dodać typ spotkania?', 'Jak wydrukować kalendarz?', 'Jak dodać miejsce spotkania?'],
       tresc: `
 **Typy spotkań**: nazwa, kolor, opis i „Materiały wysłać X dni przed spotkaniem” (1–365 albo puste = bez wymogu wysyłki). Usunięcie typu nie usuwa spotkań („Bez typu”). **Lokalizacje**: nazwa, adres, notatka; zmiana nazwy przechodzi na spotkania. **PDF**: przycisk „PDF” → „Miesiąc” albo „Okres” (do 24 miesięcy) → „Pobierz PDF”; włączone filtry zawężają też PDF. Natychmiastową, bogatszą podpowiedź po najechaniu na spotkanie włączysz w Ustawienia → Wygląd i działanie → „Podpowiedź spotkania w kalendarzu”.`,
     },
@@ -61,18 +67,21 @@ export const ZADANIA: PomocModul = {
     {
       id: 'tablica',
       tytul: 'Tablica zadań',
+      pytania: ['Jak dodać zadanie?', 'Jak zmienić osobę w zadaniu?', 'Jak oznaczyć zadanie jako zrobione?', 'Gdzie są zarchiwizowane zadania?'],
       tresc: `
 Kolumny „Do zrobienia”, „W toku”, „Gotowe”, wspólne dla całego biura. „Dodaj zadanie” (albo „+” w kolumnie): tytuł (wymagany), opis, „Przypisane do” (pierwsza pozycja „Przypisz do mnie”), termin, status, priorytet, załączniki. Na karcie zmieniasz od razu: tytuł (klik), osobę (klik w imię), termin (klik w datę), priorytet (plakietka: Wysoki / Zwykły / Niski). Wszystkie karty mają tę samą wysokość: widać na nich priorytet, termin, tytuł, początek opisu i osobę — reszta jest po kliknięciu w kartę (podgląd z pełnym opisem, plikami i komentarzami). Zdjęcia, pliki, spotkanie i komentarze pokazują się na karcie tylko jako małe ikony z liczbą (obrazek, spinacz, kalendarz, dymek) — bez treści. Dymek z niebieską kropką i podświetleniem znaczy **nowy komentarz**, którego jeszcze nie widziałeś (od kogoś innego); znika, gdy otworzysz kartę albo rozmowę; stan „widziane” jest zapamiętywany na tym komputerze. Szybkie akcje (termin na dziś, przypisz do mnie, dodaj komentarz, edytuj, archiwizuj, usuń) pojawiają się nad ikonami, gdy najedziesz na kartę. Kartę przeciągasz między kolumnami i w kolumnie (niebieska linia pokazuje miejsce). Termin po dacie jest czerwony; zadanie w „Gotowe” nigdy nie jest przeterminowane. Zadanie przy spotkaniu ma odnośnik do spotkania. „Archiwizuj zadanie” jest w stopce formularza edycji („Przywróć z archiwum” cofa).`,
     },
     {
       id: 'filtry',
       tytul: 'Filtry zadań',
+      pytania: ['Jak zobaczyć tylko swoje zadania?', 'Jak znaleźć zadania po terminie?', 'Dlaczego nie widzę wszystkich zadań?'],
       tresc: `
-Nad tablicą trzy grupy łączące się ze sobą: **Kto** (Wszystkie, Przypisane do mnie, Nieprzypisane, osoba), **Termin** (Przeterminowane, Na dziś, Przyszłe, Bez terminu), **Priorytet**. Liczby przy opcjach mówią, ile kart zobaczysz. „Wyczyść filtry” wraca do wszystkiego, „Pokazano X z Y” mówi, że filtr działa. Kafelki „Moje zadania” na Pulpicie otwierają tablicę z gotowym filtrem.`,
+Nad tablicą trzy grupy łączące się ze sobą: **Kto** (Wszystkie, Przypisane do mnie, Nieprzypisane, osoba), **Termin** (Przeterminowane, Na dziś, Przyszłe, Bez terminu), **Priorytet**. Liczby przy opcjach mówią, ile kart zobaczysz. „Wyczyść filtry” wraca do wszystkiego, „Pokazano X z Y” mówi, że filtr działa. Na Pulpicie Twoje otwarte zadania są w widżecie „Moje zadania”; z niego przejdziesz na całą tablicę.`,
     },
     {
       id: 'komentarze-zalaczniki',
       tytul: 'Komentarze, załączniki, przypięte notatki',
+      pytania: ['Jak dodać komentarz do zadania?', 'Jak dołączyć plik do zadania?', 'Co znaczy dymek z niebieską kropką?'],
       tresc: `
 - **Komentarze**: ikona dymka z liczbą na karcie (klik otwiera rozmowę; karta bez komentarzy ma „Dodaj komentarz” wśród akcji po najechaniu). „@” + imię oznacza osobę (dostaje powiadomienie; osoba przypisana też). Ctrl/Cmd+Enter wysyła. Do 2000 znaków, usuwasz tylko własne (ikona kosza pojawia się po najechaniu na komentarz), edycji nie ma. W rozmowie Twoje komentarze są po prawej, cudze po lewej, a data jest raz na dzień na poziomej linii.
 - **Załączniki**: dowolny plik do 5 MB, wspólny dla biura (w chmurze). Zdjęcia (JPG, PNG, GIF, WebP, BMP) mają miniatury i podgląd na cały ekran (kółko myszy powiększa, ← → przełącza, Esc zamyka); HEIC nie ma podglądu. „Pobierz wszystkie” przy co najmniej dwóch plikach. Kopia zapasowa ma tylko opisy załączników, nie pliki.

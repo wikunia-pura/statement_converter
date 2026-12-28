@@ -9,12 +9,14 @@ export const MAILING: PomocModul = {
     {
       id: 'zakladki',
       tytul: 'Zakładki Mailingu i skrzynka',
+      pytania: ['Jak ustawić skrzynkę do wysyłki maili?', 'Dlaczego nie mogę wysłać mailingu?', 'Gdzie jest kopia wysłanego maila?'],
       tresc: `
 Zakładki: **Wysyłka**, **Szablony**, **Typy mailingu**, **Pola dynamiczne**, **Historia**. Przed pierwszą wysyłką ustaw skrzynkę: Ustawienia → Administracja → „Skrzynka do wysyłki” (dla home.pl: serwer poczta.home.pl, port 465, hasło to hasło konta pocztowego, nie panelu klienta). „Testuj połączenie” sprawdza logowanie. Dane skrzynki zostają na tym komputerze (nie ma ich w kopii). Wysyłka SMTP nie zostawia kopii w „Wysłanych” — włącz „Wysyłaj kopię do siebie (BCC)”, jeśli chcesz ślad w skrzynce. Bez skrzynki moduł pokazuje czerwony pasek i nie wysyła.`,
     },
     {
       id: 'wysylka',
       tytul: 'Wysyłka krok po kroku',
+      pytania: ['Jak wysłać maila do kilku wspólnot naraz?', 'Jak wysłać pismo do ZGN?', 'Jak dodać załącznik do maila?', 'Przycisk „Wyślij” jest nieaktywny'],
       tresc: `
 1. Wysyłka → wybierz **Typ mailingu** i **szablon**.
 2. Wpisz wartości pól dynamicznych (raz na wysyłkę — trafiają do wszystkich maili). Pola typu data/godzina wybierasz z kalendarzyka/zegara; jednostka (np. „zł/m²”) dopisuje się sama.
@@ -29,18 +31,21 @@ Zakładki: **Wysyłka**, **Szablony**, **Typy mailingu**, **Pola dynamiczne**, *
     {
       id: 'typy',
       tytul: 'Typy mailingu i domyślni adresaci',
+      pytania: ['Do kogo domyślnie idzie mail?', 'Jak dodać typ mailingu?'],
       tresc: `
 Typ mailingu to rodzaj korespondencji z domyślnymi adresatami: **Jednostka ZGN**, **Pełnomocnik ZGN**, **Osoby z zarządu** (z e-mailem) i **Własne adresy** — w dowolnym połączeniu. Wbudowane są „Zawiadomienie o zebraniu” i „Uchwała” (nie da się ich usunąć ani przemianować). Typu, który ma szablony, nie usuniesz. Wspólnota bez żadnego adresata blokuje wysyłkę z wyjaśnieniem (np. „Wspólnota nie ma przypisanej jednostki ZGN” — popraw w Adresach).`,
     },
     {
       id: 'szablony',
       tytul: 'Szablony',
+      pytania: ['Jak zmienić treść maila na stałe?', 'Jak zrobić nowy szablon pisma?'],
       tresc: `
 Szablony → „+ Nowy szablon” albo „Edytuj”. Tytuł i treść z formatowaniem (pogrubienie, listy, nagłówki, cztery wyrównania, tabele z „+ wiersz / − kolumna…”, „Usuń formatowanie”). Pola dynamiczne wstawiasz z „Wstaw pole…” — w treści są kolorowymi **pigułkami** (Backspace usuwa całe pole; czerwona pigułka = pola nie ma w słowniku). Kliknięcie pigułki przełącza wariant: całość → opis → wartość (opis i wartość pozwalają rozłożyć pole na dwie kolumny tabeli). „Domyślnie dołącz PDF”, „Duplikuj”, „Zapisz jako kopię”. Szablon ma typ — szablony uchwał i zawiadomień tworzysz tu, wybierając typ „Uchwała” albo „Zawiadomienie o zebraniu”. Wklejony tekst z Worda traci wordowe formatowanie (celowo).`,
     },
     {
       id: 'pola',
       tytul: 'Pola dynamiczne',
+      pytania: ['Jak wstawić datę do szablonu?', 'Co to są pola dynamiczne?', 'Jak dodać własne pole do pisma?'],
       tresc: `
 Pole = nazwa + **stałe zdanie** (np. „Zmianie uległa zaliczka na fundusz remontowy w kwocie:”) + opcjonalnie **jednostka** i **typ wartości** (tekst, data, godzina) i powiązanie z jednym **typem szablonu** (wtedy proponowane tylko tam).
 
@@ -49,6 +54,7 @@ Pola wbudowane (bez wpisywania): „Adres Wspólnoty”, „Data” (dzisiejsza)
     {
       id: 'historia',
       tytul: 'Historia wysyłek',
+      pytania: ['Czy mail został wysłany?', 'Gdzie zobaczę wysłane pisma?'],
       tresc: `
 Historia ma osobny wpis dla każdej wspólnoty: data, adresaci, tytuł, cała treść, wpisane kwoty i klikalne załączniki („Szczegóły”). Wyszukiwanie po wspólnotach, adresatach, tytułach i treści. „Wysłano częściowo” — serwer odrzucił część adresów (znacznik „odrzucony”). „Wyczyść pliki” usuwa PDF-y i kopie załączników, zostawiając wpisy. Pliki leżą w podfolderze „mailing” folderu wyjściowego (i w chmurze). Historia jest wspólna i jest w kopii zapasowej.`,
     },

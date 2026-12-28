@@ -4,6 +4,7 @@ import { translations, Language } from './translations';
 import { useNotify } from './components/Notifications';
 import { useStableCallback } from './hooks/useStableCallback';
 import { ipcErrorMessage } from './ipcError';
+import { parseAppError } from '../shared/app-errors';
 
 /**
  * A run of conversions — "Konwertuj wszystkie", or one file's "Konwertuj" —
@@ -53,6 +54,15 @@ export const useConversionSession = (): ConversionSession => {
 // NOT a bank/converter misconfiguration — the file is fine, the review
 // session is just gone. Tell the user plainly and let them re-run the file.
 const isExpiredConversionError = (err?: string) => !!err && err.includes('not found or expired');
+
+/**
+ * "Sprawdź bank/konwerter" helps only when a file could not be read. A coded
+ * refusal (no output folder, the bank deleted, no internet) and a billing
+ * error already say what is wrong, and the advice would send people to the
+ * wrong place — the office asked Pan Funky about exactly that.
+ */
+const bankMayBeWrong = (raw?: string) =>
+  !raw || (!parseAppError(raw) && !raw.includes('💸') && !raw.includes('Brak kasiory'));
 
 /** A failure main returned as data, as the user reads it: a coded refusal in the app's language. */
 const shownError = (raw?: string) => (raw ? ipcErrorMessage(raw, raw) : raw);
@@ -145,13 +155,12 @@ export const ConversionSessionProvider: React.FC<{
 
   const reportFinalizeFailure = (fileName: string, rawError?: string) => {
     const expired = isExpiredConversionError(rawError);
-    const isBillingError = rawError?.includes('💸') || rawError?.includes('Brak kasiory');
     const shown = shownError(rawError);
     const errorMsg = expired
       ? `${t.conversionFailed}: ${t.reviewSessionExpired}`
-      : isBillingError
-        ? `${t.conversionFailed}: ${shown}`
-        : `${t.conversionFailed}: ${shown}\n${t.checkBankConverter}`;
+      : bankMayBeWrong(rawError)
+        ? `${t.conversionFailed}: ${shown}\n${t.checkBankConverter}`
+        : `${t.conversionFailed}: ${shown}`;
     notify.error(errorMsg);
     setFiles((prevFiles) =>
       prevFiles.map((f) =>
@@ -358,11 +367,9 @@ export const ConversionSessionProvider: React.FC<{
               : f
           )
         );
-        // Don't show "check bank/converter" for billing errors
-        const isBillingError = result.error?.includes('💸') || result.error?.includes('Brak kasiory');
-        const errorMsg = isBillingError
-          ? `${t.conversionFailed}: ${shownError(result.error)}`
-          : `${t.conversionFailed}: ${shownError(result.error)}\n${t.checkBankConverter}`;
+        const errorMsg = bankMayBeWrong(result.error)
+          ? `${t.conversionFailed}: ${shownError(result.error)}\n${t.checkBankConverter}`
+          : `${t.conversionFailed}: ${shownError(result.error)}`;
         notify.error(errorMsg);
 
         // Process next file even on error

@@ -466,6 +466,8 @@ interface ElectronAPI {
   asystentAdminStan: () => Promise<AsystentAdminStan>;
   /** Administracja: the office's monthly limit and/or the assistant's model. */
   asystentUstaw: (zmiana: { limitUsd?: number; model?: string }) => Promise<AsystentUstawienia>;
+  /** "Do poprawy": mark an answer as dealt with, or put it back on the list. */
+  asystentPoprawione: (wiadomoscId: number, poprawione: boolean) => Promise<boolean>;
   /** An answer being written; returns the unsubscribe. */
   onAsystentZdarzenie: (callback: (zdarzenie: AsystentZdarzenie) => void) => () => void;
   backupOpenFolder: () => Promise<{ success: boolean }>;

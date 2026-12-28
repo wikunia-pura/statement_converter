@@ -32,6 +32,9 @@ export interface AsystentWiadomosc {
   ocena: 1 | -1 | null;
   /** What was wrong, typed with a 👎. */
   ocenaKomentarz: string;
+  /** Marked as dealt with on the "Do poprawy" list, and by whom. Read only by Administracja and the backup. */
+  poprawioneAt?: string | null;
+  poprawioneBy?: string;
   /** The model that answered (assistant only). */
   model: string | null;
   /** What the answer cost, USD (assistant only). */
@@ -97,6 +100,9 @@ export interface AsystentDoPoprawy {
   ocenaKomentarz: string;
   nieWiem: boolean;
   createdAt: string;
+  /** Null: still to fix. */
+  poprawioneAt: string | null;
+  poprawioneBy: string;
 }
 
 /** Administracja → Asystent AI. */
@@ -105,8 +111,10 @@ export interface AsystentAdminStan {
   limit: AsystentLimitStan;
   /** This month, per account, most spent first. */
   wgKonta: { email: string; kosztUsd: number; odpowiedzi: number }[];
-  /** Newest first, at most 200. */
+  /** Still to fix, newest first, at most 200. */
   doPoprawy: AsystentDoPoprawy[];
+  /** Marked as dealt with, last marked first, at most 50. */
+  poprawione: AsystentDoPoprawy[];
 }
 
 /**

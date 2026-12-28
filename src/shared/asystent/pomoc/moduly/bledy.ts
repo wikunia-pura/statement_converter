@@ -23,6 +23,7 @@ const sekcje = Array.from({ length: Math.ceil(KOMUNIKATY.length / NA_SEKCJE) }, 
   return {
     id: `komunikaty-${i + 1}`,
     tytul: `Katalog komunikatów ${od + 1}–${od + czesc.length}`,
+    pytania: [],
     tresc: czesc.map((t) => `- ${t}`).join('\n'),
   };
 });
@@ -37,6 +38,7 @@ export const BLEDY: PomocModul = {
     {
       id: 'jak-czytac',
       tytul: 'Jak czytać komunikat o błędzie',
+      pytania: [],
       tresc: `
 Gdy użytkownik wklei albo przepisze komunikat z okna błędu, znajdź go w katalogu poniżej (komunikaty różnią się tylko wstawionymi nazwami plików, wspólnot i liczb — w katalogu są to {nazwy w klamrach}) i wyjaśnij, co oznacza i co zrobić. Wiele komunikatów samo mówi, co zrobić — powtórz to prostszymi słowami i dodaj, GDZIE w aplikacji to zrobić (z linkiem „Przejdź do …”). Komunikaty techniczne spoza katalogu (np. z bazy albo systemu plików) zaczynają się od zdania aplikacji, np. „Nie udało się zapisać: …”; ich ogólny sens: problem z połączeniem albo z plikiem — poproś o ponowienie, a przy powtórzeniu o „Szczegóły techniczne” z okna błędu i zgłoszenie administratorowi. Okno błędu ma przyciski „OK” i „Uruchom ponownie”.`,
     },

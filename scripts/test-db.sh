@@ -263,7 +263,9 @@ cmd_sync() {
 
   say "Restoring $(basename "$dump") into the local database…"
   {
-    cat "$dump/roles.sql"
+    # Settings of the platform's own roles (supabase_admin, …) are not ours, and the local
+    # postgres user may not change them.
+    grep -vE '^ALTER ROLE "supabase_[a-z_]+"' "$dump/roles.sql" || true
     cat "$dump/schema.sql"
     echo "SET session_replication_role = replica;"
     cat "$dump/data.sql"

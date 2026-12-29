@@ -254,6 +254,11 @@ cmd_sync() {
     dump_production
     dump="$(cat "$STATE_DIR/last-dump")"
   fi
+  # An interrupted dump must not cost the database it was meant to replace.
+  local part
+  for part in roles.sql schema.sql data.sql; do
+    [[ -r "$dump/$part" ]] || die "the dump $dump has no $part — run npm run test-db:sync without --keep-dump"
+  done
   # `db reset` targets the linked project when asked to; this workdir must never be linked.
   [[ ! -f "$WORKDIR/supabase/.temp/project-ref" ]] || die "$WORKDIR is linked to a hosted project — remove supabase/.temp/project-ref there"
   say "Wiping the local database…"

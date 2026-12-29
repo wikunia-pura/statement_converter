@@ -84,14 +84,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '16.0.0',
-    date: '2026-12-28',
-    title: 'Czat w aplikacji, reguły, które księgują same, Kontrola księgowań AI ze Ściągawką — a do tego nowy Pulpit, Poczta z AI, Przeglądy i Pan Funky',
+    version: '16.1.0',
+    date: '2026-12-29',
+    title: 'Czat pokazuje, kto jest przy komputerze i kto odczytał, zadanie masz pod ręką w osobnym oknie — a do tego reguły, które księgują same, i Kontrola księgowań AI',
     tagline:
-      'Z biurem porozmawiasz na Czacie w aplikacji. Sprawdzone reguły lokali księgują wpłaty bez pytania, a gdy w przelewie jest inny lokal niż w regule, aplikacja Cię zatrzyma. „Kontrola księgowań AI” daje każdemu PDF z rzeczami do poprawy, a „Ściągawka” mówi, na kogo uważać. Nakładające się wyciągi i niewłaściwe pliki są wyłapywane przed księgowaniem, wydatkom AI podpowiada kontrahenta, a PDF-y otwierają się w aplikacji. Niżej są też nowości z wersji 15.1.0 sprzed kilku dni: Pulpit z licznikami, moduły Poczta i Przeglądy, Pan Funky i pliki w chmurze.',
+      'Na Czacie widać, kto jest przy komputerze i kto przeczytał Twoją wiadomość, a czat ma własną ikonę, liczbę nieprzeczytanych i powiadomienia. Zadanie otworzysz w oknie, które zostaje na ekranie, gdy pracujesz gdzie indziej. Pulpit pokazuje na start tylko Księgowania i Zadania, resztę włączasz sam. Niżej są też nowości z wersji 16.0.0 i 15.1.0 sprzed kilku dni: reguły pewne, Kontrola księgowań AI ze Ściągawką, podpowiedzi AI przy wydatkach, Pulpit z licznikami, Poczta z AI, Przeglądy, Pan Funky i pliki w chmurze.',
     stats: [
-      { value: '37', label: 'nowych funkcji' },
-      { value: '20', label: 'usprawnień' },
+      { value: '40', label: 'nowych funkcji' },
+      { value: '22', label: 'usprawnień' },
       { value: '7', label: 'poprawek' },
     ],
     highlights: [
@@ -104,7 +104,7 @@ export const RELEASES: Release[] = [
           'Napiszesz do jednej osoby, do grupy albo do całego biura (kanał „Biuro INTER-EJ”) bez wychodzenia z FileFunky. Wyślesz też zdjęcie, plik i emotkę.',
         where: ['menu boczne', 'Czat'],
         steps: [
-          { do: 'Kliknij „Czat” w menu po lewej, zaraz pod Panem Funky.', then: 'W prawym dolnym rogu otwiera się okno z listą rozmów.' },
+          { do: 'Kliknij „Czat” w menu po lewej albo kółko z dymkami w prawym dolnym rogu.', then: 'W prawym dolnym rogu otwiera się okno z listą rozmów.' },
           {
             do: 'Kliknij osobę, „Biuro INTER-EJ” albo „Nowa grupa”.',
             then: 'Rozmowę z osobą widzicie tylko Wy dwoje, grupę — jej członkowie, a „Biuro INTER-EJ” czytają wszyscy.',
@@ -113,10 +113,103 @@ export const RELEASES: Release[] = [
           { do: 'Plik dodasz spinaczem, przeciągnięciem na rozmowę albo wklejeniem zrzutu ekranu.', then: 'Zdjęcie widać od razu jako miniaturę.' },
         ],
         expect: [
-          'Gdy masz nieprzeczytane wiadomości, przy „Czat” w menu świeci kropka.',
           'Najwyżej 10 plików w wiadomości, każdy do 5 MB. Swoją wiadomość usuniesz koszem; wysłanej nie da się poprawić.',
+          'Okno czatu jest szersze niż w wersji 16.0.0. Jeszcze większe zrobi je przycisk „Powiększ okno” u góry.',
         ],
-        note: { type: 'tip', text: 'Zwykła wiadomość zapala tylko kropkę. Gdy sprawa jest pilna, oznacz osobę przez @.' },
+      },
+      {
+        id: 'czat-powiadomienia',
+        kind: 'new',
+        icon: 'bell',
+        title: 'Czat ma własną ikonę, liczbę nieprzeczytanych i powiadomienia',
+        summary:
+          'Gdy ktoś napisze tylko do Ciebie albo oznaczy Cię @, dostaniesz powiadomienie na ekranie, także przy zamkniętym oknie, gdy aplikacja działa w tle. Czat nie miesza się już z powiadomieniami pod dzwonkiem.',
+        where: ['góra menu bocznego', 'ikona z dymkami obok dzwonka'],
+        steps: [
+          { do: 'Spójrz na ikonę z dymkami obok dzwonka.', then: 'Czerwona liczba to nieprzeczytane wiadomości.' },
+          { do: 'Kliknij ją i wybierz rozmowę.', then: 'Rozmowa się otwiera, a po przeczytaniu znika z tej listy.' },
+          {
+            do: 'Ta sama liczba jest na kółku z dymkami w prawym dolnym rogu, obok Pana Funky. Gdy kółko przeszkadza, najedź na nie i kliknij krzyżyk.',
+            then: 'Kółko znika na tym komputerze. Pomyłkę cofa „Cofnij” przez 10 sekund, a później przycisk z okiem u góry okna Czatu.',
+          },
+        ],
+        expect: [
+          'Powiadomienie przychodzi zwykle po 20–40 sekundach. Zwykła wiadomość w grupie i w kanale biura zwiększa samą liczbę.',
+          'Powiadomienia o wiadomościach do Ciebie wyłączysz w Ustawienia → Powiadomienia. Oznaczenia @ powiadamiają zawsze.',
+          'Kółko Pana Funky chowa się tak samo, krzyżykiem.',
+        ],
+        note: { type: 'tip', text: 'Gdy sprawa w grupie jest pilna, oznacz osobę przez @, inaczej nie dostanie powiadomienia.' },
+      },
+      {
+        id: 'czat-obecnosc-odczyt',
+        kind: 'new',
+        icon: 'check-circle',
+        title: 'Czat: kto jest przy komputerze i kto odczytał wiadomość',
+        summary:
+          'Kropka przy osobie mówi, czy jest teraz przy komputerze, a ptaszki przy Twojej wiadomości, czy została przeczytana.',
+        where: ['menu boczne', 'Czat'],
+        steps: [
+          {
+            do: 'Otwórz „Czat” i spójrz na kropkę przy osobie.',
+            then: 'Zielona: jest przy komputerze. Pomarańczowa: od ponad 5 minut nikt nie dotyka komputera. Szara: aplikacja jest wyłączona albo komputer śpi.',
+          },
+          {
+            do: 'Wyślij wiadomość i spójrz na ptaszki obok godziny.',
+            then: 'Jeden szary: nikt jeszcze nie odczytał. Dwa szare: część osób. Dwa fioletowe: wszyscy.',
+          },
+          { do: 'W grupie najedź myszą na ptaszki.', then: 'Widać nazwiska: kto odczytał, a kto jeszcze nie.' },
+        ],
+        expect: [
+          'Osoba, która nie ma jeszcze tej wersji, nie ma kropki.',
+          'Kropka odświeża się z opóźnieniem do 2–3 minut. Zapamiętywana jest tylko ostatnia chwila przy komputerze, bez historii.',
+          'Inni tak samo widzą Ciebie i to, że odczytałaś lub odczytałeś ich wiadomość. Nie da się tego wyłączyć.',
+        ],
+      },
+      {
+        id: 'zadanie-w-oknie',
+        kind: 'new',
+        icon: 'clipboard',
+        title: 'Zadanie w osobnym oknie — masz je przed oczami w każdym widoku',
+        summary:
+          'Pracujesz według opisu z zadania? Otwórz je w małym oknie, które zostaje na ekranie, gdy przejdziesz np. do Księgowań.',
+        where: ['Zadania', 'karta zadania', 'Otwórz w oknie'],
+        steps: [
+          { do: 'Kliknij kartę zadania, a potem „Otwórz w oknie” (ikona pinezki).', then: 'Zadanie otwiera się w oknie na dole po prawej: opis, pliki i komentarze.' },
+          { do: 'Przejdź do innego widoku.', then: 'Okno zostaje. Komentarz napiszesz od razu w nim.' },
+          { do: 'Gdy coś zasłania, kliknij pasek na górze okna.', then: 'Okno zwija się do samego tytułu, a drugi klik je rozwija.' },
+        ],
+        expect: ['Otwarte może być jedno zadanie naraz, a okno znika po zamknięciu aplikacji.'],
+      },
+      {
+        id: 'pulpit-domyslne-widzety',
+        kind: 'improved',
+        icon: 'home',
+        title: 'Pulpit na start: tylko Księgowania i Zadania',
+        summary:
+          'Kalendarz, Poczta, Przeglądy i tabela „Zespół — podział na osoby” są domyślnie wyłączone. Lista „Wymaga uwagi” pokazuje tylko rzeczy z włączonych widżetów.',
+        where: ['Pulpit', 'Widżety'],
+        steps: [
+          { do: 'Kliknij „Widżety” u góry Pulpitu.', then: 'Otwiera się lista widżetów i tabela zespołu.' },
+          { do: 'Zaznacz to, co chcesz widzieć.', then: 'Od razu pojawia się widżet, jego liczniki i jego pozycje w „Wymaga uwagi”.' },
+        ],
+        expect: ['Jeśli widżety były już ustawiane na tym komputerze, wybór zostaje. Tylko tabelę zespołu trzeba włączyć.'],
+        note: {
+          type: 'warning',
+          text: 'Nie widzisz już na Pulpicie maili, spotkań albo przeglądów po terminie? Nic nie zginęło: włącz ich widżet albo wejdź do modułu.',
+        },
+      },
+      {
+        id: 'wplaty-ai-pewnosc',
+        kind: 'improved',
+        icon: 'bot',
+        title: 'Wpłaty: AI rzadziej pyta o oczywiste lokale, a wątpliwe zatrzymuje',
+        summary:
+          'Gdy w tytule jest „lokal nr 57”, AI ufa temu także wtedy, gdy płatnik mieszka pod innym adresem. Numer, który wygląda na datę, kwotę albo kod pocztowy, czeka na Ciebie.',
+        where: ['Konwersja', 'Przegląd transakcji'],
+        expect: [
+          'Wpłata tylko za strych, piwnicę, garaż albo miejsce postojowe czeka na akceptację, bo może mieć osobne konto.',
+          'Gdy w opisie są dwa różne lokale, AI podpowiada jeden z nich, a Ty decydujesz.',
+        ],
       },
       {
         id: 'kontrola-ksiegowan',
@@ -345,7 +438,7 @@ export const RELEASES: Release[] = [
         icon: 'file-pdf',
         title: 'Drobne usprawnienia Księgowań i Pulpitu',
         summary:
-          'Pliki PDF mają ikonę PDF zamiast spinacza. „Odrzuć” służy do każdej konwersji, której nie należy księgować: duplikatu, testu albo pomyłki. Wyłączony widżet Pulpitu zabiera ze sobą swoje liczniki. Przełącznik „Używaj AI przy konwersji” jest teraz w Ustawieniach, w Administracji.',
+          'Pliki PDF mają ikonę PDF zamiast spinacza. „Odrzuć” służy do każdej konwersji, której nie należy księgować: duplikatu, testu albo pomyłki. Przełącznik „Używaj AI przy konwersji” jest teraz w Ustawieniach, w Administracji.',
         where: ['Księgowania / Pulpit / Ustawienia'],
       },
       {
@@ -464,7 +557,7 @@ export const RELEASES: Release[] = [
         icon: 'home',
         title: 'Nowy Pulpit — co czeka na Ciebie we wszystkich modułach, na jednym ekranie',
         summary:
-          'Pulpit nie jest już listą wspólnot: pokazuje liczniki (nieoznaczone w DOM, zadania po terminie i długo wiszące, spotkania dziś, maile do obsłużenia, przeglądy po terminie), listę „Wymaga uwagi” ułożoną od najpilniejszego, powiadomienia i widżety modułów — Księgowania, Zadania, Kalendarz, Poczta i Przeglądy.',
+          'Pulpit nie jest już listą wspólnot: pokazuje liczniki (nieoznaczone w DOM, zadania po terminie i długo wiszące, spotkania dziś, maile do obsłużenia, przeglądy po terminie), listę „Wymaga uwagi” ułożoną od najpilniejszego, powiadomienia i widżety modułów. Na start włączone są Księgowania i Zadania; Kalendarz, Pocztę i Przeglądy włączasz w „Widżety”.',
         details: [
           'Lista „Wymaga uwagi” zbiera w grupach: po terminie, zaległe w DOM (do 3 miesięcy wstecz), dziś, zadania, które długo wiszą w jednej kolumnie, i maile do obsłużenia. W każdej grupie na górze jest to, co czeka najdłużej.',
           'Pełna lista wspólnot miesiąca — kafelki, filtry, banki, notatki, K / Z / ✓ — jest teraz w menu Księgowania → zakładka „Księgowania”.',
@@ -585,7 +678,7 @@ export const RELEASES: Release[] = [
             then: 'Zadanie przechodzi do „Gotowe”. Status, termin i osobę zmienisz w tym samym wierszu, a klik w tytuł otwiera kartę zadania w okienku.',
           },
           {
-            do: 'W widżecie Poczta kliknij wiersz maila.',
+            do: 'W widżecie Poczta (włączysz go w „Widżety”) kliknij wiersz maila.',
             then: 'Mail otwiera się w okienku — ten sam widok co w Poczcie, z kartą AI i przyciskami. Zielony ✓ w wierszu oznacza maila jako załatwiony od razu.',
           },
           {
@@ -603,12 +696,16 @@ export const RELEASES: Release[] = [
         icon: 'users',
         title: 'Zespół / Moje — całe biuro albo Twoje sprawy',
         summary:
-          '„Moje” pokazuje tylko to, co jest Twoje: wspólnoty, które księgujesz, Twoje zadania, spotkania i maile. „Zespół” pokazuje wszystko, z osobą przy każdej pozycji, oraz tabelę z licznikami na każdą osobę.',
+          '„Moje” pokazuje tylko to, co jest Twoje: wspólnoty, które księgujesz, Twoje zadania, spotkania i maile. „Zespół” pokazuje wszystko, z osobą przy każdej pozycji, a po włączeniu także tabelę z licznikami na każdą osobę.',
         where: ['Pulpit', 'Moje / Zespół'],
         steps: [
           {
             do: 'Otwórz Pulpit — startuje w trybie „Zespół”.',
-            then: 'Widać tabelę „Zespół — podział na osoby” (z wierszem „Bez osoby” dla nieprzypisanych), a przy pozycjach widać, czyje są.',
+            then: 'Przy pozycjach widać, czyje są.',
+          },
+          {
+            do: 'Kliknij „Widżety” i zaznacz „Zespół — podział na osoby”.',
+            then: 'Pod licznikami pojawia się tabela z wierszem na osobę i „Bez osoby” dla nieprzypisanych.',
           },
           { do: 'Kliknij „Moje” u góry Pulpitu.', then: 'Zostaje tylko to, co jest Twoje.' },
         ],

@@ -144,14 +144,14 @@ Categorization (auto-approved / needs-review / needs-manual-input)
         exeDate: "01/04/2025",
         value: 678.57,
         descBase: "FUNDUSZ REMONTOWY",
-        descOpt: "EWA TERESA OSIECKA-CISOWSKA UL. JOLIOT-CURIE 3/27..."
+        descOpt: "ANNA MARIA TESTOWA-PRZYKŁADOWA UL. JOLIOT-CURIE 3/27..."
       },
       extracted: {
         streetName: "Joliot-Curie",
         buildingNumber: "3",
         apartmentNumber: "27",
         fullAddress: "Joliot-Curie 3/27",
-        tenantName: "Ewa Teresa Osiecka-Cisowska",
+        tenantName: "Anna Maria Testowa-Przykładowa",
         confidence: {
           address: 95,
           apartment: 95,

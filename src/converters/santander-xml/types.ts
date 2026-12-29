@@ -37,7 +37,7 @@ export interface ExtractedData {
   fullAddress: string | null;          // "Joliot-Curie 3/27"
   
   // Tenant info
-  tenantName: string | null;           // "Ewa Teresa Osiecka-Cisowska"
+  tenantName: string | null;           // "Anna Maria Testowa-Przykładowa"
   
   // Confidence scores (0-100)
   confidence: {

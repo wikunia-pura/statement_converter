@@ -18,7 +18,7 @@ Z pliku XML (`wyciag_2702_20250430.xml`) interesują nas transakcje z node'a `<t
      - `F 3/47`, `F. 3/28` (z literą F)
    
 2. **Brak konsystencji w nazwiskach**:
-   - Pełne imię i nazwisko: `EWA TERESA OSIECKA-CISOWSKA`
+   - Pełne imię i nazwisko: `ANNA MARIA TESTOWA-PRZYKŁADOWA`
    - Tylko nazwisko: `KRZYSZTOF MIECZYS�AW WA�BI�SKI`
    - Różna kolejność: nazwisko-imię vs imię-nazwisko
    - Różne wielkości liter: UPPERCASE, Proper Case, mixed case
@@ -38,7 +38,7 @@ Z pliku XML (`wyciag_2702_20250430.xml`) interesują nas transakcje z node'a `<t
 ```xml
 <!-- Wzorzec 1: Czytelny, standardowy -->
 <desc-base>FUNDUSZ REMONTOWY</desc-base>
-<desc-opt>EWA TERESA OSIECKA-CISOWSKA UL. JOLIOT-CURIE 3/27 02-646 WARSZAWA</desc-opt>
+<desc-opt>ANNA MARIA TESTOWA-PRZYKŁADOWA UL. JOLIOT-CURIE 3/27 02-646 WARSZAWA</desc-opt>
 
 <!-- Wzorzec 2: Lokal w desc-base -->
 <desc-base>CZYNSZ JOLIOT CURIE 3/2</desc-base>
@@ -298,7 +298,7 @@ interface TransactionExtraction {
   address: string | null;           // "Joliot-Curie 3"
   apartmentNumber: string | null;   // "27" lub "3/27"
   fullAddress: string | null;       // "Joliot-Curie 3/27"
-  tenantName: string | null;        // "Ewa Teresa Osiecka-Cisowska"
+  tenantName: string | null;        // "Anna Maria Testowa-Przykładowa"
   confidence: {
     address: number;        // 0-100
     apartment: number;      // 0-100
@@ -504,25 +504,25 @@ Examples of correct extractions:
 
 Input:
   DESC-BASE: "FUNDUSZ REMONTOWY"
-  DESC-OPT: "EWA TERESA OSIECKA-CISOWSKA UL. JOLIOT-CURIE 3/27 02-646 WARSZAWA"
+  DESC-OPT: "ANNA MARIA TESTOWA-PRZYKŁADOWA UL. JOLIOT-CURIE 3/27 02-646 WARSZAWA"
 Output:
   {
     "address": "Joliot-Curie 3",
     "apartmentNumber": "27",
     "fullAddress": "Joliot-Curie 3/27",
-    "tenantName": "Ewa Teresa Osiecka-Cisowska",
+    "tenantName": "Anna Maria Testowa-Przykładowa",
     "confidence": { "address": 95, "apartment": 95, "tenantName": 90 }
   }
 
 Input:
   DESC-BASE: "CZYNSZ I FUNDUSZ REMONTOWY ZA LOKALJOLIOT-CURIE 3/4 IDENTYFIKATOR: 27/4"
-  DESC-OPT: "SYLWESTER ŚCIŚLEWSKI  UL.JOLIOT-CURIE 3 M.4 02-646 WARSZAWA"
+  DESC-OPT: "JAN PRZYKŁADOWY  UL.JOLIOT-CURIE 3 M.4 02-646 WARSZAWA"
 Output:
   {
     "address": "Joliot-Curie 3",
     "apartmentNumber": "4",
     "fullAddress": "Joliot-Curie 3/4",
-    "tenantName": "Sylwester Ściślewski",
+    "tenantName": "Jan Przykładowy",
     "confidence": { "address": 98, "apartment": 95, "tenantName": 92 }
   }
 

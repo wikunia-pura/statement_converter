@@ -84,17 +84,100 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '16.1.0',
+    version: '16.2.0',
     date: '2026-12-29',
-    title: 'Czat pokazuje, kto jest przy komputerze i kto odczytał, zadanie masz pod ręką w osobnym oknie — a do tego reguły, które księgują same, i Kontrola księgowań AI',
+    title: 'Czerwona kropka na ikonie mówi, że coś na Ciebie czeka, zadania mają numery i wyszukiwarkę — a do tego Czat, reguły, które księgują same, i Kontrola księgowań AI',
     tagline:
-      'Na Czacie widać, kto jest przy komputerze i kto przeczytał Twoją wiadomość, a czat ma własną ikonę, liczbę nieprzeczytanych i powiadomienia. Zadanie otworzysz w oknie, które zostaje na ekranie, gdy pracujesz gdzie indziej. Pulpit pokazuje na start tylko Księgowania i Zadania, resztę włączasz sam. Niżej są też nowości z wersji 16.0.0 i 15.1.0 sprzed kilku dni: reguły pewne, Kontrola księgowań AI ze Ściągawką, podpowiedzi AI przy wydatkach, Pulpit z licznikami, Poczta z AI, Przeglądy, Pan Funky i pliki w chmurze.',
+      'Ikona FileFunky pokazuje, gdy masz nieprzeczytaną wiadomość albo powiadomienie, także przy zamkniętym oknie. Każde zadanie ma stały numer i znajdziesz je wyszukiwarką, a zaczęty komentarz już nie przepada. Wiadomości z Czatu oznaczysz jako przeczytane bez otwierania rozmowy. Niżej są też nowości z wersji 16.1.0, 16.0.0 i 15.1.0 sprzed kilku dni: Czat, zadanie w osobnym oknie, reguły pewne, Kontrola księgowań AI ze Ściągawką, podpowiedzi AI przy wydatkach, Pulpit z licznikami, Poczta z AI, Przeglądy, Pan Funky i pliki w chmurze.',
     stats: [
-      { value: '40', label: 'nowych funkcji' },
-      { value: '22', label: 'usprawnień' },
+      { value: '43', label: 'nowe funkcje' },
+      { value: '24', label: 'usprawnienia' },
       { value: '7', label: 'poprawek' },
     ],
     highlights: [
+      {
+        id: 'lampka-na-ikonie',
+        kind: 'new',
+        icon: 'bell',
+        title: 'Czerwona kropka na ikonie programu, gdy coś na Ciebie czeka',
+        summary:
+          'Ikona FileFunky pokazuje, że masz nieprzeczytane powiadomienie albo wiadomość na Czacie. Widać to bez otwierania aplikacji.',
+        where: ['pasek zadań Windows', 'ikona FileFunky'],
+        steps: [
+          {
+            do: 'Spójrz na ikonę FileFunky na pasku zadań. Gdy okno aplikacji jest zamknięte, szukaj jej przy zegarze.',
+            then: 'Czerwona kropka: jest coś nowego. Po najechaniu na ikonę przy zegarze widać, ile jest nieprzeczytanych.',
+          },
+          { do: 'Otwórz aplikację i zajrzyj pod dzwonek i pod ikonę czatu obok niego.', then: 'Kropka gaśnie, gdy przy obu nie ma już czerwonej liczby.' },
+          { do: 'Chcesz zgasić ją od razu? Kliknij „Oznacz wszystkie jako przeczytane” pod dzwonkiem, a potem pod ikoną czatu.' },
+        ],
+        expect: [
+          'Nowa wiadomość z Czatu zapala kropkę zwykle po 20–40 sekundach, także zwykła wiadomość w grupie i w kanale biura.',
+          'Na Macu w Docku jest liczba zamiast kropki.',
+          'Kropki nie da się wyłączyć.',
+        ],
+        note: { type: 'tip', text: 'Nie widzisz ikony przy zegarze? Kliknij tam strzałkę „^” — Windows chowa pod nią część ikon.' },
+      },
+      {
+        id: 'zadania-numer-szukanie',
+        kind: 'new',
+        icon: 'search',
+        title: 'Zadania mają numery i wyszukiwarkę',
+        summary:
+          'Każde zadanie ma stały numer, np. #12. Wystarczy powiedzieć „zadanie 12”, a każdy je znajdzie.',
+        where: ['Zadania', 'Szukaj po numerze, tytule lub opisie…'],
+        steps: [
+          { do: 'Spójrz na lewy górny róg karty zadania.', then: 'Szary napis, np. #12, to numer zadania. Ten sam numer jest po otwarciu zadania i na Pulpicie.' },
+          { do: 'Wpisz „#12” w pole „Szukaj po numerze, tytule lub opisie…” nad tablicą.', then: 'Zostaje tylko to zadanie.' },
+          { do: 'Nie znasz numeru? Wpisz słowa z tytułu albo opisu.', then: 'Karty zawężają się podczas pisania. Pole czyści krzyżyk.' },
+        ],
+        expect: [
+          'Numer nigdy się nie zmienia. Mają go też zadania dodane wcześniej.',
+          'Szukanie działa razem z filtrami. Gdy zadania nie widać, kliknij „Wyczyść filtry”.',
+          'Zadania z archiwum nie pokażą się na tablicy, ale liczba przy „Zarchiwizowane” mówi, ile pasujących tam jest.',
+          'Komentarze i nazwy załączników nie są przeszukiwane.',
+        ],
+      },
+      {
+        id: 'zadania-klik-w-karte',
+        kind: 'improved',
+        icon: 'clipboard',
+        title: 'Zadanie otwierasz kliknięciem w dowolne miejsce karty',
+        summary: 'Także w tytuł. Lekkie drgnięcie myszy przy kliknięciu nie przestawia już karty.',
+        where: ['Zadania', 'karta zadania'],
+        steps: [
+          { do: 'Kliknij kartę w dowolnym miejscu poza przyciskami.', then: 'Otwiera się zadanie: pełny opis, pliki i komentarze.' },
+          { do: 'Żeby zmienić tytuł albo opis, najedź na kartę i kliknij ołówek („Edytuj”).', then: 'Otwiera się formularz zadania.' },
+        ],
+        note: { type: 'warning', text: 'Tytułu nie zmienisz już klikając go na karcie. Osobę, termin i priorytet dalej zmieniasz od razu na karcie.' },
+      },
+      {
+        id: 'szkic-komentarza',
+        kind: 'improved',
+        icon: 'message-square',
+        title: 'Zaczęty komentarz nie przepada',
+        summary:
+          'Zamkniesz zadanie w połowie pisania? Tekst czeka w polu komentarza, razem z oznaczonymi osobami. Tak samo pod mailem w Poczcie.',
+        where: ['Zadania', 'karta zadania', 'Komentarze'],
+        steps: [
+          { do: 'Zacznij pisać komentarz i zamknij zadanie, widok albo całą aplikację.', then: 'Aplikacja o nic nie pyta, tekst jest zapamiętany.' },
+          { do: 'Otwórz to samo zadanie ponownie.', then: 'Tekst jest w polu. Dokończ go i kliknij „Dodaj komentarz”.' },
+        ],
+        expect: ['Szkic jest tylko na tym komputerze i widzisz go tylko Ty. Nikt nie dostaje powiadomienia, dopóki nie dodasz komentarza.', 'Niepotrzebny szkic usuniesz, czyszcząc pole.'],
+      },
+      {
+        id: 'czat-oznacz-przeczytane',
+        kind: 'new',
+        icon: 'check-double',
+        title: 'Czat: oznacz wiadomości jako przeczytane bez otwierania rozmowy',
+        summary: 'Jednym kliknięciem wyzerujesz licznik nieprzeczytanych, dla jednej rozmowy albo dla wszystkich.',
+        where: ['góra menu bocznego', 'ikona z dymkami obok dzwonka'],
+        steps: [
+          { do: 'Kliknij ikonę z dymkami obok dzwonka.', then: 'Otwiera się lista rozmów z nowymi wiadomościami.' },
+          { do: 'Kliknij ptaszek po prawej stronie rozmowy albo ptaszek w kółku na górze listy.', then: 'Pierwszy oznacza jedną rozmowę, drugi wszystkie.' },
+        ],
+        note: { type: 'warning', text: 'Autor zobaczy wtedy, że wiadomość jest odczytana. Tego nie da się cofnąć.' },
+      },
       {
         id: 'czat',
         kind: 'new',
@@ -114,7 +197,7 @@ export const RELEASES: Release[] = [
         ],
         expect: [
           'Najwyżej 10 plików w wiadomości, każdy do 5 MB. Swoją wiadomość usuniesz koszem; wysłanej nie da się poprawić.',
-          'Okno czatu jest szersze niż w wersji 16.0.0. Jeszcze większe zrobi je przycisk „Powiększ okno” u góry.',
+          'Okno czatu ma ten sam rozmiar co okno Pana Funky. Większe zrobi je przycisk „Powiększ okno” u góry.',
         ],
       },
       {
@@ -157,7 +240,7 @@ export const RELEASES: Release[] = [
             do: 'Wyślij wiadomość i spójrz na ptaszki obok godziny.',
             then: 'Jeden szary: nikt jeszcze nie odczytał. Dwa szare: część osób. Dwa fioletowe: wszyscy.',
           },
-          { do: 'W grupie najedź myszą na ptaszki.', then: 'Widać nazwiska: kto odczytał, a kto jeszcze nie.' },
+          { do: 'W grupie najedź myszą na ptaszki albo na napis pod ostatnią wiadomością, np. „Odczytane: 3 z 7”.', then: 'Widać nazwiska: kto odczytał, a kto jeszcze nie.' },
         ],
         expect: [
           'Osoba, która nie ma jeszcze tej wersji, nie ma kropki.',
@@ -222,9 +305,10 @@ export const RELEASES: Release[] = [
         steps: [
           { do: 'Wejdź w „Księgowania”.', then: 'Pod banerem miesiąca jest pasek „Kontrola księgowań AI” z Twoimi PDF-ami.' },
           { do: 'Kliknij „Otwórz PDF”.', then: 'Plik otwiera się w podglądzie w aplikacji, stamtąd go wydrukujesz.' },
-          { do: 'Popraw w DOM to, co wypisano, i kliknij „Oznacz jako zrobione”.', then: 'Wiersz robi się zielony i schodzi na dół listy. Widzą to wszyscy.' },
+          { do: 'Popraw w DOM to, co wypisano, i kliknij „Oznacz jako zrobione”.', then: 'PDF znika z listy, u wszystkich.' },
+          { do: 'Chcesz do niego wrócić? Kliknij „Pokaż zrobione” po prawej stronie paska.', then: 'Zrobione PDF-y są na dole listy. Pomyłkę cofniesz, klikając w wierszu zielone „Zrobione”.' },
         ],
-        expect: ['Aplikacja niczego nie poprawia sama. Gdy nie ma jeszcze żadnego PDF-a, paska nie widać.'],
+        expect: ['Aplikacja niczego nie poprawia sama. Gdy nie ma jeszcze żadnego PDF-a, paska nie widać.', 'Uśmiechnięta lama i „Nic do zrobienia” znaczą, że nie masz żadnego PDF-a do przejrzenia.'],
       },
       {
         id: 'sciagawka',

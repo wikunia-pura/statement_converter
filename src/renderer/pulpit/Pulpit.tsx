@@ -10,7 +10,9 @@ import {
   STANY_KSIEGOWANIA,
   doZrobieniaMiesiaca,
   PULPIT_GRUPY,
+  normalizujWidzety,
   isZadanieUtkniete,
+  bezUkrytychWidzetow,
   itemyOsoby,
   liczniki as policzLiczniki,
   licznikiZespolu,
@@ -24,6 +26,8 @@ import {
   type PulpitItem,
   type PulpitKsiegowanie,
   type PulpitLiczniki,
+  type PulpitWidzet,
+  type PulpitWidzetyUstawienia,
   type StanKsiegowania,
   wierszeWidzetow,
 } from '../../shared/pulpit';
@@ -65,25 +69,14 @@ interface Props {
 // ---- Things remembered on this computer --------------------------------------
 
 type Tryb = 'moje' | 'zespol';
-type WidzetId = 'ksiegowania' | 'zadania' | 'kalendarz' | 'poczta' | 'przeglady';
-const WIDZETY: readonly WidzetId[] = ['ksiegowania', 'zadania', 'kalendarz', 'poczta', 'przeglady'];
-interface WidzetyUstawienia {
-  kolejnosc: WidzetId[];
-  ukryte: WidzetId[];
-}
 const TRYB_KEY = 'pulpit.tryb.v1';
 const WIDZETY_KEY = 'pulpit.widzety.v1';
 
-function czytajWidzety(): WidzetyUstawienia {
+function czytajWidzety(): PulpitWidzetyUstawienia {
   try {
-    const raw = JSON.parse(localStorage.getItem(WIDZETY_KEY) ?? 'null') as Partial<WidzetyUstawienia> | null;
-    const znane = (l: unknown) => (Array.isArray(l) ? l.filter((x): x is WidzetId => WIDZETY.includes(x as WidzetId)) : []);
-    const kolejnosc = [...new Set(znane(raw?.kolejnosc))];
-    // A widget added in a later version goes to the end, shown.
-    for (const w of WIDZETY) if (!kolejnosc.includes(w)) kolejnosc.push(w);
-    return { kolejnosc, ukryte: znane(raw?.ukryte) };
+    return normalizujWidzety(JSON.parse(localStorage.getItem(WIDZETY_KEY) ?? 'null'));
   } catch {
-    return { kolejnosc: [...WIDZETY], ukryte: [] };
+    return normalizujWidzety(null);
   }
 }
 
@@ -92,7 +85,7 @@ function czytajWidzety(): WidzetyUstawienia {
 type FiltrId = 'dom_zalegle' | 'zadania_po_terminie' | 'utkniete' | 'spotkania' | 'materialy' | 'poczta' | 'przeglady';
 
 /** The widget each filter tile belongs to: a widget turned off takes its tiles off the row too. */
-const WIDZET_FILTRA: Record<FiltrId, WidzetId> = {
+const WIDZET_FILTRA: Record<FiltrId, PulpitWidzet> = {
   dom_zalegle: 'ksiegowania',
   zadania_po_terminie: 'zadania',
   utkniete: 'zadania',
@@ -223,8 +216,8 @@ const Pulpit: React.FC<Props> = ({
     setTrybState(v);
     localStorage.setItem(TRYB_KEY, v);
   };
-  const [widzety, setWidzetyState] = useState<WidzetyUstawienia>(czytajWidzety);
-  const setWidzety = (v: WidzetyUstawienia) => {
+  const [widzety, setWidzetyState] = useState<PulpitWidzetyUstawienia>(czytajWidzety);
+  const setWidzety = (v: PulpitWidzetyUstawienia) => {
     setWidzetyState(v);
     localStorage.setItem(WIDZETY_KEY, JSON.stringify(v));
     // A tile that goes away with its widget must not leave the list narrowed by it.
@@ -246,7 +239,11 @@ const Pulpit: React.FC<Props> = ({
   const me = osobaKlucz(userEmail);
   const moje = tryb === 'moje';
   const items = useMemo(() => (dane ? wymagaUwagi(dane) : []), [dane]);
-  const mojeItemy = useMemo(() => (moje ? itemyOsoby(items, me) : items), [items, moje, me]);
+  // The list leaves out what belongs to a widget turned off, as its tiles and team columns do.
+  const mojeItemy = useMemo(
+    () => bezUkrytychWidzetow(moje ? itemyOsoby(items, me) : items, widzety.ukryte),
+    [items, moje, me, widzety.ukryte],
+  );
   const licz = useMemo(() => (dane ? policzLiczniki(dane, items, moje ? me : null) : null), [dane, items, moje, me]);
   const dzis = dane ? dayKey(dane.teraz) : '';
   const biezacy = dzis.slice(0, 7);
@@ -287,6 +284,14 @@ const Pulpit: React.FC<Props> = ({
     przeglady: t.pulKpiPrzeglady,
   };
 
+  const WIDZET_NAZWA: Record<PulpitWidzet, string> = {
+    ksiegowania: t.ksTitle,
+    zadania: t.zadTitle,
+    kalendarz: t.pulDoKalendarza,
+    poczta: t.pulDoPoczty,
+    przeglady: t.pulWidPrzeglady,
+  };
+
   useAsystentEkran(() =>
     dane && licz
       ? {
@@ -298,6 +303,7 @@ const Pulpit: React.FC<Props> = ({
             liczniki: licz,
             items: widoczne,
             filtr: filtr ? FILTRY[filtr] : null,
+            ukryteWidzety: [...widzety.ukryte.map((w) => WIDZET_NAZWA[w]), ...(widzety.zespol ? [] : [t.pulWidZespolTytul])],
             progi: dane.ustawienia,
             ksiegowania: ksieg ? { stany: ksieg.stany, lista: ksieg.lista } : null,
             osoba: nazwaOsoby,
@@ -904,7 +910,7 @@ const Pulpit: React.FC<Props> = ({
   const przelaczFiltr = (f: FiltrId) => setFiltr((prev) => (prev === f ? null : f));
 
   /** A widget turned off takes its counter tiles and its columns of the team table with it. */
-  const wlaczony = (w: WidzetId) => !widzety.ukryte.includes(w);
+  const wlaczony = (w: PulpitWidzet) => !widzety.ukryte.includes(w);
   const kafle = (l: PulpitLiczniki) => (
     <div className="pulpit-kpis">
       {wlaczony('ksiegowania') &&
@@ -981,7 +987,7 @@ const Pulpit: React.FC<Props> = ({
         )}
       </header>
       {widoczne.length === 0 ? (
-        <div className="pulpit-empty">{filtr ? t.pulUwagaPustoFiltr : t.pulUwagaPusto}</div>
+        <div className="pulpit-empty">{filtr ? t.pulUwagaPustoFiltr : widzety.ukryte.length > 0 ? t.pulUwagaPustoUkryte : t.pulUwagaPusto}</div>
       ) : (
         <div className="pulpit-card__scroll">
           {PULPIT_GRUPY.map((g) => {
@@ -1003,7 +1009,16 @@ const Pulpit: React.FC<Props> = ({
 
   // ---- Team table -------------------------------------------------------------------
 
-  const zespol = !moje ? (
+  const wierszeZespolu =
+    !moje && widzety.zespol
+      ? licznikiZespolu(
+          dane,
+          items,
+          users.map((u) => u.email),
+          widzety.ukryte,
+        )
+      : [];
+  const zespol = !moje && widzety.zespol ? (
     <section className="pulpit-card pulpit-team">
       <header className="pulpit-card__head">
         <Icon name="users" size={15} />
@@ -1024,11 +1039,7 @@ const Pulpit: React.FC<Props> = ({
             </tr>
           </thead>
           <tbody>
-            {licznikiZespolu(
-              dane,
-              items,
-              users.map((u) => u.email),
-            ).map((r) => {
+            {wierszeZespolu.map((r) => {
               const n = (v: number, ton?: 'dg' | 'wn') => <td className={v > 0 && ton ? `pulpit-${ton}` : v === 0 ? 'is-zero' : ''}>{v}</td>;
               return (
                 <tr key={r.email || '—'}>
@@ -1048,6 +1059,7 @@ const Pulpit: React.FC<Props> = ({
           </tbody>
         </table>
       </TableScroll>
+      {wierszeZespolu.length === 0 && <div className="pulpit-empty">{t.pulZespolPusto}</div>}
     </section>
   ) : null;
 
@@ -1301,20 +1313,20 @@ const Pulpit: React.FC<Props> = ({
     );
   };
 
-  const WIDZET_RENDER: Record<WidzetId, () => React.ReactNode> = {
+  const WIDZET_RENDER: Record<PulpitWidzet, () => React.ReactNode> = {
     ksiegowania: widzetKsiegowania,
     zadania: widzetZadania,
     kalendarz: widzetKalendarz,
     poczta: widzetPoczta,
     przeglady: widzetPrzeglady,
   };
-  const WIDZET_NAZWA: Record<WidzetId, string> = {
-    ksiegowania: t.ksTitle,
-    zadania: t.zadTitle,
-    kalendarz: t.pulDoKalendarza,
-    poczta: t.pulDoPoczty,
-    przeglady: t.pulWidPrzeglady,
-  };
+
+  // A widget that renders nothing (Przeglądy without access) must not take a slot in the rows.
+  const widoczneIds = widzety.kolejnosc.filter(
+    (w) => !widzety.ukryte.includes(w) && (w !== 'przeglady' || dane.przegladyDostepne),
+  );
+  // Widgets of one side only (the default two): side by side while they fit, no empty second column.
+  const jednaStrona = new Set(widoczneIds.map((w) => KOLUMNA_WIDZETU[w])).size < 2;
 
   const me_user = users.find((u) => osobaKlucz(u.email) === me) ?? { email: userEmail };
 
@@ -1364,13 +1376,10 @@ const Pulpit: React.FC<Props> = ({
         <PulpitPowiadomienia language={language} onOpenTarget={otworzCel} />
       </div>
 
-      <div className="pulpit-wid">
+      <div className={`pulpit-wid${jednaStrona ? ' pulpit-wid--jedna' : ''}`}>
         {(() => {
-          // A widget that renders nothing (Przeglądy without access) must not take a slot in the rows.
-          const widoczneIds = widzety.kolejnosc.filter(
-            (w) => !widzety.ukryte.includes(w) && (w !== 'przeglady' || dane.przegladyDostepne),
-          );
-          const wezly = (ids: WidzetId[]) => ids.map((w) => <React.Fragment key={w}>{WIDZET_RENDER[w]()}</React.Fragment>);
+          const wezly = (ids: PulpitWidzet[]) => ids.map((w) => <React.Fragment key={w}>{WIDZET_RENDER[w]()}</React.Fragment>);
+          if (jednaStrona) return wezly(widoczneIds);
           if (!szeroki) return <div className="pulpit-wid__col">{wezly(widoczneIds)}</div>;
           // Same 3 : 2 split as "Wymaga uwagi" / "Powiadomienia" above, so the gutter
           // runs straight down the page. Wide lists with controls (Księgowania,
@@ -1432,7 +1441,7 @@ function wierszKlik(otworz?: () => void): { onClick?: (e: React.MouseEvent<HTMLE
 const LIMIT = 8;
 
 /** Which side of the 3 : 2 grid each widget lives on. */
-const KOLUMNA_WIDZETU: Record<WidzetId, 'lewa' | 'prawa'> = {
+const KOLUMNA_WIDZETU: Record<PulpitWidzet, 'lewa' | 'prawa'> = {
   ksiegowania: 'lewa',
   zadania: 'lewa',
   kalendarz: 'prawa',
@@ -1467,9 +1476,9 @@ function ListaZLimitem<X>({ t, lista, pusto, render }: { t: T; lista: X[]; pusto
 
 const WidzetyMenu: React.FC<{
   t: T;
-  ustawienia: WidzetyUstawienia;
-  nazwy: Record<WidzetId, string>;
-  onChange: (v: WidzetyUstawienia) => void;
+  ustawienia: PulpitWidzetyUstawienia;
+  nazwy: Record<PulpitWidzet, string>;
+  onChange: (v: PulpitWidzetyUstawienia) => void;
 }> = ({ t, ustawienia, nazwy, onChange }) => {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -1496,7 +1505,7 @@ const WidzetyMenu: React.FC<{
     [k[i], k[j]] = [k[j], k[i]];
     onChange({ ...ustawienia, kolejnosc: k });
   };
-  const przelacz = (w: WidzetId) =>
+  const przelacz = (w: PulpitWidzet) =>
     onChange({
       ...ustawienia,
       ukryte: ustawienia.ukryte.includes(w) ? ustawienia.ukryte.filter((x) => x !== w) : [...ustawienia.ukryte, w],
@@ -1539,6 +1548,18 @@ const WidzetyMenu: React.FC<{
               </button>
             </div>
           ))}
+          {/* Always in its place under the counters, so there is nothing to move. */}
+          <div className="pulpit-widzety__row pulpit-widzety__row--stala">
+            <label>
+              <input
+                type="checkbox"
+                checked={ustawienia.zespol}
+                onChange={() => onChange({ ...ustawienia, zespol: !ustawienia.zespol })}
+              />
+              {t.pulWidZespolTytul}
+            </label>
+          </div>
+          <div className="pulpit-widzety__opis">{t.pulWidZespolOpis}</div>
         </div>
       )}
     </div>

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { AppUser, CzatRozmowa, CzatWiadomosc } from '../../shared/types';
+import type { AppUser, CzatOdczyt, CzatRozmowa, CzatWiadomosc } from '../../shared/types';
 import { personColor, personLabel } from '../../shared/app-users';
 import { ZADANIE_ATTACHMENT_MAX_BYTES } from '../../shared/zadania';
-import { CZAT_EMOTY, CZAT_MAX_LENGTH, CZAT_STRONA, CZAT_ZALACZNIKI_MAX, buzkiNaEmoty, doOznaczenia, kluczOsoby, przerwaWCzacie, samaEmota, zastapOd, zlozCzat } from '../../shared/czat';
+import { CZAT_EMOTY, CZAT_MAX_LENGTH, CZAT_STRONA, CZAT_ZALACZNIKI_MAX, buzkiNaEmoty, doOznaczenia, kluczOsoby, ktoPrzeczytal, odbiorcy, przerwaWCzacie, samaEmota, zastapOd, zlozCzat } from '../../shared/czat';
 import { translations, Language } from '../translations';
 import { pollWhileVisible } from '../hooks/pollWhileVisible';
 import { ipcErrorMessage } from '../ipcError';
@@ -12,11 +12,19 @@ import { MentionEditor, MentionEditorHandle, MentionText, MentionValue, mentionL
 import { useNotify } from '../components/Notifications';
 import { useCzat } from './CzatContext';
 import { CzatDoWyslania, CzatWybrane, CzatZalaczniki } from './CzatPliki';
+import CzatPtaszek, { opisOdczytu } from './CzatPtaszek';
 
 /** While the window is open: how often it asks for what is newer than the last message it read. */
 const NOWE_MS = 4_000;
 /** Every this many rounds everything on screen is read again — that is how a deleted message disappears. */
 const CO_ILE_CALOSC = 15;
+/** How often it asks who has read, while somebody still has not. */
+const ODCZYTY_MS = 5_000;
+/** … and once the last message is not fresh, only every so many rounds: in the office channel somebody never reads. */
+const ODCZYTY_CO_ILE = 12;
+const SWIEZA_MS = 10 * 60_000;
+/** After this long without the mouse or the keyboard in the app, a message on screen is not taken as read. */
+const BEZ_RUCHU_MS = 2 * 60_000;
 /** Within this many pixels of the end the list follows new messages. */
 const PRZY_KONCU_PX = 60;
 
@@ -57,6 +65,7 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
   const czat = useCzat();
   const otwarty = czat?.otwarty ?? false;
   const przeczytano = czat?.przeczytano;
+  const ustawCzyta = czat?.ustawCzyta;
   const rozmowaId = rozmowa.id;
 
   const [wiadomosci, setWiadomosci] = useState<CzatWiadomosc[]>([]);
@@ -125,14 +134,43 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
     }, NOWE_MS);
   }, [otwarty, odswiez, pole]);
 
+  const [odczyty, setOdczyty] = useState<CzatOdczyt[] | null>(null);
+  /** Last sign of the person in this window, and whether something on screen waits for the next one. */
+  const ruch = useRef(0);
+  const czekaNaRuch = useRef(false);
+
   // Read up to what a read has brought, not up to one's own message just sent:
   // somebody's earlier one may still be unseen below it. Scrolled up to older
   // messages, the new ones wait unread until the person is back at the end.
   const oznaczPrzeczytane = useCallback(() => {
-    if (!otwarty || !przyKoncu.current || wiadomosci.length === 0) return;
+    if (!otwarty) return;
+    if (!przyKoncu.current || wiadomosci.length === 0) {
+      ustawCzyta?.(przyKoncu.current);
+      return;
+    }
+    // The author is told that it was read, so an open window is not enough: the
+    // person must be in the app, not in another program or away.
+    czekaNaRuch.current = !document.hasFocus() || Date.now() - ruch.current > BEZ_RUCHU_MS;
+    ustawCzyta?.(!czekaNaRuch.current);
+    if (czekaNaRuch.current) return;
     przeczytano?.(rozmowaId, Math.min(wiadomosci[wiadomosci.length - 1].id, kursor.current ?? 0));
-  }, [otwarty, rozmowaId, wiadomosci, przeczytano]);
+  }, [otwarty, rozmowaId, wiadomosci, przeczytano, ustawCzyta]);
+  useEffect(() => {
+    if (otwarty) ruch.current = Date.now(); // it was opened by a click
+  }, [otwarty]);
   useEffect(oznaczPrzeczytane, [oznaczPrzeczytane]);
+  useEffect(() => {
+    if (!otwarty) return undefined;
+    const jest = () => {
+      ruch.current = Date.now();
+      if (czekaNaRuch.current) oznaczPrzeczytane();
+    };
+    const znaki = ['focus', 'pointermove', 'pointerdown', 'wheel', 'keydown'] as const;
+    for (const znak of znaki) window.addEventListener(znak, jest, { capture: true, passive: true });
+    return () => {
+      for (const znak of znaki) window.removeEventListener(znak, jest, { capture: true });
+    };
+  }, [otwarty, oznaczPrzeczytane]);
 
   useLayoutEffect(() => {
     const el = lista.current;
@@ -224,6 +262,44 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
   };
 
   const wRozmowie = useMemo(() => doOznaczenia(rozmowa, osoby), [rozmowa, osoby]);
+  const inni = useMemo(() => odbiorcy(rozmowa, userEmail, osoby), [rozmowa, userEmail, osoby]);
+  const moje = useMemo(
+    () => wiadomosci.filter((w) => kluczOsoby(w.autorEmail) === kluczOsoby(userEmail)),
+    [wiadomosci, userEmail],
+  );
+  /** Who has read each of the reader's own messages; empty until it is known. */
+  const przeczytali = useMemo(
+    () => new Map(odczyty ? moje.map((w) => [w.id, ktoPrzeczytal(w, inni, odczyty)]) : []),
+    [moje, inni, odczyty],
+  );
+  const czekaNaOdczyt = moje.some((w) => (przeczytali.get(w.id)?.nie.length ?? 1) > 0);
+  const ostatniaMoja = useRef('');
+  ostatniaMoja.current = moje[moje.length - 1]?.createdAt ?? '';
+  useEffect(() => {
+    if (!otwarty || !czekaNaOdczyt) return undefined;
+    let aktualne = true;
+    let kolejka = 0;
+    const wczytaj = async () => {
+      try {
+        const odczyt = await window.electronAPI.czatOdczyty(rozmowaId);
+        // The same as before: nothing is drawn again.
+        if (aktualne) setOdczyty((prev) => (JSON.stringify(prev) === JSON.stringify(odczyt) ? prev : odczyt));
+      } catch {
+        // the next round asks again; what is known stays true, reading is never undone
+      }
+    };
+    void wczytaj();
+    const stop = pollWhileVisible(() => {
+      kolejka += 1;
+      const swieza = Date.now() - Date.parse(ostatniaMoja.current) < SWIEZA_MS;
+      if (swieza || kolejka % ODCZYTY_CO_ILE === 0) void wczytaj();
+    }, ODCZYTY_MS);
+    return () => {
+      aktualne = false;
+      stop();
+    };
+  }, [otwarty, czekaNaOdczyt, rozmowaId]);
+
   const osobaPoEmailu = useMemo(() => new Map(osoby.map((o) => [kluczOsoby(o.email), o])), [osoby]);
   const locale = language === 'en' ? 'en-GB' : 'pl-PL';
   const godzina = (iso: string) =>
@@ -289,6 +365,7 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
           const nowyDzien =
             !poprzednia || new Date(poprzednia.createdAt).toDateString() !== new Date(w.createdAt).toDateString();
           const moja = kluczOsoby(w.autorEmail) === kluczOsoby(userEmail);
+          const odczytana = przeczytali.get(w.id);
           const osoba = osobaPoEmailu.get(kluczOsoby(w.autorEmail)) ?? { email: w.autorEmail };
           return (
             <React.Fragment key={w.id}>
@@ -310,6 +387,7 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
                     <time className="zad-comment__time" dateTime={w.createdAt}>
                       {godzina(w.createdAt)}
                     </time>
+                    {odczytana && <CzatPtaszek odczytana={odczytana} para={rozmowa.rodzaj === 'osoba'} t={t} />}
                     {moja &&
                       (doUsuniecia === w.id ? (
                         <span className="zad-comment__confirm">
@@ -344,6 +422,9 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
                     </div>
                   )}
                   {w.zalaczniki.length > 0 && <CzatZalaczniki zalaczniki={w.zalaczniki} t={t} />}
+                  {odczytana && w.id === moje[moje.length - 1].id && (
+                    <div className="czat-odczyt">{opisOdczytu(odczytana, rozmowa.rodzaj === 'osoba', t)}</div>
+                  )}
                 </div>
               </div>
             </React.Fragment>

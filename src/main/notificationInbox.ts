@@ -10,6 +10,8 @@ import { InboxNotification } from '../shared/types';
  * Per mailbox and per machine, like the notifier's own picture of the board: it
  * is a record of what THIS computer announced, not shared data, so it is not part
  * of a backup. Capped, because nobody scrolls back through hundreds.
+ *
+ * The chat is not in it: its own icon beside the bell shows what is unread there.
  */
 const MAX_PER_PERSON = 100;
 
@@ -22,7 +24,8 @@ const store = new Store<Schema>({ name: 'notification-inbox', defaults: { people
 const key = (email: string) => email.trim().toLowerCase();
 
 export function listInbox(email: string): InboxNotification[] {
-  return store.get('people')[key(email)] ?? [];
+  // Up to 16.0.0 a tag in the chat was kept here too; those entries are left out.
+  return (store.get('people')[key(email)] ?? []).filter((n) => n.target.view !== 'czat');
 }
 
 function save(email: string, items: InboxNotification[]): void {

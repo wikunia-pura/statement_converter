@@ -15,9 +15,9 @@ export const DASHBOARD: PomocModul = {
 Pulpit to pierwszy ekran po uruchomieniu (także klik w logo FF). Pokazuje, co wymaga Twojej uwagi we wszystkich modułach naraz — nie jest jedynym miejscem pracy, ale najczęstsze akcje zrobisz bez wychodzenia z niego. Od góry:
 - powitanie, dzisiejsza data, przełącznik **Zespół / Moje**, przycisk **„Widżety”** i kółeczko odświeżania (dane odświeżają się też same co 5 minut);
 - rząd **liczników**;
-- w trybie Zespół — tabela **„Zespół — podział na osoby”**;
+- w trybie Zespół, po włączeniu w „Widżety” — tabela **„Zespół — podział na osoby”** (domyślnie wyłączona);
 - dwie kolumny: **„Wymaga uwagi”** (lewa) i **„Powiadomienia”** (prawa);
-- **widżety** modułów w wierszach: szerokie listy z przyciskami (Księgowania, Zadania) po lewej, węższe (Kalendarz, Poczta, Przeglądy) po prawej; karty w jednym wierszu zaczynają się i kończą na tej samej wysokości (Kalendarz „dziś i jutro” stoi nad Pocztą). W wąskim oknie widżety idą jeden pod drugim.
+- **widżety** modułów w wierszach: szerokie listy z przyciskami (Księgowania, Zadania) po lewej, węższe (Kalendarz, Poczta, Przeglądy) po prawej; karty w jednym wierszu zaczynają się i kończą na tej samej wysokości (Kalendarz „dziś i jutro” stoi nad Pocztą). W wąskim oknie widżety idą jeden pod drugim. **Domyślnie włączone są tylko Księgowania i Zadania**; Kalendarz, Pocztę, Przeglądy i tabelę zespołu włączasz sam: „Widżety” u góry → zaznacz.
 
 W wierszach przycisk na końcu robi główną akcję: zielony ✓ przy zadaniu i mailu oznacza „załatwione”, a przy wspólnocie są przyciski jak w Księgowaniach. Osoba stoi tuż przed nim; za długie imię i nazwisko kończy się „…”.
 
@@ -35,7 +35,7 @@ Pełna lista wspólnot miesiąca (kafelki, filtry, K / Z / ✓) jest w menu Ksi�
     {
       id: 'wymaga-uwagi',
       tytul: 'Lista „Wymaga uwagi” i kolejność',
-      pytania: ['Co to jest lista „Wymaga uwagi”?', 'Dlaczego to zadanie jest w „Długo wiszą”?', 'Co mam dziś do zrobienia?'],
+      pytania: ['Co to jest lista „Wymaga uwagi”?', 'Dlaczego to zadanie jest w „Długo wiszą”?', 'Co mam dziś do zrobienia?', 'Dlaczego w „Wymaga uwagi” nie ma moich maili ani zadań?'],
       tresc: `
 Lista zbiera rzeczy z modułów w grupach, w tej kolejności:
 1. **Po terminie** — zadania z terminem w przeszłości, spotkania z materiałami po terminie, przeglądy po terminie.
@@ -44,7 +44,9 @@ Lista zbiera rzeczy z modułów w grupach, w tej kolejności:
 4. **Długo wiszą** — zadania, które za długo stoją w jednej kolumnie: domyślnie **„Do zrobienia” dłużej niż 14 dni** albo **„W toku” dłużej niż 7 dni**. Liczy się czas od ostatniej zmiany kolumny (statusu), nie od utworzenia. Progi ustawia administrator: Ustawienia → Administracja → „Pulpit — zadania, które utknęły” (jedno ustawienie dla całego zespołu, za hasłem do Administracji).
 5. **Poczta** — maile przypisane do Ciebie (w trybie Zespół: wszystkie otwarte), jeszcze nie załatwione.
 
-W każdej grupie na górze jest to, co czeka najdłużej. W trybie Zespół przy każdej pozycji widać osobę (albo „Wspólne” — np. spotkanie bez uczestników).`,
+W każdej grupie na górze jest to, co czeka najdłużej. W trybie Zespół przy każdej pozycji widać osobę (albo „Wspólne” — np. spotkanie bez uczestników).
+
+Brakuje maili, zadań albo spotkań, które powinny tu być? Lista pokazuje tylko rzeczy z włączonych widżetów: „Widżety” u góry Pulpitu → zaznacz brakujący (np. Poczta).`,
     },
     {
       id: 'akcje',
@@ -70,11 +72,11 @@ Kolumna „Powiadomienia” to ta sama lista co pod dzwonkiem, tylko większa: n
     {
       id: 'tryby-widzety',
       tytul: 'Moje / Zespół i widżety',
-      pytania: ['Jak zobaczyć tylko swoje rzeczy na Pulpicie?', 'Jak ukryć widżet?', 'Czym się różni Moje od Zespół?'],
+      pytania: ['Jak zobaczyć tylko swoje rzeczy na Pulpicie?', 'Jak ukryć widżet?', 'Nie chcę widzieć maili w „Wymaga uwagi” — jak je wyłączyć?', 'Czym się różni Moje od Zespół?', 'Kto w zespole ma ile do zrobienia?', 'Dlaczego na Pulpicie nie ma poczty ani kalendarza?'],
       tresc: `
-- **Zespół** (pierwszy i domyślny) — wszystko, z osobą przy pozycji, i tabela z licznikami na każdą osobę (wiersz „Bez osoby” dla nieprzypisanych; osoby bez niczego do zrobienia się nie pokazują).
+- **Zespół** (pierwszy i domyślny) — wszystko, z osobą przy pozycji. Kto ma ile do zrobienia, pokazuje tabela **„Zespół — podział na osoby”** pod licznikami: domyślnie wyłączona, włączasz ją w „Widżety” → „Zespół — podział na osoby”. Ma wiersz na osobę (i „Bez osoby” dla nieprzypisanych), a kolumny tylko z włączonych widżetów; kto nie ma w nich nic do zrobienia, tego w tabeli nie ma. W trybie Moje tabeli nie ma.
 - **Moje** — tylko Twoje rzeczy: wspólnoty, które księgujesz w danym miesiącu (przypisanie „Kto księguje”), Twoje zadania, spotkania, w których jesteś uczestnikiem (i te bez uczestników), maile przypisane do Ciebie; przeglądy są wspólne, więc widać je w obu trybach. Widżet Księgowania liczy pasek i listę do konwersji / oznaczenia tylko z Twoich wspólnot („Moje wspólnoty: X z Y oznaczonych w DOM”); w trybie Zespół — ze wszystkich.
-- Wybór trybu i widżetów jest zapamiętany na tym komputerze: po powrocie na Pulpit (i po ponownym uruchomieniu aplikacji) widzisz ten tryb, który ostatnio wybrałeś. „Widżety” → zaznacz, które pokazać, strzałkami ustaw kolejność. Wyłączony widżet zabiera ze sobą swoje kafelki-liczniki (filtry): bez Księgowań znikają „Nieoznaczone w DOM” i „Zaległe w DOM”, bez Zadań — „Zadania po terminie”, „Zadania długo wiszą” i „Gotowe zadania (7 dni)”, bez Kalendarza — „Spotkania dziś” i „Materiały po terminie”, bez Poczty — „Maile do obsłużenia”, bez Przeglądów — „Przeglądy po terminie”. W trybie Zespół tak samo znikają odpowiadające im kolumny tabeli zespołu. Lista „Wymaga uwagi” zostaje bez zmian — pokazuje wszystko, co pilne, także przy wyłączonym widżecie; włączenie widżetu z powrotem przywraca kafelki i kolumny.
+- Wybór trybu i widżetów jest zapamiętany na tym komputerze: po powrocie na Pulpit (i po ponownym uruchomieniu aplikacji) widzisz ten tryb, który ostatnio wybrałeś. „Widżety” → zaznacz, które pokazać, strzałkami ustaw kolejność (tabela zespołu ma stałe miejsce pod licznikami). Dopóki nic nie zmienisz, włączone są tylko Księgowania i Zadania; kto wcześniej sam ustawił widżety, zostaje przy swoim wyborze. Wyłączony widżet zabiera ze sobą swoje kafelki-liczniki (filtry): bez Księgowań znikają „Nieoznaczone w DOM” i „Zaległe w DOM”, bez Zadań — „Zadania po terminie”, „Zadania długo wiszą” i „Gotowe zadania (7 dni)”, bez Kalendarza — „Spotkania dziś” i „Materiały po terminie”, bez Poczty — „Maile do obsłużenia”, bez Przeglądów — „Przeglądy po terminie”. W trybie Zespół tak samo znikają odpowiadające im kolumny tabeli zespołu. Z listy „Wymaga uwagi” też znikają pozycje wyłączonego widżetu: bez Poczty nie ma w niej maili, bez Zadań — zadań, bez Kalendarza — spotkań, bez Przeglądów — przeglądów, bez Księgowań — zaległych w DOM. Nic się przy tym nie kasuje: wszystko nadal jest w swoim module, a włączenie widżetu z powrotem przywraca kafelki, kolumny i pozycje na liście.
 - Widżety: **Księgowania** (bieżący miesiąc: pasek stanu i lista do konwersji / oznaczenia w DOM), **Zadania** (liczby w kolumnach, ile długo wisi, Gotowe z 7 dni, otwarte zadania według terminu), **Kalendarz** (dziś i jutro), **Poczta**, **Przeglądy** (typy z czymś po terminie albo wkrótce). Każdy ma link do pełnego modułu; długie listy rozwija „Pokaż wszystkie”.`,
     },
   ],

@@ -14,6 +14,7 @@ export type IconName =
   | 'wallet'
   | 'file-text'
   | 'check'
+  | 'check-double'
   | 'check-circle'
   | 'x'
   | 'x-circle'
@@ -272,6 +273,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   check: <path d="M5 12l4 4 10-10" />,
+  'check-double': (
+    <>
+      <path d="M2 12l4 4 10-10" />
+      <path d="M12 15l1 1 10-10" />
+    </>
+  ),
   x: (
     <>
       <path d="M6 6l12 12" />

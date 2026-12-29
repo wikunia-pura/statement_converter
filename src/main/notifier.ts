@@ -3,7 +3,7 @@ import log from 'electron-log';
 import {
   SPOTKANIE_MATERIALY_STATUSES,
   AppUser,
-  CzatOznaczenie,
+  CzatNowa,
   KsiegowaniePriorytet,
   KsiegowanieUwaga,
   NotificationTarget,
@@ -15,6 +15,7 @@ import {
   ZadanieKomentarz,
 } from '../shared/types';
 import type { PocztaWiadomosc } from '../shared/poczta';
+import { czatDoPowiadomienia } from '../shared/czat';
 import { addToInbox, markInboxRead } from './notificationInbox';
 import { dayKey, isOverdue } from '../shared/zadania';
 import { personLabel } from '../shared/app-users';
@@ -43,7 +44,9 @@ import {
  *   - a comment was left on a task assigned to me, tag or no tag.
  * A comment that does both notifies once, as the tag.
  *
- * Czat — I was tagged (@) in a conversation I am in, unless I have read it by then.
+ * Czat — somebody wrote to me alone, or tagged me (@) in a conversation I am in,
+ * unless I have read it by then. Asked about more often than the rest, and shown
+ * apart from it: never in the bell's list (the chat has its own icon beside it).
  *
  * Księgowania — what the team does on the month's list, whoever it concerns:
  *   - a community was flagged as a priority,
@@ -71,6 +74,8 @@ import {
  */
 
 const POLL_MS = 60_000;
+/** A chat message is waited for: the chat alone is read this often between the polls. */
+const CZAT_MS = 20_000;
 /** The session is restored shortly after launch; polling earlier only logs a failure. */
 const FIRST_POLL_MS = 8_000;
 /** More than this at once becomes one summary, so a restored backup is not a barrage. */
@@ -104,8 +109,11 @@ interface PersonState {
   lastCommentId?: number;
   /** The same cursor for the comments under mails (Poczta). */
   lastPocztaCommentId?: number;
-  /** The same cursor for the chat messages that tag me. */
-  lastCzatId?: number;
+  /**
+   * The same cursor for the chat messages. Not `lastCzatId`, which up to 16.0.0
+   * moved only with a tag: read on from it, days-old messages would be news.
+   */
+  lastCzatNowaId?: number;
   /**
    * Priority id → fingerprint of its note, as last seen. Absent until the first
    * Księgowania poll, which only takes the baseline.
@@ -179,8 +187,8 @@ interface Deps {
   getLatestPocztaKomentarzId: () => Promise<number>;
   /** The mails with these ids — the ones fresh comments are under. */
   getPocztaByIds: (ids: number[]) => Promise<PocztaWiadomosc[]>;
-  /** Chat messages with an id above `afterId` that tag this mailbox, oldest first, not one's own. */
-  getCzatOznaczenia: (email: string, afterId: number) => Promise<(CzatOznaczenie & { przeczytana: boolean })[]>;
+  /** Chat messages with an id above `afterId` in this mailbox's conversations, oldest first, one's own included. */
+  getCzatNowe: (email: string, afterId: number) => Promise<CzatNowa[]>;
   /** Id of the newest chat message the person can see (0 for none) — the baseline of a first poll. */
   getLatestCzatId: () => Promise<number>;
   /** Priorities of `fromMonthKey` and later. */
@@ -204,6 +212,8 @@ interface Deps {
   getLanguage: () => 'pl' | 'en';
   /** Bring the window forward and open what the notification was about. */
   onOpen: (target: NotifierTarget) => void;
+  /** The app's window is in front, so a chat message may be on screen right now. */
+  isWindowFocused: () => boolean;
   /** The bell's list changed — tell the window. */
   onInboxChanged: () => void;
 }
@@ -233,6 +243,10 @@ const TEXT = {
     uwagaBody: (who: string, name: string, text: string) => `${who} – „${name}”: ${text}`,
     ksMentionTitle: 'Oznaczono Cię na Pulpicie',
     czatMentionTitle: 'Oznaczono Cię na Czacie',
+    czatTitle: 'Nowa wiadomość na Czacie',
+    czatTitleMany: (n: number) => `Nowe wiadomości na Czacie (${n})`,
+    czatSummaryTitle: 'Nowe wiadomości na Czacie',
+    czatSummaryBody: (n: number) => `Rozmowy z nowymi wiadomościami: ${n}`,
     czatOgolny: 'Biuro INTER-EJ',
     materialyTitle: {
       do_przygotowania: 'Materiały gotowe do przygotowania',
@@ -280,6 +294,10 @@ const TEXT = {
     uwagaBody: (who: string, name: string, text: string) => `${who} – "${name}": ${text}`,
     ksMentionTitle: 'You were tagged on the dashboard',
     czatMentionTitle: 'You were tagged in the chat',
+    czatTitle: 'New chat message',
+    czatTitleMany: (n: number) => `New chat messages (${n})`,
+    czatSummaryTitle: 'New chat messages',
+    czatSummaryBody: (n: number) => `Conversations with new messages: ${n}`,
     czatOgolny: 'Biuro INTER-EJ',
     materialyTitle: {
       do_przygotowania: 'Materials ready to be prepared',
@@ -368,6 +386,10 @@ export class Notifier {
   private timer: NodeJS.Timeout | null = null;
   private typyCache: { at: number; value: SpotkanieTyp[] } | null = null;
   private running = false;
+  /** When the last whole poll started; between them only the chat is read. */
+  private ostatniPelny = 0;
+  /** Chat messages held back one round while the window is in front (see `czatDoPowiadomienia`). */
+  private czatOdlozone: ReadonlySet<number> = new Set();
   /**
    * A restore is writing right now (see `beginRestore`): every poll meanwhile
    * only takes the picture, however long the restore runs.
@@ -417,7 +439,11 @@ export class Notifier {
   start(): void {
     if (this.timer) return;
     setTimeout(() => void this.poll(), FIRST_POLL_MS);
-    this.timer = setInterval(() => void this.poll(), POLL_MS);
+    this.timer = setInterval(() => {
+      // A little slack: timers drift, and a whole poll must not slip by a round.
+      if (Date.now() - this.ostatniPelny >= POLL_MS - CZAT_MS / 2) void this.poll();
+      else void this.pollCzat();
+    }, CZAT_MS);
   }
 
   stop(): void {
@@ -425,10 +451,33 @@ export class Notifier {
     this.timer = null;
   }
 
+  /** The chat alone, between two whole polls. Never alongside one: both write the person's picture. */
+  private async pollCzat(): Promise<void> {
+    if (this.running || this.restoring) return;
+    this.running = true;
+    this.users = null;
+    try {
+      const email = mailbox(await this.deps.getEmail());
+      if (!email) return;
+      // After a restore the whole poll retakes the picture first (see `poll`).
+      const restoredAt = this.store.get('restoredAt');
+      if (restoredAt && this.store.get('people')[email]?.restoreSeen !== restoredAt) return;
+      const events = await this.diffCzat(email);
+      // A restore that started meanwhile: what was read is its doing, not news.
+      if (this.restoring || this.store.get('restoredAt') !== restoredAt) return;
+      await this.announce(events, email);
+    } catch (error) {
+      log.warn('[NOTIFIER] Czat check failed:', error instanceof Error ? error.message : error);
+    } finally {
+      this.running = false;
+    }
+  }
+
   private async poll(): Promise<void> {
     // A slow read must not stack a second one on top of it.
     if (this.running) return;
     this.running = true;
+    this.ostatniPelny = Date.now();
     this.users = null;
     try {
       const email = mailbox(await this.deps.getEmail());
@@ -459,7 +508,7 @@ export class Notifier {
         log.warn('[NOTIFIER] Poczta check failed:', error instanceof Error ? error.message : error);
       }
       try {
-        events.push(...(await this.diffCzat(email)));
+        events.push(...(await this.diffCzat(email, retake)));
       } catch (error) {
         log.warn('[NOTIFIER] Czat check failed:', error instanceof Error ? error.message : error);
       }
@@ -501,21 +550,7 @@ export class Notifier {
         if (events.length > 0) log.info(`[NOTIFIER] ${events.length} change(s) after a restore taken in silence`);
         return;
       }
-      // Read after the diffs, and only when there is something to show. If the read
-      // fails the defaults apply (the opt-in ones stay off) — a notification that
-      // was meant to be off must never get through because the lookup broke.
-      if (events.length > 0) {
-        let prefs: NotificationPrefs = {};
-        try {
-          prefs = await this.deps.getNotificationPrefs(email);
-        } catch (error) {
-          log.warn(
-            '[NOTIFIER] switches not read, using defaults:',
-            error instanceof Error ? error.message : error,
-          );
-        }
-        this.show(events.filter((e) => isNotificationEnabled(prefs, e.id)), email);
-      }
+      await this.announce(events, email);
     } catch (error) {
       // Quiet on purpose: an offline machine or a dead session is not worth a
       // notification of its own, and the next poll tries again.
@@ -523,6 +558,26 @@ export class Notifier {
     } finally {
       this.running = false;
     }
+  }
+
+  /** Shows what the person has switched on. */
+  private async announce(events: Event[], email: string): Promise<void> {
+    // Read after the diffs, and only when there is something to show. If the read
+    // fails the defaults apply (the opt-in ones stay off) — a notification that
+    // was meant to be off must never get through because the lookup broke.
+    if (events.length === 0) return;
+    let prefs: NotificationPrefs = {};
+    try {
+      prefs = await this.deps.getNotificationPrefs(email);
+    } catch (error) {
+      log.warn(
+        '[NOTIFIER] switches not read, using defaults:',
+        error instanceof Error ? error.message : error,
+      );
+    }
+    const wlaczone = events.filter((e) => isNotificationEnabled(prefs, e.id));
+    this.showCzat(wlaczone.filter((e) => e.target.view === 'czat'));
+    this.show(wlaczone.filter((e) => e.target.view !== 'czat'), email);
   }
 
   private async diff(email: string, mine: Zadanie[]): Promise<Event[]> {
@@ -690,38 +745,49 @@ export class Notifier {
   }
 
   /**
-   * Chat messages since the last poll that tag this person. One read meanwhile
-   * — in the open window, or on another computer — is no news any more.
+   * Chat messages since the last read that are for this person: written to them
+   * alone, or tagging them. One read meanwhile — in the open window, or on
+   * another computer — is no news any more. One event per conversation.
+   *
+   * `wCiszy`: only the picture is taken (a restore), so nothing is held back for
+   * the next round, which would announce it.
    */
-  private async diffCzat(email: string): Promise<Event[]> {
+  private async diffCzat(email: string, wCiszy = false): Promise<Event[]> {
     const state = this.store.get('people')[email];
     if (!state) return [];
-    const remember = (lastCzatId: number) => {
+    const remember = (lastCzatNowaId: number) => {
       const latest = this.store.get('people');
-      latest[email] = { ...latest[email], lastCzatId };
+      latest[email] = { ...latest[email], lastCzatNowaId };
       this.store.set('people', latest);
     };
-    if (state.lastCzatId === undefined) {
+    if (state.lastCzatNowaId === undefined) {
       remember(await this.deps.getLatestCzatId());
       return [];
     }
-    const fresh = await this.deps.getCzatOznaczenia(email, state.lastCzatId);
-    if (fresh.length === 0) return [];
+    const fresh = await this.deps.getCzatNowe(email, state.lastCzatNowaId);
+    const { powiadomienia, odlozone, doId } = czatDoPowiadomienia(
+      fresh,
+      email,
+      !wCiszy && !this.restoring && this.deps.isWindowFocused(),
+      this.czatOdlozone,
+    );
+    this.czatOdlozone = odlozone;
 
     const text = TEXT[this.deps.getLanguage()];
     const events: Event[] = [];
-    for (const w of fresh) {
-      if (w.przeczytana) continue;
+    for (const { ostatnia: w, ile, oznaczenie } of powiadomienia) {
       const who = await this.resolveName(w.autorEmail);
       const where = w.rodzaj === 'ogolny' ? text.czatOgolny : w.nazwa;
+      // Files alone carry no text: the first one's name says what came.
+      const what = snippet(w.tresc) || `📎 ${w.zalaczniki[0]?.nazwa ?? ''}`;
       events.push({
-        id: 'czatMention',
-        title: text.czatMentionTitle,
-        body: where ? text.commentBody(who, where, snippet(w.tresc)) : `${who}: ${snippet(w.tresc)}`,
+        id: oznaczenie ? 'czatMention' : 'czatWiadomosc',
+        title: oznaczenie ? text.czatMentionTitle : ile > 1 ? text.czatTitleMany(ile) : text.czatTitle,
+        body: where ? text.commentBody(who, where, what) : `${who}: ${what}`,
         target: { view: 'czat', rozmowaId: w.rozmowaId },
       });
     }
-    remember(fresh[fresh.length - 1].id);
+    if (doId !== null) remember(doId);
     return events;
   }
 
@@ -1028,6 +1094,20 @@ export class Notifier {
     return events;
   }
 
+  /** The chat's own notifications: on the desktop only, the icon beside the bell shows the rest. */
+  private showCzat(events: Event[]): void {
+    if (events.length > MAX_INDIVIDUAL) {
+      const text = TEXT[this.deps.getLanguage()];
+      showSystemNotification({ title: text.czatSummaryTitle, body: text.czatSummaryBody(events.length) }, () =>
+        this.deps.onOpen({ view: 'czat', rozmowaId: null }),
+      );
+      return;
+    }
+    for (const e of events) {
+      showSystemNotification({ title: e.title, body: e.body }, () => this.deps.onOpen(e.target));
+    }
+  }
+
   private show(events: Event[], email: string): void {
     if (events.length === 0) return;
     const text = TEXT[this.deps.getLanguage()];
@@ -1133,7 +1213,6 @@ export class Notifier {
     if (events.every((e) => e.target.view === 'ksiegowania')) return { view: 'ksiegowania' };
     if (events.every((e) => e.target.view === 'poczta')) return { view: 'poczta' };
     const first = events[0]?.target;
-    if (first?.view === 'czat' && events.every((e) => e.target.view === 'czat')) return first;
     if (first?.view === 'kalendarz' && events.every((e) => e.target.view === 'kalendarz')) {
       return first;
     }

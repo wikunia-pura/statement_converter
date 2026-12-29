@@ -360,6 +360,48 @@ export function itemyOsoby(items: PulpitItem[], email: string): PulpitItem[] {
   return items.filter((i) => i.wspolne || i.osoby.includes(kto));
 }
 
+// ---- Widgets --------------------------------------------------------------
+
+export type PulpitWidzet = 'ksiegowania' | 'zadania' | 'kalendarz' | 'poczta' | 'przeglady';
+export const PULPIT_WIDZETY: readonly PulpitWidzet[] = ['ksiegowania', 'zadania', 'kalendarz', 'poczta', 'przeglady'];
+/** On until somebody chooses otherwise; the rest waits in the "Widżety" menu. */
+export const PULPIT_WIDZETY_DOMYSLNE: readonly PulpitWidzet[] = ['ksiegowania', 'zadania'];
+
+export interface PulpitWidzetyUstawienia {
+  kolejnosc: PulpitWidzet[];
+  ukryte: PulpitWidzet[];
+  /** The "Zespół — podział na osoby" table, under the counters in the Zespół mode. Off by default. */
+  zespol: boolean;
+}
+
+/** The choice saved on this computer (anything unreadable = the defaults). A saved choice wins over the defaults. */
+export function normalizujWidzety(value: unknown): PulpitWidzetyUstawienia {
+  const raw = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof PulpitWidzetyUstawienia, unknown>>;
+  const znane = (l: unknown) => (Array.isArray(l) ? [...new Set(l.filter((x): x is PulpitWidzet => PULPIT_WIDZETY.includes(x)))] : []);
+  const kolejnosc = znane(raw.kolejnosc);
+  // Not in the saved choice (none saved, or a widget of a later version): to the end, shown only if on by default.
+  const nowe = PULPIT_WIDZETY.filter((w) => !kolejnosc.includes(w));
+  return {
+    kolejnosc: [...kolejnosc, ...nowe],
+    ukryte: [...new Set([...znane(raw.ukryte), ...nowe.filter((w) => !PULPIT_WIDZETY_DOMYSLNE.includes(w))])],
+    zespol: raw.zespol === true,
+  };
+}
+
+/** The widget whose module each kind of item comes from. */
+const WIDZET_RODZAJU: Record<PulpitItem['rodzaj'], PulpitWidzet> = {
+  dom: 'ksiegowania',
+  zadanie: 'zadania',
+  spotkanie: 'kalendarz',
+  poczta: 'poczta',
+  przeglad: 'przeglady',
+};
+
+/** "Wymaga uwagi" without what belongs to the widgets turned off on this computer. */
+export function bezUkrytychWidzetow(items: PulpitItem[], ukryte: readonly PulpitWidzet[]): PulpitItem[] {
+  return ukryte.length === 0 ? items : items.filter((i) => !ukryte.includes(WIDZET_RODZAJU[i.rodzaj]));
+}
+
 // ---- Counters -------------------------------------------------------------
 
 export interface PulpitLiczniki {
@@ -431,12 +473,14 @@ export function liczniki(
 /**
  * The team view: one row per person who has anything (in `emails` order, then
  * anyone else found on the items), and a last row (`email: ''`) for what nobody
- * was given or nobody owns — omitted when empty.
+ * was given or nobody owns — omitted when empty. `ukryte` widgets take their
+ * columns off the table, so they do not earn anybody a row either.
  */
 export function licznikiZespolu(
   d: PulpitWejscie,
   items: PulpitItem[],
   emails: string[],
+  ukryte: readonly PulpitWidzet[] = [],
 ): { email: string; liczniki: PulpitLiczniki }[] {
   const kolejnosc = emails.map(osobaKlucz).filter(Boolean);
   const znane = new Set(kolejnosc);
@@ -451,11 +495,15 @@ export function licznikiZespolu(
   const out = [...kolejnosc, ''].map((email) => ({ email, liczniki: liczniki(d, items, email, true) }));
   // Only the counters the team table shows decide whether a row is worth one:
   // a person whose only number is last week's Done would get a row of zeros.
-  return out.filter(({ liczniki: l }) =>
-    [l.domBiezacy, l.domZalegle, l.zadaniaPoTerminie, l.zadaniaUtkniete, l.spotkaniaDzis, l.poczta, l.przegladyPoTerminie].some(
-      (n) => n > 0,
-    ),
-  );
+  const kolumny: Record<PulpitWidzet, (l: PulpitLiczniki) => number> = {
+    ksiegowania: (l) => l.domBiezacy + l.domZalegle,
+    zadania: (l) => l.zadaniaPoTerminie + l.zadaniaUtkniete,
+    kalendarz: (l) => l.spotkaniaDzis,
+    poczta: (l) => l.poczta,
+    przeglady: (l) => l.przegladyPoTerminie,
+  };
+  const widoczne = PULPIT_WIDZETY.filter((w) => !ukryte.includes(w));
+  return out.filter(({ liczniki: l }) => widoczne.some((w) => kolumny[w](l) > 0));
 }
 
 /**

@@ -934,6 +934,7 @@ export const SpotkanieFormModal: React.FC<FormProps> = ({
                 setTaskPreview(null);
               }}
               onClose={() => setTaskPreview(null)}
+              bezOkna
             />,
             document.body,
           )}
@@ -956,6 +957,7 @@ export const SpotkanieFormModal: React.FC<FormProps> = ({
               error={taskError}
               onSubmit={handleTaskSubmit}
               onCancel={closeTask}
+              bezOkna
             />,
             document.body,
           )}

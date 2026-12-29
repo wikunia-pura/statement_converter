@@ -26,7 +26,7 @@ Domyślny układ menu (grupy rozdzielone liniami): Pan Funky (asystent, wyróżn
 - **Wstecz / do przodu**: dwie strzałki nad menu, Alt+← / Alt+→ albo boczne przyciski myszy. Historia pamięta też zakładkę i otwarty rekord (np. zebranie), do 50 miejsc, do zamknięcia aplikacji.
 - Przycisk z trzema kreskami zwija menu do samych ikon.
 - Kliknięcie logo FF w lewym górnym rogu otwiera Pulpit.
-- Pod logo jest powitanie z imieniem (z Ustawienia → Administracja → Użytkownicy), obok dzwonek z powiadomieniami.`,
+- Pod logo jest powitanie z imieniem (z Ustawienia → Administracja → Użytkownicy), obok ikona czatu (nowe wiadomości z Czatu) i dzwonek z pozostałymi powiadomieniami.`,
     },
     {
       id: 'logowanie',
@@ -49,9 +49,9 @@ Zamknięcie okna (X) nie wyłącza aplikacji — chowa się przy zegarze (Window
       tytul: 'Powiadomienia i dzwonek',
       pytania: ['Jak wyłączyć powiadomienia?', 'Nie dostaję powiadomień', 'Gdzie są stare powiadomienia?'],
       tresc: `
-Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni Twoje zadanie, minie jego termin, oznaczy Cię @ na Czacie, w komentarzu, w notatce w Księgowaniach, gdy zmieni się stan materiałów spotkania albo termin spotkania. Kliknięcie powiadomienia otwiera właściwe miejsce. Własne działania nigdy Cię nie powiadamiają.
+Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni Twoje zadanie, minie jego termin, napisze do Ciebie na Czacie albo oznaczy Cię tam @, oznaczy Cię w komentarzu, w notatce w Księgowaniach, gdy zmieni się stan materiałów spotkania albo termin spotkania. Kliknięcie powiadomienia otwiera właściwe miejsce. Własne działania nigdy Cię nie powiadamiają.
 
-- Lista ostatnich 100 powiadomień jest pod **dzwonkiem** obok powitania w menu („Oznacz wszystkie jako przeczytane”, „Usuń wszystkie”).
+- Lista ostatnich 100 powiadomień jest pod **dzwonkiem** obok powitania w menu („Oznacz wszystkie jako przeczytane”, „Usuń wszystkie”). Nowe wiadomości z Czatu są osobno, pod ikoną czatu zaraz obok dzwonka.
 - Które powiadomienia chcesz dostawać, ustawisz w Ustawienia → Powiadomienia (ustawienie jest przypisane do konta, nie komputera). Powiadomienia z Księgowań (priorytet, notatka w priorytecie, uwaga) są domyślnie wyłączone.
 - Na macOS powiadomienie zostaje na ekranie tylko przy stylu „Alerty” (Ustawienia systemowe → Powiadomienia → FileFunky).`,
     },

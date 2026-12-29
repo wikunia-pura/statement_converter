@@ -25,6 +25,17 @@ export function loadSeenComments(email: string): SeenComments | null {
   }
 }
 
+/**
+ * One card's newest comment was read outside the board. Before the person's first
+ * visit there is no baseline, and a map with this one card would make every other
+ * card shout — the board then takes its own.
+ */
+export function markSeenComment(email: string, zadanieId: number, commentId: number): void {
+  const seen = loadSeenComments(email);
+  if (seen === null || (seen[zadanieId] ?? 0) >= commentId) return;
+  saveSeenComments(email, { ...seen, [zadanieId]: commentId });
+}
+
 export function saveSeenComments(email: string, seen: SeenComments): void {
   try {
     window.localStorage.setItem(keyFor(email), JSON.stringify(seen));

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { AsystentEkran } from '../../shared/asystent/typy';
+import { useIkonaWRogu } from '../hooks/useIkonaWRogu';
 
 /**
  * The assistant's panel as the rest of the app reaches it: open or close it,
@@ -36,25 +37,9 @@ const KLUCZ_IKONY = 'asystent.ikonaWidoczna';
  */
 export const ASYSTENT_ZAPYTAJ_ZDARZENIE = 'asystent:zapytaj';
 
-function wczytajIkone(): boolean {
-  try {
-    return window.localStorage.getItem(KLUCZ_IKONY) !== '0';
-  } catch {
-    return true;
-  }
-}
-
 export const AsystentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [otwarty, ustawOtwarty] = useState(false);
-  const [ikonaWidoczna, ustawIkone] = useState(wczytajIkone);
-  const ustawIkonaWidoczna = useCallback((widoczna: boolean) => {
-    ustawIkone(widoczna);
-    try {
-      window.localStorage.setItem(KLUCZ_IKONY, widoczna ? '1' : '0');
-    } catch {
-      // the choice then lasts until the app closes
-    }
-  }, []);
+  const [ikonaWidoczna, ustawIkonaWidoczna] = useIkonaWRogu(KLUCZ_IKONY);
   const [wpis, ustawWpis] = useState<{ tresc: string; nonce: number } | null>(null);
   // Screens stack: the one opened last (a review over the Pulpit) answers; closing it hands back to the one under it.
   const zrodlaEkranu = useRef<(() => AsystentEkran | null)[]>([]);

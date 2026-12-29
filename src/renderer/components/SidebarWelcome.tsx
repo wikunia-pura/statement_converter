@@ -8,7 +8,7 @@ interface Props {
   name: string;
   /** Shown in the tooltip — which account this greeting belongs to. */
   email: string;
-  /** Sits at the top right of the block (the notification bell). */
+  /** Sits at the top right of the block (the chat's icon and the notification bell). */
   action?: React.ReactNode;
 }
 
@@ -46,7 +46,7 @@ const SidebarWelcome: React.FC<Props> = ({ language, name, email, action }) => {
     >
       <div className="welcome__top">
         <span className="welcome__word">{t.greetingWord}</span>
-        {action}
+        {action && <span className="welcome__action">{action}</span>}
       </div>
       <span className="welcome__name">{name}</span>
       <span className="welcome__rule" aria-hidden="true" />

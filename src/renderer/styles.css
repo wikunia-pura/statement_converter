@@ -11640,8 +11640,13 @@ button.zad-mark--comment.is-unseen:hover {
   gap: var(--s-2);
 }
 
-/* The bell is the one part of the greeting that stays on the collapsed rail: a
-   counter that vanished with the rest would hide exactly what it is for. */
+.welcome__action {
+  display: inline-flex;
+  gap: var(--s-1);
+}
+
+/* The chat's icon and the bell are the one part of the greeting that stays on the
+   collapsed rail, one above the other: a counter that vanished with the rest would hide exactly what it is for. */
 .sidebar.collapsed .welcome {
   display: flex;
   align-items: center;
@@ -11657,6 +11662,10 @@ button.zad-mark--comment.is-unseen:hover {
 
 .sidebar.collapsed .welcome__top {
   justify-content: center;
+}
+
+.sidebar.collapsed .welcome__action {
+  flex-direction: column;
 }
 
 .bell {
@@ -15521,39 +15530,80 @@ body.dark-mode .nav-item--asystent.active { color: var(--text-primary); }
   line-height: 1;
 }
 
-/* --- The floating chat icon ------------------------------------------------- */
+/* --- The floating icons: the office chat, and Pan Funky in the corner ------- */
 
-.asy-fab {
+.babelki {
   position: fixed;
   right: 22px;
   bottom: 48px; /* above the footer */
   z-index: 1000;
+  display: flex;
+  gap: 14px;
+  pointer-events: none; /* the gap between them stays clickable for the view */
+  transition: opacity 160ms ease, visibility 0s;
+}
+/* Either window open: it stands on this very spot. */
+.babelki.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms ease, visibility 0s linear 160ms;
+}
+.babelki.is-hidden .babel { pointer-events: none; }
+.babel { position: relative; pointer-events: auto; }
+.babel__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 60px;
   height: 60px;
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: var(--asy-gradient);
-  box-shadow: 0 6px 18px rgba(168, 85, 247, 0.35), 0 2px 6px rgba(16, 24, 40, 0.2);
   cursor: pointer;
-  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 160ms ease, box-shadow 220ms ease;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 220ms ease;
 }
-.asy-fab {
-  display: flex;
+.babel__btn:active { transform: scale(0.96); }
+.babel__btn:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 3px; }
+/* The X that puts the icon away: there when the pointer or the keyboard is on the icon. */
+.babel__x {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--t-fast), background-color var(--t-fast), color var(--t-fast);
+}
+.babel:hover .babel__x,
+.babel:has(:focus-visible) .babel__x { opacity: 1; }
+.babel__x:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
+.babel__x:focus-visible { outline: 3px solid var(--accent-ring); }
+
+.asy-fab {
+  background: var(--asy-gradient);
+  box-shadow: 0 6px 18px rgba(168, 85, 247, 0.35), 0 2px 6px rgba(16, 24, 40, 0.2);
   color: #fff;
 }
 .asy-fab__icon { font-size: 30px; line-height: 1; pointer-events: none; }
 .asy-fab__spark {
   position: absolute;
   top: -6px;
-  right: -4px;
+  left: -4px;
   font-size: 16px;
   line-height: 1;
   pointer-events: none;
   opacity: 0;
-  transform: scale(0.4) rotate(-20deg);
+  transform: scale(0.4) rotate(20deg);
   transition: opacity 160ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .asy-fab:hover {
@@ -15561,22 +15611,42 @@ body.dark-mode .nav-item--asystent.active { color: var(--text-primary); }
   box-shadow: 0 10px 26px rgba(255, 79, 216, 0.4), 0 2px 6px rgba(16, 24, 40, 0.2);
 }
 .asy-fab:hover .asy-fab__spark { opacity: 1; transform: scale(1) rotate(0deg); }
-.asy-fab:active { transform: scale(0.96); }
-.asy-fab:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 3px; }
-.asy-fab.is-hidden {
-  opacity: 0;
-  transform: scale(0.5);
-  pointer-events: none;
+
+/* The chat's is quieter, as its window is. */
+.czat-fab {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-xl);
+  color: var(--accent);
 }
-/* The review screen has its buttons along the bottom: the mascot sits above them. */
-body:has(.review-screen) .asy-fab { bottom: 92px; }
+.czat-fab:hover { transform: translateY(-3px) scale(1.05); background: var(--bg-surface-hover); }
+/* On the left: the X has the right-hand corner. */
+.czat-fab__ile {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: var(--r-pill);
+  background: var(--danger);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+/* The review screen has its buttons along the bottom: the icons sit above them. */
+body:has(.review-screen) .babelki { bottom: 92px; }
 /* A view's dialog goes over the assistant, not under it. */
-.app:has(.modal-overlay) .asy-fab,
+.app:has(.modal-overlay) .babelki,
 .app:has(.modal-overlay) .asy-panel { z-index: 990; }
 /* Except the review screen: opened from Księgowania it lives inside the
    conversion dialog, and its "Zapytaj Pana Funky" must open the panel over it.
    A notice (1060) or the archive download (1050) still goes over the assistant. */
-.app:has(.review-screen) .asy-fab,
+.app:has(.review-screen) .babelki,
 .app:has(.review-screen) .asy-panel { z-index: 1010; }
 
 /* --- The panel ----------------------------------------------------------- */
@@ -16177,7 +16247,8 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   .asy-typing i { animation: none; }
   .asy-panel,
   .asy-panel.is-open,
-  .asy-fab { transition: none; }
+  .babelki,
+  .babel__btn { transition: none; }
 }
 /* ------------------------------- Czat --------------------------------
    The chat: a small window in the assistant's corner, one of the two at a
@@ -16192,7 +16263,7 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   right: 20px;
   bottom: 44px; /* above the footer */
   z-index: 1000;
-  width: min(360px, calc(100vw - 40px));
+  width: min(440px, calc(100vw - 40px));
   height: min(520px, calc(100vh - 84px));
   display: flex;
   flex-direction: column;
@@ -16220,8 +16291,6 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
   width: min(980px, calc(100vw - 40px));
   height: calc(100vh - 64px);
 }
-/* Pan Funky's icon would sit on the window. */
-.app:has(.czat-okno.is-open) .asy-fab { visibility: hidden; }
 /* Layers as for the assistant: under a view's dialog, over the review screen. */
 .app:has(.modal-overlay) .czat-okno { z-index: 990; }
 .app:has(.review-screen) .czat-okno { z-index: 1010; }
@@ -16247,7 +16316,21 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 }
 /* A person is the 22px dot of Zadania; the margin lines the names up with the icons' rows. */
 .czat-ikona--biuro img { width: 20px; height: 20px; }
-.czat-kulka { margin: 0 3px; }
+.czat-kulka { position: relative; margin: 0 3px; }
+/* Whether the person is at the computer, on the edge of their dot. */
+.czat-obecnosc {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  box-sizing: content-box;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--bg-surface);
+  border-radius: 50%;
+  background: var(--text-tertiary);
+}
+.czat-obecnosc.is-jest { background: var(--success); }
+.czat-obecnosc.is-odszedl { background: var(--warning); }
 .czat-okno__tytuly { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .czat-okno__tytuly strong { font-size: var(--fs-base); color: var(--text-primary); }
 .czat-okno__tytuly span { font-size: var(--fs-xs); color: var(--text-tertiary); }
@@ -16413,6 +16496,9 @@ body:has(.review-screen) .asy-fab { bottom: 92px; }
 .czat-okno__lista .zad-comment__meta { flex-wrap: wrap; row-gap: 0; }
 .czat-okno__lista .zad-comment__text { user-select: text; }
 .czat-okno__lista .czat-emota { font-size: 28px; line-height: 1.25; }
+.czat-ptaszek { display: inline-flex; color: var(--text-tertiary); }
+.czat-ptaszek.is-wszyscy { color: var(--accent); }
+.czat-odczyt { margin-top: 2px; font-size: var(--fs-xs); color: var(--text-tertiary); text-align: right; }
 .czat-wpis__potwierdz { display: inline-flex; flex-shrink: 0; gap: var(--s-2); }
 .czat-wpis__potwierdz button {
   padding: 0;

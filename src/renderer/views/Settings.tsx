@@ -235,6 +235,7 @@ const Settings: React.FC<SettingsProps> = ({
     zadanieAssigned: [t.notifZadanieAssigned, t.notifZadanieAssignedDesc],
     pocztaAssigned: [t.notifPocztaAssigned, t.notifPocztaAssignedDesc],
     pocztaMention: [t.notifPocztaMention, t.notifPocztaMentionDesc],
+    czatWiadomosc: [t.notifCzatWiadomosc, t.notifCzatWiadomoscDesc],
     czatMention: [t.notifCzatMention, t.notifCzatMentionDesc],
     pocztaComment: [t.notifPocztaComment, t.notifPocztaCommentDesc],
     zadanieChanged: [t.notifZadanieChanged, t.notifZadanieChangedDesc],
@@ -732,11 +733,14 @@ const Settings: React.FC<SettingsProps> = ({
             {NOTIFICATION_GROUPS.map((group) => (
               <React.Fragment key={group}>
                 <div className="notif-group">
-                  {group === 'zadania'
-                    ? t.notifGroupZadania
-                    : group === 'kalendarz'
-                      ? t.notifGroupKalendarz
-                      : t.notifGroupKsiegowania}
+                  {
+                    {
+                      zadania: t.notifGroupZadania,
+                      czat: t.notifGroupCzat,
+                      ksiegowania: t.notifGroupKsiegowania,
+                      kalendarz: t.notifGroupKalendarz,
+                    }[group]
+                  }
                 </div>
                 {NOTIFICATION_DEFS.filter((d) => d.group === group).map((def) => {
                   const [label, desc] = notificationText[def.id];

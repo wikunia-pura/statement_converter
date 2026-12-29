@@ -40,7 +40,10 @@ import { tabTypu } from './components/przeglady/przegladyShared';
 import { AsystentProvider } from './asystent/AsystentContext';
 import { AsystentNavItem, AsystentWarstwa } from './asystent/AsystentWarstwa';
 import { CzatProvider } from './czat/CzatContext';
+import CzatDzwonek from './czat/CzatDzwonek';
 import { CzatNavItem, CzatWarstwa } from './czat/CzatWarstwa';
+import Babelki from './components/Babelki';
+import { ZadanieOknoWarstwa } from './zadania/ZadanieOkno';
 import { pokazRozmoweCzatu } from './czat/CzatContext';
 import type { CelLinku } from '../shared/asystent/markdown';
 import { translations, Language } from './translations';
@@ -397,7 +400,7 @@ const App: React.FC = () => {
   // way in (the sidebar, a notification) resets it to "everything".
   const [zadaniaSeed, setZadaniaSeed] = useState<ZadaniaFilterSeed>(DEFAULT_ZADANIA_FILTER);
   // A task a notification asked for; the nonce lets the same task be asked for twice.
-  const [zadaniaOpen, setZadaniaOpen] = useState<{ id: number; nonce: number } | null>(null);
+  const [zadaniaOpen, setZadaniaOpen] = useState<{ id: number; nonce: number; edit?: boolean } | null>(null);
   // A task's meeting link, followed from the board: the meeting Kalendarz lands on.
   const [kalFocus, setKalFocus] = useState<{
     spotkanieId: number;
@@ -516,10 +519,10 @@ const App: React.FC = () => {
   };
 
   /** Open the board, on one card when there is one — what a clicked notification asks for. */
-  const openZadaniaCard = (zadanieId?: number) =>
+  const openZadaniaCard = (zadanieId?: number, edit = false) =>
     leaveThen(() => {
       setZadaniaSeed(DEFAULT_ZADANIA_FILTER);
-      setZadaniaOpen(zadanieId === undefined ? null : { id: zadanieId, nonce: Date.now() });
+      setZadaniaOpen(zadanieId === undefined ? null : { id: zadanieId, nonce: Date.now(), edit });
       navigate('zadania');
     });
 
@@ -1231,7 +1234,12 @@ const App: React.FC = () => {
               language={language}
               name={myName}
               email={session.email}
-              action={<NotificationBell language={language} onOpenTarget={openNotificationTarget} />}
+              action={
+                <>
+                  <CzatDzwonek language={language} userEmail={session.email} />
+                  <NotificationBell language={language} onOpenTarget={openNotificationTarget} />
+                </>
+              }
             />
           )}
         </div>
@@ -1541,6 +1549,7 @@ const App: React.FC = () => {
             userEmail={session.email}
             initialFilter={zadaniaSeed}
             openRequest={zadaniaOpen}
+            onOpenHandled={() => setZadaniaOpen(null)}
             onOpenSpotkanie={(s) => {
               setKalMonth(monthOfDayKey(toDayKey(s.startsAt)));
               openSpotkanie(s.id);
@@ -1619,12 +1628,24 @@ const App: React.FC = () => {
         />
       )}
       <Footer language={language} appVersion={appVersion} testDatabase={testDatabase} />
-      {/* The assistant over every view: the mascot in the corner and its panel. */}
+      {/* The floating icons in the corner: the office chat and Pan Funky. */}
+      <Babelki language={language} />
+      {/* The assistant's panel over every view. */}
       <AsystentWarstwa
         language={language}
         widok={currentView}
         zakladka={nav.stack[nav.index].tab}
         onNawiguj={openAsystentLink}
+      />
+      {/* A task kept at hand while working in another view. */}
+      <ZadanieOknoWarstwa
+        language={language}
+        userEmail={session.email}
+        onEdit={(id) => openZadaniaCard(id, true)}
+        onOpenSpotkanie={(s) => {
+          setKalMonth(monthOfDayKey(toDayKey(s.startsAt)));
+          openSpotkanie(s.id);
+        }}
       />
       {/* The office chat's window, in the same corner — one of the two at a time. */}
       <CzatWarstwa language={language} userEmail={session.email} />

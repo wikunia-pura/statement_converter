@@ -69,7 +69,23 @@ export const ZADANIA: PomocModul = {
       tytul: 'Tablica zadań',
       pytania: ['Jak dodać zadanie?', 'Jak zmienić osobę w zadaniu?', 'Jak oznaczyć zadanie jako zrobione?', 'Gdzie są zarchiwizowane zadania?'],
       tresc: `
-Kolumny „Do zrobienia”, „W toku”, „Gotowe”, wspólne dla całego biura. „Dodaj zadanie” (albo „+” w kolumnie): tytuł (wymagany), opis, „Przypisane do” (pierwsza pozycja „Przypisz do mnie”), termin, status, priorytet, załączniki. Na karcie zmieniasz od razu: tytuł (klik), osobę (klik w imię), termin (klik w datę), priorytet (plakietka: Wysoki / Zwykły / Niski). Wszystkie karty mają tę samą wysokość: widać na nich priorytet, termin, tytuł, początek opisu i osobę — reszta jest po kliknięciu w kartę (podgląd z pełnym opisem, plikami i komentarzami). Zdjęcia, pliki, spotkanie i komentarze pokazują się na karcie tylko jako małe ikony z liczbą (obrazek, spinacz, kalendarz, dymek) — bez treści. Dymek z niebieską kropką i podświetleniem znaczy **nowy komentarz**, którego jeszcze nie widziałeś (od kogoś innego); znika, gdy otworzysz kartę albo rozmowę; stan „widziane” jest zapamiętywany na tym komputerze. Szybkie akcje (termin na dziś, przypisz do mnie, dodaj komentarz, edytuj, archiwizuj, usuń) pojawiają się nad ikonami, gdy najedziesz na kartę. Kartę przeciągasz między kolumnami i w kolumnie (niebieska linia pokazuje miejsce). Termin po dacie jest czerwony; zadanie w „Gotowe” nigdy nie jest przeterminowane. Zadanie przy spotkaniu ma odnośnik do spotkania. „Archiwizuj zadanie” jest w stopce formularza edycji („Przywróć z archiwum” cofa).`,
+Kolumny „Do zrobienia”, „W toku”, „Gotowe”, wspólne dla całego biura. „Dodaj zadanie” (albo „+” w kolumnie): tytuł (wymagany), opis, „Przypisane do” (pierwsza pozycja „Przypisz do mnie”), termin, status, priorytet, załączniki. Na karcie zmieniasz od razu: tytuł (klik), osobę (klik w imię), termin (klik w datę), priorytet (plakietka: Wysoki / Zwykły / Niski). Wszystkie karty mają tę samą wysokość: widać na nich priorytet, termin, tytuł, początek opisu i osobę — reszta jest po kliknięciu w kartę (podgląd z pełnym opisem, plikami i komentarzami). Zdjęcia, pliki, spotkanie i komentarze pokazują się na karcie tylko jako małe ikony z liczbą (obrazek, spinacz, kalendarz, dymek) — bez treści. Dymek z niebieską kropką i podświetleniem znaczy **nowy komentarz**, którego jeszcze nie widziałeś (od kogoś innego); znika, gdy otworzysz kartę albo rozmowę; stan „widziane” jest zapamiętywany na tym komputerze. Szybkie akcje (termin na dziś, przypisz do mnie, dodaj komentarz, otwórz w oknie, edytuj, archiwizuj, usuń) pojawiają się nad ikonami, gdy najedziesz na kartę. Kartę przeciągasz między kolumnami i w kolumnie (niebieska linia pokazuje miejsce). Termin po dacie jest czerwony; zadanie w „Gotowe” nigdy nie jest przeterminowane. Zadanie przy spotkaniu ma odnośnik do spotkania. „Archiwizuj zadanie” jest w stopce formularza edycji („Przywróć z archiwum” cofa).`,
+    },
+    {
+      id: 'okno-zadania',
+      tytul: 'Zadanie w osobnym oknie (pod ręką w innych widokach)',
+      pytania: [
+        'Jak mieć treść zadania przed oczami, gdy pracuję w innym widoku?',
+        'Jak otworzyć zadanie w osobnym oknie?',
+        'Czy mogę przejść do Księgowań i dalej widzieć opis zadania?',
+        'Jak schować okno z zadaniem?',
+      ],
+      tresc: `
+Menu **Zadania** → kliknij kartę → **„Otwórz w oknie”** (ikona pinezki; jest też wśród ikon po najechaniu na kartę i w stopce formularza edycji). Zadanie otworzy się w małym oknie na dole po prawej, podobnym do czatu, i **zostaje na ekranie, gdy przejdziesz do innego widoku**, np. do Księgowań.
+
+W oknie są: tytuł, priorytet, kolumna, osoba, termin, spotkanie, opis, załączniki i komentarze (możesz od razu pisać). Klik w pasek na górze zwija okno do samego paska z tytułem, drugi klik rozwija; obok są powiększanie i zamykanie (też Esc). „Edytuj” przenosi na tablicę i otwiera formularz zadania.
+
+Otwarte może być **jedno zadanie naraz** — kolejne zastępuje poprzednie. Okno znika po zamknięciu aplikacji. Gdy w formularzu edycji są niezapisane zmiany, przycisk jest nieaktywny: najpierw zapisz. Z zadania otwartego w formularzu spotkania okna nie otworzysz — zrób to z tablicy zadań. Nie da się go przesunąć ani wynieść poza okno aplikacji: gdy zasłania dane, zwiń je do paska.`,
     },
     {
       id: 'filtry',

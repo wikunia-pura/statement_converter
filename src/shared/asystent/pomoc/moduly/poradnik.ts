@@ -87,7 +87,8 @@ Wpis widzi **całe biuro**, więc nie podawaj powodu nieobecności. Jeden wpis t
 - **Nauczyć aplikację dostawcy** → Kontrahenci → dodaj wpis albo dopisz „Nazwy alternatywne” z opisów banku.
 - **Zebranie**: Kalendarz → „Nowe spotkanie” z typem, wspólnotą i „Potrzebne materiały” → dokumenty (sprawozdanie, plan, uchwały, zawiadomienie) przygotujesz w Zebraniach.
 - **Pismo mailem** (np. do ZGN o zaliczkach) → Mailing → Wysyłka: typ, szablon, wspólnoty, podgląd, „Wyślij”.
-- **Zadanie dla kogoś** → Zadania → „Dodaj zadanie”. **Mail do załatwienia** → Poczta.
+- **Zadanie dla kogoś** → Zadania → „Dodaj zadanie”. Treść zadania pod ręką w innych widokach → karta zadania → „Otwórz w oknie”. **Mail do załatwienia** → Poczta.
+- **Napisać do kogoś z biura** → menu **Czat**. Zielona kropka przy osobie = jest teraz przy komputerze. Ptaszki przy Twojej wiadomości: jeden = nikt nie odczytał, dwa fioletowe = odczytali wszyscy.
 - **Podpis kartą** → Podpis kwalifikowany. **DN-1, CIT-8, PIT, ZUS** → Podatki. **Zaległości lokatora w sądzie** → Pozwy sądowe. **Kominiarz, gaz, prąd** → Przeglądy.
 - **Coś nie działa** → przeczytaj okno błędu; „Zapytaj Pana Funky” w tym oknie wpisze jego treść do czatu.`,
     },

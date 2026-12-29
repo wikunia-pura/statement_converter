@@ -249,12 +249,14 @@ describe('opisDashboardu', () => {
       liczniki,
       items: [],
       filtr: 'Zadania po terminie',
+      ukryteWidzety: ['Poczta'],
       progi: { todoDni: 14, inProgressDni: 7 },
       ksiegowania: null,
       osoba: (e) => e,
     });
     expect(tekst).toContain('Zespół (wszyscy)');
     expect(tekst).toContain('zawężona kafelkiem: Zadania po terminie');
+    expect(tekst).toContain('Wyłączone widżety: Poczta');
     expect(tekst.endsWith('(nic)')).toBe(true);
   });
 });

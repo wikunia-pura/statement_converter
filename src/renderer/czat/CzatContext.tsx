@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { CzatRozmowa } from '../../shared/types';
 import { useAsystent } from '../asystent/AsystentContext';
 import { pollWhileVisible } from '../hooks/pollWhileVisible';
+import { useIkonaWRogu } from '../hooks/useIkonaWRogu';
 
 /** The chat as the menu and the window share it: open or not, where, and how much is unread. */
 interface CzatStan {
@@ -19,17 +20,28 @@ interface CzatStan {
   odswiez: () => Promise<CzatRozmowa[] | null>;
   /** Unread everywhere except in the conversation being looked at. */
   nieprzeczytane: number;
+  /** The conversations those are in, the freshest first. */
+  noweRozmowy: CzatRozmowa[];
+  /** Opens the window on one conversation, or (null) on the list. */
+  pokaz: (id: number | null) => void;
   /** The conversation on screen has shown messages up to this id. */
   przeczytano: (rozmowaId: number, id: number) => void;
+  /** The conversation on screen says whether the person is reading its end: if not, what comes stays unread. */
+  ustawCzyta: (czyta: boolean) => void;
+  /** The floating icon in the corner; put away by the person, the sidebar entry stays. */
+  ikonaWidoczna: boolean;
+  ustawIkonaWidoczna: (widoczna: boolean) => void;
 }
 
 /** From outside the provider (the bell, the dashboard, App itself): open the chat on one conversation. */
 const POKAZ_ZDARZENIE = 'czat:pokaz';
-export const pokazRozmoweCzatu = (rozmowaId: number): void => {
+export const pokazRozmoweCzatu = (rozmowaId: number | null): void => {
   window.dispatchEvent(new CustomEvent(POKAZ_ZDARZENIE, { detail: rozmowaId }));
 };
 
 const CzatContext = createContext<CzatStan | null>(null);
+
+const KLUCZ_IKONY = 'czat.ikonaWidoczna';
 
 /** How often the list is read: while it is on screen, and otherwise — for the counter alone. */
 const LISTA_MS = 5_000;
@@ -37,6 +49,7 @@ const LICZNIK_MS = 20_000;
 
 export const CzatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [otwarty, setOtwarty] = useState(false);
+  const [ikonaWidoczna, ustawIkonaWidoczna] = useIkonaWRogu(KLUCZ_IKONY);
   const [rozmowaId, setRozmowaId] = useState<number | null>(null);
   const [rozmowy, setRozmowy] = useState<CzatRozmowa[] | null>(null);
   const [blad, setBlad] = useState(false);
@@ -80,10 +93,17 @@ export const CzatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (asystentOtwarty) setOtwarty(false);
   }, [asystentOtwarty]);
 
-  const nieprzeczytane = useMemo(
-    () => (rozmowy ?? []).reduce((n, r) => n + (otwarty && r.id === rozmowaId ? 0 : r.nieprzeczytane), 0),
-    [rozmowy, otwarty, rozmowaId],
+  // The open conversation is left out only while it is being read: what comes when the
+  // person is away, in another program or scrolled up waits unread, and counts.
+  const [czyta, ustawCzyta] = useState(true);
+  const noweRozmowy = useMemo(
+    () =>
+      (rozmowy ?? [])
+        .filter((r) => r.nieprzeczytane > 0 && !(otwarty && czyta && r.id === rozmowaId))
+        .sort((a, b) => (b.ostatnia?.id ?? 0) - (a.ostatnia?.id ?? 0)),
+    [rozmowy, otwarty, czyta, rozmowaId],
   );
+  const nieprzeczytane = noweRozmowy.reduce((n, r) => n + r.nieprzeczytane, 0);
 
   const przelacz = useCallback(() => {
     if (!otwarty) {
@@ -96,25 +116,26 @@ export const CzatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [otwarty, ustawAsystenta, rozmowy, rozmowaId, nieprzeczytane]);
   const zamknij = useCallback(() => setOtwarty(false), []);
 
-  // A notification about a tag was clicked: on the desktop (from the main process) or in the app.
+  const pokaz = useCallback((id: number | null) => {
+    ustawAsystenta?.(false);
+    setRozmowaId(id);
+    setOtwarty(true);
+    void odswiez().then((lista) => {
+      // Not in it any more (left the group since): the list, not an endless spinner.
+      if (lista && !lista.some((r) => r.id === id)) setRozmowaId((teraz) => (teraz === id ? null : teraz));
+    });
+  }, [odswiez, ustawAsystenta]);
+
+  // A notification was clicked: on the desktop (from the main process) or in the app.
   useEffect(() => {
-    const pokaz = (id: number) => {
-      ustawAsystenta?.(false);
-      setRozmowaId(id);
-      setOtwarty(true);
-      void odswiez().then((lista) => {
-        // Not in it any more (left the group since): the list, not an endless spinner.
-        if (lista && !lista.some((r) => r.id === id)) setRozmowaId((teraz) => (teraz === id ? null : teraz));
-      });
-    };
-    const zApki = (e: Event) => pokaz((e as CustomEvent<number>).detail);
+    const zApki = (e: Event) => pokaz((e as CustomEvent<number | null>).detail);
     window.addEventListener(POKAZ_ZDARZENIE, zApki);
     const zPulpitu = window.electronAPI.onOpenCzat(pokaz);
     return () => {
       window.removeEventListener(POKAZ_ZDARZENIE, zApki);
       zPulpitu();
     };
-  }, [odswiez, ustawAsystenta]);
+  }, [pokaz]);
 
   const listaNaEkranie = otwarty && rozmowaId === null;
   useEffect(() => {
@@ -133,9 +154,11 @@ export const CzatProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const value = useMemo<CzatStan>(
     () => ({
-      otwarty, przelacz, zamknij, rozmowaId, otworzRozmowe: setRozmowaId, rozmowy, blad, odswiez, nieprzeczytane, przeczytano,
+      otwarty, przelacz, zamknij, pokaz, rozmowaId, otworzRozmowe: setRozmowaId, rozmowy, blad, odswiez, nieprzeczytane,
+      noweRozmowy, przeczytano, ustawCzyta, ikonaWidoczna, ustawIkonaWidoczna,
     }),
-    [otwarty, przelacz, zamknij, rozmowaId, rozmowy, blad, odswiez, nieprzeczytane, przeczytano],
+    [otwarty, przelacz, zamknij, pokaz, rozmowaId, rozmowy, blad, odswiez, nieprzeczytane, noweRozmowy, przeczytano,
+      ikonaWidoczna, ustawIkonaWidoczna],
   );
   return <CzatContext.Provider value={value}>{children}</CzatContext.Provider>;
 };

@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { InboxNotification, NotificationTarget } from '../../shared/types';
 import { translations, Language } from '../translations';
 import Icon from './Icon';
+import { usePanelObokMenu } from '../hooks/usePanelObokMenu';
 import { useRequestSeq } from '../hooks/useRequestSeq';
 
 interface Props {
@@ -26,14 +27,13 @@ export function ago(iso: string, language: Language, justNow: string): string {
 /**
  * The bell by the greeting: how many notifications are unread, and the list
  * behind it. Each can be opened (which marks it read), marked read, or removed;
- * the header does the same for all at once.
+ * the header does the same for all at once. The chat is not in it: its own icon
+ * (CzatDzwonek) stands beside.
  */
 const NotificationBell: React.FC<Props> = ({ language, onOpenTarget }) => {
   const t = translations[language];
   const [items, setItems] = useState<InboxNotification[]>([]);
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
+  const { at, button, panel, open: openPanel, close: closePanel } = usePanelObokMenu();
 
   const seq = useRequestSeq();
 
@@ -54,41 +54,14 @@ const NotificationBell: React.FC<Props> = ({ language, onOpenTarget }) => {
     return window.electronAPI.onInboxChanged(() => void reload());
   }, [reload]);
 
-  useEffect(() => {
-    if (!at) return;
-    const close = () => setAt(null);
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!panel.current?.contains(target) && !button.current?.contains(target)) close();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('resize', close);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('resize', close);
-    };
-  }, [at]);
-
   const unread = items.filter((n) => !n.read).length;
 
   const toggle = () => {
     if (at) {
-      setAt(null);
+      closePanel();
       return;
     }
-    const rect = button.current?.getBoundingClientRect();
-    if (!rect) return;
-    // Beside the sidebar, whatever its width: the rail is collapsed by default.
-    const sidebar = button.current?.closest('.sidebar')?.getBoundingClientRect();
-    setAt({
-      left: (sidebar?.right ?? rect.right) + 8,
-      top: Math.max(8, Math.min(rect.top, window.innerHeight - 440)),
-    });
+    openPanel();
     void reload();
   };
 
@@ -105,7 +78,7 @@ const NotificationBell: React.FC<Props> = ({ language, onOpenTarget }) => {
 
   const open = (n: InboxNotification) => {
     if (!n.read) markRead([n.id]);
-    setAt(null);
+    closePanel();
     onOpenTarget(n.target);
   };
 

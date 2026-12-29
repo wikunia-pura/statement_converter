@@ -81,6 +81,7 @@ import { runAutoBackup, getBackupStatus, getBackupsDir, validateBackup } from '.
 import { conversionCache } from './conversionCache';
 import * as authService from './authService';
 import { Notifier } from './notifier';
+import { uruchomObecnosc } from './czatObecnosc';
 import { deleteFromInbox, listInbox, markInboxRead } from './notificationInbox';
 import { NOTIFICATION_DEFS } from '../shared/notifications';
 import { createTray, announceBackgroundOnce } from './tray';
@@ -5880,6 +5881,14 @@ function setupIpcHandlers() {
     await database.setCzatPrzeczytano(rozmowaId, id);
   });
 
+  ipcMain.handle(IPC_CHANNELS.CZAT_ODCZYTY, async (_, rozmowaId: number) => {
+    return await database.getCzatOdczyty(rozmowaId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.CZAT_OBECNI, async () => {
+    return await database.getCzatObecni();
+  });
+
   ipcMain.handle(IPC_CHANNELS.CZAT_Z_OSOBA, async (_, email: string) => {
     return await database.getCzatZOsoba(email);
   });
@@ -6770,7 +6779,7 @@ app.whenReady().then(() => {
     getPocztaKomentarzeAfter: (afterId) => database.getPocztaKomentarzeAfter(afterId),
     getLatestPocztaKomentarzId: () => database.getLatestPocztaKomentarzId(),
     getPocztaByIds: (ids) => database.getPocztaByIds(ids),
-    getCzatOznaczenia: (email, afterId) => database.getCzatOznaczenia(email, afterId),
+    getCzatNowe: (email, afterId) => database.getCzatNowe(email, afterId),
     getLatestCzatId: () => database.getLatestCzatId(),
     getPriorytety: (fromMonthKey) => database.getKsiegowaniaPriorytety(fromMonthKey),
     getUwagiAfter: (afterId) => database.getKsiegowaniaUwagiAfter(afterId),
@@ -6781,6 +6790,7 @@ app.whenReady().then(() => {
     getNotificationPrefs: (email) => database.getNotificationPrefs(email),
     getAppUsers: () => database.getAppUsers(),
     getLanguage: () => (database.getSettings().language === 'en' ? 'en' : 'pl'),
+    isWindowFocused: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
     onInboxChanged: () => mainWindow?.webContents.send('inbox:changed'),
     onOpen: (target) => {
       // The notification is about somebody else's change, which a list cached
@@ -6798,6 +6808,11 @@ app.whenReady().then(() => {
     },
   });
   notifier.start();
+
+  uruchomObecnosc({
+    getEmail: async () => (await authService.getSession())?.email ?? null,
+    zglos: (bezczynnyS) => database.zglosCzatObecnosc(bezczynnyS),
+  });
 
   // Poczta: the team's mailbox, scanned by whichever computer holds the lease.
   const pocztaDeps = {

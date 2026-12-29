@@ -29,7 +29,6 @@ import {
   matchesDue,
 } from '../../shared/zadania';
 import { comparePeople, personColor, personLabel } from '../../shared/app-users';
-import { toDayKey } from '../../shared/calendar';
 import { translations, Language } from '../translations';
 import { useNotify } from '../components/Notifications';
 import { useAsystentEkran } from '../asystent/AsystentContext';
@@ -44,9 +43,18 @@ import ZadanieKomentarze from '../components/ZadanieKomentarze';
 import ZadaniaNotatki from '../components/ZadaniaNotatki';
 import SpotkaniePreviewModal from '../components/SpotkaniePreviewModal';
 import { ImageLightbox, ImageStrip } from '../components/ZadanieImages';
-import { ALL_ATTACHMENTS, useAttachmentDownload } from '../hooks/useAttachmentDownload';
+import { useAttachmentDownload } from '../hooks/useAttachmentDownload';
 import { ipcErrorMessage, isIpcError } from '../ipcError';
-import { SeenComments, loadSeenComments, saveSeenComments } from '../zadaniaSeen';
+import { SeenComments, loadSeenComments, markSeenComment, saveSeenComments } from '../zadaniaSeen';
+import {
+  DownloadAllButton,
+  PriorityMark,
+  ZadanieTresc,
+  ZadanieZnaczki,
+  priorityLabels,
+  sameMailbox,
+} from '../zadania/ZadanieTresc';
+import { naPrzeczytane, naRozmowe, odswiezZadanieWOknie, pokazZadanieWOknie, zglosTablice } from '../zadania/zdarzenia';
 
 interface Props {
   language: Language;
@@ -56,9 +64,12 @@ interface Props {
   initialFilter?: ZadaniaFilterSeed;
   /**
    * Open this card straight away — a notification about it was clicked. A fresh
-   * `nonce` makes the same card open again after it was closed.
+   * `nonce` makes the same card open again after it was closed; `edit` opens its
+   * form instead of the preview ("Edytuj" in the floating window).
    */
-  openRequest?: { id: number; nonce: number } | null;
+  openRequest?: { id: number; nonce: number; edit?: boolean } | null;
+  /** The request was carried out: coming back to the board later must not repeat it. */
+  onOpenHandled?: () => void;
   /** Show a task's meeting in Kalendarz — from the meeting preview a card's link opens. */
   onOpenSpotkanie?: (spotkanie: Spotkanie) => void;
   /** Open that meeting's edit form in Kalendarz. */
@@ -75,70 +86,6 @@ const ASSIGN_TO_ME = '__me__';
  */
 type Filter =
   { kind: 'all' } | { kind: 'mine' } | { kind: 'none' } | { kind: 'person'; email: string };
-
-/** Mailboxes compare case-insensitively; an empty one matches nothing. */
-function sameMailbox(a: string | null | undefined, b: string | null | undefined): boolean {
-  const left = (a ?? '').trim().toLowerCase();
-  return left !== '' && left === (b ?? '').trim().toLowerCase();
-}
-
-/**
- * The meeting a task belongs to, as a link: its name and day. A meeting that is
- * not (or no longer) loaded shows nothing — the database nulls the link when the
- * meeting goes, so this is only ever a moment's gap.
- */
-const SpotkanieLink: React.FC<{
-  spotkanie: Spotkanie | undefined;
-  t: (typeof translations)['pl'];
-  locale: 'pl' | 'en';
-  onOpen?: (spotkanie: Spotkanie) => void;
-}> = ({ spotkanie, t, locale, onOpen }) => {
-  if (!spotkanie) return null;
-  const text = `${spotkanie.nazwa} · ${formatDayKey(toDayKey(spotkanie.startsAt), locale)}`;
-  return (
-    <button
-      type="button"
-      className="zad-meeting"
-      onClick={(e) => {
-        e.stopPropagation();
-        onOpen?.(spotkanie);
-      }}
-      disabled={!onOpen}
-      data-tip={onOpen ? t.zadMeetingPreview : text}
-    >
-      <Icon name="calendar" size={12} />
-      <span className="zad-meeting__text">{text}</span>
-    </button>
-  );
-};
-
-/** The wording of the three priorities, in the order they are offered. */
-function priorityLabels(t: (typeof translations)['pl']): Record<ZadaniePriorytet, string> {
-  return { high: t.zadPrioHigh, normal: t.zadPrioNormal, low: t.zadPrioLow };
-}
-
-/** "Pobierz wszystkie", offered wherever a card's files are listed and there are two or more. */
-const DownloadAllButton: React.FC<{
-  zalaczniki: ZadanieZalacznik[];
-  busyId: string | null;
-  onClick: () => void;
-  t: (typeof translations)['pl'];
-}> = ({ zalaczniki, busyId, onClick, t }) =>
-  zalaczniki.length < 2 ? null : (
-    <button
-      type="button"
-      className="button button-small button-subtle"
-      disabled={busyId !== null}
-      onClick={onClick}
-    >
-      <Icon
-        name={busyId === ALL_ATTACHMENTS ? 'loader' : 'download'}
-        size={13}
-        className={busyId === ALL_ATTACHMENTS ? 'icon-spin' : undefined}
-      />{' '}
-      {t.zadAttachDownloadAll}
-    </button>
-  );
 
 interface FormModalProps {
   language: Language;
@@ -161,6 +108,8 @@ interface FormModalProps {
    * not with "Zapisz", so the form stays open with its edits. Answers whether it worked.
    */
   onArchive?: (archived: boolean) => Promise<boolean>;
+  /** Without "Otwórz w oknie" — over another dialog, which would cover the window. */
+  bezOkna?: boolean;
 }
 
 export const ZadanieFormModal: React.FC<FormModalProps> = ({
@@ -176,6 +125,7 @@ export const ZadanieFormModal: React.FC<FormModalProps> = ({
   onSubmit,
   onCancel,
   onArchive,
+  bezOkna = false,
 }) => {
   const t = translations[language];
   const [archived, setArchived] = useState(editing?.zarchiwizowane ?? false);
@@ -219,6 +169,8 @@ export const ZadanieFormModal: React.FC<FormModalProps> = ({
     mounted.current = true;
     return () => {
       mounted.current = false;
+      // Whatever view the form was in, the task window may be showing this card.
+      odswiezZadanieWOknie();
     };
   }, []);
 
@@ -333,6 +285,19 @@ export const ZadanieFormModal: React.FC<FormModalProps> = ({
   };
 
   const errorText = localError || error;
+
+  // The window shows the saved card, so it is offered only while there is nothing to lose here.
+  const zmienione =
+    editing !== null &&
+    (uploading ||
+      tytul !== editing.tytul ||
+      opis !== editing.opis ||
+      status !== editing.status ||
+      priorytet !== editing.priorytet ||
+      email !== (editing.przypisanyEmail ?? '') ||
+      termin !== (editing.termin ?? '') ||
+      uploadedHere.current.size > 0 ||
+      removedHere.current.size > 0);
 
   return (
     <div className="modal-overlay" onClick={handleCancel}>
@@ -586,6 +551,23 @@ export const ZadanieFormModal: React.FC<FormModalProps> = ({
           }
           onCancel={handleCancel}
           cancelLabel={t.cancel}
+          secondaryAction={
+            editing &&
+            !bezOkna && (
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={zmienione || isSaving}
+                data-tip={zmienione ? t.zadOknoNajpierwZapisz : t.zadOknoOtworzTip}
+                onClick={() => {
+                  onCancel();
+                  pokazZadanieWOknie(editing);
+                }}
+              >
+                <Icon name="pin" size={14} /> {t.zadOknoOtworz}
+              </button>
+            )
+          }
           onSubmit={handleSubmit}
           submitLabel={editing ? t.save : t.zadAdd}
           submitIcon={editing ? 'save' : 'plus'}
@@ -655,6 +637,8 @@ interface PreviewModalProps {
   onCommentsChange: (zadanieId: number, komentarze: ZadanieKomentarz[]) => void;
   onEdit: () => void;
   onClose: () => void;
+  /** Without "Otwórz w oknie" — over another dialog, which would cover the window. */
+  bezOkna?: boolean;
 }
 
 /**
@@ -673,25 +657,9 @@ export const ZadaniePreviewModal: React.FC<PreviewModalProps> = ({
   onCommentsChange,
   onEdit,
   onClose,
+  bezOkna = false,
 }) => {
   const t = translations[language];
-  const locale = language === 'en' ? 'en' : 'pl';
-  const { busyId, download, downloadAll } = useAttachmentDownload(t);
-  const images = useMemo(() => z.zalaczniki.filter(isImageAttachment), [z.zalaczniki]);
-  const [viewerAt, setViewerAt] = useState<number | null>(null);
-  const statusLabels: Record<ZadanieStatus, string> = {
-    todo: t.zadColTodo,
-    in_progress: t.zadColInProgress,
-    done: t.zadColDone,
-  };
-  const assignee = z.przypisanyEmail
-    ? users.find((u) => sameMailbox(u.email, z.przypisanyEmail))
-    : undefined;
-  const assigneeText = z.przypisanyEmail
-    ? assignee
-      ? personLabel(assignee)
-      : z.przypisanyEmail
-    : t.zadUnassigned;
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -700,97 +668,37 @@ export const ZadaniePreviewModal: React.FC<PreviewModalProps> = ({
         <ModalHeader
           icon="clipboard"
           title={z.tytul}
-          subtitle={
-            <span className="modal-header__meta">
-              <span className={`zad-prio zad-prio--${z.priorytet}`}>
-                <PriorityMark priorytet={z.priorytet} />
-                {priorityLabels(t)[z.priorytet]}
-              </span>
-              <span className="form-section__badge is-neutral">{statusLabels[z.status]}</span>
-              {z.zarchiwizowane && (
-                <span className="form-section__badge is-neutral">
-                  <Icon name="archive" size={11} /> {t.zadArchivedBadge}
-                </span>
-              )}
-            </span>
-          }
+          subtitle={<ZadanieZnaczki zadanie={z} t={t} />}
         />
         <div className="modal-body modal-body--sectioned">
-          <FormSection icon="clipboard" title={t.zadSectionDetails}>
-            <dl className="facts">
-              <dt>{t.zadFieldAssignee}</dt>
-              <dd>{assigneeText}</dd>
-              <dt>{t.zadFieldDue}</dt>
-              <dd>{z.termin ? formatDayKey(z.termin, locale) : '—'}</dd>
-              {spotkanie && (
-                <>
-                  <dt>{t.zadFieldMeeting}</dt>
-                  <dd>
-                    <SpotkanieLink spotkanie={spotkanie} t={t} locale={locale} onOpen={onOpenSpotkanie} />
-                  </dd>
-                </>
-              )}
-              <dt>{t.zadFieldDescription}</dt>
-              <dd className="zad-preview__desc">{z.opis || t.zadPreviewNoDescription}</dd>
-            </dl>
-          </FormSection>
-          {z.zalaczniki.length > 0 && (
-            <FormSection
-              icon="paperclip"
-              title={t.zadSectionFiles}
-              aside={
-                <DownloadAllButton
-                  zalaczniki={z.zalaczniki}
-                  busyId={busyId}
-                  onClick={() => void downloadAll(z.zalaczniki)}
-                  t={t}
-                />
-              }
-            >
-              <ImageStrip images={images} t={t} size="md" onOpen={setViewerAt} />
-              {viewerAt !== null && (
-                <ImageLightbox
-                  images={images}
-                  startIndex={viewerAt}
-                  t={t}
-                  onClose={() => setViewerAt(null)}
-                  onDownload={(a) => void download(a)}
-                  downloading={busyId !== null}
-                />
-              )}
-              <div className="file-list">
-                {z.zalaczniki.map((a) => (
-                  <div key={a.id} className="file-list__row">
-                    <Icon name="paperclip" size={14} />
-                    <button
-                      type="button"
-                      className={`file-list__name file-list__name--link${busyId === a.id ? ' is-busy' : ''}`}
-                      data-tip={t.zadAttachDownload}
-                      disabled={busyId !== null}
-                      onClick={() => void download(a)}
-                    >
-                      {a.nazwa}
-                    </button>
-                    <span className="file-list__size">{formatBytes(a.rozmiar)}</span>
-                  </div>
-                ))}
-              </div>
-            </FormSection>
-          )}
-          <FormSection icon="message-square" title={t.zadSectionComments} description={t.zadSectionCommentsDesc}>
-            <ZadanieKomentarze
-              language={language}
-              zadanieId={z.id}
-              users={users}
-              userEmail={userEmail}
-              bare
-              onChange={onCommentsChange}
-            />
-          </FormSection>
+          <ZadanieTresc
+            language={language}
+            zadanie={z}
+            spotkanie={spotkanie}
+            onOpenSpotkanie={onOpenSpotkanie}
+            users={users}
+            userEmail={userEmail}
+            onCommentsChange={onCommentsChange}
+          />
         </div>
         <ModalFooter
           onCancel={onClose}
           cancelLabel={t.close}
+          secondaryAction={
+            !bezOkna && (
+              <button
+                type="button"
+                className="button button-secondary"
+                data-tip={t.zadOknoOtworzTip}
+                onClick={() => {
+                  onClose();
+                  pokazZadanieWOknie(z);
+                }}
+              >
+                <Icon name="pin" size={14} /> {t.zadOknoOtworz}
+              </button>
+            )
+          }
           onSubmit={onEdit}
           submitLabel={t.edit}
           submitIcon="edit"
@@ -799,13 +707,6 @@ export const ZadaniePreviewModal: React.FC<PreviewModalProps> = ({
     </div>
   );
 };
-
-const PriorityMark: React.FC<{ priorytet: ZadaniePriorytet }> = ({ priorytet }) =>
-  priorytet === 'normal' ? (
-    <span className="zad-prio-dot zad-prio-dot--normal" aria-hidden="true" />
-  ) : (
-    <Icon name={priorytet === 'high' ? 'arrow-up' : 'arrow-down'} size={11} />
-  );
 
 interface PriorityBadgeProps {
   zadanie: Zadanie;
@@ -995,6 +896,7 @@ const Zadania: React.FC<Props> = ({
   userEmail,
   initialFilter = DEFAULT_ZADANIA_FILTER,
   openRequest = null,
+  onOpenHandled,
   onOpenSpotkanie,
   onEditSpotkanie,
 }) => {
@@ -1034,7 +936,8 @@ const Zadania: React.FC<Props> = ({
   const [summaries, setSummaries] = useState<Map<number, ZadanieKomentarzPodsumowanie>>(new Map());
   // The newest comment of each card this person has read (see zadaniaSeen.ts).
   const [seen, setSeen] = useState<SeenComments>({});
-  const seenRef = useRef<SeenComments>({});
+  // `null` until `load` has read the stored map.
+  const seenRef = useRef<SeenComments | null>(null);
   // The comments modal: the card, and whether it opened to write (the quick button).
   const [commentsFor, setCommentsFor] = useState<{ zadanie: Zadanie; focus: boolean } | null>(null);
   const [dragId, setDragId] = useState<number | null>(null);
@@ -1100,6 +1003,13 @@ const Zadania: React.FC<Props> = ({
 
   /** The card's newest comment has been in front of this person: its mark goes out. */
   const markSeen = (zadanieId: number, commentId: number) => {
+    if (seenRef.current === null) {
+      // The stored map is not here yet, and writing this one card in its place
+      // would lose all the others: add it to what is stored, `load` reads it from there.
+      markSeenComment(userEmail, zadanieId, commentId);
+      setSeen((prev) => ({ ...prev, [zadanieId]: commentId }));
+      return;
+    }
     if ((seenRef.current[zadanieId] ?? 0) >= commentId) return;
     seenRef.current = { ...seenRef.current, [zadanieId]: commentId };
     setSeen(seenRef.current);
@@ -1127,6 +1037,21 @@ const Zadania: React.FC<Props> = ({
     });
   };
 
+  // The floating task window and the board show the same card.
+  useEffect(() => {
+    if (!isLoading) zglosTablice(zadania);
+  }, [zadania, isLoading]);
+  useEffect(
+    () => naRozmowe(({ zadanieId, komentarze }) => handleCommentsChange(zadanieId, komentarze)),
+    // It only uses a setter.
+    [],
+  );
+  useEffect(
+    () => naPrzeczytane(({ zadanieId, komentarzId }) => markSeen(zadanieId, komentarzId)),
+    // It only uses a setter, a ref and the signed-in mailbox.
+    [userEmail],
+  );
+
   // A clicked notification: read the board afresh (the card may be newer than
   // what this view loaded) and show the card it was about — to read, not to edit.
   useEffect(() => {
@@ -1138,10 +1063,17 @@ const Zadania: React.FC<Props> = ({
         if (cancelled) return;
         setZadania(fresh);
         const card = fresh.find((z) => z.id === openRequest.id);
-        if (card) setPreview(card);
+        if (card && openRequest.edit) {
+          setError(null);
+          setPreview(null);
+          setFormState({ editing: card, status: card.status });
+        } else if (card) setPreview(card);
       } catch {
-        if (!cancelled) notify.error(t.zadLoadError);
+        if (cancelled) return;
+        notify.error(t.zadLoadError);
       }
+      // Only now: clearing it earlier would cancel this very read.
+      onOpenHandled?.();
     })();
     return () => {
       cancelled = true;
@@ -1960,6 +1892,15 @@ const Zadania: React.FC<Props> = ({
                               <Icon name="message-square" size={14} />
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="zad-icon-btn"
+                            data-tip={t.zadOknoOtworz}
+                            aria-label={t.zadOknoOtworz}
+                            onClick={() => pokazZadanieWOknie(z)}
+                          >
+                            <Icon name="pin" size={14} />
+                          </button>
                           <button
                             type="button"
                             className="zad-icon-btn"

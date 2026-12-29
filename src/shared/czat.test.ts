@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CZAT_EMOTY, CZAT_STORAGE_KEY, CZAT_STRONA, buzkiNaEmoty, czatMiniaturaKey, doOznaczenia, listaCzatu, nazwaRozmowy, przerwaWCzacie, samaEmota, toSamoNadanie, zastapOd, zlozCzat } from './czat';
-import type { CzatRozmowa, CzatWiadomosc } from './types';
+import { CZAT_EMOTY, CZAT_STORAGE_KEY, CZAT_STRONA, buzkiNaEmoty, czatDoPowiadomienia, czatMiniaturaKey, doOznaczenia, ktoPrzeczytal, listaCzatu, nazwaRozmowy, odbiorcy, przerwaWCzacie, samaEmota, stanOsoby, toSamoNadanie, zastapOd, zlozCzat } from './czat';
+import type { CzatNowa, CzatRozmowa, CzatWiadomosc } from './types';
 
 const w = (id: number, tresc = `w${id}`): CzatWiadomosc => ({
   id,
@@ -156,5 +156,94 @@ describe('chat file keys', () => {
     expect(czatMiniaturaKey(`7/${uuid}.png`)).toBe(`7/miniatury/${uuid}.webp`);
     expect(czatMiniaturaKey(`7/${uuid}.pdf`)).toBeNull();
     expect(czatMiniaturaKey(`${uuid}.png`)).toBeNull();
+  });
+});
+
+describe('read receipts', () => {
+  const ola = { email: 'Ola@example.test', firstName: 'Ola' };
+  const ewa = { email: 'ewa@example.test', firstName: 'Ewa' };
+  const odczyt = (email: string, przeczytaneId: number, dolaczylAt = '2025-12-01T10:00:00.000Z') => ({ email, przeczytaneId, dolaczylAt });
+
+  it('tells who has read a message and who has not', () => {
+    const wynik = ktoPrzeczytal(w(5), [ewa, ola], [odczyt('ola@example.test', 5), odczyt('ewa@example.test', 4)]);
+    expect(wynik).toEqual({ przeczytali: [ola], nie: [ewa] });
+  });
+
+  it('counts a person without a reading place as not having read', () => {
+    expect(ktoPrzeczytal(w(5), [ola], [])).toEqual({ przeczytali: [], nie: [ola] });
+  });
+
+  it('says nothing about somebody who joined after the message', () => {
+    expect(ktoPrzeczytal(w(5), [ola], [odczyt('ola@example.test', 9, '2026-01-02T10:00:00.000Z')])).toEqual({ przeczytali: [], nie: [] });
+  });
+
+  it('expects the whole office in the channel and only its people in a group, never the author', () => {
+    const osoby = [{ email: 'JA@example.test' }, ola, ewa, { email: ' ' }];
+    const r: CzatRozmowa = { id: 1, rodzaj: 'ogolny', nazwa: '', uczestnicy: [], createdAt: '', ostatnia: null, nieprzeczytane: 0 };
+    expect(odbiorcy(r, 'ja@example.test', osoby)).toEqual([ewa, ola]);
+    expect(odbiorcy({ ...r, rodzaj: 'grupa', uczestnicy: ['ja@example.test', 'ola@example.test'] }, 'ja@example.test', osoby)).toEqual([ola]);
+  });
+});
+
+describe('stanOsoby', () => {
+  it('needs input on the computer, not just a running app', () => {
+    expect(stanOsoby({ widzianyS: 30, aktywnyS: 60 })).toBe('jest');
+    expect(stanOsoby({ widzianyS: 30, aktywnyS: 1200 })).toBe('odszedl');
+  });
+
+  it('is off when the app has stopped reporting, however fresh the last input', () => {
+    expect(stanOsoby({ widzianyS: 200, aktywnyS: 200 })).toBe('brak');
+  });
+});
+
+describe('czatDoPowiadomienia', () => {
+  const ja = 'ja@example.test';
+  const n = (id: number, zmiany: Partial<CzatNowa> = {}): CzatNowa => ({
+    ...w(id), rozmowaId: 2, rodzaj: 'osoba', nazwa: '', przeczytana: false, ...zmiany,
+  });
+  const wTle = (nowe: CzatNowa[]) => czatDoPowiadomienia(nowe, ja, false, new Set());
+
+  it('announces what was written to me alone, and elsewhere only what tags me', () => {
+    const wynik = wTle([
+      n(1),
+      n(2, { rozmowaId: 1, rodzaj: 'ogolny' }),
+      n(3, { rozmowaId: 1, rodzaj: 'ogolny', mentions: ['JA@example.test'] }),
+      n(4, { rozmowaId: 3, rodzaj: 'grupa' }),
+    ]);
+    expect(wynik.powiadomienia.map((p) => [p.ostatnia.id, p.oznaczenie])).toEqual([[1, false], [3, true]]);
+    expect(wynik.doId).toBe(4);
+  });
+
+  it('says nothing about my own messages and those already read, but moves past them', () => {
+    const wynik = wTle([n(1, { autorEmail: ja }), n(2, { przeczytana: true })]);
+    expect(wynik.powiadomienia).toEqual([]);
+    expect(wynik.doId).toBe(2);
+    expect(wTle([]).doId).toBeNull();
+  });
+
+  it('puts the messages of one conversation together', () => {
+    const wynik = wTle([n(1), n(2), n(3)]).powiadomienia;
+    expect(wynik).toHaveLength(1);
+    expect(wynik).toMatchObject([{ ile: 3, oznaczenie: false, ostatnia: { id: 3 } }]);
+  });
+
+  it('shows the message that tags me, not a later one that does not', () => {
+    const wynik = wTle([n(1), n(2, { mentions: [ja] }), n(3)]).powiadomienia;
+    expect(wynik).toMatchObject([{ ile: 3, oznaczenie: true, ostatnia: { id: 2 } }]);
+  });
+
+  it('with the app in front waits one round, for the open conversation to mark it read', () => {
+    const pierwsza = czatDoPowiadomienia([n(1, { autorEmail: ja }), n(2), n(3)], ja, true, new Set());
+    expect(pierwsza.powiadomienia).toEqual([]);
+    expect(pierwsza.doId).toBe(1);
+
+    const przeczytana = czatDoPowiadomienia([n(2, { przeczytana: true }), n(3, { przeczytana: true })], ja, true, pierwsza.odlozone);
+    expect(przeczytana.powiadomienia).toEqual([]);
+    expect(przeczytana.doId).toBe(3);
+
+    const nadalNie = czatDoPowiadomienia([n(2), n(3), n(4)], ja, true, pierwsza.odlozone);
+    expect(nadalNie.powiadomienia).toMatchObject([{ ile: 2, ostatnia: { id: 3 } }]);
+    expect(nadalNie.doId).toBe(3);
+    expect([...nadalNie.odlozone]).toEqual([4]);
   });
 });

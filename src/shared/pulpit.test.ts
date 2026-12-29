@@ -3,6 +3,7 @@ import type { AddressBookingGroup } from './bookings';
 import type { PocztaWiadomosc } from './poczta';
 import type { PrzegladTyp, PrzegladWiersz } from './przeglady';
 import {
+  bezUkrytychWidzetow,
   dniOd,
   isZadanieUtkniete,
   itemyOsoby,
@@ -11,6 +12,7 @@ import {
   licznikiZespolu,
   miesiacePulpitu,
   normalizujUstawieniaPulpitu,
+  normalizujWidzety,
   osobaPoczty,
   sortKsiegowaniaPulpitu,
   wierszeWidzetow,
@@ -254,6 +256,15 @@ describe('Wymaga uwagi', () => {
     expect(itemyOsoby(items, '').map((i) => i.id)).toEqual(['d2026-11|', 'z6']);
   });
 
+  it('leaves out what belongs to the widgets turned off', () => {
+    expect(bezUkrytychWidzetow(items, [])).toEqual(items);
+    expect(bezUkrytychWidzetow(items, ['poczta', 'zadania']).map((i) => i.id)).toEqual([
+      'p9-1', 's2', 'd2026-10|ala@x.pl', 'd2026-11|', 'p9-2', 's1', 's4',
+    ]);
+    expect(bezUkrytychWidzetow(items, ['ksiegowania', 'kalendarz', 'przeglady']).every((i) => i.rodzaj === 'zadanie' || i.rodzaj === 'poczta')).toBe(true);
+    expect(bezUkrytychWidzetow(items, ['ksiegowania', 'zadania', 'kalendarz', 'poczta', 'przeglady'])).toEqual([]);
+  });
+
   it('counts the strip for a person, for nobody and for the team', () => {
     expect(liczniki(d, items, 'ala@x.pl')).toEqual({
       domBiezacy: 1,
@@ -276,6 +287,41 @@ describe('Wymaga uwagi', () => {
   it('gives the team view a row per person with work, and one for nobody', () => {
     const rows = licznikiZespolu(d, items, ['ola@x.pl', 'ala@x.pl', 'ela@x.pl']);
     expect(rows.map((r) => r.email)).toEqual(['ola@x.pl', 'ala@x.pl', '']);
+  });
+
+  it('gives nobody a row for what only a widget turned off counts', () => {
+    const osoby = (ukryte: Parameters<typeof licznikiZespolu>[3]) => licznikiZespolu(d, items, ['ola@x.pl', 'ala@x.pl'], ukryte).map((r) => r.email);
+    // Ola has an overdue task and a mail, no communities.
+    expect(osoby(['poczta'])).toEqual(['ola@x.pl', 'ala@x.pl', '']);
+    expect(osoby(['poczta', 'zadania'])).toEqual(['ala@x.pl', '']);
+    expect(osoby(['ksiegowania', 'zadania', 'kalendarz', 'poczta', 'przeglady'])).toEqual([]);
+  });
+});
+
+describe('widget settings', () => {
+  it('starts with Księgowania and Zadania only, the team table off', () => {
+    const domyslne = {
+      kolejnosc: ['ksiegowania', 'zadania', 'kalendarz', 'poczta', 'przeglady'],
+      ukryte: ['kalendarz', 'poczta', 'przeglady'],
+      zespol: false,
+    };
+    expect(normalizujWidzety(null)).toEqual(domyslne);
+    expect(normalizujWidzety('garbage')).toEqual(domyslne);
+    expect(normalizujWidzety({ kolejnosc: 'x', ukryte: 3 })).toEqual(domyslne);
+  });
+
+  it('keeps a choice saved before, which had no team table in it', () => {
+    const kolejnosc = ['poczta', 'zadania', 'ksiegowania', 'kalendarz', 'przeglady'];
+    expect(normalizujWidzety({ kolejnosc, ukryte: ['zadania'] })).toEqual({ kolejnosc, ukryte: ['zadania'], zespol: false });
+    expect(normalizujWidzety({ kolejnosc, ukryte: [], zespol: true })).toEqual({ kolejnosc, ukryte: [], zespol: true });
+  });
+
+  it('drops what it does not know and hides a widget the saved choice never saw, unless on by default', () => {
+    expect(normalizujWidzety({ kolejnosc: ['poczta', 'dawny', 'poczta'], ukryte: ['dawny'] })).toEqual({
+      kolejnosc: ['poczta', 'ksiegowania', 'zadania', 'kalendarz', 'przeglady'],
+      ukryte: ['kalendarz', 'przeglady'],
+      zespol: false,
+    });
   });
 });
 

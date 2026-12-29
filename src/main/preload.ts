@@ -392,6 +392,8 @@ const IPC_CHANNELS = {
   CZAT_WIADOMOSCI: 'czat:wiadomosci',
   CZAT_ROZMOWY: 'czat:rozmowy',
   CZAT_PRZECZYTANO: 'czat:przeczytano',
+  CZAT_ODCZYTY: 'czat:odczyty',
+  CZAT_OBECNI: 'czat:obecni',
   CZAT_Z_OSOBA: 'czat:z-osoba',
   CZAT_GRUPA: 'czat:grupa',
   CZAT_OPUSC: 'czat:opusc',
@@ -1214,9 +1216,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('poczta:open', listener);
     return () => ipcRenderer.off('poczta:open', listener);
   },
-  /** A notification about a tag in the chat was clicked — open that conversation. */
-  onOpenCzat: (callback: (rozmowaId: number) => void) => {
-    const listener = (_: unknown, rozmowaId: number) => callback(rozmowaId);
+  /** A chat notification was clicked — open that conversation (null: the list). */
+  onOpenCzat: (callback: (rozmowaId: number | null) => void) => {
+    const listener = (_: unknown, rozmowaId: number | null) => callback(rozmowaId);
     ipcRenderer.on('czat:open', listener);
     return () => ipcRenderer.off('czat:open', listener);
   },
@@ -1245,6 +1247,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   czatRozmowy: () => ipcRenderer.invoke(IPC_CHANNELS.CZAT_ROZMOWY),
   czatPrzeczytano: (rozmowaId: number, id: number) =>
     ipcRenderer.invoke(IPC_CHANNELS.CZAT_PRZECZYTANO, rozmowaId, id),
+  czatOdczyty: (rozmowaId: number) => ipcRenderer.invoke(IPC_CHANNELS.CZAT_ODCZYTY, rozmowaId),
+  czatObecni: () => ipcRenderer.invoke(IPC_CHANNELS.CZAT_OBECNI),
   czatZOsoba: (email: string) => ipcRenderer.invoke(IPC_CHANNELS.CZAT_Z_OSOBA, email),
   czatGrupa: (input: import('../shared/types').CzatGrupaInput) => ipcRenderer.invoke(IPC_CHANNELS.CZAT_GRUPA, input),
   czatOpusc: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.CZAT_OPUSC, id),

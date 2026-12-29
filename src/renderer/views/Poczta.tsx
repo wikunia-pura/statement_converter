@@ -1194,6 +1194,7 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
             onOpenZadanie?.(id);
           }}
           onClose={() => setZadaniePodglad(null)}
+          bezOkna={pelnyModal}
         />
       )}
       {pelnyModal && mail && (

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { AppUser, CzatRozmowa } from '../../shared/types';
-import { greetingName, personLabel } from '../../shared/app-users';
+import { greetingName, personLabel, type NamedPerson } from '../../shared/app-users';
 import { inniWRozmowie, kluczOsoby, listaCzatu, nazwaRozmowy } from '../../shared/czat';
 import { translations, Language } from '../translations';
 import { ipcErrorMessage } from '../ipcError';
@@ -8,12 +8,14 @@ import { Spinner } from '../components/Loader';
 import { useNotify } from '../components/Notifications';
 import { useCzat } from './CzatContext';
 import CzatAwatar from './CzatAwatar';
+import { obecnoscOsoby, opisObecnosci, type Obecni } from './useObecnosc';
 
 /** The channel, the conversations and the people one can write to — one click each. */
-const CzatLista: React.FC<{ language: Language; userEmail: string; osoby: AppUser[] }> = ({
+const CzatLista: React.FC<{ language: Language; userEmail: string; osoby: AppUser[]; obecni: Obecni }> = ({
   language,
   userEmail,
   osoby,
+  obecni,
 }) => {
   const t = translations[language];
   const notify = useNotify();
@@ -50,9 +52,13 @@ const CzatLista: React.FC<{ language: Language; userEmail: string; osoby: AppUse
     if (kluczOsoby(email) === kluczOsoby(userEmail)) return t.czatTy;
     return greetingName(osoby.find((o) => kluczOsoby(o.email) === kluczOsoby(email)) ?? { email });
   };
+  const awatarOsoby = (osoba: NamedPerson | undefined) => {
+    const o = obecnoscOsoby(obecni, osoba?.email);
+    return <CzatAwatar osoba={osoba} obecnosc={o && { stan: o.stan, opis: opisObecnosci(o, t, language) }} />;
+  };
   const awatar = (r: CzatRozmowa) =>
     r.rodzaj === 'osoba' ? (
-      <CzatAwatar osoba={inniWRozmowie(r, userEmail, osoby)[0]} />
+      awatarOsoby(inniWRozmowie(r, userEmail, osoby)[0])
     ) : (
       <CzatAwatar ikona={r.rodzaj === 'ogolny' ? 'biuro' : 'users'} />
     );
@@ -92,7 +98,7 @@ const CzatLista: React.FC<{ language: Language; userEmail: string; osoby: AppUse
           onClick={() => void napiszDo(o)}
           disabled={otwiera}
         >
-          <CzatAwatar osoba={o} />
+          {awatarOsoby(o)}
           <span className="czat-pozycja__nazwa">{personLabel(o)}</span>
         </button>
       ))}

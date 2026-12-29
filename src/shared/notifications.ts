@@ -10,14 +10,14 @@
  * the list shows them as such. The others can be switched off, and most are
  * opt-in (`defaultOn: false`): a new kind of notification must not start
  * interrupting everyone on update. The exception is one asked for as on by
- * default — the meeting notifications (materials steps, deadlines, moved dates): the whole office prepares them. Either way the choice belongs to the person's account
+ * default — a private chat message, and the meeting notifications (materials steps, deadlines, moved dates): the whole office prepares them. Either way the choice belongs to the person's account
  * (`notification_prefs`, keyed by mailbox), not to the machine.
  *
  * Adding a notification means adding it here, the two translation keys, and the
  * code in `notifier.ts` that raises it.
  */
 
-export type NotificationGroup = 'zadania' | 'ksiegowania' | 'kalendarz';
+export type NotificationGroup = 'zadania' | 'czat' | 'ksiegowania' | 'kalendarz';
 
 export const NOTIFICATION_DEFS = [
   // Zadania — about tasks assigned to me, and comments.
@@ -31,8 +31,9 @@ export const NOTIFICATION_DEFS = [
   // Poczta — somebody tagged me in a comment under a mail, or commented on a mail assigned to me.
   { id: 'pocztaMention', group: 'zadania', locked: true, defaultOn: true },
   { id: 'pocztaComment', group: 'zadania', locked: true, defaultOn: true },
-  // Czat — somebody tagged me in a conversation I am in.
-  { id: 'czatMention', group: 'zadania', locked: true, defaultOn: true },
+  // Czat — somebody wrote to me alone (asked for as on), or tagged me in a conversation I am in.
+  { id: 'czatWiadomosc', group: 'czat', locked: false, defaultOn: true },
+  { id: 'czatMention', group: 'czat', locked: true, defaultOn: true },
   // Księgowania — about what the team does on the month's list.
   { id: 'ksiegowaniaPriorytet', group: 'ksiegowania', locked: false, defaultOn: false },
   { id: 'ksiegowaniaPriorytetNotatka', group: 'ksiegowania', locked: false, defaultOn: false },
@@ -53,6 +54,7 @@ export type NotificationId = (typeof NOTIFICATION_DEFS)[number]['id'];
 
 export const NOTIFICATION_GROUPS: readonly NotificationGroup[] = [
   'zadania',
+  'czat',
   'ksiegowania',
   'kalendarz',
 ];

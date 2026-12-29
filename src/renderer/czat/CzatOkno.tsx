@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppUser } from '../../shared/types';
 import { personLabel } from '../../shared/app-users';
-import { inniWRozmowie, nazwaRozmowy } from '../../shared/czat';
+import { inniWRozmowie, nazwaRozmowy, odbiorcy } from '../../shared/czat';
 import { translations, Language } from '../translations';
 import Icon from '../components/Icon';
 import type { MentionEditorHandle, MentionValue } from '../components/MentionEditor';
@@ -12,6 +12,7 @@ import CzatGrupa from './CzatGrupa';
 import CzatLista from './CzatLista';
 import CzatRozmowaOkno, { PUSTY_SZKIC, type CzatWysylane } from './CzatRozmowaOkno';
 import type { CzatDoWyslania } from './CzatPliki';
+import { obecnoscOsoby, opisObecnosci, useObecnosc } from './useObecnosc';
 
 /** Where this computer remembers that the window is enlarged. */
 const KLUCZ_POWIEKSZENIA = 'czat.powiekszony';
@@ -31,8 +32,10 @@ const CzatOkno: React.FC<{ language: Language; userEmail: string }> = ({ languag
   const czat = useCzat();
   const otwarty = czat?.otwarty ?? false;
   const rozmowaId = czat?.rozmowaId ?? null;
+  const ikonaWidoczna = czat?.ikonaWidoczna ?? true;
   const rozmowa = czat?.rozmowy?.find((r) => r.id === rozmowaId) ?? null;
   const [osoby, setOsoby] = useState<AppUser[]>([]);
+  const obecni = useObecnosc(otwarty);
   /** The group form: a new group, or the one on screen. */
   const [grupa, setGrupa] = useState<'nowa' | 'zmien' | null>(null);
   /** Unsent texts by conversation. */
@@ -89,6 +92,8 @@ const CzatOkno: React.FC<{ language: Language; userEmail: string }> = ({ languag
 
   let tytul = t.czatTytul;
   let opis = t.czatPodtytul;
+  /** The whole of what the line under the title only begins to say. */
+  let opisTip: string | undefined;
   let awatar: React.ReactNode = <CzatAwatar ikona="messages" />;
   if (grupa === 'nowa') {
     tytul = t.czatNowaGrupa;
@@ -103,7 +108,23 @@ const CzatOkno: React.FC<{ language: Language; userEmail: string }> = ({ languag
     } else {
       tytul = nazwaRozmowy(rozmowa, userEmail, osoby) ?? t.czatGrupaPusta;
       opis = rozmowa.rodzaj === 'osoba' ? t.czatOsobaOpis : [...inni.map(personLabel), t.czatTy].join(', ');
-      awatar = rozmowa.rodzaj === 'osoba' ? <CzatAwatar osoba={inni[0]} /> : <CzatAwatar ikona="users" />;
+      awatar = <CzatAwatar ikona="users" />;
+    }
+    if (rozmowa.rodzaj === 'osoba') {
+      const o = obecnoscOsoby(obecni, inni[0]?.email);
+      const obecnosc = o && { stan: o.stan, opis: opisObecnosci(o, t, language) };
+      awatar = <CzatAwatar osoba={inni[0]} obecnosc={obecnosc} />;
+      opisTip = obecnosc && `${obecnosc.opis}\n${opis}`;
+      opis = obecnosc?.opis ?? opis;
+    } else {
+      const wszyscy = odbiorcy(rozmowa, userEmail, osoby);
+      const przyKomputerze = wszyscy.filter((os) => obecnoscOsoby(obecni, os.email)?.stan === 'jest');
+      opisTip = opis;
+      if (obecni.size > 0 && wszyscy.length > 0) {
+        const kto = przyKomputerze.map(personLabel).join(', ') || t.czatNikt;
+        opisTip = `${opis}\n${t.czatPrzyKomputerze}: ${kto}`;
+        opis = `${t.czatPrzyKomputerzeIle.replace('{n}', String(przyKomputerze.length)).replace('{m}', String(wszyscy.length))} · ${opis}`;
+      }
     }
   }
 
@@ -130,7 +151,7 @@ const CzatOkno: React.FC<{ language: Language; userEmail: string }> = ({ languag
         {awatar}
         <div className="czat-okno__tytuly">
           <strong>{tytul}</strong>
-          <span data-tip={rozmowa?.rodzaj === 'grupa' && !formularz ? opis : undefined}>{opis}</span>
+          <span data-tip={opisTip}>{opis}</span>
         </div>
         {naLiscie && (
           <button
@@ -166,6 +187,15 @@ const CzatOkno: React.FC<{ language: Language; userEmail: string }> = ({ languag
         <button
           type="button"
           className="czat-btn"
+          onClick={() => czat?.ustawIkonaWidoczna(!ikonaWidoczna)}
+          data-tip={ikonaWidoczna ? t.czatUkryjIkone : t.czatPokazIkone}
+          aria-label={ikonaWidoczna ? t.czatUkryjIkone : t.czatPokazIkone}
+        >
+          <Icon name={ikonaWidoczna ? 'eye-off' : 'eye'} size={16} />
+        </button>
+        <button
+          type="button"
+          className="czat-btn"
           onClick={() => czat?.zamknij()}
           data-tip={t.czatZamknij}
           aria-label={t.czatZamknij}
@@ -184,7 +214,7 @@ const CzatOkno: React.FC<{ language: Language; userEmail: string }> = ({ languag
           onGotowe={() => setGrupa(null)}
         />
       ) : rozmowaId === null ? (
-        <CzatLista language={language} userEmail={userEmail} osoby={osoby} />
+        <CzatLista language={language} userEmail={userEmail} osoby={osoby} obecni={obecni} />
       ) : rozmowa ? (
         <CzatRozmowaOkno
           key={rozmowa.id}

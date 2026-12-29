@@ -2770,7 +2770,8 @@ export type NotificationTarget =
   | { view: 'zadania'; zadanieId?: number }
   | { view: 'ksiegowania' }
   | { view: 'poczta' }
-  | { view: 'czat'; rozmowaId: number }
+  /** Null: the list of conversations. */
+  | { view: 'czat'; rozmowaId: number | null }
   | { view: 'kalendarz'; spotkanieId: number };
 
 /** One entry of the bell's list in the sidebar. */
@@ -3025,11 +3026,13 @@ export interface CzatWiadomosc {
   createdAt: string;
 }
 
-/** A message that tags the reader, with where it was said — what the notifier shows. */
-export interface CzatOznaczenie extends CzatWiadomosc {
+/** A new message with where it was said — what the notifier goes by. */
+export interface CzatNowa extends CzatWiadomosc {
   rozmowaId: number;
   rodzaj: CzatRodzaj;
   nazwa: string;
+  /** The reader has already seen it in the chat. */
+  przeczytana: boolean;
 }
 
 /** The channel of the whole office, two people, or a group. */
@@ -3048,6 +3051,25 @@ export interface CzatRozmowa {
   ostatnia: { id: number; autorEmail: string; tresc: string; createdAt: string } | null;
   /** Other people's messages past the reader's last read one. */
   nieprzeczytane: number;
+}
+
+/** How far somebody has read a conversation. */
+export interface CzatOdczyt {
+  /** Mailbox, lower case. */
+  email: string;
+  przeczytaneId: number;
+  /** Since when they have a reading place here. What was written earlier counts neither as read nor as unread. */
+  dolaczylAt: string;
+}
+
+/** Whether somebody is there, as ages in seconds by the database's clock. */
+export interface CzatObecnosc {
+  /** Mailbox, lower case. */
+  email: string;
+  /** Since their app last reported. */
+  widzianyS: number;
+  /** Since the last keyboard or mouse input on their computer. */
+  aktywnyS: number;
 }
 
 /** Which part of a conversation to read: newer than an id, older than an id, or (neither) the newest page. */
@@ -3291,7 +3313,8 @@ export type PortableSettings = Partial<Pick<AppSettings, PortableSettingKey>>;
  * bucket `czat-zalaczniki` (`czatWiadomosci` carries the descriptions of the
  * office channel's files; other conversations are not in a backup at all), the
  * `poczta_skan` row (the shared mailbox scan's lease and watermark: live state of
- * the running system, a restore must not rewind it) and the texts of the mails in
+ * the running system, a restore must not rewind it), `czat_obecnosc` (who is at
+ * the computer right now: worthless a minute later) and the texts of the mails in
  * `poczta_wiadomosci` (`pocztaWiadomosci` carries everything but the text: a
  * copy of what stays in the mailbox), the
  * module files on disk (mailing PDFs, attachment copies) — history entries stay
@@ -4063,6 +4086,8 @@ export const IPC_CHANNELS = {
   CZAT_WIADOMOSCI: 'czat:wiadomosci',
   CZAT_ROZMOWY: 'czat:rozmowy',
   CZAT_PRZECZYTANO: 'czat:przeczytano',
+  CZAT_ODCZYTY: 'czat:odczyty',
+  CZAT_OBECNI: 'czat:obecni',
   CZAT_Z_OSOBA: 'czat:z-osoba',
   CZAT_GRUPA: 'czat:grupa',
   CZAT_OPUSC: 'czat:opusc',

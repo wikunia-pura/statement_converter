@@ -5,6 +5,9 @@
   flex-direction: column;
   gap: var(--s-4);
 }
+/* The view scrolls. Without this a card, whose overflow is hidden, is squeezed to
+   nothing as soon as the rest is taller than the window. */
+.pulpit > * { flex-shrink: 0; }
 
 /* ---- Header ------------------------------------------------------------------ */
 
@@ -320,6 +323,8 @@ button.pulpit-main__t--link:hover { color: var(--accent); text-decoration: under
 .pulpit-wid__col { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
 /* The last widget of the shorter column grows, so both columns end on one line. */
 .pulpit-wid__col > .pulpit-card:last-child { flex: 1 1 auto; }
+/* Widgets of one side only: as many abreast as fit, the row filled to its end. */
+.pulpit-wid--jedna { grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); }
 @media (max-width: 1100px) {
   .pulpit-cols,
   .pulpit-wid { grid-template-columns: minmax(0, 1fr); }
@@ -503,6 +508,8 @@ button.pulpit-main__t--link:hover { color: var(--accent); text-decoration: under
 .pulpit-widzety__row { display: flex; align-items: center; gap: 2px; padding: 2px 4px; border-radius: var(--r-sm); }
 .pulpit-widzety__row:hover { background: var(--bg-surface-hover); }
 .pulpit-widzety__row label { flex: 1; display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); cursor: pointer; }
+
+.pulpit-widzety__row--stala { border-top: 1px solid var(--border-subtle); border-radius: 0; margin-top: 4px; padding-top: 6px; }
 
 /* ---- Administracja: thresholds --------------------------------------------------------------------------- */
 

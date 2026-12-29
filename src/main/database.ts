@@ -50,7 +50,9 @@ import {
   PocztaKomentarz,
   PocztaKomentarzInput,
   CzatGrupaInput,
-  CzatOznaczenie,
+  CzatNowa,
+  CzatObecnosc,
+  CzatOdczyt,
   CzatRozmowa,
   CzatWiadomosc,
   CzatZalacznik,
@@ -4367,6 +4369,32 @@ class DatabaseService {
     if (error) throw new Error(`setCzatPrzeczytano: ${error.message}`);
   }
 
+  /** How far each person has read the conversation. The rows are visible to those who are in it (czat.sql). */
+  async getCzatOdczyty(rozmowaId: number): Promise<CzatOdczyt[]> {
+    const { data, error } = await getSupabase()
+      .from('czat_uczestnicy')
+      .select('email, przeczytaneId:przeczytane_id, dolaczylAt:dolaczyl_at')
+      .eq('rozmowa_id', rozmowaId);
+    if (error) throw new Error(`getCzatOdczyty: ${error.message}`);
+    return (data ?? []) as unknown as CzatOdczyt[];
+  }
+
+  /** Reports the person signed in as present, their computer idle for this many seconds. */
+  async zglosCzatObecnosc(bezczynnyS: number): Promise<void> {
+    const { error } = await getSupabase().rpc('czat_jestem', { p_bezczynny_s: Math.round(bezczynnyS) });
+    if (error) throw new Error(`zglosCzatObecnosc: ${error.message}`);
+  }
+
+  async getCzatObecni(): Promise<CzatObecnosc[]> {
+    const { data, error } = await getSupabase().rpc('czat_obecni');
+    if (error) throw new Error(`getCzatObecni: ${error.message}`);
+    return ((data ?? []) as { email: string; widziany_s: number; aktywny_s: number }[]).map((o) => ({
+      email: o.email,
+      widzianyS: o.widziany_s,
+      aktywnyS: o.aktywny_s,
+    }));
+  }
+
   async getCzatZOsoba(email: string): Promise<number> {
     const { data, error } = await getSupabase().rpc('czat_z_osoba', { p_email: email });
     if (error) throw new Error(`getCzatZOsoba: ${error.message}`);
@@ -4518,30 +4546,28 @@ class DatabaseService {
   }
 
   /**
-   * Other people's messages past `afterId` that tag this mailbox, oldest first,
-   * and whether the person has already read them in the chat.
+   * Every message past `afterId` in the conversations this person is in, oldest
+   * first, and whether they have already read it in the chat.
    */
-  async getCzatOznaczenia(email: string, afterId: number): Promise<(CzatOznaczenie & { przeczytana: boolean })[]> {
+  async getCzatNowe(email: string, afterId: number): Promise<CzatNowa[]> {
     const ja = email.trim().toLowerCase();
-    const rows = await fetchAllPaged<any>('getCzatOznaczenia', (from, to) =>
+    const rows = await fetchAllPaged<any>('getCzatNowe', (from, to) =>
       getSupabase()
         .from('czat_wiadomosci')
         .select(`${CZAT_COLS}, rozmowaId:rozmowa_id, czat_rozmowy(rodzaj, nazwa)`)
         .gt('id', afterId)
-        .contains('mentions', [ja])
         .order('id', { ascending: true })
         .range(from, to),
     );
-    const cudze = rows.filter((r) => String(r.autorEmail ?? '').trim().toLowerCase() !== ja);
-    if (cudze.length === 0) return [];
+    if (rows.length === 0) return [];
     const { data, error } = await getSupabase()
       .from('czat_uczestnicy')
       .select('rozmowa_id, przeczytane_id')
       .eq('email', ja)
-      .in('rozmowa_id', [...new Set(cudze.map((r) => r.rozmowaId))]);
-    if (error) throw new Error(`getCzatOznaczenia: ${error.message}`);
+      .in('rozmowa_id', [...new Set(rows.map((r) => r.rozmowaId))]);
+    if (error) throw new Error(`getCzatNowe: ${error.message}`);
     const doKad = new Map((data ?? []).map((u) => [u.rozmowa_id as number, u.przeczytane_id as number]));
-    return cudze.map(({ czat_rozmowy: rozmowa, ...w }) => ({
+    return rows.map(({ czat_rozmowy: rozmowa, ...w }) => ({
       ...w,
       rodzaj: rozmowa?.rodzaj ?? 'grupa',
       nazwa: rozmowa?.nazwa ?? '',

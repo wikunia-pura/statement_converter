@@ -30,11 +30,14 @@ interface Toast {
   message: string;
   /** Absolute path of a file the message is about — shows the "Otwórz" button. */
   file?: string;
+  akcja?: ToastOptions['akcja'];
 }
 
 export interface ToastOptions {
   /** The file just saved; the toast offers to open it. */
   file?: string | null;
+  /** A button on the toast, for example to take back what was just done. */
+  akcja?: { label: string; onClick: () => void };
 }
 
 interface ErrorDialog {
@@ -100,8 +103,8 @@ export const useNotify = (): NotifyApi => {
 };
 
 const TOAST_TTL_MS = 4500;
-/** Long enough to reach for the "Otwórz" button after reading the message. */
-const FILE_TOAST_TTL_MS = 10000;
+/** Long enough to reach for the toast's button ("Otwórz", "Cofnij") after reading the message. */
+const ACTION_TOAST_TTL_MS = 10000;
 
 const TOAST_ICON: Record<ToastLevel, React.ComponentProps<typeof Icon>['name']> = {
   success: 'check-circle',
@@ -172,8 +175,9 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
     (level: ToastLevel, message: string, options?: ToastOptions) => {
       const id = ++idRef.current;
       const file = options?.file || undefined;
-      setToasts((prev) => [...prev, { id, level, message: shownText(message), file }]);
-      setTimeout(() => removeToast(id), file ? FILE_TOAST_TTL_MS : TOAST_TTL_MS);
+      const akcja = options?.akcja;
+      setToasts((prev) => [...prev, { id, level, message: shownText(message), file, akcja }]);
+      setTimeout(() => removeToast(id), file || akcja ? ACTION_TOAST_TTL_MS : TOAST_TTL_MS);
     },
     [removeToast]
   );
@@ -267,6 +271,18 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({
                 data-tip={toast.file}
               >
                 {openFileLabel}
+              </button>
+            )}
+            {toast.akcja && (
+              <button
+                type="button"
+                className="toast-action"
+                onClick={() => {
+                  removeToast(toast.id);
+                  toast.akcja?.onClick();
+                }}
+              >
+                {toast.akcja.label}
               </button>
             )}
             <button

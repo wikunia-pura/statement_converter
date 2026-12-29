@@ -18,6 +18,8 @@ export interface DashboardDoOpisu {
   items: PulpitItem[];
   /** A counter clicked to narrow the list, worded as on screen; null for none. */
   filtr: string | null;
+  /** Widgets turned off, worded as on screen: their counters and items are not shown. */
+  ukryteWidzety?: string[];
   /** Thresholds for "stuck" tasks. */
   progi: { todoDni: number; inProgressDni: number };
   /** The Księgowania widget: the month bar's counts and the list to convert (K) / mark in DOM (Z); null while loading. */
@@ -96,6 +98,9 @@ export function opisDashboardu(d: DashboardDoOpisu): string {
         }.`
       : null,
     d.filtr ? `Lista „Wymaga uwagi” zawężona kafelkiem: ${d.filtr}.` : null,
+    d.ukryteWidzety?.length
+      ? `Wyłączone widżety: ${d.ukryteWidzety.join(', ')} — ich liczników i pozycji w „Wymaga uwagi” nie widać na ekranie (włącza się je przyciskiem „Widżety”).`
+      : null,
     `Wymaga uwagi (${d.items.length}), od najpilniejszych:`,
   ]
     .filter(Boolean)

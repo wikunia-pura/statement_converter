@@ -2,15 +2,14 @@ import React, { Suspense, lazy, useEffect, useState } from 'react';
 import type { Language } from '../translations';
 import type { CelLinku } from '../../shared/asystent/markdown';
 import { useAsystent } from './AsystentContext';
-import AsystentFab from './AsystentFab';
 
 // The panel (and the knowledge base it searches) loads on the first opening.
 const AsystentPanel = lazy(() => import('./AsystentPanel'));
 
 /**
- * The assistant on top of every view: the floating mascot, and the panel once
- * it has been opened — kept mounted after that, so an answer keeps arriving
- * and the conversation stays while the panel is closed.
+ * The assistant's panel over every view, once it has been opened — kept mounted
+ * after that, so an answer keeps arriving and the conversation stays while the
+ * panel is closed. The floating mascot is in components/Babelki.
  */
 export const AsystentWarstwa: React.FC<{
   language: Language;
@@ -26,14 +25,11 @@ export const AsystentWarstwa: React.FC<{
   }, [otwarty]);
 
   return (
-    <>
-      <AsystentFab language={language} />
-      {zaladowany && (
-        <Suspense fallback={null}>
-          <AsystentPanel language={language} widok={widok} zakladka={zakladka} onNawiguj={onNawiguj} />
-        </Suspense>
-      )}
-    </>
+    zaladowany && (
+      <Suspense fallback={null}>
+        <AsystentPanel language={language} widok={widok} zakladka={zakladka} onNawiguj={onNawiguj} />
+      </Suspense>
+    )
   );
 };
 

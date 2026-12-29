@@ -17,6 +17,8 @@
  *     A highlight with no `where`/`steps` is only acceptable for changes the
  *     user cannot click (performance, cost, background jobs).
  *  4. Keep the newest release first; the rest stays as browsable history.
+ *  5. An entry describes ONLY its own version. Never merge an earlier release's
+ *     highlights into the new one, however fresh it is; that one keeps its entry.
  *
  * Content is authored in Polish (the app's users are Polish housing-community
  * accountants). LocalizedText accepts an { pl, en } object where a translation
@@ -86,13 +88,12 @@ export const RELEASES: Release[] = [
   {
     version: '16.2.0',
     date: '2026-12-29',
-    title: 'Czerwona kropka na ikonie mówi, że coś na Ciebie czeka, zadania mają numery i wyszukiwarkę — a do tego Czat, reguły, które księgują same, i Kontrola księgowań AI',
+    title: 'Czerwona kropka na ikonie, gdy coś na Ciebie czeka, oraz numery i wyszukiwarka zadań',
     tagline:
-      'Ikona FileFunky pokazuje, gdy masz nieprzeczytaną wiadomość albo powiadomienie, także przy zamkniętym oknie. Każde zadanie ma stały numer i znajdziesz je wyszukiwarką, a zaczęty komentarz już nie przepada. Wiadomości z Czatu oznaczysz jako przeczytane bez otwierania rozmowy. Niżej są też nowości z wersji 16.1.0, 16.0.0 i 15.1.0 sprzed kilku dni: Czat, zadanie w osobnym oknie, reguły pewne, Kontrola księgowań AI ze Ściągawką, podpowiedzi AI przy wydatkach, Pulpit z licznikami, Poczta z AI, Przeglądy, Pan Funky i pliki w chmurze.',
+      'Ikona FileFunky pokazuje, gdy masz nieprzeczytaną wiadomość albo powiadomienie, także przy zamkniętym oknie. Każde zadanie ma stały numer i znajdziesz je wyszukiwarką, a zaczęty komentarz już nie przepada. Wiadomości z Czatu oznaczysz jako przeczytane bez otwierania rozmowy, a zrobione PDF-y Kontroli księgowań znikają z listy.',
     stats: [
-      { value: '43', label: 'nowe funkcje' },
-      { value: '24', label: 'usprawnienia' },
-      { value: '7', label: 'poprawek' },
+      { value: '3', label: 'nowe funkcje' },
+      { value: '3', label: 'usprawnienia' },
     ],
     highlights: [
       {
@@ -176,30 +177,38 @@ export const RELEASES: Release[] = [
           { do: 'Kliknij ikonę z dymkami obok dzwonka.', then: 'Otwiera się lista rozmów z nowymi wiadomościami.' },
           { do: 'Kliknij ptaszek po prawej stronie rozmowy albo ptaszek w kółku na górze listy.', then: 'Pierwszy oznacza jedną rozmowę, drugi wszystkie.' },
         ],
+        expect: [
+          'Pod ostatnią wiadomością w grupie najedź na napis, np. „Odczytane: 3 z 7”, a zobaczysz nazwiska.',
+          'Okno Czatu ma teraz ten sam rozmiar co okno Pana Funky.',
+        ],
         note: { type: 'warning', text: 'Autor zobaczy wtedy, że wiadomość jest odczytana. Tego nie da się cofnąć.' },
       },
       {
-        id: 'czat',
-        kind: 'new',
-        icon: 'messages',
-        title: 'Czat ze współpracownikami w aplikacji',
-        summary:
-          'Napiszesz do jednej osoby, do grupy albo do całego biura (kanał „Biuro INTER-EJ”) bez wychodzenia z FileFunky. Wyślesz też zdjęcie, plik i emotkę.',
-        where: ['menu boczne', 'Czat'],
+        id: 'kontrola-zrobione',
+        kind: 'improved',
+        icon: 'file-check',
+        title: 'Kontrola księgowań AI: zrobione PDF-y znikają z listy',
+        summary: 'Na liście zostaje tylko to, co jeszcze czeka. Zrobione wrócą jednym kliknięciem.',
+        where: ['Księgowania', 'Księgowania', 'Kontrola księgowań AI'],
         steps: [
-          { do: 'Kliknij „Czat” w menu po lewej albo kółko z dymkami w prawym dolnym rogu.', then: 'W prawym dolnym rogu otwiera się okno z listą rozmów.' },
-          {
-            do: 'Kliknij osobę, „Biuro INTER-EJ” albo „Nowa grupa”.',
-            then: 'Rozmowę z osobą widzicie tylko Wy dwoje, grupę — jej członkowie, a „Biuro INTER-EJ” czytają wszyscy.',
-          },
-          { do: 'Napisz wiadomość i naciśnij Enter. Żeby kogoś zawołać, wpisz @ i pierwsze litery imienia.', then: 'Oznaczona osoba dostaje powiadomienie na ekranie.' },
-          { do: 'Plik dodasz spinaczem, przeciągnięciem na rozmowę albo wklejeniem zrzutu ekranu.', then: 'Zdjęcie widać od razu jako miniaturę.' },
+          { do: 'Popraw w DOM to, co wypisano w PDF-ie, i kliknij „Oznacz jako zrobione”.', then: 'PDF znika z listy, u wszystkich.' },
+          { do: 'Chcesz do niego wrócić? Kliknij „Pokaż zrobione” po prawej stronie paska.', then: 'Zrobione PDF-y są na dole listy. Pomyłkę cofniesz, klikając w wierszu zielone „Zrobione”.' },
         ],
-        expect: [
-          'Najwyżej 10 plików w wiadomości, każdy do 5 MB. Swoją wiadomość usuniesz koszem; wysłanej nie da się poprawić.',
-          'Okno czatu ma ten sam rozmiar co okno Pana Funky. Większe zrobi je przycisk „Powiększ okno” u góry.',
-        ],
+        expect: ['Uśmiechnięta lama i „Nic do zrobienia” znaczą, że nie masz żadnego PDF-a do przejrzenia.'],
       },
+    ],
+  },
+  {
+    version: '16.1.0',
+    date: '2026-12-29',
+    title: 'Czat pokazuje, kto jest przy komputerze i kto odczytał, a zadanie masz pod ręką w osobnym oknie',
+    tagline:
+      'Na Czacie widać, kto jest przy komputerze i kto przeczytał Twoją wiadomość, a czat ma własną ikonę, liczbę nieprzeczytanych i powiadomienia. Zadanie otworzysz w oknie, które zostaje na ekranie, gdy pracujesz gdzie indziej. Pulpit pokazuje na start tylko Księgowania i Zadania, resztę włączasz sam.',
+    stats: [
+      { value: '3', label: 'nowe funkcje' },
+      { value: '2', label: 'usprawnienia' },
+    ],
+    highlights: [
       {
         id: 'czat-powiadomienia',
         kind: 'new',
@@ -240,7 +249,7 @@ export const RELEASES: Release[] = [
             do: 'Wyślij wiadomość i spójrz na ptaszki obok godziny.',
             then: 'Jeden szary: nikt jeszcze nie odczytał. Dwa szare: część osób. Dwa fioletowe: wszyscy.',
           },
-          { do: 'W grupie najedź myszą na ptaszki albo na napis pod ostatnią wiadomością, np. „Odczytane: 3 z 7”.', then: 'Widać nazwiska: kto odczytał, a kto jeszcze nie.' },
+          { do: 'W grupie najedź myszą na ptaszki.', then: 'Widać nazwiska: kto odczytał, a kto jeszcze nie.' },
         ],
         expect: [
           'Osoba, która nie ma jeszcze tej wersji, nie ma kropki.',
@@ -294,6 +303,42 @@ export const RELEASES: Release[] = [
           'Gdy w opisie są dwa różne lokale, AI podpowiada jeden z nich, a Ty decydujesz.',
         ],
       },
+    ],
+  },
+  {
+    version: '16.0.0',
+    date: '2026-12-28',
+    title: 'Czat w aplikacji, reguły, które księgują same, i Kontrola księgowań AI ze Ściągawką',
+    tagline:
+      'Z biurem porozmawiasz na Czacie w aplikacji. Sprawdzone reguły lokali księgują wpłaty bez pytania, a gdy w przelewie jest inny lokal niż w regule, aplikacja Cię zatrzyma. „Kontrola księgowań AI” daje każdemu PDF z rzeczami do poprawy, a „Ściągawka” mówi, na kogo uważać. Nakładające się wyciągi i niewłaściwe pliki są wyłapywane przed księgowaniem, wydatkom AI podpowiada kontrahenta, a PDF-y otwierają się w aplikacji.',
+    stats: [
+      { value: '13', label: 'nowych funkcji' },
+      { value: '6', label: 'usprawnień' },
+      { value: '3', label: 'poprawki' },
+    ],
+    highlights: [
+      {
+        id: 'czat',
+        kind: 'new',
+        icon: 'messages',
+        title: 'Czat ze współpracownikami w aplikacji',
+        summary:
+          'Napiszesz do jednej osoby, do grupy albo do całego biura (kanał „Biuro INTER-EJ”) bez wychodzenia z FileFunky. Wyślesz też zdjęcie, plik i emotkę.',
+        where: ['menu boczne', 'Czat'],
+        steps: [
+          { do: 'Kliknij „Czat” w menu po lewej albo kółko z dymkami w prawym dolnym rogu.', then: 'W prawym dolnym rogu otwiera się okno z listą rozmów.' },
+          {
+            do: 'Kliknij osobę, „Biuro INTER-EJ” albo „Nowa grupa”.',
+            then: 'Rozmowę z osobą widzicie tylko Wy dwoje, grupę — jej członkowie, a „Biuro INTER-EJ” czytają wszyscy.',
+          },
+          { do: 'Napisz wiadomość i naciśnij Enter. Żeby kogoś zawołać, wpisz @ i pierwsze litery imienia.', then: 'Oznaczona osoba dostaje powiadomienie na ekranie.' },
+          { do: 'Plik dodasz spinaczem, przeciągnięciem na rozmowę albo wklejeniem zrzutu ekranu.', then: 'Zdjęcie widać od razu jako miniaturę.' },
+        ],
+        expect: [
+          'Najwyżej 10 plików w wiadomości, każdy do 5 MB. Swoją wiadomość usuniesz koszem; wysłanej nie da się poprawić.',
+          'Okno czatu jest szersze niż w wersji 16.0.0. Jeszcze większe zrobi je przycisk „Powiększ okno” u góry.',
+        ],
+      },
       {
         id: 'kontrola-ksiegowan',
         kind: 'new',
@@ -305,10 +350,9 @@ export const RELEASES: Release[] = [
         steps: [
           { do: 'Wejdź w „Księgowania”.', then: 'Pod banerem miesiąca jest pasek „Kontrola księgowań AI” z Twoimi PDF-ami.' },
           { do: 'Kliknij „Otwórz PDF”.', then: 'Plik otwiera się w podglądzie w aplikacji, stamtąd go wydrukujesz.' },
-          { do: 'Popraw w DOM to, co wypisano, i kliknij „Oznacz jako zrobione”.', then: 'PDF znika z listy, u wszystkich.' },
-          { do: 'Chcesz do niego wrócić? Kliknij „Pokaż zrobione” po prawej stronie paska.', then: 'Zrobione PDF-y są na dole listy. Pomyłkę cofniesz, klikając w wierszu zielone „Zrobione”.' },
+          { do: 'Popraw w DOM to, co wypisano, i kliknij „Oznacz jako zrobione”.', then: 'Wiersz robi się zielony i schodzi na dół listy. Widzą to wszyscy.' },
         ],
-        expect: ['Aplikacja niczego nie poprawia sama. Gdy nie ma jeszcze żadnego PDF-a, paska nie widać.', 'Uśmiechnięta lama i „Nic do zrobienia” znaczą, że nie masz żadnego PDF-a do przejrzenia.'],
+        expect: ['Aplikacja niczego nie poprawia sama. Gdy nie ma jeszcze żadnego PDF-a, paska nie widać.'],
       },
       {
         id: 'sciagawka',
@@ -554,6 +598,20 @@ export const RELEASES: Release[] = [
         summary: 'Zapis adresu albo reguły nie kasuje oznaczenia „Pewna”, liczników ani zmian zrobionych w tym czasie na innym komputerze.',
         where: ['Adresy', 'Reguły numeru lokalu'],
       },
+    ],
+  },
+  {
+    version: '15.1.0',
+    date: '2026-12-23',
+    title: 'Pozwy sądowe: kilka PESEL-i i liczenie zadłużenia od wybranego miesiąca',
+    tagline:
+      'W Pozwach sądowych wpiszesz PESEL każdego właściciela lokalu i wskażesz, od którego miesiąca liczyć zadłużenie, a przelew za kilka miesięcy (np. „08-09.2026”) pokrywa właśnie te miesiące. Suma do zapłaty w ZUS pokazuje grosze, a okno Pana Funky da się powiększyć.',
+    stats: [
+      { value: '2', label: 'nowe funkcje' },
+      { value: '2', label: 'usprawnienia' },
+      { value: '1', label: 'poprawka' },
+    ],
+    highlights: [
       {
         id: 'pozwy-od-miesiaca',
         kind: 'new',
@@ -635,37 +693,19 @@ export const RELEASES: Release[] = [
         ],
         expect: ['„Nowa rozmowa” jest teraz przyciskiem z napisem w nagłówku czatu.'],
       },
-      {
-        id: 'pulpit-dashboard',
-        kind: 'new',
-        icon: 'home',
-        title: 'Nowy Pulpit — co czeka na Ciebie we wszystkich modułach, na jednym ekranie',
-        summary:
-          'Pulpit nie jest już listą wspólnot: pokazuje liczniki (nieoznaczone w DOM, zadania po terminie i długo wiszące, spotkania dziś, maile do obsłużenia, przeglądy po terminie), listę „Wymaga uwagi” ułożoną od najpilniejszego, powiadomienia i widżety modułów. Na start włączone są Księgowania i Zadania; Kalendarz, Pocztę i Przeglądy włączasz w „Widżety”.',
-        details: [
-          'Lista „Wymaga uwagi” zbiera w grupach: po terminie, zaległe w DOM (do 3 miesięcy wstecz), dziś, zadania, które długo wiszą w jednej kolumnie, i maile do obsłużenia. W każdej grupie na górze jest to, co czeka najdłużej.',
-          'Pełna lista wspólnot miesiąca — kafelki, filtry, banki, notatki, K / Z / ✓ — jest teraz w menu Księgowania → zakładka „Księgowania”.',
-        ],
-        where: ['Pulpit (pierwszy ekran albo klik w logo FF)'],
-        steps: [
-          {
-            do: 'Uruchom aplikację albo kliknij logo FF w lewym górnym rogu.',
-            then: 'Otwiera się Pulpit: u góry rząd liczników, pod nim „Wymaga uwagi” i „Powiadomienia”, niżej widżety modułów.',
-          },
-          {
-            do: 'Kliknij licznik, np. „Zadania po terminie”.',
-            then: 'Lista „Wymaga uwagi” pokazuje tylko te pozycje. Ponowny klik w licznik (albo krzyżyk przy nazwie filtra) pokazuje wszystko.',
-          },
-          {
-            do: 'Kliknij „Widżety” u góry, zaznacz, które pokazać, i strzałkami ustaw ich kolejność.',
-            then: 'Pulpit od razu się przestawia; wybór jest zapamiętany na tym komputerze.',
-          },
-        ],
-        expect: [
-          'Dane odświeżają się same co 5 minut; kółeczko obok „Widżety” odświeża je od razu.',
-          'Kliknięcie powiadomienia otwiera rzecz: zadanie i spotkanie w okienku na Pulpicie, maila w Poczcie, księgowanie w Księgowaniach.',
-        ],
-      },
+    ],
+  },
+  {
+    version: '15.0.0',
+    date: '2026-12-22',
+    title: '„Niepełny miesiąc” liczony z samego pliku wyciągu i ciągłości sald',
+    tagline:
+      'Widżet Księgowania pokazuje stan miesiąca na jednym pasku i listę tylko tych wspólnot, przy których jest coś do zrobienia. „Niepełny miesiąc” bierze dni z pliku wyciągu i sald, a wyciąg zeskanowany na innym komputerze przekonwertujesz z jego kopii w chmurze.',
+    stats: [
+      { value: '2', label: 'usprawnienia' },
+      { value: '1', label: 'poprawka' },
+    ],
+    highlights: [
       {
         id: 'pulpit-ksiegowania-stan',
         kind: 'improved',
@@ -748,6 +788,50 @@ export const RELEASES: Release[] = [
           text: 'Komunikat „Wyciągu … nie ma na tym komputerze ani w chmurze” znaczy, że tamten komputer nie zdążył wysłać pliku do chmury albo plik przeniesiono lub usunięto. Przekonwertuj go na komputerze, na którym jest, albo skopiuj go do folderu wyciągów.',
         },
       },
+    ],
+  },
+  {
+    version: '14.5.0',
+    date: '2026-12-21',
+    title: 'Nowy Pulpit — wszystko, co czeka na Ciebie albo na zespół, na jednym ekranie',
+    tagline:
+      'Pulpit to teraz pierwszy ekran z licznikami, listą „Wymaga uwagi”, powiadomieniami i widżetami modułów (Księgowania, Zadania, Kalendarz, Poczta, Przeglądy): zadanie, maila i wspólnotę załatwisz bez wychodzenia z niego, w trybie „Moje” albo „Zespół”. Lista wspólnot miesiąca przeniosła się do Księgowania → zakładka „Księgowania”.',
+    stats: [
+      { value: '4', label: 'nowe funkcje' },
+      { value: '1', label: 'usprawnienie' },
+    ],
+    highlights: [
+      {
+        id: 'pulpit-dashboard',
+        kind: 'new',
+        icon: 'home',
+        title: 'Nowy Pulpit — co czeka na Ciebie we wszystkich modułach, na jednym ekranie',
+        summary:
+          'Pulpit nie jest już listą wspólnot: pokazuje liczniki (nieoznaczone w DOM, zadania po terminie i długo wiszące, spotkania dziś, maile do obsłużenia, przeglądy po terminie), listę „Wymaga uwagi” ułożoną od najpilniejszego, powiadomienia i widżety modułów. Na start włączone są Księgowania i Zadania; Kalendarz, Pocztę i Przeglądy włączasz w „Widżety”.',
+        details: [
+          'Lista „Wymaga uwagi” zbiera w grupach: po terminie, zaległe w DOM (do 3 miesięcy wstecz), dziś, zadania, które długo wiszą w jednej kolumnie, i maile do obsłużenia. W każdej grupie na górze jest to, co czeka najdłużej.',
+          'Pełna lista wspólnot miesiąca — kafelki, filtry, banki, notatki, K / Z / ✓ — jest teraz w menu Księgowania → zakładka „Księgowania”.',
+        ],
+        where: ['Pulpit (pierwszy ekran albo klik w logo FF)'],
+        steps: [
+          {
+            do: 'Uruchom aplikację albo kliknij logo FF w lewym górnym rogu.',
+            then: 'Otwiera się Pulpit: u góry rząd liczników, pod nim „Wymaga uwagi” i „Powiadomienia”, niżej widżety modułów.',
+          },
+          {
+            do: 'Kliknij licznik, np. „Zadania po terminie”.',
+            then: 'Lista „Wymaga uwagi” pokazuje tylko te pozycje. Ponowny klik w licznik (albo krzyżyk przy nazwie filtra) pokazuje wszystko.',
+          },
+          {
+            do: 'Kliknij „Widżety” u góry, zaznacz, które pokazać, i strzałkami ustaw ich kolejność.',
+            then: 'Pulpit od razu się przestawia; wybór jest zapamiętany na tym komputerze.',
+          },
+        ],
+        expect: [
+          'Dane odświeżają się same co 5 minut; kółeczko obok „Widżety” odświeża je od razu.',
+          'Kliknięcie powiadomienia otwiera rzecz: zadanie i spotkanie w okienku na Pulpicie, maila w Poczcie, księgowanie w Księgowaniach.',
+        ],
+      },
       {
         id: 'pulpit-akcje',
         kind: 'new',
@@ -820,6 +904,19 @@ export const RELEASES: Release[] = [
         summary:
           'Okienko otwierane z listy (np. wspólnota z Księgowań) pokazuje podczas wczytywania mały wskaźnik zamiast wysokiej zaślepki, więc nie zmienia nagle rozmiaru, gdy dane się pojawią.',
       },
+    ],
+  },
+  {
+    version: '14.0.0',
+    date: '2026-12-21',
+    title: 'Poczta z AI, moduł Przeglądy i Pan Funky, który zna całą aplikację',
+    tagline:
+      'Dwa nowe moduły w menu po lewej. „Poczta” czyta wspólną skrzynkę biura (i Twoje osobiste, prywatne), a AI przy każdym mailu streszcza problem, rozpoznaje wspólnotę, proponuje osobę, termin i kolejne kroki — z maila zrobisz zadanie jednym kliknięciem. „Przeglądy” pilnują terminów przeglądów technicznych (kominiarski, gazowy…) we wszystkich wspólnotach naraz. Pan Funky — czat w rogu ekranu — zna instrukcję całej aplikacji, widzi ekran, na którym jesteś, i sam sprawdza Twoje dane.',
+    stats: [
+      { value: '9', label: 'nowych funkcji' },
+      { value: '4', label: 'usprawnienia' },
+    ],
+    highlights: [
       {
         id: 'pan-funky',
         kind: 'new',
@@ -1145,6 +1242,19 @@ export const RELEASES: Release[] = [
           },
         ],
       },
+    ],
+  },
+  {
+    version: '13.3.3',
+    date: '2026-12-18',
+    title: 'Pozwy sądowe czytają przelewy także z chmury, a „Wyczyść historię” pyta o hasło administratora',
+    tagline:
+      'Karta zadłużenia w Pozwach sądowych znajduje przelewy lokalu w plikach księgowych także wtedy, gdy powstały na innym komputerze — bierze je z chmury. Konwerter ostrzega, gdy wyciąg jest już oznaczony na Pulpicie jako zaksięgowany ręcznie. „Wyczyść historię” usuwa wpisy u wszystkich, więc pyta o hasło administratora i mówi, ile wpisów zniknie. Szeroka tabela nie wypycha już strony poza okno.',
+    stats: [
+      { value: '2', label: 'usprawnienia' },
+      { value: '2', label: 'poprawki' },
+    ],
+    highlights: [
       {
         id: 'pozwy-przelewy-z-chmury',
         kind: 'fixed',
@@ -1218,6 +1328,18 @@ export const RELEASES: Release[] = [
           'Gdy tabela mieści się w oknie, jej nagłówek jak dotąd zostaje u góry przy przewijaniu długiej listy w dół. Gdy tabela przewija się w bok, nagłówek przewija się razem z wierszami.',
         ],
       },
+    ],
+  },
+  {
+    version: '13.3.0',
+    date: '2026-12-17',
+    title: 'Uchwały o wyborze zarządu w Adresach',
+    tagline:
+      'Do każdej wspólnoty dołączysz skany uchwał o wyborze zarządu — z podglądem, numerem i datą.',
+    stats: [
+      { value: '1', label: 'nowa funkcja' },
+    ],
+    highlights: [
       {
         id: 'uchwaly-zarzadu',
         kind: 'new',
@@ -1248,6 +1370,18 @@ export const RELEASES: Release[] = [
           'Usunięcie uchwały usuwa plik z chmury dla wszystkich, a usunięcie adresu — także jego uchwały.',
         ],
       },
+    ],
+  },
+  {
+    version: '13.2.0',
+    date: '2026-12-13',
+    title: 'Pliki z historii w chmurze',
+    tagline:
+      'Pliki z historii trafiają w tle do chmury, więc „Otwórz” działa także wtedy, gdy plik powstał na innym komputerze.',
+    stats: [
+      { value: '1', label: 'nowa funkcja' },
+    ],
+    highlights: [
       {
         id: 'pliki-w-chmurze',
         kind: 'new',
@@ -1283,6 +1417,18 @@ export const RELEASES: Release[] = [
           text: 'Plik kolegi otworzysz z chmury dopiero wtedy, gdy jego komputer ma tę wersję i zdążył wysłać swoje pliki — dlatego wszyscy powinni zaktualizować aplikację.',
         },
       },
+    ],
+  },
+  {
+    version: '13.1.0',
+    date: '2026-12-13',
+    title: 'Podgląd zdjęć w zadaniach',
+    tagline:
+      'Zdjęcia dołączone do zadań widać jako miniatury i otwierasz je w aplikacji, z powiększaniem.',
+    stats: [
+      { value: '1', label: 'nowa funkcja' },
+    ],
+    highlights: [
       {
         id: 'zadania-podglad-zdjec',
         kind: 'new',
@@ -1325,6 +1471,19 @@ export const RELEASES: Release[] = [
           text: 'Zdjęcia z iPhone’a w formacie HEIC nie mają podglądu — pobierz je jak zwykły plik albo wyślij jako JPG.',
         },
       },
+    ],
+  },
+  {
+    version: '13.0.0',
+    date: '2026-12-12',
+    title: 'Pozwy sądowe, banki i „nieksięgowalne” na Pulpicie, ucięte pola w przeglądzie',
+    tagline:
+      'Nowy moduł „Pozwy sądowe” liczy zaległość lokalu z odsetkami ustawowymi i drukuje dokument do sądu. Pulpit pokazuje bank każdej wspólnoty, pozwala oznaczyć wspólnotę jako nieksięgowalną w danym miesiącu i odfiltrować te z notatkami. Konwerter wstrzymuje wpłatę, gdy numer lokalu stoi na końcu pola uciętego przez bank, a reguła lokalu może mieć kilka fraz.',
+    stats: [
+      { value: '6', label: 'nowych funkcji' },
+      { value: '3', label: 'usprawnienia' },
+    ],
+    highlights: [
       {
         id: 'pozwy-sadowe',
         kind: 'new',

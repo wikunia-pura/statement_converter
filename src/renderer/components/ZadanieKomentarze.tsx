@@ -8,18 +8,22 @@ import { useNotify } from './Notifications';
 import Icon from './Icon';
 import { Spinner } from './Loader';
 import { useRequestSeq } from '../hooks/useRequestSeq';
+import { MiejsceSzkicu, naZmianeSzkicu, usunWyslanySzkic, wczytajSzkic, zapiszSzkic } from '../szkiceKomentarzy';
 
 /** What the conversation needs from a comment — a task's and a mail's alike. */
 type Komentarz = Pick<ZadanieKomentarz, 'id' | 'autorEmail' | 'tresc' | 'mentions' | 'createdAt'>;
 
 /** Where a conversation lives. The default is a task's; a mail brings its own. */
 export interface KomentarzeZrodlo {
+  /** Whose drafts these are: a task's and a mail's ids overlap. */
+  rodzaj: MiejsceSzkicu['rodzaj'];
   load: (threadId: number) => Promise<Komentarz[]>;
   add: (threadId: number, tresc: string, mentions: string[]) => Promise<Komentarz>;
   remove: (id: number) => Promise<unknown>;
 }
 
 const zrodloZadania: KomentarzeZrodlo = {
+  rodzaj: 'zadanie',
   load: (id) => window.electronAPI.getZadanieKomentarze(id),
   add: (zadanieId, tresc, mentions) =>
     window.electronAPI.addZadanieKomentarz({ zadanieId, tresc, mentions }),
@@ -28,6 +32,7 @@ const zrodloZadania: KomentarzeZrodlo = {
 
 /** The conversation under a mail of the shared mailbox ("Poczta"). */
 export const zrodloPoczty: KomentarzeZrodlo = {
+  rodzaj: 'poczta',
   load: (id) => window.electronAPI.pocztaGetKomentarze(id),
   add: (wiadomoscId, tresc, mentions) =>
     window.electronAPI.pocztaAddKomentarz({ wiadomoscId, tresc, mentions }),
@@ -59,7 +64,7 @@ const same = (a: string | null | undefined, b: string | null | undefined): boole
 /** The comment's text with its tags as pills — kept under its old name for the board. */
 export const CommentText = MentionText;
 
-const ZadanieKomentarze: React.FC<Props> = ({
+const Rozmowa: React.FC<Props> = ({
   language,
   zadanieId,
   users,
@@ -75,6 +80,12 @@ const ZadanieKomentarze: React.FC<Props> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const miejsce = useMemo<MiejsceSzkicu>(
+    () => ({ email: userEmail, rodzaj: source.rodzaj, id: zadanieId }),
+    [userEmail, source.rodzaj, zadanieId],
+  );
+  // What was typed here before and not added: the box starts with it.
+  const [szkic] = useState(() => wczytajSzkic(miejsce));
   const [draftLength, setDraftLength] = useState(0);
   const [isSending, setIsSending] = useState(false);
   const [confirmId, setConfirmId] = useState<number | null>(null);
@@ -138,6 +149,24 @@ const ZadanieKomentarze: React.FC<Props> = ({
     }
   }, [komentarze]);
 
+  /** The box shows the draft as it is stored — nothing, when there is none. */
+  const pokazSzkic = (box: MentionEditorHandle) => {
+    const zapisany = wczytajSzkic(miejsce);
+    if (zapisany) box.set(zapisany);
+    else box.clear();
+  };
+
+  // Typed or sent in the other place this conversation is open in.
+  useEffect(
+    () =>
+      naZmianeSzkicu(miejsce, () => {
+        const box = editor.current;
+        if (box && box.value().text !== (wczytajSzkic(miejsce)?.text ?? '')) pokazSzkic(box);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [miejsce],
+  );
+
   const send = async () => {
     const box = editor.current;
     if (!box || isSending) return;
@@ -150,7 +179,9 @@ const ZadanieKomentarze: React.FC<Props> = ({
       seq.next();
       stickToEnd.current = true;
       setKomentarze((prev) => [...prev, created]);
-      box.clear();
+      // Also when the card was closed while sending: the added text must not come back as a draft.
+      usunWyslanySzkic(miejsce, text);
+      pokazSzkic(box);
     } catch {
       notify.error(t.zadCommentSendError);
     } finally {
@@ -278,6 +309,8 @@ const ZadanieKomentarze: React.FC<Props> = ({
           noMatchLabel={t.zadNoPersonFound}
           disabled={isSending}
           autoFocus={autoFocus}
+          initial={szkic ?? undefined}
+          onChange={(wartosc) => zapiszSzkic(miejsce, wartosc)}
           onLengthChange={setDraftLength}
           onSubmit={() => void send()}
         />
@@ -300,5 +333,10 @@ const ZadanieKomentarze: React.FC<Props> = ({
     </div>
   );
 };
+
+/** One conversation, one box: another one (or another person) starts afresh, with its own draft. */
+const ZadanieKomentarze: React.FC<Props> = (props) => (
+  <Rozmowa key={`${props.userEmail}|${(props.source ?? zrodloZadania).rodzaj}|${props.zadanieId}`} {...props} />
+);
 
 export default ZadanieKomentarze;

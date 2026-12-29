@@ -34,11 +34,10 @@ function mentionRegex(labels: string[]): RegExp | null {
  * A tag as a pill — the look of the dynamic fields in the mailing editors
  * (`.ff-chip`), so the two places that put people or fields into text read alike.
  */
-function buildPill(user: AppUser): HTMLElement {
-  const label = personLabel(user);
+function buildPill({ email, label }: { email: string; label: string }): HTMLElement {
   const el = document.createElement('span');
   el.className = 'ff-chip zad-pill';
-  el.setAttribute('data-mention', user.email.trim().toLowerCase());
+  el.setAttribute('data-mention', email.trim().toLowerCase());
   el.setAttribute('data-label', label);
   // One atom, like a mailing pill: the caret cannot land inside it and Backspace
   // takes the whole tag. Built from `textContent`, so a name cannot inject markup.
@@ -47,37 +46,56 @@ function buildPill(user: AppUser): HTMLElement {
   return el;
 }
 
+/** A piece of the box: plain text, or a pill. */
+export type MentionSegment = string | { email: string; label: string };
+
 export interface MentionValue {
   text: string;
   /** Mailboxes of the pills — the tags themselves, not a guess from the text. */
   mentions: string[];
+  /**
+   * The box piece by piece, for a draft put back later: every pill returns to its
+   * place and mailbox, also before the list of people has loaded, with letters
+   * right after it, or beside a namesake — which the text alone cannot tell.
+   */
+  segments?: MentionSegment[];
 }
 
 /** The box as it is stored: pills as "@Name" in the text, their mailboxes aside. */
 function serialize(root: HTMLElement): MentionValue {
   let text = '';
   const mentions = new Set<string>();
+  const segments: MentionSegment[] = [];
+  const add = (raw: string) => {
+    const piece = raw.replace(/[ ​]/g, (c) => (c === ' ' ? ' ' : ''));
+    if (!piece) return;
+    text += piece;
+    if (typeof segments[segments.length - 1] === 'string') segments[segments.length - 1] += piece;
+    else segments.push(piece);
+  };
   const walk = (node: Node) => {
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
-        text += child.textContent ?? '';
+        add(child.textContent ?? '');
       } else if (child instanceof HTMLElement) {
         const mention = child.getAttribute('data-mention');
         if (mention) {
-          text += `@${child.getAttribute('data-label') ?? ''}`;
+          const label = child.getAttribute('data-label') ?? '';
+          text += `@${label}`;
           mentions.add(mention);
+          segments.push({ email: mention, label });
         } else if (child.tagName === 'BR') {
-          text += '\n';
+          add('\n');
         } else {
           // A block the browser opened on Enter: it starts a new line.
-          if (text && !text.endsWith('\n')) text += '\n';
+          if (text && !text.endsWith('\n')) add('\n');
           walk(child);
         }
       }
     }
   };
   walk(root);
-  return { text: text.replace(/[ ​]/g, (c) => (c === ' ' ? ' ' : '')), mentions: [...mentions] };
+  return { text, mentions: [...mentions], segments };
 }
 
 /** Appends plain text to the box, its line breaks as <br>. */
@@ -91,11 +109,18 @@ function appendText(root: HTMLElement, text: string): void {
 /** The stored text put back into the box, its tags as pills again — for editing. */
 function fill(root: HTMLElement, value: MentionValue, usersByEmail: Map<string, AppUser>): void {
   root.innerHTML = '';
+  if (value.segments) {
+    for (const piece of value.segments) {
+      if (typeof piece === 'string') appendText(root, piece);
+      else root.appendChild(buildPill(piece));
+    }
+    return;
+  }
   const tagged = value.mentions.flatMap((email) => {
     const u = usersByEmail.get(email.trim().toLowerCase());
-    return u ? [u] : [];
+    return u ? [{ email, label: personLabel(u) }] : [];
   });
-  const re = mentionRegex(tagged.map(personLabel));
+  const re = mentionRegex(tagged.map((p) => p.label));
   if (!re) {
     appendText(root, value.text);
     return;
@@ -105,10 +130,10 @@ function fill(root: HTMLElement, value: MentionValue, usersByEmail: Map<string, 
   while ((match = re.exec(value.text)) !== null) {
     const start = match.index + match[1].length;
     const tag = match[2].slice(1).toLowerCase();
-    const user = tagged.find((u) => personLabel(u).toLowerCase() === tag);
-    if (!user) continue;
+    const person = tagged.find((p) => p.label.toLowerCase() === tag);
+    if (!person) continue;
     appendText(root, value.text.slice(last, start));
-    root.appendChild(buildPill(user));
+    root.appendChild(buildPill(person));
     last = start + match[2].length;
   }
   appendText(root, value.text.slice(last));
@@ -344,7 +369,7 @@ export const MentionEditor = forwardRef<MentionEditorHandle, Props>(
       // and the pill in front of it.
       const space = document.createTextNode(AFTER_PILL);
       range.insertNode(space);
-      range.insertNode(buildPill(user));
+      range.insertNode(buildPill({ email: user.email, label: personLabel(user) }));
       const caret = document.createRange();
       caret.setStart(space, space.length);
       caret.collapse(true);

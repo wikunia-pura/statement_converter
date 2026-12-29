@@ -56,6 +56,18 @@ Powiadomienia systemowe dostajesz m.in. gdy ktoś przypisze Ci zadanie, zmieni T
 - Na macOS powiadomienie zostaje na ekranie tylko przy stylu „Alerty” (Ustawienia systemowe → Powiadomienia → FileFunky).`,
     },
     {
+      id: 'lampka-na-ikonie',
+      tytul: 'Czerwona kropka albo liczba na ikonie FileFunky (pasek zadań, przy zegarze, Dock)',
+      pytania: ['Co znaczy czerwona kropka na ikonie programu?', 'Czerwona liczba na ikonie FileFunky na dole ekranu', 'Jak zgasić czerwoną kropkę na pasku zadań?', 'Skąd wiem, że mam coś nowego, gdy okno jest zamknięte?'],
+      tresc: `
+Czerwona kropka na ikonie FileFunky znaczy, że masz coś nieprzeczytanego: powiadomienie pod dzwonkiem albo wiadomość na Czacie. Żeby zgasła, otwórz aplikację i zajrzyj pod dzwonek oraz pod ikonę czatu obok niego (na górze menu bocznego) — znika, gdy przy obu nie ma już czerwonej liczby. Najszybciej: pod dzwonkiem „Oznacz wszystkie jako przeczytane”, a potem to samo pod ikoną czatu.
+
+- **Windows**: kropka jest na przycisku programu na pasku zadań (gdy okno jest otwarte albo zminimalizowane) i na ikonie przy zegarze. Po zamknięciu okna krzyżykiem przycisk znika z paska zadań, więc zostaje tylko ta przy zegarze — jeśli jej nie widać, kliknij tam strzałkę „^”. Po najechaniu na ikonę przy zegarze widać, ile jest nieprzeczytanych.
+- **macOS**: na ikonie w Docku jest liczba nieprzeczytanych (powiadomienia i wiadomości razem), a na pasku menu u góry kropka. Gdy w Docku nic się nie pokazuje, włącz powiadomienia z plakietkami: Ustawienia systemowe → Powiadomienia → FileFunky.
+
+Nowa wiadomość z Czatu zapala kropkę zwykle w ciągu 20–40 sekund, także zwykła wiadomość w grupie i w kanale biura, o której nie przychodzi powiadomienie. Samej kropki nie da się wyłączyć.`,
+    },
+    {
       id: 'bledy',
       tytul: 'Komunikaty o błędach',
       pytania: ['Wyskoczył mi błąd, co mam zrobić?', 'Co znaczy ten komunikat?', 'Ktoś inny zapisał zmiany w tym samym czasie'],

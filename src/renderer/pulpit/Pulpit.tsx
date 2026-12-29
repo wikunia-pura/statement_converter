@@ -33,6 +33,7 @@ import {
 } from '../../shared/pulpit';
 import type { AppUser, NotificationTarget, Spotkanie, Zadanie, ZadaniePatch, ZadanieStatus } from '../../shared/types';
 import { dayKey, dueBucket, formatDayKey } from '../../shared/zadania';
+import NumerZadania from '../zadania/NumerZadania';
 import { useAsystentEkran } from '../asystent/AsystentContext';
 import Icon, { type IconName } from '../components/Icon';
 import Loader from '../components/Loader';
@@ -775,7 +776,12 @@ const Pulpit: React.FC<Props> = ({
               {fill(t.pulWKolumnieOd, { col: (STATUSY.find((s) => s.id === z.status) ?? STATUSY[0]).label(t), n: i.dni })}
             </span>
           );
-        return wiersz(t.pulTagZadanie, z.tytul, meta, zadanieAkcje(z), () => setOkno({ rodzaj: 'zadanie', zadanie: z }));
+        const tytul = (
+          <>
+            <NumerZadania id={z.id} /> {z.tytul}
+          </>
+        );
+        return wiersz(t.pulTagZadanie, tytul, meta, zadanieAkcje(z), () => setOkno({ rodzaj: 'zadanie', zadanie: z }));
       }
       case 'spotkanie': {
         const s = i.spotkanie;
@@ -1179,7 +1185,7 @@ const Pulpit: React.FC<Props> = ({
             <div key={z.id} className="pulpit-row is-link" {...wierszKlik(() => setOkno({ rodzaj: 'zadanie', zadanie: z }))}>
               <div className="pulpit-main">
                 <button type="button" className="pulpit-main__t pulpit-main__t--link" onClick={() => setOkno({ rodzaj: 'zadanie', zadanie: z })}>
-                  {z.tytul}
+                  <NumerZadania id={z.id} /> {z.tytul}
                 </button>
                 {!moje && (
                   <div className="pulpit-main__m">

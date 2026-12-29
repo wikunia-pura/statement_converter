@@ -67,9 +67,23 @@ export const ZADANIA: PomocModul = {
     {
       id: 'tablica',
       tytul: 'Tablica zadań',
-      pytania: ['Jak dodać zadanie?', 'Jak zmienić osobę w zadaniu?', 'Jak oznaczyć zadanie jako zrobione?', 'Gdzie są zarchiwizowane zadania?'],
+      pytania: ['Jak dodać zadanie?', 'Jak otworzyć zadanie?', 'Jak zmienić tytuł zadania?', 'Jak zmienić osobę w zadaniu?', 'Jak oznaczyć zadanie jako zrobione?', 'Gdzie są zarchiwizowane zadania?'],
       tresc: `
-Kolumny „Do zrobienia”, „W toku”, „Gotowe”, wspólne dla całego biura. „Dodaj zadanie” (albo „+” w kolumnie): tytuł (wymagany), opis, „Przypisane do” (pierwsza pozycja „Przypisz do mnie”), termin, status, priorytet, załączniki. Na karcie zmieniasz od razu: tytuł (klik), osobę (klik w imię), termin (klik w datę), priorytet (plakietka: Wysoki / Zwykły / Niski). Wszystkie karty mają tę samą wysokość: widać na nich priorytet, termin, tytuł, początek opisu i osobę — reszta jest po kliknięciu w kartę (podgląd z pełnym opisem, plikami i komentarzami). Zdjęcia, pliki, spotkanie i komentarze pokazują się na karcie tylko jako małe ikony z liczbą (obrazek, spinacz, kalendarz, dymek) — bez treści. Dymek z niebieską kropką i podświetleniem znaczy **nowy komentarz**, którego jeszcze nie widziałeś (od kogoś innego); znika, gdy otworzysz kartę albo rozmowę; stan „widziane” jest zapamiętywany na tym komputerze. Szybkie akcje (termin na dziś, przypisz do mnie, dodaj komentarz, otwórz w oknie, edytuj, archiwizuj, usuń) pojawiają się nad ikonami, gdy najedziesz na kartę. Kartę przeciągasz między kolumnami i w kolumnie (niebieska linia pokazuje miejsce). Termin po dacie jest czerwony; zadanie w „Gotowe” nigdy nie jest przeterminowane. Zadanie przy spotkaniu ma odnośnik do spotkania. „Archiwizuj zadanie” jest w stopce formularza edycji („Przywróć z archiwum” cofa).`,
+Kolumny „Do zrobienia”, „W toku”, „Gotowe”, wspólne dla całego biura. „Dodaj zadanie” (albo „+” w kolumnie): tytuł (wymagany), opis, „Przypisane do” (pierwsza pozycja „Przypisz do mnie”), termin, status, priorytet, załączniki. **Kliknięcie w dowolne miejsce karty** — także w tytuł — otwiera zadanie (podgląd z pełnym opisem, plikami i komentarzami). Wyjątkiem są przyciski na karcie; od razu na niej zmieniasz: osobę (klik w imię), termin (klik w datę), priorytet (plakietka: Wysoki / Zwykły / Niski). **Tytuł i opis** zmieniasz w formularzu: „Edytuj” (ołówek po najechaniu na kartę albo przycisk w podglądzie); na samej karcie tytułu nie zmienisz. Wszystkie karty mają tę samą wysokość: widać na nich numer, priorytet, termin, tytuł, początek opisu i osobę — reszta jest w podglądzie. Zdjęcia, pliki, spotkanie i komentarze pokazują się na karcie tylko jako małe ikony z liczbą (obrazek, spinacz, kalendarz, dymek) — bez treści. Dymek z niebieską kropką i podświetleniem znaczy **nowy komentarz**, którego jeszcze nie widziałeś (od kogoś innego); znika, gdy otworzysz kartę albo rozmowę; stan „widziane” jest zapamiętywany na tym komputerze. Szybkie akcje (termin na dziś, przypisz do mnie, dodaj komentarz, otwórz w oknie, edytuj, archiwizuj, usuń) pojawiają się nad ikonami, gdy najedziesz na kartę. Kartę przeciągasz między kolumnami i w kolumnie (niebieska linia pokazuje miejsce). Termin po dacie jest czerwony; zadanie w „Gotowe” nigdy nie jest przeterminowane. Zadanie przy spotkaniu ma odnośnik do spotkania. „Archiwizuj zadanie” jest w stopce formularza edycji („Przywróć z archiwum” cofa).`,
+    },
+    {
+      id: 'numer-zadania',
+      tytul: 'Numer zadania',
+      pytania: [
+        'Gdzie jest numer zadania?',
+        'Co znaczy #12 na karcie zadania?',
+        'Jak powiedzieć komuś, o które zadanie chodzi?',
+        'Czy numer zadania się zmienia?',
+      ],
+      tresc: `
+Numer zadania to szary napis **#12** w lewym górnym rogu karty na tablicy (menu **Zadania**), przed priorytetem. Ten sam numer jest w podglądzie zadania, w formularzu edycji, w komentarzach i w oknie z zadaniem, a także przed tytułem na Pulpicie, na liście zadań spotkania i przy dołączaniu maila do istniejącego zadania. Wystarczy powiedzieć albo napisać „zadanie #12”, żeby było wiadomo, o które chodzi. Pan Funky też znajdzie zadanie po numerze.
+
+Numer nadaje się sam przy dodaniu zadania i **nigdy się nie zmienia** — ani po zmianie tytułu, kolumny czy osoby, ani po archiwizacji. Numery rosną, ale mogą mieć przerwy: numer usuniętego zadania nie wraca (wyjątek: administrator przywrócił starszą kopię zapasową). Mają go też zadania dodane wcześniej. Numeru nie da się wpisać ani zmienić ręcznie. Zadanie o danym numerze znajdziesz, wpisując „#12” w pole „Szukaj po numerze, tytule lub opisie…” nad tablicą.`,
     },
     {
       id: 'okno-zadania',
@@ -88,6 +102,19 @@ W oknie są: tytuł, priorytet, kolumna, osoba, termin, spotkanie, opis, załąc
 Otwarte może być **jedno zadanie naraz** — kolejne zastępuje poprzednie. Okno znika po zamknięciu aplikacji. Gdy w formularzu edycji są niezapisane zmiany, przycisk jest nieaktywny: najpierw zapisz. Z zadania otwartego w formularzu spotkania okna nie otworzysz — zrób to z tablicy zadań. Nie da się go przesunąć ani wynieść poza okno aplikacji: gdy zasłania dane, zwiń je do paska.`,
     },
     {
+      id: 'szukanie-zadan',
+      tytul: 'Szukanie zadania',
+      pytania: [
+        'Jak znaleźć zadanie po numerze?',
+        'Jak wyszukać zadanie po nazwie?',
+        'Nie mogę znaleźć zadania na tablicy, gdzie ono jest?',
+      ],
+      tresc: `
+Menu **Zadania** → pole **„Szukaj po numerze, tytule lub opisie…”** nad filtrami. Wpisz numer (**#12**) albo słowa z tytułu lub opisu — karty zawężają się od razu podczas pisania. Wielkość liter, polskie znaki i kolejność słów nie mają znaczenia. „#12” pokazuje tylko to jedno zadanie; samo „12” albo „nr 12” także zadania z tym w tekście, np. z numerem lokalu.
+
+Szukanie łączy się z filtrami: gdy zadania nie widać, kliknij „Wyczyść filtry” i wpisz je jeszcze raz. **Zadanie z archiwum** nie pokaże się na tablicy — ale liczba przy „Zarchiwizowane” mówi, ile pasujących tam jest; kliknij „Zarchiwizowane”, żeby je zobaczyć. Pole czyści krzyżyk albo Esc. Komentarze i nazwy załączników nie są przeszukiwane.`,
+    },
+    {
       id: 'filtry',
       tytul: 'Filtry zadań',
       pytania: ['Jak zobaczyć tylko swoje zadania?', 'Jak znaleźć zadania po terminie?', 'Dlaczego nie widzę wszystkich zadań?'],
@@ -97,9 +124,16 @@ Nad tablicą trzy grupy łączące się ze sobą: **Kto** (Wszystkie, Przypisane
     {
       id: 'komentarze-zalaczniki',
       tytul: 'Komentarze, załączniki, przypięte notatki',
-      pytania: ['Jak dodać komentarz do zadania?', 'Jak dołączyć plik do zadania?', 'Co znaczy dymek z niebieską kropką?'],
+      pytania: [
+        'Jak dodać komentarz do zadania?',
+        'Jak dołączyć plik do zadania?',
+        'Co znaczy dymek z niebieską kropką?',
+        'Zamknąłem zadanie w trakcie pisania komentarza, czy tekst przepadł?',
+        'Dlaczego w polu komentarza jest już jakiś tekst?',
+      ],
       tresc: `
 - **Komentarze**: ikona dymka z liczbą na karcie (klik otwiera rozmowę; karta bez komentarzy ma „Dodaj komentarz” wśród akcji po najechaniu). „@” + imię oznacza osobę (dostaje powiadomienie; osoba przypisana też). Ctrl/Cmd+Enter wysyła. Do 2000 znaków, usuwasz tylko własne (ikona kosza pojawia się po najechaniu na komentarz), edycji nie ma. W rozmowie Twoje komentarze są po prawej, cudze po lewej, a data jest raz na dzień na poziomej linii.
+- **Niedodany komentarz nie przepada**: gdy zamkniesz zadanie w trakcie pisania (albo przejdziesz do innego widoku, albo zamkniesz aplikację), tekst razem z oznaczonymi osobami czeka w polu komentarza tego zadania — otwórz je ponownie i dokończ. Nikt inny go nie widzi i nikt nie dostaje powiadomienia, dopóki nie klikniesz „Dodaj komentarz”. Szkic jest zapisany tylko na tym komputerze; żeby się go pozbyć, wyczyść pole.
 - **Załączniki**: dowolny plik do 5 MB, wspólny dla biura (w chmurze). Zdjęcia (JPG, PNG, GIF, WebP, BMP) mają miniatury i podgląd na cały ekran (kółko myszy powiększa, ← → przełącza, Esc zamyka); HEIC nie ma podglądu. „Pobierz wszystkie” przy co najmniej dwóch plikach. Kopia zapasowa ma tylko opisy załączników, nie pliki.
 - **Przypięte notatki** pod filtrami: uwagi do całej tablicy (do 1000 znaków), edytujesz i usuwasz tylko swoje.
 

@@ -1,7 +1,8 @@
-import { Menu, Notification, Tray, nativeImage } from 'electron';
+import { Menu, Notification, Tray, nativeImage, type NativeImage } from 'electron';
 import { showSystemNotification } from './systemNotification';
 import Store from 'electron-store';
 import { TRAY_ICON_PNG_BASE64 } from './trayIcon';
+import { obrazZKropka } from './lampkaObraz';
 import { SUPABASE_TARGET } from './supabaseTarget';
 
 /**
@@ -24,6 +25,7 @@ interface Deps {
 const TEXT = {
   pl: {
     tooltip: 'FileFunky',
+    unread: 'nieprzeczytane',
     open: 'Otwórz FileFunky',
     quit: 'Zamknij FileFunky',
     hintTitle: 'FileFunky działa w tle',
@@ -34,6 +36,7 @@ const TEXT = {
   },
   en: {
     tooltip: 'FileFunky',
+    unread: 'unread',
     open: 'Open FileFunky',
     quit: 'Quit FileFunky',
     hintTitle: 'FileFunky keeps running in the background',
@@ -45,6 +48,38 @@ const TEXT = {
 } as const;
 
 let tray: Tray | null = null;
+let getLanguage: Deps['getLanguage'] = () => 'pl';
+let nieprzeczytane = 0;
+
+const SKALA = 2;
+const zwykla = () =>
+  nativeImage.createFromBuffer(Buffer.from(TRAY_ICON_PNG_BASE64, 'base64'), { scaleFactor: SKALA });
+
+/** The same icon with the red dot. */
+function zKropka(): NativeImage {
+  const ikona = zwykla();
+  const bok = ikona.getSize().width * SKALA;
+  return nativeImage.createFromBitmap(obrazZKropka(ikona.toBitmap({ scaleFactor: SKALA }), bok), {
+    width: bok,
+    height: bok,
+    scaleFactor: SKALA,
+  });
+}
+
+function odswiezIkone(): void {
+  if (!tray) return;
+  const t = TEXT[getLanguage()];
+  tray.setImage(nieprzeczytane > 0 ? zKropka() : zwykla());
+  // A test run sits next to the real app's icon: tell the two apart.
+  const nazwa = SUPABASE_TARGET.test ? `${t.tooltip} — TEST` : t.tooltip;
+  tray.setToolTip(nieprzeczytane > 0 ? `${nazwa} — ${t.unread}: ${nieprzeczytane}` : nazwa);
+}
+
+/** The red dot on the tray icon, and how much is unread in its hint. */
+export function setTrayNieprzeczytane(ile: number): void {
+  nieprzeczytane = ile;
+  odswiezIkone();
+}
 
 const hintStore = new Store<{ hintShown: boolean }>({
   name: 'tray',
@@ -54,12 +89,9 @@ const hintStore = new Store<{ hintShown: boolean }>({
 export function createTray(deps: Deps): void {
   if (tray) return;
   const text = () => TEXT[deps.getLanguage()];
-  const icon = nativeImage.createFromBuffer(Buffer.from(TRAY_ICON_PNG_BASE64, 'base64'), {
-    scaleFactor: 2,
-  });
-  tray = new Tray(icon);
-  // A test run sits next to the real app's icon: tell the two apart.
-  tray.setToolTip(SUPABASE_TARGET.test ? `${text().tooltip} — TEST` : text().tooltip);
+  getLanguage = deps.getLanguage;
+  tray = new Tray(zwykla());
+  odswiezIkone();
   if (SUPABASE_TARGET.test && process.platform === 'darwin') tray.setTitle('TEST');
 
   // Rebuilt on every right-click so a language change shows without a restart.

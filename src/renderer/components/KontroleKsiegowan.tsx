@@ -7,6 +7,7 @@ import { ipcErrorMessage } from '../ipcError';
 import { useRequestSeq } from '../hooks/useRequestSeq';
 import { useNotify } from './Notifications';
 import Icon from './Icon';
+import LlamaSmile from './LlamaSmile';
 
 interface Props {
   language: Language;
@@ -33,8 +34,9 @@ function readCollapsed(): boolean {
 
 /**
  * The booking audit's PDFs right under the banner of Księgowania, above the tiles and filters: open one, mark
- * it done once gone through. Opens on the signed-in person's own PDFs, the done
- * ones at the bottom in green. The list folds to its heading.
+ * it done once gone through. Opens on the signed-in person's own PDFs still to do;
+ * a done one leaves the list, and "Pokaż zrobione" brings those back at the bottom,
+ * in green. The list folds to its heading.
  * Shows nothing while there is no PDF at all, or no table for them.
  */
 const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, formatDateTime, reloadKey }) => {
@@ -42,6 +44,8 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
   const notify = useNotify();
   const [kontrole, setKontrole] = useState<KsiegowanieKontrola[]>([]);
   const [zakres, setZakres] = useState<'moje' | 'wszystkie'>('moje');
+  /** Off on every visit: the list is what is left to do. */
+  const [pokazZrobione, setPokazZrobione] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   /** (Un)marked since the list was last chosen, with what they were before: a click never moves its row. */
   const [miejsca, setMiejsca] = useState<ReadonlyMap<number, boolean>>(NOT_MOVED);
@@ -82,7 +86,10 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
     },
     [userOf],
   );
-  const lista = useMemo(() => kontroleNaLiscie(osoby, miejsca, nameOf), [osoby, miejsca, nameOf]);
+  const lista = useMemo(
+    () => kontroleNaLiscie(pokazZrobione ? osoby : osoby.filter((k) => k.zrobioneAt === null), miejsca, nameOf),
+    [osoby, pokazZrobione, miejsca, nameOf],
+  );
   /** How many PDFs the scope still has to go through. */
   const ile = (z: 'moje' | 'wszystkie') =>
     kontroleOsoby(kontrole, z, userEmail).filter((k) => k.zrobioneAt === null).length;
@@ -141,34 +148,55 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
   return (
     <section className="ksieg-kontrole" aria-label={t.ksKontroleTitle}>
       {/* One target, as in FormSection: the whole bar folds the list. The button is there for the
-          keyboard (its click bubbles up to the bar); the Moje/Wszystkie switch does not fold. */}
+          keyboard (its click bubbles up to the bar); the filters on the right do not fold. */}
       <div className="ksieg-kontrole__head" onClick={toggleCollapsed}>
         <button type="button" className="ksieg-kontrole__title" aria-expanded={!collapsed}>
           <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} size={14} />
           <span>{t.ksKontroleTitle}</span>
           {collapsed && ile(zakres) > 0 && <span className="ksieg-toolbar__notes-count">{ile(zakres)}</span>}
         </button>
-        {!collapsed && lista.length === 0 && <span className="ksieg-kontrole__none">{t.ksKontroleNone}</span>}
         {!collapsed && (
-          <div className="kal-view-toggle ksieg-kontrole__view" onClick={(e) => e.stopPropagation()}>
-            {(['moje', 'wszystkie'] as const).map((z) => (
-              <button
-                key={z}
-                type="button"
-                className={zakres === z ? 'is-active' : ''}
-                aria-pressed={zakres === z}
-                onClick={() => {
-                  setZakres(z);
-                  setMiejsca(NOT_MOVED);
-                }}
-              >
-                <span>{z === 'moje' ? t.ksKontroleMine : t.ksKontroleAll}</span>
-                <span className="ksieg-toolbar__notes-count">{ile(z)}</span>
-              </button>
-            ))}
+          <div className="ksieg-kontrole__view" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className={`ksieg-toolbar__notes${pokazZrobione ? ' is-active' : ''}`}
+              aria-pressed={pokazZrobione}
+              onClick={() => {
+                setPokazZrobione(!pokazZrobione);
+                setMiejsca(NOT_MOVED);
+              }}
+            >
+              <Icon name="check" size={14} />
+              <span>{t.ksKontroleShowDone}</span>
+              <span className="ksieg-toolbar__notes-count">{osoby.length - ile(zakres)}</span>
+            </button>
+            <span className="ksieg-kontrole__sep" aria-hidden="true" />
+            <div className="kal-view-toggle">
+              {(['moje', 'wszystkie'] as const).map((z) => (
+                <button
+                  key={z}
+                  type="button"
+                  className={zakres === z ? 'is-active' : ''}
+                  aria-pressed={zakres === z}
+                  onClick={() => {
+                    setZakres(z);
+                    setMiejsca(NOT_MOVED);
+                  }}
+                >
+                  <span>{z === 'moje' ? t.ksKontroleMine : t.ksKontroleAll}</span>
+                  <span className="ksieg-toolbar__notes-count">{ile(z)}</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
+      {!collapsed && lista.length === 0 && (
+        <div className="ksieg-kontrole__none">
+          <LlamaSmile className="ksieg-kontrole__smile" />
+          <span>{t.ksKontroleNone}</span>
+        </div>
+      )}
       {!collapsed && lista.length > 0 && (
         <ul className="ksieg-kontrole__list">
           {lista.map((k) => (

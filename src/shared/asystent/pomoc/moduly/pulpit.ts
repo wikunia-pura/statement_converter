@@ -191,11 +191,12 @@ PDF-y z kontroli są w menu **Księgowania** → zakładka „Księgowania”, n
 
 1. Kliknij w wierszu przycisk **„Otwórz PDF”** (kliknięcie w sam wiersz robi to samo) — plik otwiera się w podglądzie aplikacji, stamtąd go wydrukujesz.
 2. Popraw w DOM to, co wypisano. Aplikacja niczego nie poprawia sama i nie sprawdza, czy poprawka jest zrobiona.
-3. Kliknij na końcu wiersza zielony przycisk **„Oznacz jako zrobione”**. Zmieni się w zielony napis **„Zrobione”**. Widzą to wszyscy; dymek nad nim mówi kto i kiedy. Pomyłkę cofasz, klikając ten napis.
+3. Kliknij na końcu wiersza zielony przycisk **„Oznacz jako zrobione”**. PDF zniknie z listy, u wszystkich. Pomyłkę cofniesz tak: włącz **„Pokaż zrobione”** na pasku listy i kliknij w wierszu zielony napis **„Zrobione”** (dymek nad nim mówi, kto i kiedy to oznaczył).
 
 - Lista zawsze otwiera się na **„Moje”**: tylko Twoje PDF-y. **„Wszystkie”** pokazuje PDF-y całego zespołu, z kolorową kulką i imieniem osoby przy każdym. Liczba obok mówi, ile PDF-ów jest jeszcze niezrobionych.
-- Nie widzisz PDF-a, który tu był? Zrobione PDF-y nie znikają, są na dole listy, na zielono — przewiń ją. Gdy widać sam pasek „Kontrola księgowań AI”, lista jest zwinięta: kliknij w dowolne miejsce tego paska, żeby ją rozwinąć (i tak samo zwinąć). Aplikacja zapamiętuje to na Twoim komputerze.
-- „Nic do zrobienia” znaczy, że nie ma dla Ciebie żadnego PDF-a. Gdy nie ma jeszcze żadnego PDF-a dla nikogo, listy nie widać.
+- Nie widzisz PDF-a, który tu był? Pewnie jest oznaczony jako zrobiony. Kliknij **„Pokaż zrobione”** po prawej stronie paska, obok „Moje” i „Wszystkie”: zrobione PDF-y pojawią się na dole listy i dalej je otworzysz. Drugie kliknięcie je chowa. Liczba na przycisku mówi, ile ich jest.
+- Gdy widać sam pasek „Kontrola księgowań AI”, lista jest zwinięta: kliknij w dowolne miejsce tego paska, żeby ją rozwinąć (i tak samo zwinąć). Aplikacja zapamiętuje to na Twoim komputerze.
+- Uśmiechnięta lama i napis „Nic do zrobienia” na środku znaczą, że nie masz żadnego PDF-a do przejrzenia (na „Wszystkie”: nikt nie ma). Gdy nie ma jeszcze żadnego PDF-a dla nikogo, listy nie widać.
 - PDF-ów nie dodaje się ani nie usuwa w aplikacji: trafiają tu same po sprawdzeniu księgowań. Nowe zobaczysz po odświeżeniu (kółeczko na banerze miesiąca).
 - PDF jest za okres pracy, nie za miesiąc wyciągu — lista jest taka sama w każdym miesiącu.`,
     },

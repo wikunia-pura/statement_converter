@@ -4,6 +4,7 @@ import { personLabel } from '../../../shared/app-users';
 import { translations, Language } from '../../translations';
 import Icon from '../Icon';
 import { formatDayKey } from '../../../shared/zadania';
+import NumerZadania from '../../zadania/NumerZadania';
 
 /* ========================= A meeting's linked tasks ======================== */
 
@@ -84,7 +85,9 @@ export const SpotkanieZadania: React.FC<{
                 onClick={() => onPreview(z)}
                 data-tip={t.kalTaskPreview}
               >
-                <span className="kal-task__name">{z.tytul}</span>
+                <span className="kal-task__name">
+                  <NumerZadania id={z.id} /> {z.tytul}
+                </span>
                 <span className="kal-task__meta">
                   {statusLabel[z.status]}
                   {meta(z) && ` · ${meta(z)}`}

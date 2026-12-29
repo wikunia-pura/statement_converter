@@ -216,6 +216,8 @@ interface Deps {
   isWindowFocused: () => boolean;
   /** The bell's list changed — tell the window. */
   onInboxChanged: () => void;
+  /** A chat message was announced: the light on the app's icon should not lag behind it. */
+  onCzatShown: () => void;
 }
 
 const TEXT = {
@@ -1096,6 +1098,7 @@ export class Notifier {
 
   /** The chat's own notifications: on the desktop only, the icon beside the bell shows the rest. */
   private showCzat(events: Event[]): void {
+    if (events.length > 0) this.deps.onCzatShown();
     if (events.length > MAX_INDIVIDUAL) {
       const text = TEXT[this.deps.getLanguage()];
       showSystemNotification({ title: text.czatSummaryTitle, body: text.czatSummaryBody(events.length) }, () =>

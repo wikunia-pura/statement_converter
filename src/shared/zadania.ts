@@ -4,10 +4,45 @@
  * overdue notification, input validation) must agree on what "today" and "too
  * big" mean.
  */
+import { foldText } from './text';
 import type { Zadanie } from './types';
 
 /** An attachment may not exceed this; the Supabase bucket enforces the same number. */
 export const ZADANIE_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * A task's number as people see and quote it. It is the row's id: given once
+ * when the task is added and kept by a backup restore. A deleted task's number is
+ * not given out again — except after a restore of a backup older than that task.
+ */
+export function numerZadania(id: number): string {
+  return `#${id}`;
+}
+
+/**
+ * The task number in a typed phrase ("#12", "zadanie nr 12", "12"), or null.
+ * `pewny` needs a "#" or "zadanie": "12" and "nr 12" may as well be part of a title.
+ */
+export function numerZFrazy(fraza: string): { id: number; pewny: boolean } | null {
+  const m = /^((?:zadanie\s*)?(?:nr\.?|numer)?\s*#?)\s*(\d{1,9})$/i.exec(fraza.trim());
+  return m ? { id: Number(m[2]), pewny: /#|zadanie/i.test(m[1]) } : null;
+}
+
+/**
+ * The board's search box: a task by its number, or by words that all appear in
+ * its title or description (any order, case and Polish letters ignored). Among
+ * words "#12" is the number too: people paste "#12 Zamówić toner" as shown.
+ * Nothing typed yet — also a lone "#" — lets every card through.
+ */
+export function pasujeDoSzukania(z: Pick<Zadanie, 'id' | 'tytul' | 'opis'>, fraza: string): boolean {
+  const szukane = foldText(fraza);
+  if (szukane === '' || szukane === '#') return true;
+  const numer = numerZFrazy(szukane);
+  if (numer?.id === z.id) return true;
+  if (numer?.pewny) return false;
+  const tekst = foldText(`${z.tytul} ${z.opis}`);
+  return szukane.split(' ').every((slowo) => slowo === numerZadania(z.id) || tekst.includes(slowo));
+}
 
 /**
  * The due date as it is stored and compared: `YYYY-MM-DD`, in the machine's own

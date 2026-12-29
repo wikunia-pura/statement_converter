@@ -11,7 +11,7 @@ export const CZAT: PomocModul = {
       tytul: 'Jak napisać na Czacie: do osoby, do grupy, do wszystkich',
       pytania: ['Jak napisać do koleżanki z biura?', 'Jak wysłać wiadomość do wszystkich?', 'Jak założyć grupę na czacie?', 'Kto widzi moje wiadomości?'],
       tresc: `
-**Czat** otwierasz pozycją „Czat” w menu bocznym, zaraz pod Panem Funky, albo okrągłą ikoną z dymkami w prawym dolnym rogu ekranu, obok ikony 👾. W tym rogu pojawia się okno z listą rozmów; zamyka je krzyżyk, Esc albo ponowne kliknięcie „Czat”. Przycisk „Powiększ okno” obok krzyżyka robi okno dużym; aplikacja to pamięta, a „Pomniejsz okno” wraca do małego. Na Czacie odpowiadają ludzie, a Pan Funky tych rozmów nie czyta. Oba okna dzielą to samo miejsce, więc otwarcie jednego chowa drugie.
+**Czat** otwierasz pozycją „Czat” w menu bocznym, zaraz pod Panem Funky, albo okrągłą ikoną z dymkami w prawym dolnym rogu ekranu, obok ikony 👾. W tym rogu pojawia się okno z listą rozmów; zamyka je krzyżyk, Esc albo ponowne kliknięcie „Czat”. Okno ma ten sam rozmiar co okno Pana Funky. Przycisk „Powiększ okno” obok krzyżyka robi okno dużym; aplikacja to pamięta, a „Pomniejsz okno” wraca do małego. Na Czacie odpowiadają ludzie, a Pan Funky tych rozmów nie czyta. Oba okna dzielą to samo miejsce, więc otwarcie jednego chowa drugie.
 
 - **Do jednej osoby**: kliknij ją na liście. Taką rozmowę widzicie w aplikacji tylko Wy dwoje.
 - **Do grupy**: „Nowa grupa” → zaznacz osoby, ewentualnie wpisz nazwę → „Utwórz grupę”. Rozmowę widzą tylko osoby z grupy. Każda z nich może w „Zmień nazwę i osoby” dodać lub usunąć kogoś i zmienić nazwę. **Dodana osoba widzi całą wcześniejszą rozmowę.** „Opuść grupę” wypisuje Cię z niej; gdy wyjdzie ostatnia osoba, grupa znika razem z wiadomościami.
@@ -63,7 +63,7 @@ Samo działanie aplikacji w tle nie daje zielonej kropki. Kropka odświeża się
     {
       id: 'odczytanie',
       tytul: 'Czy ktoś odczytał moją wiadomość na Czacie: ptaszki przy wiadomości',
-      pytania: ['Czy ktoś przeczytał moją wiadomość?', 'Co znaczą ptaszki przy wiadomości?', 'Kto z grupy jeszcze nie odczytał?', 'Czy ktoś zobaczy, że przeczytałam jego wiadomość?'],
+      pytania: ['Czy ktoś przeczytał moją wiadomość?', 'Co znaczą ptaszki przy wiadomości?', 'Kto z grupy jeszcze nie odczytał?', 'Pisze „Odczytane: 3 z 7” — kto to jest?', 'Czy ktoś zobaczy, że przeczytałam jego wiadomość?'],
       tresc: `
 Widać to po ptaszku obok godziny Twojej wiadomości; po najechaniu w grupie i w kanale biura pokazuje nazwiska tych, którzy odczytali, i tych, którzy jeszcze nie.
 
@@ -71,19 +71,20 @@ Widać to po ptaszku obok godziny Twojej wiadomości; po najechaniu w grupie i w
 - **Dwa szare** — część osób odczytała.
 - **Dwa fioletowe** — odczytali wszyscy; w rozmowie z jedną osobą: ta osoba odczytała.
 
-Pod Twoją ostatnią wiadomością jest to też napisane, np. „Odczytana”. Ptaszki odświeżają się po kilku sekundach.
+Pod Twoją ostatnią wiadomością jest to też napisane: „Odczytana”, a w grupie i w kanale biura np. „Odczytane: 3 z 7” — najedź na ten napis, a zobaczysz, kto odczytał, a kto jeszcze nie. Ptaszki odświeżają się po kilku sekundach.
 
-Wiadomość liczy się jako odczytana, gdy osoba ma otwartą tę rozmowę przewiniętą na sam dół i używa wtedy FileFunky. Rozmowa otwarta na ekranie, gdy ktoś pracuje w innym programie albo odszedł od komputera, się nie liczy. Powiadomienie o oznaczeniu @ też nie: trzeba wejść w rozmowę. Osoby dodane do grupy później nie są liczone przy starszych wiadomościach.
+Wiadomość liczy się jako odczytana, gdy osoba ma otwartą tę rozmowę przewiniętą na sam dół i używa wtedy FileFunky. Rozmowa otwarta na ekranie, gdy ktoś pracuje w innym programie albo odszedł od komputera, się nie liczy. Powiadomienie o oznaczeniu @ też nie: trzeba wejść w rozmowę. Liczy się za to „Oznacz jako przeczytane” pod ikoną czatu obok dzwonka: autor zobaczy wtedy, że wiadomość jest odczytana. Osoby dodane do grupy później nie są liczone przy starszych wiadomościach.
 
 Autor tak samo widzi, że Ty odczytałaś lub odczytałeś jego wiadomość. Tego nie da się wyłączyć.`,
     },
     {
       id: 'nowe-wiadomosci',
       tytul: 'Nieprzeczytane wiadomości na Czacie, powiadomienia i kopia zapasowa',
-      pytania: ['Co znaczy kropka przy Czacie?', 'Dlaczego nie dostałam powiadomienia o wiadomości?', 'Skąd wiem, że ktoś do mnie napisał?', 'Co to za ikona czatu obok dzwonka?', 'Jak wyłączyć powiadomienia z czatu?'],
+      pytania: ['Co znaczy kropka przy Czacie?', 'Dlaczego nie dostałam powiadomienia o wiadomości?', 'Skąd wiem, że ktoś do mnie napisał?', 'Co to za ikona czatu obok dzwonka?', 'Jak wyłączyć powiadomienia z czatu?', 'Jak oznaczyć wiadomości z czatu jako przeczytane bez otwierania?'],
       tresc: `
-- **Ikona czatu obok dzwonka** (przy powitaniu na górze menu) pokazuje czerwoną liczbę nieprzeczytanych wiadomości. Kliknięcie otwiera listę rozmów z nowymi wiadomościami; klik w rozmowę otwiera ją, a „Otwórz Czat” otwiera całe okno. Wiadomość znika z tej listy, gdy ją przeczytasz. Pod dzwonkiem i w kolumnie „Powiadomienia” na Pulpicie wiadomości z Czatu nie ma.
+- **Ikona czatu obok dzwonka** (przy powitaniu na górze menu) pokazuje czerwoną liczbę nieprzeczytanych wiadomości. Kliknięcie otwiera listę rozmów z nowymi wiadomościami; klik w rozmowę otwiera ją, a „Otwórz Czat” otwiera całe okno. Wiadomość znika z tej listy, gdy ją przeczytasz. Bez wchodzenia w rozmowę: ptaszek po prawej stronie rozmowy („Oznacz jako przeczytane”) albo ptaszek w kółku na górze listy („Oznacz wszystkie jako przeczytane”). Autor widzi wtedy wiadomość jako odczytaną, a cofnąć się tego nie da. Pod dzwonkiem i w kolumnie „Powiadomienia” na Pulpicie wiadomości z Czatu nie ma.
 - **Powiadomienie systemowe** (także przy zamkniętym oknie, gdy aplikacja działa w tle) dostajesz, gdy ktoś napisze do Ciebie w rozmowie we dwoje albo oznaczy Cię @ w grupie lub w kanale biura. Kliknięcie otwiera tę rozmowę. Przychodzi zwykle w ciągu 20–40 sekund; wiadomość przeczytana wcześniej nie powiadamia. Zwykła wiadomość w grupie i w kanale biura zwiększa samą liczbę przy ikonie — gdy coś jest pilne, oznacz osobę. Powiadomienia o wiadomościach do Ciebie wyłączysz w Ustawienia → Powiadomienia („Wiadomość do Ciebie na Czacie”); oznaczenia @ powiadamiają zawsze.
+- **Kropka na ikonie programu** (pasek zadań, przy zegarze, Dock) świeci, gdy masz nieprzeczytaną wiadomość albo powiadomienie pod dzwonkiem.
 - **Kropka w menu**: gdy masz nieprzeczytane, przy „Czat” w menu świeci kropka (tak jak liczba przy ikonie odświeża się co ok. 20 sekund), a na liście rozmów nieprzeczytana rozmowa ma czerwoną kropkę obok godziny. W otwartej rozmowie nowe wiadomości pojawiają się po kilku sekundach. Gdy przewiniesz ją w górę do starszych, nowe zostają nieprzeczytane, dopóki nie wrócisz na sam dół. Tak samo czekają te, które przyszły, gdy byłaś lub byłeś w innym programie: oznaczą się po powrocie do FileFunky.
 - **Kopia zapasowa** obejmuje tylko kanał Biuro INTER-EJ. Rozmów prywatnych i grup w niej nie ma, żeby nikt nie przeczytał ich z pliku kopii; przywrócenie kopii zostawia je bez zmian. Kopia nie zawiera samych plików z czatu, tylko ich nazwy — pliki zostają na serwerze.`,
     },

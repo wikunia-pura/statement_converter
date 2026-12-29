@@ -26,7 +26,7 @@ import type {
   ZadanieKomentarz,
 } from '../../shared/types';
 import { personLabel } from '../../shared/app-users';
-import { imageMimeType, isImageAttachment } from '../../shared/zadania';
+import { imageMimeType, isImageAttachment, numerZadania, numerZFrazy, pasujeDoSzukania } from '../../shared/zadania';
 import {
   attributeToStatementMonths,
   currentMonthKey,
@@ -171,11 +171,11 @@ export const NARZEDZIA: Anthropic.Tool[] = [
   {
     name: 'zadania',
     description:
-      'Zadania z tablicy Zadania (tytuł, opis, status, priorytet, termin, osoba przypisana, załączniki, komentarze). Tylko odczyt. Użyj, gdy pytanie dotyczy konkretnego zadania, wpisu na tablicy, czyichś zadań albo terminów. Przy kilku pasujących zadaniach zwraca opisy i komentarze (zawęź frazę); gdy zadań jest 1–3, czyta też załączniki: zdjęcia i PDF-y widzi, pliki tekstowe czyta.',
+      'Zadania z tablicy Zadania (numer, tytuł, opis, status, priorytet, termin, osoba przypisana, załączniki, komentarze). Tylko odczyt. Użyj, gdy pytanie dotyczy konkretnego zadania, wpisu na tablicy, czyichś zadań albo terminów. Przy kilku pasujących zadaniach zwraca opisy i komentarze (zawęź frazę); gdy zadań jest 1–3, czyta też załączniki: zdjęcia i PDF-y widzi, pliki tekstowe czyta.',
     input_schema: {
       type: 'object',
       properties: {
-        fraza: { type: 'string', description: 'Opcjonalnie fragment tytułu albo opisu zadania.' },
+        fraza: { type: 'string', description: 'Opcjonalnie numer zadania („#12”) albo fragment tytułu lub opisu.' },
         status: { type: 'string', enum: ['todo', 'in_progress', 'done'], description: 'Opcjonalnie kolumna tablicy.' },
         przypisany: { type: 'string', description: 'Opcjonalnie fragment imienia, nazwiska albo adresu osoby przypisanej.' },
       },
@@ -480,10 +480,12 @@ async function zadania(input: Record<string, unknown>, z: ZrodlaDanych): Promise
     const osoba = ludzie.find((u) => u.email.toLowerCase() === email.toLowerCase());
     return osoba ? personLabel(osoba) : email;
   };
+  const numer = numerZFrazy(fraza);
+  const trafia = (t: Zadanie) => pasujeDoSzukania(t, fraza) || (!numer?.pewny && pasuje(fraza, t.tytul, t.opis));
   const lista = wszystkie
     .filter((t) => !t.zarchiwizowane)
     .filter((t) => !status || t.status === status)
-    .filter((t) => !fraza || pasuje(fraza, t.tytul, t.opis))
+    .filter((t) => !fraza || trafia(t))
     .filter((t) => !przypisany || pasuje(przypisany, t.przypisanyEmail, t.przypisanyEmail ? kto(t.przypisanyEmail) : ''))
     .sort((a, b) => (a.termin ?? '9999').localeCompare(b.termin ?? '9999') || b.updatedAt.localeCompare(a.updatedAt));
   if (lista.length === 0) return { tresc: 'Brak zadań pasujących do tych kryteriów (zarchiwizowane pomijam).', sprawdzenie };
@@ -493,7 +495,7 @@ async function zadania(input: Record<string, unknown>, z: ZrodlaDanych): Promise
   const zostalo = { n: MAX_ZALACZNIKOW_NA_ODPOWIEDZ };
   for (const t of lista.slice(0, szczegoly ? MAX_ZADAN_ZE_SZCZEGOLAMI : 25)) {
     const linia = [
-      `- „${t.tytul}” (zadanie #${t.id})`,
+      `- „${t.tytul}” (zadanie ${numerZadania(t.id)})`,
       STATUS_ZADANIA[t.status] ?? t.status,
       `priorytet: ${PRIORYTET_ZADANIA[t.priorytet] ?? t.priorytet}`,
       t.termin ? `termin: ${t.termin}` : 'bez terminu',

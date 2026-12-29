@@ -131,6 +131,22 @@ describe('the tools', () => {
     expect(w.sprawdzenie?.narzedzie).toBe('zadania');
   });
 
+  it('zadania finds a task by its number', async () => {
+    const z = zrodla({
+      zadania: async () => [
+        zadanie({ id: 12, tytul: 'Zamówić toner', opis: '' }),
+        zadanie({ id: 31, tytul: 'Klucze do lokalu 12', opis: '' }),
+      ],
+    });
+    const poNumerze = await wykonajNarzedzie('zadania', { fraza: '#12' }, z, null);
+    expect(poNumerze.tresc).toContain('„Zamówić toner” (zadanie #12)');
+    expect(poNumerze.tresc).not.toContain('Klucze');
+    // A bare number may be a part of the title as well.
+    const sama = await wykonajNarzedzie('zadania', { fraza: '12' }, z, null);
+    expect(sama.tresc).toContain('Zamówić toner');
+    expect(sama.tresc).toContain('Klucze do lokalu 12');
+  });
+
   it('zadania opens picture, PDF and text attachments of a task, and only names the rest', async () => {
     const klucz = (ext: string) => `3f2b8c1e-0000-4000-8000-00000000000${ext.length}.${ext}`;
     const za = (nazwa: string, ext: string, rozmiar = 1000) => ({ id: nazwa, nazwa, rozmiar, sciezka: klucz(ext), dodanyBy: 'a', dodanyAt: '2026-12-01' });

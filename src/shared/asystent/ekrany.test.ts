@@ -92,18 +92,20 @@ describe('opisZadan', () => {
       wszystkich: 5,
       otwarta: null,
       kolumny: [
-        { nazwa: 'Do zrobienia', karty: [{ tytul: 'Zadzwonić do banku', priorytet: 'Wysoki', kto: 'ania@biuro.pl', termin: '2026-12-01', zalegle: true }] },
+        { nazwa: 'Do zrobienia', karty: [{ numer: 12, tytul: 'Zadzwonić do banku', priorytet: 'Wysoki', kto: 'ania@biuro.pl', termin: '2026-12-01', zalegle: true }] },
         { nazwa: 'Zrobione', karty: [] },
       ],
     });
     expect(tekst).toContain('Kart na ekranie: 1 z 5');
     expect(tekst).toContain('czyje: moje');
-    expect(tekst).toContain('Zadzwonić do banku | priorytet: Wysoki | przypisane: ania@biuro.pl | termin 2026-12-01 (PO TERMINIE)');
+    expect(tekst).toContain('#12 Zadzwonić do banku | priorytet: Wysoki | przypisane: ania@biuro.pl | termin 2026-12-01 (PO TERMINIE)');
     expect(tekst).toContain('Zrobione (0):');
   });
 
   it('marks the archive view', () => {
-    expect(opisZadan({ filtry: [], archiwum: true, wszystkich: 0, otwarta: 'X', kolumny: [] })).toContain('ARCHIWUM');
+    const tekst = opisZadan({ filtry: [], archiwum: true, wszystkich: 0, otwarta: { numer: 7, tytul: 'X' }, kolumny: [] });
+    expect(tekst).toContain('ARCHIWUM');
+    expect(tekst).toContain('„X” (zadanie #7)');
   });
 });
 

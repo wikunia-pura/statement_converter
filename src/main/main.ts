@@ -82,6 +82,8 @@ import { conversionCache } from './conversionCache';
 import * as authService from './authService';
 import { Notifier } from './notifier';
 import { uruchomObecnosc } from './czatObecnosc';
+import { Lampka } from './lampka';
+import { pilnujNakladki, pokazLampke } from './lampkaIkona';
 import { deleteFromInbox, listInbox, markInboxRead } from './notificationInbox';
 import { NOTIFICATION_DEFS } from '../shared/notifications';
 import { createTray, announceBackgroundOnce } from './tray';
@@ -227,6 +229,8 @@ const DEV_SERVER_URL = `http://localhost:${DEV_SERVER_PORT}`;
 
 let mainWindow: BrowserWindow | null = null;
 let notifier: Notifier | null = null;
+/** The red light on the app's icon. */
+let lampka: Lampka | null = null;
 
 // How often the app re-checks for a new version while the user works. A single
 // check at startup was not enough: this app runs for days at a time, and a
@@ -511,6 +515,8 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+
+  pilnujNakladki(mainWindow, () => (database.getSettings().language === 'en' ? 'en' : 'pl'));
 
   // A start at login hides only the first window; any later one is wanted.
   startHidden = false;
@@ -3077,6 +3083,7 @@ function setupIpcHandlers() {
     const session = await authService.getSession();
     if (!session?.email) return false;
     markInboxRead(session.email, Array.isArray(ids) ? ids.map(String) : null);
+    void lampka?.odswiez(false);
     return true;
   });
 
@@ -3084,6 +3091,7 @@ function setupIpcHandlers() {
     const session = await authService.getSession();
     if (!session?.email) return false;
     deleteFromInbox(session.email, Array.isArray(ids) ? ids.map(String) : null);
+    void lampka?.odswiez(false);
     return true;
   });
 
@@ -5870,7 +5878,7 @@ function setupIpcHandlers() {
   // The chat. The author comes from the session, and delete is scoped to it; which
   // conversations the person sees is decided by the database (czat.sql).
   ipcMain.handle(IPC_CHANNELS.CZAT_ROZMOWY, async () => {
-    return await database.getCzatRozmowy();
+    return lampka ? await lampka.rozmowyDlaOkna() : await database.getCzatRozmowy();
   });
 
   ipcMain.handle(IPC_CHANNELS.CZAT_WIADOMOSCI, async (_, zakres: CzatZakres) => {
@@ -5879,6 +5887,7 @@ function setupIpcHandlers() {
 
   ipcMain.handle(IPC_CHANNELS.CZAT_PRZECZYTANO, async (_, rozmowaId: number, id: number) => {
     await database.setCzatPrzeczytano(rozmowaId, id);
+    lampka?.przeczytano(rozmowaId, id);
   });
 
   ipcMain.handle(IPC_CHANNELS.CZAT_ODCZYTY, async (_, rozmowaId: number) => {
@@ -6493,12 +6502,14 @@ function setupIpcHandlers() {
     if (result.ok) {
       // A session is required to read app_config — retry the cloud AI key now.
       void loadCloudAIKey();
+      void lampka?.odswiez();
     }
     return result;
   });
 
   ipcMain.handle(IPC_CHANNELS.AUTH_SIGN_OUT, async () => {
     await authService.signOut();
+    void lampka?.odswiez();
   });
 
   ipcMain.handle(IPC_CHANNELS.AUTH_GET_SESSION, async () => {
@@ -6668,6 +6679,7 @@ function setupAutoUpdater() {
  */
 function setupSessionWatch() {
   onSessionLost(() => {
+    void lampka?.odswiez();
     if (!mainWindow || mainWindow.isDestroyed()) return;
     // The message is a modal of the page, which a preview would cover.
     closePreview();
@@ -6791,7 +6803,11 @@ app.whenReady().then(() => {
     getAppUsers: () => database.getAppUsers(),
     getLanguage: () => (database.getSettings().language === 'en' ? 'en' : 'pl'),
     isWindowFocused: () => !!mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused(),
-    onInboxChanged: () => mainWindow?.webContents.send('inbox:changed'),
+    onInboxChanged: () => {
+      mainWindow?.webContents.send('inbox:changed');
+      void lampka?.odswiez(false);
+    },
+    onCzatShown: () => void lampka?.odswiez(),
     onOpen: (target) => {
       // The notification is about somebody else's change, which a list cached
       // in the last minute may not have yet.
@@ -6808,6 +6824,15 @@ app.whenReady().then(() => {
     },
   });
   notifier.start();
+
+  const jezyk = () => (database.getSettings().language === 'en' ? 'en' : 'pl');
+  lampka = new Lampka({
+    getEmail: async () => (await authService.getSession())?.email ?? null,
+    getRozmowy: () => database.getCzatRozmowy(),
+    ileDzwonek: (email) => listInbox(email).filter((n) => !n.read).length,
+    pokaz: (ile) => pokazLampke(ile, mainWindow, jezyk()),
+  });
+  lampka.start();
 
   uruchomObecnosc({
     getEmail: async () => (await authService.getSession())?.email ?? null,

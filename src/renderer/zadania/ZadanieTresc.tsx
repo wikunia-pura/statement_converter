@@ -17,6 +17,7 @@ import { FormSection } from '../components/FormSection';
 import ZadanieKomentarze from '../components/ZadanieKomentarze';
 import { ImageLightbox, ImageStrip } from '../components/ZadanieImages';
 import { ALL_ATTACHMENTS, useAttachmentDownload } from '../hooks/useAttachmentDownload';
+import NumerZadania from './NumerZadania';
 
 /**
  * A task to read: what its preview dialog and its floating window both show, and
@@ -105,6 +106,7 @@ export const ZadanieZnaczki: React.FC<{ zadanie: Zadanie; t: T }> = ({ zadanie: 
   };
   return (
     <span className="modal-header__meta">
+      <NumerZadania id={z.id} tip={t.zadNumer} />
       <span className={`zad-prio zad-prio--${z.priorytet}`}>
         <PriorityMark priorytet={z.priorytet} />
         {priorityLabels(t)[z.priorytet]}

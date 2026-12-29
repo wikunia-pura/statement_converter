@@ -105,7 +105,7 @@ Każdy mail ma jeden z statusów: **Nowa**, **Przypisana**, **Zadanie**, **Zała
 - **Zmienić wspólnotę** — jeśli AI jej nie rozpoznała albo się pomyliła („Wskaż wspólnotę”).
 - **Ponowić analizę** — gdy AI się nie udała (po 5 nieudanych próbach mail zostaje z błędem, dopóki ktoś nie ponowi ręcznie).
 
-Pod szczegółami są **komentarze zespołu** do maila (można oznaczyć osobę przez @). Oznaczona osoba oraz osoba, której przypisano mail, dostają powiadomienie. Komentarzy nie ma pod mailami prywatnymi — nikt inny nie mógłby ich otworzyć.
+Pod szczegółami są **komentarze zespołu** do maila (można oznaczyć osobę przez @). Oznaczona osoba oraz osoba, której przypisano mail, dostają powiadomienie. Komentarzy nie ma pod mailami prywatnymi — nikt inny nie mógłby ich otworzyć. Zaczęty, a niedodany komentarz czeka w polu pod tym mailem, gdy otworzysz go ponownie (na tym komputerze, widzisz go tylko Ty).
 
 Treść maila jest przechowywana 90 dni od zamknięcia; potem zostają temat, streszczenie i decyzja (a przy „Pokaż oryginał” pojawia się informacja, że treść usunięto).`,
     },

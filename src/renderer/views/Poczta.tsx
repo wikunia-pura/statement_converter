@@ -16,7 +16,7 @@ import {
   czySpam,
   wZakresie,
 } from '../../shared/poczta';
-import { formatBytes } from '../../shared/zadania';
+import { formatBytes, numerZadania } from '../../shared/zadania';
 import { comparePeople, personColor, personLabel } from '../../shared/app-users';
 import { Language, translations } from '../translations';
 import { useNotify } from '../components/Notifications';
@@ -1837,7 +1837,7 @@ const AttachModal: React.FC<{
   }, []);
 
   const options = useMemo(
-    () => (zadania ?? []).map((z) => ({ value: String(z.id), label: z.tytul })),
+    () => (zadania ?? []).map((z) => ({ value: String(z.id), label: `${numerZadania(z.id)} ${z.tytul}` })),
     [zadania],
   );
 

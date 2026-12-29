@@ -27,7 +27,10 @@ import {
   compareZadaniaOrder,
   isImageAttachment,
   matchesDue,
+  numerZadania,
+  pasujeDoSzukania,
 } from '../../shared/zadania';
+import NumerZadania from '../zadania/NumerZadania';
 import { comparePeople, personColor, personLabel } from '../../shared/app-users';
 import { translations, Language } from '../translations';
 import { useNotify } from '../components/Notifications';
@@ -78,6 +81,12 @@ interface Props {
 
 /** The picker's "Przypisz do mnie" entry — resolved to the signed-in mailbox on pick. */
 const ASSIGN_TO_ME = '__me__';
+
+/** What keeps its own click on a card; a click anywhere else opens the task. */
+const CARD_CONTROLS = 'button, input, select, textarea, a';
+
+/** A pointer that travelled no further than this has clicked the card, not dragged it. */
+const CLICK_SLOP_PX = 8;
 
 /**
  * Whose cards the board shows. `mine` and `none` are the two questions people
@@ -306,7 +315,7 @@ export const ZadanieFormModal: React.FC<FormModalProps> = ({
         <ModalHeader
           icon="clipboard"
           title={editing ? t.zadEdit : t.zadAdd}
-          subtitle={editing ? editing.tytul : t.zadFormSubtitleAdd}
+          subtitle={editing ? `${numerZadania(editing.id)} · ${editing.tytul}` : t.zadFormSubtitleAdd}
         />
         <div className="modal-body modal-body--sectioned">
           <FormSection icon="clipboard" title={t.zadSectionTask} description={t.zadSectionTaskDesc}>
@@ -609,7 +618,7 @@ const ZadanieCommentsModal: React.FC<CommentsModalProps> = ({
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal--md" onClick={(e) => e.stopPropagation()}>
         <ModalDismiss onClose={onClose} ariaLabel={t.close} />
-        <ModalHeader icon="message-square" title={t.zadComments} subtitle={zadanie.tytul} />
+        <ModalHeader icon="message-square" title={t.zadComments} subtitle={`${numerZadania(zadanie.id)} · ${zadanie.tytul}`} />
         <div className="modal-body">
           <ZadanieKomentarze
             language={language}
@@ -917,13 +926,10 @@ const Zadania: React.FC<Props> = ({
   const [filter, setFilter] = useState<Filter>({ kind: initialFilter.who });
   const [dueFilter, setDueFilter] = useState<ZadaniaDueFilter>(initialFilter.due);
   const [prioFilter, setPrioFilter] = useState<'all' | ZadaniePriorytet>('all');
+  const [szukaj, setSzukaj] = useState('');
   // The archive is a working set of its own, not one more narrowing: the board
   // shows either the live cards or the put-away ones.
   const [showArchived, setShowArchived] = useState(false);
-  // The card whose title is being typed over, straight on the board.
-  const [renaming, setRenaming] = useState<{ id: number; value: string } | null>(null);
-  // Enter and the blur it causes both arrive: only the first one counts.
-  const renameSettled = useRef(true);
   // A card opened to read (a clicked notification), apart from the form that edits.
   const [preview, setPreview] = useState<Zadanie | null>(null);
   // null = closed; otherwise the card being edited (null = add) and the column
@@ -940,6 +946,12 @@ const Zadania: React.FC<Props> = ({
   const seenRef = useRef<SeenComments | null>(null);
   // The comments modal: the card, and whether it opened to write (the quick button).
   const [commentsFor, setCommentsFor] = useState<{ zadanie: Zadanie; focus: boolean } | null>(null);
+  // Where the button went down on a card, and whether that was on one of its controls.
+  const press = useRef<{ x: number; y: number; control: boolean } | null>(null);
+  // The browser's drag in progress. `far` once the pointer has really left the
+  // spot: until then it is a click made with an unsteady hand.
+  const drag = useRef<{ id: number; x: number; y: number; far: boolean } | null>(null);
+  // The card being moved — set only once its drag is `far`.
   const [dragId, setDragId] = useState<number | null>(null);
   const [dropColumn, setDropColumn] = useState<ZadanieStatus | null>(null);
   // The card the dragged one would land next to, and on which side of it.
@@ -1107,9 +1119,10 @@ const Zadania: React.FC<Props> = ({
           z.zarchiwizowane === showArchived &&
           passesWho(z) &&
           matchesDue(z, dueFilter, dayKey()) &&
-          (prioFilter === 'all' || z.priorytet === prioFilter)
+          (prioFilter === 'all' || z.priorytet === prioFilter) &&
+          pasujeDoSzukania(z, szukaj)
       ),
-    [zadania, filter, dueFilter, prioFilter, showArchived, userEmail]
+    [zadania, filter, dueFilter, prioFilter, showArchived, szukaj, userEmail]
   );
 
   // The assistant reads the board when asked (its `biezacy_ekran` tool) — built only then, never on render.
@@ -1123,24 +1136,26 @@ const Zadania: React.FC<Props> = ({
       none: 'bez terminu',
     };
     const filtry = [
+      szukaj.trim() ? `szukaj: „${szukaj.trim()}”` : null,
       filter.kind === 'mine' ? 'czyje: moje' : filter.kind === 'none' ? 'czyje: nieprzypisane' : filter.kind === 'person' ? `czyje: ${filter.email}` : null,
       dueWords[dueFilter] ? `termin: ${dueWords[dueFilter]}` : null,
       prioFilter !== 'all' ? `priorytet: ${prioLabel[prioFilter]}` : null,
     ].filter((f): f is string => f !== null);
-    const otwarta = formState?.editing?.tytul ?? preview?.tytul ?? null;
+    const karta = formState?.editing ?? preview;
     return {
       tytul: showArchived ? 'Zadania — archiwum' : 'Zadania — tablica',
       dane: opisZadan({
         filtry,
         archiwum: showArchived,
         wszystkich: zadania.filter((z) => z.zarchiwizowane === showArchived).length,
-        otwarta,
+        otwarta: karta ? { numer: karta.id, tytul: karta.tytul } : null,
         kolumny: columns.map((col) => ({
           nazwa: col.label,
           karty: visible
             .filter((z) => z.status === col.status)
             .sort(compareZadaniaOrder)
             .map((z) => ({
+              numer: z.id,
               tytul: z.tytul,
               priorytet: prioLabel[z.priorytet],
               kto: z.przypisanyEmail ?? '',
@@ -1159,8 +1174,16 @@ const Zadania: React.FC<Props> = ({
     return { active: zadania.length - archived, archived };
   }, [zadania]);
 
-  // The number on each chip: how many cards it would show given the OTHER two
-  // groups — so a chip says what clicking it yields, not what exists in total.
+  // On the switch itself: how many cards of each view match what is searched for,
+  // so a card that was put away is not looked for on the board in vain.
+  const archiveChips = useMemo(() => {
+    const trafione = zadania.filter((z) => pasujeDoSzukania(z, szukaj));
+    const archived = trafione.filter((z) => z.zarchiwizowane).length;
+    return { active: trafione.length - archived, archived };
+  }, [zadania, szukaj]);
+
+  // The number on each chip: how many cards it would show given the search and
+  // the OTHER two groups — so a chip says what clicking it yields, not what exists in total.
   const chipCounts = useMemo(() => {
     const day = dayKey();
     const due: Record<Exclude<ZadaniaDueFilter, 'all'>, number> = {
@@ -1171,7 +1194,7 @@ const Zadania: React.FC<Props> = ({
     };
     const prio: Record<ZadaniePriorytet, number> = { high: 0, normal: 0, low: 0 };
     for (const z of zadania) {
-      if (z.zarchiwizowane !== showArchived || !passesWho(z)) continue;
+      if (z.zarchiwizowane !== showArchived || !passesWho(z) || !pasujeDoSzukania(z, szukaj)) continue;
       const prioOk = prioFilter === 'all' || z.priorytet === prioFilter;
       if (prioOk) {
         for (const key of Object.keys(due) as (keyof typeof due)[]) {
@@ -1181,11 +1204,12 @@ const Zadania: React.FC<Props> = ({
       if (matchesDue(z, dueFilter, day)) prio[z.priorytet] += 1;
     }
     return { due, prio };
-  }, [zadania, filter, dueFilter, prioFilter, showArchived, userEmail]);
+  }, [zadania, filter, dueFilter, prioFilter, showArchived, szukaj, userEmail]);
 
   const filtersActive =
-    filter.kind !== 'all' || dueFilter !== 'all' || prioFilter !== 'all' || showArchived;
+    filter.kind !== 'all' || dueFilter !== 'all' || prioFilter !== 'all' || showArchived || szukaj.trim() !== '';
   const clearFilters = () => {
+    setSzukaj('');
     setFilter({ kind: 'all' });
     setDueFilter('all');
     setPrioFilter('all');
@@ -1240,20 +1264,6 @@ const Zadania: React.FC<Props> = ({
   const reassign = (z: Zadanie, email: string) =>
     patchCard(z, { przypisanyEmail: (email === ASSIGN_TO_ME ? userEmail : email) || null });
 
-  const startRename = (z: Zadanie) => {
-    renameSettled.current = false;
-    setRenaming({ id: z.id, value: z.tytul });
-  };
-
-  /** Enter or leaving the box saves (an empty or unchanged title just closes it); Esc drops it. */
-  const settleRename = (z: Zadanie, save: boolean) => {
-    if (renameSettled.current) return;
-    renameSettled.current = true;
-    const tytul = (renaming?.id === z.id ? renaming.value : z.tytul).trim();
-    setRenaming(null);
-    if (save && tytul && tytul !== z.tytul) void patchCard(z, { tytul });
-  };
-
   /** Put a card away, or bring it back. Optimistic, like the other quick edits on a card. */
   const setArchived = async (z: Zadanie, archived: boolean) => {
     setZadania((prev) => prev.map((c) => (c.id === z.id ? { ...c, zarchiwizowane: archived } : c)));
@@ -1293,6 +1303,8 @@ const Zadania: React.FC<Props> = ({
       } else {
         const created = await window.electronAPI.addZadanie(input);
         setZadania((prev) => [created, ...prev]);
+        // Left in the box, the phrase would hide the new card, as if it had not been saved.
+        if (!pasujeDoSzukania(created, szukaj)) setSzukaj('');
       }
       setFormState(null);
     } catch (err: unknown) {
@@ -1327,6 +1339,15 @@ const Zadania: React.FC<Props> = ({
     } catch (err: unknown) {
       notify.error(ipcErrorMessage(err, t.zadSaveError));
     }
+  };
+
+  /** Tells a card being moved from a click whose pointer slipped a few pixels. */
+  const trackDrag = (e: React.DragEvent) => {
+    const d = drag.current;
+    if (!d || d.far) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= CLICK_SLOP_PX) return;
+    d.far = true;
+    setDragId(d.id);
   };
 
   /**
@@ -1448,6 +1469,24 @@ const Zadania: React.FC<Props> = ({
       </div>
 
       <div className="zad-filterbar" role="group" aria-label={t.zadFilterLabel}>
+        <div className="ksieg-search zad-search">
+          <Icon name="search" size={15} />
+          <input
+            type="text"
+            placeholder={t.zadSearch}
+            aria-label={t.zadSearch}
+            value={szukaj}
+            onChange={(e) => setSzukaj(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setSzukaj('');
+            }}
+          />
+          {szukaj !== '' && (
+            <button type="button" onClick={() => setSzukaj('')} data-tip={t.zadSearchClear} aria-label={t.zadSearchClear}>
+              <Icon name="x" size={14} />
+            </button>
+          )}
+        </div>
         <div className="zad-filterbar__grid">
         <div className="zad-fgroup">
           <span className="zad-fgroup__label">
@@ -1564,14 +1603,14 @@ const Zadania: React.FC<Props> = ({
               key: 'active',
               label: t.zadFilterActive,
               active: !showArchived,
-              count: archiveCounts.active,
+              count: archiveChips.active,
               onClick: () => setShowArchived(false),
             },
             {
               key: 'archived',
               label: t.zadFilterArchived,
               active: showArchived,
-              count: archiveCounts.archived,
+              count: archiveChips.archived,
               onClick: () => setShowArchived(true),
             },
           ])}
@@ -1596,7 +1635,7 @@ const Zadania: React.FC<Props> = ({
       {/* Pinned notes: remarks for the whole board, right under the filters. */}
       <ZadaniaNotatki language={language} users={users} userEmail={userEmail} />
 
-      <div className="zad-board">
+      <div className="zad-board" onDragOverCapture={trackDrag} onDragLeaveCapture={trackDrag}>
         {columns.map((col) => {
           // The order somebody dragged them into; cards never placed keep the old one
           // (latest change on top).
@@ -1608,8 +1647,11 @@ const Zadania: React.FC<Props> = ({
               key={col.status}
               className={`zad-col zad-col--${col.status}${dropColumn === col.status ? ' is-drop' : ''}`}
               onDragOver={(e) => {
-                if (dragId === null) return;
+                if (!drag.current) return;
+                // Accepted from the first pixel: a refused drop makes macOS fly the
+                // card back first, and the click it stands for would open late.
                 e.preventDefault();
+                if (!drag.current.far) return;
                 if (dropColumn !== col.status) setDropColumn(col.status);
               }}
               onDragLeave={(e) => {
@@ -1621,14 +1663,24 @@ const Zadania: React.FC<Props> = ({
               }}
               onDrop={(e) => {
                 e.preventDefault();
-                const id = dragId;
+                trackDrag(e);
+                // Barely moved: a click, which `onDragEnd` opens.
+                if (!drag.current?.far) return;
+                const { id } = drag.current;
+                drag.current = null;
                 // Only a card of THIS column counts as a place to drop next to; the gaps
                 // between cards keep the last one hovered, so a drop there is not "end".
                 const at = dropAt && cards.some((z) => z.id === dropAt.id) ? dropAt : null;
                 setDragId(null);
                 setDropColumn(null);
                 setDropAt(null);
-                if (id !== null) void placeCard(id, col.status, at ?? 'end');
+                // Let go over itself or in the gap beside it: the card stays put. Without
+                // a neighbour, only the space under the last card means "to the end".
+                if (!at && cards.some((z) => z.id === id)) {
+                  const last = e.currentTarget.querySelector('.zad-col__cards > .zad-card:last-child');
+                  if (last && e.clientY <= last.getBoundingClientRect().bottom) return;
+                }
+                void placeCard(id, col.status, at ?? 'end');
               }}
             >
               <div className="zad-col__head">
@@ -1680,30 +1732,46 @@ const Zadania: React.FC<Props> = ({
                           : ''
                       }`}
                       draggable
-                      // A click on the card itself reads it. Buttons, inputs and the
-                      // pickers keep their own clicks, and a click inside a menu drawn
+                      // A click anywhere on the card reads it. Only real controls keep
+                      // their own clicks, and a click inside a menu drawn
                       // on the page body (a portal) reaches here through React but is
                       // not inside the card, so it is not a click on the card.
                       onClick={(e) => {
                         const target = e.target as HTMLElement;
                         if (!e.currentTarget.contains(target)) return;
-                        if (target.closest('button, input, select, textarea, a, .zad-who-select')) return;
-                        // The title is edited where it stands, on one click — the
-                        // rest of the card opens it to read.
-                        if (target.closest('.zad-card__title--editable')) {
-                          startRename(z);
-                        } else {
-                          setPreview(z);
-                        }
+                        if (target.closest(CARD_CONTROLS)) return;
+                        setPreview(z);
+                      }}
+                      onMouseDown={(e) => {
+                        press.current = {
+                          x: e.clientX,
+                          y: e.clientY,
+                          control: !!(e.target as HTMLElement).closest(CARD_CONTROLS),
+                        };
                       }}
                       onDragStart={(e) => {
+                        // `draggable={false}` on a button does not stop the card around
+                        // it from being dragged, which would swallow the button's click.
+                        if (press.current?.control) {
+                          e.preventDefault();
+                          return;
+                        }
+                        drag.current = {
+                          id: z.id,
+                          x: press.current?.x ?? e.clientX,
+                          y: press.current?.y ?? e.clientY,
+                          far: false,
+                        };
                         e.dataTransfer.effectAllowed = 'move';
                         // Some engines refuse a drag that carries no payload.
                         e.dataTransfer.setData('text/plain', String(z.id));
-                        setDragId(z.id);
                       }}
                       onDragOver={(e) => {
-                        if (dragId === null || dragId === z.id) return;
+                        if (!drag.current?.far) return;
+                        if (drag.current.id === z.id) {
+                          setDropAt(null);
+                          return;
+                        }
                         e.preventDefault();
                         // Upper half = before this card, lower half = after it.
                         const rect = e.currentTarget.getBoundingClientRect();
@@ -1713,20 +1781,28 @@ const Zadania: React.FC<Props> = ({
                         );
                       }}
                       onDragEnd={() => {
+                        // The browser starts a drag after some 3 px and then sends no
+                        // click at all, so a drag that went nowhere is the click.
+                        const wasClick = drag.current?.far === false;
+                        drag.current = null;
+                        if (wasClick) setPreview(z);
                         setDragId(null);
                         setDropColumn(null);
                         setDropAt(null);
                       }}
                     >
-                      {/* Top row: how important, and when. Each is a control —
-                          a click changes it; on a card with no date the "add"
+                      {/* Top row: the number, how important, and when. The last two
+                          are controls — a click changes them; on a card with no date the "add"
                           is a faint dashed pill, shown on hover. */}
                       <div className="zad-card__top">
-                        <PriorityBadge
-                          zadanie={z}
-                          t={t}
-                          onChange={(priorytet) => void patchCard(z, { priorytet })}
-                        />
+                        <span className="zad-card__lead">
+                          <NumerZadania id={z.id} tip={t.zadNumer} />
+                          <PriorityBadge
+                            zadanie={z}
+                            t={t}
+                            onChange={(priorytet) => void patchCard(z, { priorytet })}
+                          />
+                        </span>
                         <DueBadge
                           zadanie={z}
                           today={today}
@@ -1738,36 +1814,7 @@ const Zadania: React.FC<Props> = ({
                       {/* What the task is: a title and the start of its description,
                           both cut to fit — every card is the same height. */}
                       <div className="zad-card__text">
-                        {renaming?.id === z.id ? (
-                          <input
-                            className="zad-card__title-input"
-                            type="text"
-                            autoFocus
-                            // A card is draggable; the box must not start a drag.
-                            draggable={false}
-                            value={renaming.value}
-                            aria-label={t.zadFieldTitle}
-                            onFocus={(e) => e.currentTarget.select()}
-                            onChange={(e) => setRenaming({ id: z.id, value: e.target.value })}
-                            onBlur={() => settleRename(z, true)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                settleRename(z, true);
-                              } else if (e.key === 'Escape') {
-                                e.preventDefault();
-                                settleRename(z, false);
-                              }
-                            }}
-                          />
-                        ) : (
-                          <div
-                            className="zad-card__title zad-card__title--editable"
-                            data-tip={t.zadRenameTitle}
-                          >
-                            {z.tytul}
-                          </div>
-                        )}
+                        <div className="zad-card__title">{z.tytul}</div>
                         {z.opis && <div className="zad-card__desc">{z.opis}</div>}
                       </div>
                       <div className="zad-card__foot">

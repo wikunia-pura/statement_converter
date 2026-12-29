@@ -7655,22 +7655,45 @@ body.dark-mode .month-art {
 }
 .ksieg-kontrole__head:hover .ksieg-kontrole__title { color: var(--text-primary); }
 .ksieg-kontrole__title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
-.ksieg-kontrole__none { font-size: var(--fs-sm); color: var(--text-tertiary); }
-.ksieg-kontrole__view { flex: 0 0 auto; margin-left: auto; cursor: default; }
+/* Nothing left to do: said in the middle, where the rows would be. */
+.ksieg-kontrole__none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-4) 0;
+  border-top: 1px solid var(--border-default);
+  font-size: var(--fs-base);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+/* On the bottom edge: the llama looks out over it. */
+.ksieg-kontrole__smile { flex: 0 0 auto; display: block; width: 72px; height: 72px; }
+.ksieg-kontrole__view {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  margin-left: auto;
+  cursor: default;
+}
+/* Two separate questions — which PDFs, whose — so a thin line stands between them. */
+.ksieg-kontrole__sep { flex: 0 0 auto; width: 1px; height: 20px; background: var(--border-strong); }
+/* As tall and as round as the switch beside it. */
+.ksieg-kontrole__view .ksieg-toolbar__notes { height: 32px; border-radius: var(--r-pill); }
 .ksieg-kontrole__list {
   margin: 0;
   padding: 0;
   list-style: none;
   /* Five rows and a half: more of them scroll here instead of pushing the communities down. */
-  max-height: 220px;
+  max-height: 308px;
   overflow-y: auto;
 }
 .ksieg-kontrola {
   display: flex;
   align-items: center;
-  gap: var(--s-2);
-  min-height: 40px;
-  padding: 0 var(--s-4);
+  gap: var(--s-3);
+  min-height: 56px;
+  padding: var(--s-2) var(--s-4);
   border-top: 1px solid var(--border-default);
   font-size: var(--fs-sm);
   color: var(--text-primary);
@@ -9458,6 +9481,10 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   background: var(--bg-surface);
 }
 
+.zad-search {
+  margin-bottom: var(--s-3);
+}
+
 /* One group per row; two columns, each as wide as its widest group and no wider,
    once the panel has room for both — so the groups sit close together instead of
    at the far ends of two equal halves. */
@@ -9783,7 +9810,8 @@ body.dark-mode .ksieg-book--sm { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
   border-radius: var(--r-md);
   padding: var(--s-3);
   box-shadow: var(--shadow-sm);
-  cursor: grab;
+  /* A click anywhere opens it; dragging works as well. */
+  cursor: pointer;
 }
 
 .zad-card:hover {
@@ -11314,14 +11342,27 @@ body.dark-mode .zad-who-select .ui-select__trigger { background-image: none; }
   height: 22px;
 }
 
+.zad-card__lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+/* The task's number: on the card, among the badges and before a title in a list. */
+.zad-numer {
+  flex-shrink: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .zad-card__text {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-}
-
-.zad-card__text > .zad-card__title-input {
-  width: 100%;
 }
 
 .zad-card__foot {
@@ -11599,32 +11640,7 @@ button.zad-mark--comment.is-unseen:hover {
   margin-left: 0;
 }
 
-/* --- Zadania: title typed over on the card, quick form buttons, the preview --- */
-.zad-card__title--editable {
-  cursor: text;
-  border-radius: var(--r-md);
-}
-
-.zad-card__title--editable:hover {
-  background: var(--bg-surface-hover);
-}
-
-.zad-card__title-input {
-  flex: 1;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 2px var(--s-2);
-  font: inherit;
-  font-size: var(--fs-base);
-  font-weight: 600;
-  color: var(--text-primary);
-  background: var(--bg-surface);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-md);
-  box-shadow: 0 0 0 3px var(--accent-ring);
-  outline: none;
-}
-
+/* --- Zadania: the preview --- */
 .zad-preview__desc {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -11738,6 +11754,7 @@ button.zad-mark--comment.is-unseen:hover {
 .inbox__bulk,
 .inbox__actions {
   display: inline-flex;
+  align-items: center;
   gap: 2px;
 }
 
@@ -16263,8 +16280,8 @@ body:has(.review-screen) .babelki { bottom: 92px; }
   right: 20px;
   bottom: 44px; /* above the footer */
   z-index: 1000;
-  width: min(440px, calc(100vw - 40px));
-  height: min(520px, calc(100vh - 84px));
+  width: min(480px, calc(100vw - 40px)); /* both sizes are Pan Funky's panel's */
+  height: min(820px, calc(100vh - 84px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -16286,7 +16303,6 @@ body:has(.review-screen) .babelki { bottom: 92px; }
   transition: transform var(--t-base), opacity var(--t-base), visibility 0s, width var(--t-base),
     height var(--t-base);
 }
-/* Enlarged: the sizes of Pan Funky's enlarged panel. */
 .czat-okno.is-large {
   width: min(980px, calc(100vw - 40px));
   height: calc(100vh - 64px);
@@ -16498,7 +16514,7 @@ body:has(.review-screen) .babelki { bottom: 92px; }
 .czat-okno__lista .czat-emota { font-size: 28px; line-height: 1.25; }
 .czat-ptaszek { display: inline-flex; color: var(--text-tertiary); }
 .czat-ptaszek.is-wszyscy { color: var(--accent); }
-.czat-odczyt { margin-top: 2px; font-size: var(--fs-xs); color: var(--text-tertiary); text-align: right; }
+.czat-odczyt { width: fit-content; margin: 2px 0 0 auto; font-size: var(--fs-xs); color: var(--text-tertiary); }
 .czat-wpis__potwierdz { display: inline-flex; flex-shrink: 0; gap: var(--s-2); }
 .czat-wpis__potwierdz button {
   padding: 0;

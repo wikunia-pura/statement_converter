@@ -12,7 +12,8 @@ import { useCzat } from './CzatContext';
 /**
  * The chat's icon beside the bell: how many messages are unread, and the
  * conversations they are in. Not a list of its own — it shows what the chat holds,
- * so reading a conversation is what clears it, on every computer.
+ * so reading a conversation is what clears it, on every computer. Marking one read
+ * here is the same reading: its authors see it as read.
  */
 const CzatDzwonek: React.FC<{ language: Language; userEmail: string }> = ({ language, userEmail }) => {
   const t = translations[language];
@@ -42,6 +43,10 @@ const CzatDzwonek: React.FC<{ language: Language; userEmail: string }> = ({ lang
     }
     open();
     void czat.odswiez();
+  };
+  // Up to the message the list shows: one that came a moment later stays unread.
+  const oznacz = (r: CzatRozmowa) => {
+    if (r.ostatnia) czat.przeczytano(r.id, r.ostatnia.id);
   };
   const tresc = (r: CzatRozmowa) => {
     if (!r.ostatnia) return '';
@@ -79,16 +84,28 @@ const CzatDzwonek: React.FC<{ language: Language; userEmail: string }> = ({ lang
           >
             <div className="inbox__head">
               <span className="inbox__title">{t.czatDzwonekTytul}</span>
-              <button
-                type="button"
-                className="button button-small button-subtle"
-                onClick={() => {
-                  close();
-                  czat.pokaz(null);
-                }}
-              >
-                {t.czatDzwonekOtworz}
-              </button>
+              <span className="inbox__bulk">
+                <button
+                  type="button"
+                  className="button button-small button-subtle"
+                  onClick={() => {
+                    close();
+                    czat.pokaz(null);
+                  }}
+                >
+                  {t.czatDzwonekOtworz}
+                </button>
+                <button
+                  type="button"
+                  className="inbox__icon"
+                  data-tip={t.inboxMarkAllRead}
+                  aria-label={t.inboxMarkAllRead}
+                  disabled={noweRozmowy.length === 0}
+                  onClick={() => noweRozmowy.forEach(oznacz)}
+                >
+                  <Icon name="check-circle" size={16} />
+                </button>
+              </span>
             </div>
             {noweRozmowy.length === 0 ? (
               <div className="inbox__empty">
@@ -118,6 +135,17 @@ const CzatDzwonek: React.FC<{ language: Language; userEmail: string }> = ({ lang
                         )}
                       </span>
                     </button>
+                    <span className="inbox__actions">
+                      <button
+                        type="button"
+                        className="inbox__icon"
+                        data-tip={t.inboxMarkRead}
+                        aria-label={t.inboxMarkRead}
+                        onClick={() => oznacz(r)}
+                      >
+                        <Icon name="check" size={15} />
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>

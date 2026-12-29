@@ -36,7 +36,7 @@
 .app:has(.babel + .babel) .zad-okno { --zo-obok: 170px; }
 
 /* Beside the open chat or assistant, also when enlarged — as far as the screen allows. */
-.app:has(.czat-okno.is-open) .zad-okno { --zo-obok: 472px; }
+.app:has(.czat-okno.is-open) .zad-okno,
 .app:has(.asy-panel.is-open) .zad-okno { --zo-obok: 512px; }
 .app:has(.czat-okno.is-open.is-large) .zad-okno,
 .app:has(.asy-panel.is-open.is-large) .zad-okno { --zo-obok: 1012px; }

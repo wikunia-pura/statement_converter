@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppUser, Spotkanie, Zadanie, ZadanieKomentarz } from '../../shared/types';
+import { numerZadania } from '../../shared/zadania';
 import { translations, Language } from '../translations';
 import Icon from '../components/Icon';
-import { useNotify } from '../components/Notifications';
 import { pollWhileVisible } from '../hooks/pollWhileVisible';
 import { markSeenComment } from '../zadaniaSeen';
 import { ZadanieTresc, ZadanieZnaczki } from './ZadanieTresc';
@@ -36,34 +36,19 @@ interface Props {
  * all, while the user works elsewhere. One at a time — another task takes its place.
  */
 export const ZadanieOknoWarstwa: React.FC<Props> = (props) => {
-  const t = translations[props.language];
-  const notify = useNotify();
   const [zadanie, setZadanie] = useState<Zadanie | null>(null);
   const [zwiniete, setZwiniete] = useState(false);
   const okno = useRef<HTMLElement>(null);
-  const zadanieRef = useRef(zadanie);
-  zadanieRef.current = zadanie;
 
-  /** A comment typed but not sent would go with the window: ask first. */
-  const moznaPorzucic = async (): Promise<boolean> => {
-    if (!okno.current?.querySelector('.zad-editor')?.textContent?.trim()) return true;
-    return notify.confirm(t.zadOknoSzkic, { confirmLabel: t.zadOknoSzkicPorzuc, danger: true });
-  };
-  const moznaPorzucicRef = useRef(moznaPorzucic);
-  moznaPorzucicRef.current = moznaPorzucic;
-
+  // Closing or changing the task needs no question: a comment not sent stays as its draft.
   useEffect(
     () =>
       naPokazZadanie((nowe) => {
-        void (async () => {
-          const inne = zadanieRef.current !== null && zadanieRef.current.id !== nowe.id;
-          if (inne && !(await moznaPorzucicRef.current())) return;
-          // A card already in the window may be fresher there than on the board.
-          setZadanie((teraz) => (teraz?.id === nowe.id ? nowszaWersja(teraz, nowe) : nowe));
-          setZwiniete(false);
-          // After the dialog it was opened from is gone, so Escape reaches the window.
-          window.setTimeout(() => okno.current?.focus(), 0);
-        })();
+        // A card already in the window may be fresher there than on the board.
+        setZadanie((teraz) => (teraz?.id === nowe.id ? nowszaWersja(teraz, nowe) : nowe));
+        setZwiniete(false);
+        // After the dialog it was opened from is gone, so Escape reaches the window.
+        window.setTimeout(() => okno.current?.focus(), 0);
       }),
     [],
   );
@@ -78,7 +63,7 @@ export const ZadanieOknoWarstwa: React.FC<Props> = (props) => {
       onZadanie={setZadanie}
       zwiniete={zwiniete}
       setZwiniete={setZwiniete}
-      onClose={() => void moznaPorzucic().then((tak) => tak && setZadanie(null))}
+      onClose={() => setZadanie(null)}
     />
   );
 };
@@ -214,7 +199,7 @@ const ZadanieOkno = React.forwardRef<HTMLElement, OknoProps>(
         ref={ref}
         tabIndex={-1}
         className={`zad-okno${duze ? ' is-large' : ''}${zwiniete ? ' is-collapsed' : ''}`}
-        aria-label={`${t.zadOknoTytul}: ${z.tytul}`}
+        aria-label={`${t.zadOknoTytul} ${numerZadania(z.id)}: ${z.tytul}`}
         onKeyDown={(e) => {
           if (e.key !== 'Escape' || !e.currentTarget.contains(e.target as Node)) return;
           e.stopPropagation();
@@ -232,7 +217,7 @@ const ZadanieOkno = React.forwardRef<HTMLElement, OknoProps>(
             <span className="czat-ikona">
               <Icon name="clipboard" size={15} />
             </span>
-            <span className="zad-okno__nazwa">{zwiniete ? z.tytul : t.zadOknoTytul}</span>
+            <span className="zad-okno__nazwa">{zwiniete ? `${numerZadania(z.id)} ${z.tytul}` : t.zadOknoTytul}</span>
             <Icon name="chevron-down" size={16} className="zad-okno__strzalka" />
           </button>
           {!zwiniete && (

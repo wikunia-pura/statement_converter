@@ -12,7 +12,7 @@ import { MentionEditor, MentionEditorHandle, MentionText, MentionValue, mentionL
 import { useNotify } from '../components/Notifications';
 import { useCzat } from './CzatContext';
 import { CzatDoWyslania, CzatWybrane, CzatZalaczniki } from './CzatPliki';
-import CzatPtaszek, { opisOdczytu } from './CzatPtaszek';
+import CzatPtaszek, { CzatOdczytana } from './CzatPtaszek';
 
 /** While the window is open: how often it asks for what is newer than the last message it read. */
 const NOWE_MS = 4_000;
@@ -423,7 +423,7 @@ const CzatRozmowaOkno: React.FC<Props> = ({ language, userEmail, rozmowa, osoby,
                   )}
                   {w.zalaczniki.length > 0 && <CzatZalaczniki zalaczniki={w.zalaczniki} t={t} />}
                   {odczytana && w.id === moje[moje.length - 1].id && (
-                    <div className="czat-odczyt">{opisOdczytu(odczytana, rozmowa.rodzaj === 'osoba', t)}</div>
+                    <CzatOdczytana odczytana={odczytana} para={rozmowa.rodzaj === 'osoba'} t={t} />
                   )}
                 </div>
               </div>

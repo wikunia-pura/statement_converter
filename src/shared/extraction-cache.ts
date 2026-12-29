@@ -65,8 +65,11 @@ export class ExtractionCache {
    *
    * v4: the key carries the community scope, and answers are paired with their
    * transaction by the index the model returned instead of the reply's order.
+   *
+   * v5: the income prompt says whose statement it is and what each confidence
+   * score means; answers given before that are lower, or empty, for the same text.
    */
-  private static readonly KEY_VERSION = 'v4';
+  private static readonly KEY_VERSION = 'v5';
 
   /** The description part of a key, shared by every scope. */
   private static textKey(descBase: string, descOpt: string): string {

@@ -3,6 +3,8 @@ import {
   HELD_BACK_CONFIDENCE,
   apartmentAtCut,
   apartmentGlueInText,
+  apartmentIsDateOrAmount,
+  apartmentMissingFromText,
   apartmentSplitInText,
   apartmentWidthImplausible,
   composeApartmentAccount,
@@ -154,6 +156,15 @@ describe('glue guard — address codes and glued text', () => {
     expect(apartmentGlueInText('TESTOWA 5 M.202-620 WARSZAWA', '2')).toBeNull();
   });
 
+  it('a dash before a word ends the number; before a digit or a lone letter it does not', () => {
+    expect(apartmentGlueInText('czynsz m37-grudzień', '37')).toBeNull();
+    expect(apartmentGlueInText('CZYNSZ LOK. 37-ŻWIRKI', '37')).toBeNull();
+    expect(apartmentGlueInText('CZYNSZ LOK. 12-14', '12')).toBe('-14');
+    expect(apartmentGlueInText('CZYNSZ LOK. 17-A', '17')).toBe('-A');
+    expect(apartmentGlueInText('CZYNSZ LOK. 17-A 11/2026', '17')).toBe('-A 11/2026');
+    expect(apartmentGlueInText('CZYNSZ LOK. 37-', '37')).toBe('-');
+  });
+
   it('the number must be the whole digit run, and absence is not evidence', () => {
     expect(apartmentGlueInText('CZYNSZ LOK. 25X', '2')).toBeNull();
     expect(apartmentGlueInText('TESTOWA 116 10', '10')).toBeNull();
@@ -180,6 +191,46 @@ describe('split guard — a number cut in two by line wrapping', () => {
 
   it('a lettered apartment has no tail', () => {
     expect(apartmentSplitInText('LOK 1A 0', '1A')).toBeNull();
+  });
+});
+
+describe('a number the AI returned that the text does not contain', () => {
+  it('catches digits eaten from a glued postal code', () => {
+    expect(apartmentMissingFromText('TESTOWA ANNA UL WZOROWA 4M602-646 WARSZAWA', '60')).toBe(true);
+    expect(apartmentMissingFromText('TESTOWA ANNA UL WZOROWA 4M602-646 WARSZAWA', '6')).toBe(false);
+  });
+
+  it('catches a number that is not in the text, or only inside a longer one', () => {
+    expect(apartmentMissingFromText('opłata za wrzesień 2026 lokal 49', '70')).toBe(true);
+    expect(apartmentMissingFromText('opłata za wrzesień 2026 lokal 149', '49')).toBe(true);
+  });
+
+  it('is quiet on a number that stands in the text', () => {
+    expect(apartmentMissingFromText('opłata za wrzesień 2026lokal 49', '49')).toBe(false);
+    expect(apartmentMissingFromText('LOKAL 007', '7')).toBe(false);
+    expect(apartmentMissingFromText('Wzorowa 5/17A', '17A')).toBe(false);
+    expect(apartmentMissingFromText('Wzorowa 5/7', null)).toBe(false);
+    expect(apartmentMissingFromText('ZGN Testowo', 'ZGN')).toBe(false);
+  });
+});
+
+describe('date and amount guard — an AI answer that is a month, a date or a price', () => {
+  it('catches a number that only ever heads a year, a date or decimals', () => {
+    expect(apartmentIsDateOrAmount('TESTOWA 5 12/2026', '12')).toBe(true);
+    expect(apartmentIsDateOrAmount('CZYNSZ M 11.2026', '11')).toBe(true);
+    expect(apartmentIsDateOrAmount('CZYNSZ TESTOWA 5 11-2026', '11')).toBe(true);
+    expect(apartmentIsDateOrAmount('TESTOWA 5 12.11.2026', '12')).toBe(true);
+    expect(apartmentIsDateOrAmount('LOK 12,50 ZL', '12')).toBe(true);
+    expect(apartmentIsDateOrAmount('CZYNSZ 01/2026', '1')).toBe(true);
+  });
+
+  it('is quiet when the number also stands on its own', () => {
+    expect(apartmentIsDateOrAmount('LOK 12 ZA 12/2026', '12')).toBe(false);
+    expect(apartmentIsDateOrAmount('TESTOWA 5/43 11/2026', '43')).toBe(false);
+    expect(apartmentIsDateOrAmount('LOKAL 5, 11/2026', '5')).toBe(false);
+    expect(apartmentIsDateOrAmount('IDENTYFIKATOR: 27/4', '27')).toBe(false);
+    expect(apartmentIsDateOrAmount('CZYNSZ LOK 3', '7')).toBe(false);
+    expect(apartmentIsDateOrAmount('CZYNSZ 11/2026', null)).toBe(false);
   });
 });
 

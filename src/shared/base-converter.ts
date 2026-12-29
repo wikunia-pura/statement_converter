@@ -36,6 +36,8 @@ import {
   apartmentGlueInText,
   apartmentSplitInText,
   apartmentWidthImplausible,
+  apartmentIsDateOrAmount,
+  apartmentMissingFromText,
   apartmentAtCut,
   isAccountSymbol,
   HELD_BACK_CONFIDENCE,
@@ -988,7 +990,9 @@ export abstract class BaseConverter<TRaw> {
             const doubtfulDigits =
               !!apartmentGlueInText(aiText, aiApartment) ||
               !!apartmentSplitInText(aiText, aiApartment) ||
-              apartmentWidthImplausible(aiApartment);
+              apartmentWidthImplausible(aiApartment) ||
+              apartmentMissingFromText(aiText, aiApartment) ||
+              apartmentIsDateOrAmount(aiText, aiApartment);
             const extractedData: BaseExtractedData = {
               ...answer,
               rawData: this.buildRawData(b.transaction),

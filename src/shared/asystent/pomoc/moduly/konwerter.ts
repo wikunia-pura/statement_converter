@@ -180,7 +180,7 @@ Gdy aplikacja rozpoznała transakcję źle (inny lokal, inny kontrahent, niepotr
     {
       id: 'wstrzymane',
       tytul: 'Wstrzymane do przeglądu — powody',
-      pytania: ['Dlaczego wpłata jest wstrzymana?', 'Co znaczy, że pole jest ucięte przez bank?', 'Dlaczego program nie zaksięgował wpłaty sam?'],
+      pytania: ['Dlaczego wpłata jest wstrzymana?', 'Co znaczy, że pole jest ucięte przez bank?', 'Dlaczego program nie zaksięgował wpłaty sam?', 'Dlaczego wpłata za strych albo garaż czeka na akceptację?'],
       tresc: `
 Ramka „Wstrzymane do przeglądu” zbiera pozycje, których aplikacja celowo nie księguje sama:
 - **Storno** — bank cofnął wcześniejsze księgowanie; sprawdź, czego dotyczy.
@@ -192,7 +192,13 @@ Ramka „Wstrzymane do przeglądu” zbiera pozycje, których aplikacja celowo n
 - **Kontrahenta wskazało AI** — przy wydatku, którego nie rozpoznała nazwa. Sprawdź kontrahenta i kliknij „Akceptuj” albo wybierz innego.
 - **Pole ucięte przez bank** — numer lokalu stoi na samym końcu pola o stałej długości (np. „103M43” → „103M4”). Brązowa ramka pokazuje pole; z dołączonego PDF aplikacja odczytuje pełne pole i, gdy numery się różnią, daje do wyboru kafelki „Z wyciągu” i „Z PDF”. Nic nie jest wybrane z góry. Dla stałego płatnika zapisz regułę („Nowa reguła” albo „Dopisz do istniejącej”) z opcjonalnym „Rozpoznany lokal” — np. odczytano 4, a lokal to 43.
 - **Numer z domowego adresu płatnika** — „M.89” przy innej ulicy niż wspólnoty to zwykle adres wpłacającego; wskaż właściwy lokal.
-- **Rozcięty numer** („lok1 0”), **lokal z literą bez konta** („17A”), **kod pocztowy sklejony z numerem** — ostrzeżenie mówi, co aplikacja podejrzewa.`,
+- **Rozcięty numer** („lok1 0”), **lokal z literą bez konta** („17A”), **kod pocztowy sklejony z numerem** — ostrzeżenie mówi, co aplikacja podejrzewa.
+
+Wpłata z lokalem odczytanym przez AI czeka na akceptację także bez takiej ramki, gdy pewność jest niska:
+- **Wpłata tylko za strych, piwnicę, garaż albo miejsce postojowe** — może mieć osobne konto, więc AI celowo daje niską pewność. Sprawdź konto i wpisz właściwy numer albo kliknij „Akceptuj”, jeśli podpowiedziany lokal się zgadza.
+- **Numeru podanego przez AI nie ma w opisie przelewu** — np. AI wzięło cyfry z kodu pocztowego przyklejonego do lokalu. Przeczytaj opis i wpisz właściwy numer.
+- **Numer podany przez AI to początek daty, miesiąca albo kwoty** — np. „12” z „12/2026” albo z „12,50 zł”. Wpisz lokal, którego dotyczy wpłata.
+- **W opisie są dwa różne lokale** — jedna wpłata za dwa mieszkania. AI podpowiada jeden z nich; sprawdź, na który lokal ją zaksięgować.`,
     },
   ],
 };

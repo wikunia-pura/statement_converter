@@ -736,6 +736,13 @@ const PYTANIA: Pytanie[] = [
     fakty: [['storno', 'cofnął'], ['sprawdź', 'sprawdzić']],
   },
   {
+    id: 'wplata-za-strych',
+    kontekst: { widok: 'converter' },
+    pytanie: 'Ktoś zapłacił za strych i program nie zaksięgował tego sam, czemu?',
+    fakty: [['osobne konto', 'inne konto', 'własne konto'], ['sprawdź', 'sprawdzić', 'wpisz']],
+    takzeZ: ['pulpit'],
+  },
+  {
     id: 'swrk',
     kontekst: { widok: 'converter' },
     pytanie: 'Gdzie rozliczyć wpłaty z rachunków wirtualnych SWRK?',

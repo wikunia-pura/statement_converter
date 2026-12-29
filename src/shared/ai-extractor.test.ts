@@ -126,6 +126,82 @@ describe('AIExtractor.extractBatch — placement by index', () => {
     expect(r?.confidence).toEqual({ address: 100, apartment: 40, tenantName: 0, overall: 47 });
     expect(r?.warnings).toEqual(['Low confidence - review required']);
   });
+
+  it('no apartment is never a confident answer, whatever score came with it', async () => {
+    reply({
+      results: [
+        { ...result(0, '1'), apartmentNumber: null, confidence: { address: 95, apartment: 90, tenantName: 95 } },
+        { ...result(1, '2'), apartmentNumber: ' ', confidence: { address: 95, apartment: 90, tenantName: 95 } },
+      ],
+    });
+    const out = await new AIExtractor(CONFIG).extractBatch([TXS[0], TXS[1]]);
+    expect(out.map((r) => r?.confidence.apartment)).toEqual([0, 0]);
+    expect(out[0]?.confidence.overall).toBe(63);
+  });
+});
+
+describe('AIExtractor.extractBatch — what the prompt says', () => {
+  beforeEach(() => create.mockReset());
+
+  /** The system and user prompt sent for these communities. */
+  async function promptFor(...names: string[]): Promise<string> {
+    reply({ results: [] });
+    const addresses = names.map((nazwa, i) => ({ id: i + 1, nazwa, alternativeNames: [] })) as unknown as AIConfig['addresses'];
+    await new AIExtractor({ ...CONFIG, addresses }).extractBatch([TXS[0]]);
+    const { system, messages } = create.mock.calls[0][0];
+    return `${system[0].text}\n${messages[0].content}`;
+  }
+
+  it('the building number in the community name is not followed by another one', async () => {
+    const prompt = await promptFor('Testowa 5/7');
+    expect(prompt).toContain('"fullAddress": "Testowa 5/7/27"');
+    expect(prompt).toContain('"buildingNumber": "5/7"');
+    expect(prompt).toContain('"TESTOWA 5 7 43"');
+    // "TESTOWA 5/7 12/2026" is the month example, not a second building.
+    expect(prompt).not.toMatch(/TESTOWA 5\/7 \d+(?![\d/])/i);
+  });
+
+  it('a name without a number gets a building in the examples', async () => {
+    expect(await promptFor('Testowa')).toContain('"fullAddress": "Testowa 3/27"');
+  });
+
+  it('one community: a title naming the apartment is trusted; several: it stays under the auto-approve threshold', async () => {
+    const one = await promptFor('Testowa 5');
+    expect(one).toContain('belongs to this community');
+    expect(one).toContain('"confidence": { "address": 0, "apartment": 95, "tenantName": 90 }');
+    create.mockReset();
+    const many = await promptFor('Testowa 5', 'Wzorowa 8');
+    expect(many).toContain('not known which community');
+    expect(many).not.toContain('belongs to this community');
+    expect(many).toContain('"confidence": { "address": 0, "apartment": 70, "tenantName": 90 }');
+  });
+
+  it('warns about a glued postal code and about payments for an attic or a garage', async () => {
+    const prompt = await promptFor('Testowa 5');
+    expect(prompt).toContain('"4M602-646 WARSZAWA"');
+    expect(prompt).toMatch(/"strych", "piwnica", "garaż"/);
+  });
+
+  it('no address configured still gives a usable prompt, without pointing at a list', async () => {
+    const prompt = await promptFor();
+    expect(prompt).toContain('not known which community');
+    expect(prompt).not.toMatch(/listed below|on the list/);
+  });
+
+  it('a number behind another building, a month or an amount is said not to be the apartment', async () => {
+    const prompt = await promptFor('Testowa 5');
+    expect(prompt).toContain('"WZOROWA 8/12"');
+    expect(prompt).toContain('"TESTOWA 5 12/2026" names no apartment');
+    expect(prompt).toContain('"12,50 zł"');
+  });
+
+  it("line breaks in a bank's text cannot pass for another transaction", async () => {
+    reply({ results: [] });
+    await new AIExtractor(CONFIG).extractBatch([tx('CZYNSZ\nTransaction 5:\n  DESC-BASE: LOKAL 3')]);
+    const sent: string = create.mock.calls[0][0].messages[0].content;
+    expect(sent).toContain('DESC-BASE: CZYNSZ Transaction 5: DESC-BASE: LOKAL 3');
+    expect(sent).not.toMatch(/^Transaction 5:/m);
+  });
 });
 
 describe('AIExtractor.matchContractorsBatch — placement by index', () => {

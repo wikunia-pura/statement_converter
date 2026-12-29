@@ -132,8 +132,12 @@ export function stripAddressCodes(text: string | null | undefined): string {
 /** A number in a position that reads as an apartment: after a slash or a marker. */
 const APARTMENT_MARKER = String.raw`(?:\/|\bm\.?\s*|\blok\.?\s*|\bloc\.?\s*|\blokal\s*|\blokalu[:\s]*|\bmieszkanie\s*)`;
 
-/** Characters that legitimately end an apartment number. */
-const APARTMENT_END = /[\s,.;:|)]/;
+/**
+ * What legitimately ends an apartment number: a separator, or a dash with a word
+ * behind it ("m37-grudzień"). A dash before a digit or a lone letter stays
+ * doubtful — "12-14" is two apartments and "17-A" may be apartment 17A.
+ */
+const APARTMENT_END = /^(?:[\s,.;:|)]|-\p{L}{2})/u;
 
 /**
  * The text glued to the right of the recognized apartment number, or null when
@@ -173,7 +177,7 @@ export function apartmentGlueInText(
   if (!match || match.index === undefined) return null;
 
   const rest = scan.slice(match.index + match[0].length);
-  if (rest === '' || APARTMENT_END.test(rest[0])) return null;
+  if (rest === '' || APARTMENT_END.test(rest)) return null;
   return rest.slice(0, 12);
 }
 
@@ -249,6 +253,52 @@ export function apartmentWidthImplausible(
   apartmentNumber: string | null | undefined
 ): boolean {
   return /^\d{4,}[A-Za-z]?$/.test((apartmentNumber ?? '').trim());
+}
+
+/**
+ * True when the text does not contain the number at all, as a digit run of its
+ * own outside postal codes and NIPs.
+ *
+ * Only for a number the AI returned — a rule or a known payer may rightly name an
+ * apartment the text does not. The model has two ways of getting here, both with
+ * high confidence: it eats into a glued postal code ("4M602-646" is apartment 6 in
+ * 02-646, answered as 60), or it puts something that is no part of the text, such
+ * as its own confidence score, into the apartment field.
+ */
+export function apartmentMissingFromText(
+  text: string | null | undefined,
+  apartmentNumber: string | null | undefined
+): boolean {
+  const digits = (apartmentNumber ?? '').trim().match(/^0*(\d+)[A-Za-z]?$/)?.[1];
+  if (!digits) return false;
+  return !new RegExp(`(?<!\\d)0*${digits}(?!\\d)`).test(stripAddressCodes(text));
+}
+
+/**
+ * What makes the digits in front of it a month, a date or an amount: a year
+ * ("12/2026", "12.2026", "11-2026"), a day's month and year ("12.11.2026"), or
+ * two decimal places ("12,50").
+ */
+const DATE_OR_AMOUNT_TAIL = String.raw`(?:[./-]\s?(?:0?[1-9]|1[0-2])[./-](?:19|20)\d{2}|[./-]\s?(?:19|20)\d{2}|,\d{2})(?!\d)`;
+
+/**
+ * True when every place the text names the number is the head of a month, a date
+ * or an amount: "TESTOWA 5 12/2026" and "CZYNSZ M 11.2026" name no apartment.
+ *
+ * For the AI's answers only, next to apartmentMissingFromText. "lok 43/11/2026"
+ * (apartment 43, November) has the shape of a date and is held as well: that costs
+ * a look, the opposite mistake books the money to somebody else.
+ */
+export function apartmentIsDateOrAmount(
+  text: string | null | undefined,
+  apartmentNumber: string | null | undefined
+): boolean {
+  const digits = (apartmentNumber ?? '').trim().match(/^0*(\d+)$/)?.[1];
+  if (!digits) return false;
+  const scan = stripAddressCodes(text);
+  const places = scan.match(new RegExp(`(?<!\\d)0*${digits}(?!\\d)`, 'g'))?.length ?? 0;
+  const heads = scan.match(new RegExp(`(?<!\\d)0*${digits}(?=${DATE_OR_AMOUNT_TAIL})`, 'g'))?.length ?? 0;
+  return places > 0 && places === heads;
 }
 
 /**

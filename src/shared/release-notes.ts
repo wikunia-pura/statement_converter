@@ -86,6 +86,191 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '16.3.0',
+    date: '2026-12-30',
+    title: 'Rozmowa z Claude o księgowaniach, akceptacja zwijana do paska i ostrzeżenie o podwójnej zapłacie',
+    tagline:
+      'Claude Desktop może zajrzeć do FileFunky i powiedzieć, co jest gotowe do zaksięgowania. Przegląd transakcji schowasz do paska, gdy musisz coś sprawdzić w innym widoku. Aplikacja ostrzega, gdy faktura wygląda na zapłaconą dwa razy, i gdy w tytule wpłaty jest inny lokal niż rozpoznany. Kontrahenta, z którym już nie pracujecie, wyłączysz bez usuwania.',
+    stats: [
+      { value: '6', label: 'nowych funkcji' },
+      { value: '4', label: 'usprawnienia' },
+    ],
+    highlights: [
+      {
+        id: 'przeglad-pasek',
+        kind: 'new',
+        icon: 'minus',
+        title: 'Przegląd transakcji zwiniesz do paska i wrócisz do niego później',
+        summary:
+          'Brakuje kontrahenta albo chcesz coś sprawdzić w Adresach? Zwiń przegląd, zrób to i wróć. Żadna decyzja nie przepada.',
+        where: ['Księgowania', 'Przegląd transakcji', 'Zwiń do paska'],
+        steps: [
+          { do: 'W prawym górnym rogu Przeglądu transakcji kliknij kreskę obok krzyżyka.', then: 'Przegląd chowa się do paska „Akceptacja” z nazwą wspólnoty, na dole po prawej.' },
+          { do: 'Przejdź do dowolnego widoku, np. dodaj brakującego kontrahenta.', then: 'Pasek zostaje na ekranie.' },
+          { do: 'Kliknij pasek.', then: 'Przegląd otwiera się w tym samym miejscu, z Twoimi decyzjami. Nowy kontrahent jest już na listach wyboru.' },
+          { do: 'Wydatki, które nadal nie mają kontrahenta, przelicz przyciskiem „Dopasuj ponownie”.' },
+        ],
+        expect: [
+          'Poprawione w międzyczasie konto kontrahenta albo reguła lokalu są uwzględnione po powrocie. Gdy usuniesz kontrahenta lub regułę, takie pozycje wracają do decyzji, a aplikacja powie, ile ich jest.',
+          'Naraz może trwać jedna konwersja. Następną zaczniesz po dokończeniu tej z paska.',
+        ],
+        note: { type: 'warning', text: 'Pasek nie przetrwa zamknięcia aplikacji ani wylogowania. Niedokończony wyciąg trzeba wtedy skonwertować od nowa. Krzyżyk nadal odrzuca decyzje.' },
+      },
+      {
+        id: 'druga-zaplata',
+        kind: 'new',
+        icon: 'alert-triangle',
+        title: 'Ostrzeżenie, gdy faktura wygląda na zapłaconą dwa razy',
+        summary:
+          'Wspólnota zapłaciła już temu odbiorcy tę samą kwotę? W Przeglądzie transakcji zobaczysz żółtą ramkę z datą i tytułem poprzedniej zapłaty.',
+        where: ['Księgowania', 'Przegląd transakcji'],
+        steps: [
+          { do: 'Przeczytaj ramkę „Możliwa druga zapłata tej samej faktury”.', then: 'Widać datę i tytuł poprzedniej zapłaty.' },
+          { do: 'Kliknij „Akceptuj”.', then: 'Pozycja księguje się jak zwykle, bo pieniądze naprawdę wyszły z konta.' },
+          { do: 'Porównaj obie zapłaty z fakturami. Ta sama faktura? Poproś odbiorcę o zwrot albo zaliczenie na następną.' },
+        ],
+        expect: [
+          'Ramka pojawia się, gdy oba tytuły mają ten sam numer faktury albo okres, a zapłaty dzielą najwyżej ok. 2 miesiące. Gdy numerów nie da się porównać, wystarczy ta sama kwota w ciągu 13 dni.',
+          'Porównywane są tylko wyciągi tej samej wspólnoty skonwertowane w FileFunky. Drugiej zapłaty na inną kwotę aplikacja nie zauważy.',
+        ],
+      },
+      {
+        id: 'inny-lokal-w-tytule',
+        kind: 'improved',
+        icon: 'shield',
+        title: 'Wpłata czeka, gdy w tytule jest inny lokal niż rozpoznany',
+        summary:
+          'Ktoś mieszka pod 49, a płaci „za lokal 110”? Aplikacja nie zgaduje, tylko pokazuje oba numery i czeka na Twoją decyzję.',
+        where: ['Księgowania', 'Przegląd transakcji'],
+        steps: [
+          { do: 'Przeczytaj ramkę „W tytule jest inny lokal niż rozpoznany” i ustal, za który lokal jest wpłata.' },
+          { do: 'Za rozpoznany? Kliknij „Akceptuj”. Za inny? Wpisz go w polu „Numer mieszkania”.', then: 'Wpłata idzie na wybrany lokal.' },
+          { do: 'Ta osoba płaci tak co miesiąc? Zapisz regułę.', then: 'Następnym razem lokal z reguły podpowie się sam.' },
+        ],
+        expect: ['Czeka też numer rozcięty przez bank, np. „m8 9” zamiast „m89”. Sprawdź go w PDF albo w adresie płatnika.'],
+      },
+      {
+        id: 'kontrahent-nieaktywny',
+        kind: 'new',
+        icon: 'ban',
+        title: 'Kontrahent, z którym już nie pracujecie: „Nieaktywny” zamiast usuwania',
+        summary:
+          'Nieaktywny kontrahent zostaje w słowniku, ale aplikacja nie dopasowuje go do przelewów i nie ma go na listach wyboru.',
+        where: ['Kontrahenci i konta', 'Oznacz jako nieaktywnego'],
+        steps: [
+          { do: 'Znajdź kontrahenta i kliknij w jego wierszu przekreślone kółko.', then: 'Wiersz szarzeje i dostaje plakietkę „Nieaktywny”.' },
+          { do: 'Pomyłka? Kliknij w tym wierszu strzałkę cofania („Przywróć jako aktywnego”).', then: 'Kontrahent wraca do księgowania.' },
+        ],
+        expect: [
+          'Import z DOM odświeży jego dane, ale go nie włączy.',
+          'Zmiana dotyczy całego biura. Wcześniejsze konwersje się nie zmieniają.',
+        ],
+      },
+      {
+        id: 'przelewy-wlasne',
+        kind: 'new',
+        icon: 'wallet',
+        title: 'Przelewy między kontami tej samej wspólnoty księgują się same',
+        summary:
+          'Np. z eksploatacji na fundusz remontowy. Aplikacja poznaje je po numerach kont, a nie po tytule, na obu wyciągach.',
+        where: ['Kontrahenci i konta', 'Edytuj', 'Przelewy między własnymi kontami'],
+        steps: [
+          { do: 'Otwórz do edycji wpis z kontem, na które mają iść takie przelewy.' },
+          { do: 'Zaznacz typ „Przelewy między własnymi kontami” i kliknij „Zapisz”.', then: 'Działa od następnej konwersji, dla wszystkich.' },
+          { do: 'W Adresach sprawdź, czy wspólnota ma wpisane oba konta i czy każde ma inny typ, np. „Eksploatacja” i „Fundusz remontowy”.' },
+        ],
+        expect: [
+          'Ten typ może mieć tylko jeden wpis. Dopóki nikt go nie zaznaczy, nic się nie zmienia.',
+          'Nie działa na wyciągach z Santandera, bo ten bank nie podaje numeru drugiego konta.',
+        ],
+      },
+      {
+        id: 'claude',
+        kind: 'new',
+        icon: 'bot',
+        title: 'Zapytaj Claude, co jest do zaksięgowania',
+        summary:
+          'Połącz FileFunky z aplikacją Claude Desktop i pytaj zwykłymi słowami, np. „co jest gotowe do zaksięgowania?”. Za Twoją zgodą Claude skonwertuje też wyciąg i przygotuje plik do DOM.',
+        where: ['Ustawienia', 'Claude', 'Połącz z Claude'],
+        steps: [
+          { do: 'Zainstaluj Claude Desktop ze strony claude.ai/download i zaloguj się na swoje konto Claude.' },
+          { do: 'W FileFunky otwórz Ustawienia → Claude i kliknij „Połącz z Claude”.', then: 'Claude Desktop pokazuje okno instalacji rozszerzenia FileFunky.' },
+          { do: 'Potwierdź je przyciskiem „Install”.', then: 'Gotowe. Robisz to raz na każdym komputerze.' },
+          { do: 'Zadaj w Claude Desktop pytanie, np. „Co jest w FileFunky gotowe do zaksięgowania?”.' },
+          {
+            do: 'Claude ma też coś zmieniać? Zaznacz w tej samej sekcji „Pozwól Claude zmieniać dane”.',
+            then: 'Robi to tylko na Twoje wyraźne polecenie, a Claude Desktop pyta o zgodę przed zmianą. O niepewnych transakcjach decydujesz Ty.',
+          },
+        ],
+        expect: [
+          'Bez tej zgody Claude tylko odczytuje dane.',
+          'FileFunky musi być uruchomione, z zalogowanym kontem. Nie działa z telefonu ani z Claude w przeglądarce.',
+          'Pliku do DOM Claude nie wgra. To robisz jak dotąd.',
+          'Co zostało zmienione, widać na liście „Ostatnie zmiany z Claude”.',
+        ],
+        note: { type: 'warning', text: 'To, o co pytasz, także nazwy płatników, kwoty i tytuły przelewów, trafia do Claude na Twoim koncie. Gdy Claude pyta o zgodę na zmianę, nie wybieraj „Zawsze zezwalaj”.' },
+      },
+      {
+        id: 'kontrola-osoba',
+        kind: 'new',
+        icon: 'users',
+        title: 'Kontrola księgowań AI: widać, kto zajmuje się którym PDF-em',
+        summary: 'Przypisz PDF do siebie albo do kogoś innego. Od razu widać też te, których nikt jeszcze nie wziął.',
+        where: ['Księgowania', 'Księgowania', 'Kontrola księgowań AI'],
+        steps: [
+          { do: 'Na początku wiersza kliknij puste kółko z napisem „Nieprzypisane” i wybierz „Przypisz do mnie” albo osobę z listy.', then: 'Imię widzi cały zespół.' },
+          { do: 'Kliknij „Niepodjęte” albo „Moje” nad listą.', then: 'Zostają PDF-y bez osoby albo tylko przypisane do Ciebie.' },
+        ],
+        expect: ['Pomarańczowa liczba przy tytule to PDF-y całego zespołu, które czekają na zrobienie.', 'Lista otwiera się teraz na „Wszystkie”.'],
+        note: { type: 'warning', text: 'Przypisana osoba nie dostaje powiadomienia. Daj jej znać, np. na Czacie.' },
+      },
+      {
+        id: 'poczta-kosz-oszustwo',
+        kind: 'improved',
+        icon: 'mail',
+        title: 'Poczta: spam osobno, Kosz na 30 dni i ostrzeżenie przed oszustwem',
+        summary:
+          'W Spamie są już tylko reklamy i oszustwa. Podziękowania i informacje mają własną kolejkę „Do wiadomości”, a usunięty spam da się odzyskać.',
+        where: ['Poczta'],
+        steps: [
+          { do: 'Usunięty spam znajdziesz pod kafelkiem „Kosz”. Kliknij „Przywróć, to nie spam”.', then: 'Mail wraca do poczty, a następne od tego nadawcy nie trafią do Spamu.' },
+          { do: 'Widzisz pomarańczowy znaczek „Możliwe oszustwo”? Otwórz mail i przeczytaj, co wygląda podejrzanie. Nie płać i nie klikaj w linki, dopóki nie zadzwonisz do nadawcy pod numer, który biuro zna.' },
+          { do: 'AI wskazało złą osobę? Przypisz mail właściwej.', then: 'Przy następnym mailu od tego samego adresu w podobnej sprawie AI podpowie tę osobę.' },
+          { do: 'Ocena AI się nie zgadza? Kliknij „Ponów analizę”.', then: 'Nowa ocena zastępuje poprzednią. Wybranej już osoby i wspólnoty nie zmienia.' },
+        ],
+        expect: [
+          'Kosz trzyma maile 30 dni, potem usuwa je na stałe.',
+          'AI rozpoznaje imiona w każdej formie („Pani Katarzyno” to Kasia) i czyta zeskanowane PDF-y, gdy sam mail nic nie mówi.',
+          'Brak znaczka nie znaczy, że mail jest bezpieczny. Nowy numer konta kontrahenta zawsze potwierdź telefonicznie.',
+        ],
+      },
+      {
+        id: 'pulpit-powiadomienia-naraz',
+        kind: 'improved',
+        icon: 'bell',
+        title: 'Pulpit: wszystkie powiadomienia oznaczysz albo usuniesz jednym kliknięciem',
+        summary: 'W prawym górnym rogu kolumny „Powiadomienia” są dwie ikony, takie same jak pod dzwonkiem.',
+        where: ['Pulpit', 'Powiadomienia'],
+        steps: [
+          { do: 'Kliknij ptaszek w kółku.', then: 'Wszystkie powiadomienia są oznaczone jako przeczytane.' },
+          { do: 'Kliknij kosz.', then: 'Lista jest pusta. Zadania, maile i spotkania zostają.' },
+        ],
+        note: { type: 'warning', text: 'Kosz czyści listę od razu, bez pytania i bez cofania.' },
+      },
+      {
+        id: 'brak-wyciagow',
+        kind: 'improved',
+        icon: 'eye',
+        title: 'Drobne zmiany, które ułatwiają czytanie',
+        summary: 'Kafelek „Brak plików” w Księgowaniach nazywa się teraz „Brak wyciągów”, bo właśnie wyciągu brakuje.',
+        expect: [
+          'Lista kontrahentów ma kolumnę „Alternatywne nazwy”, każda nazwa w osobnej linii.',
+          'Okno zadania jest większe, tak duże jak okno Czatu.',
+        ],
+      },
+    ],
+  },
+  {
     version: '16.2.0',
     date: '2026-12-29',
     title: 'Czerwona kropka na ikonie, gdy coś na Ciebie czeka, oraz numery i wyszukiwarka zadań',

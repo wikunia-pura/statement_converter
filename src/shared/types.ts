@@ -2601,6 +2601,8 @@ export interface McpStan {
   kontakt: string | null;
   /** Claude Desktop is installed here. */
   claudeDesktop: boolean;
+  /** Windows: the extension is added in Claude by hand, from the Downloads folder. */
+  recznie: boolean;
   ostatnieZapisy: McpZapis[];
 }
 

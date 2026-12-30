@@ -51,6 +51,8 @@ export function uruchomMcp(d: McpDeps): () => void {
   const plikRozszerzenia = path.join(folder, 'claude', 'FileFunky.mcpb');
   const dziennik = new DziennikZapisow(path.join(folder, 'mcp-zapisy.jsonl'), (error) => log.error('MCP: write log', error));
   const narzedzia = wszystkieNarzedzia();
+  /** The extension is added in Claude by hand instead of by opening the file. */
+  const recznie = process.platform === 'win32';
 
   let stan = nowyStan();
   let kto: string | null = null;
@@ -140,6 +142,7 @@ export function uruchomMcp(d: McpDeps): () => void {
     blad,
     kontakt,
     claudeDesktop: claudeDesktop(),
+    recznie,
     ostatnieZapisy: dziennik.ostatnie(OSTATNIE).map(({ kiedy, narzedzie, polecenie, blad: b }): McpZapis => ({
       kiedy,
       nazwa: narzedzia.find((n) => n.opis.name === narzedzie)?.opis.title ?? narzedzie,
@@ -152,7 +155,7 @@ export function uruchomMcp(d: McpDeps): () => void {
     d.setSetting(WLACZONY, '1');
     await dopasuj();
     if (!serwer) throw new AppError('claudeSerwer', { powod: blad ?? '' });
-    // Only beside the sources: an installed copy goes without its own icon.
+    // The installer carries this one file of src/ (build.files in package.json).
     const plikIkony = path.join(app.getAppPath(), 'src/renderer/assets/icon-rounded.png');
     const ikona = fs.existsSync(plikIkony) ? fs.readFileSync(plikIkony) : null;
     fs.mkdirSync(path.dirname(plikRozszerzenia), { recursive: true });
@@ -172,9 +175,27 @@ export function uruchomMcp(d: McpDeps): () => void {
     return odczyt();
   });
 
+  /**
+   * The file in plain sight. On Windows the app data folder is hidden, so a copy
+   * goes to Downloads, from where it can be dragged onto Claude.
+   */
+  const pokazPlik = (): void => {
+    let plik = plikRozszerzenia;
+    if (recznie) {
+      plik = path.join(app.getPath('downloads'), 'FileFunky.mcpb');
+      fs.copyFileSync(plikRozszerzenia, plik);
+    }
+    shell.showItemInFolder(plik);
+  };
+
   kanaly.handle(IPC_CHANNELS.MCP_POLACZ, async () => {
     if (!claudeDesktop()) throw new AppError('claudeBrakAplikacji');
     await przygotujRozszerzenie();
+    // Windows does not know that Claude opens .mcpb and asks for an application instead.
+    if (recznie) {
+      pokazPlik();
+      return odczyt();
+    }
     const powod = await shell.openPath(plikRozszerzenia);
     if (powod) {
       log.error('MCP: opening the extension', powod);
@@ -186,7 +207,7 @@ export function uruchomMcp(d: McpDeps): () => void {
   // The way round when the click does not open Claude: the file, to be added by hand.
   kanaly.handle(IPC_CHANNELS.MCP_POKAZ_PLIK, async () => {
     await przygotujRozszerzenie();
-    shell.showItemInFolder(plikRozszerzenia);
+    pokazPlik();
     return odczyt();
   });
 

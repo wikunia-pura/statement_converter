@@ -269,6 +269,10 @@ describe('extension', () => {
     const zip = await JSZip.loadAsync(await zbudujPaczke(mcp(), '/tmp/p.json', Buffer.from('png')));
     expect(zip.file('icon.png')).toBeTruthy();
   });
+  it('has its icon in the installer, not only beside the sources', () => {
+    const pakiet = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../package.json'), 'utf8'));
+    expect(pakiet.build.files).toContain('src/renderer/assets/icon-rounded.png');
+  });
 });
 
 describe('log of writes', () => {

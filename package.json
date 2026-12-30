@@ -1,6 +1,6 @@
 {
   "name": "statement-converter",
-  "version": "16.3.0",
+  "version": "16.3.1",
   "description": "Bank statement converter for housing communities",
   "main": "dist/main/main/main.js",
   "scripts": {
@@ -48,6 +48,7 @@
       "!config/ai-config.yml",
       "!config/backup-config.yml",
       "node_modules/**/*",
+      "src/renderer/assets/icon-rounded.png",
       "package.json"
     ],
     "asarUnpack": [

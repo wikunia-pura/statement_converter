@@ -252,9 +252,10 @@ export const USTAWIENIA: PomocModul = {
         'Czy mogę zapytać Claude, co jest do zaksięgowania?',
         'Czy Claude może sam zaksięgować wyciąg albo coś zmienić?',
         'Claude nie widzi FileFunky, co zrobić?',
+        'Na Windowsie każe mi wybrać aplikację i nie widzę Claude',
       ],
       tresc: `
-Ustawienia → **Claude** → **„Połącz z Claude”**. Otworzy się Claude Desktop z oknem instalacji rozszerzenia FileFunky — potwierdź je przyciskiem Install. Robisz to raz na każdym komputerze. Potem w Claude Desktop pytasz zwyczajnie, np. „co jest gotowe do zaksięgowania?”.
+Ustawienia → **Claude** → **„Połącz z Claude”**. Na Macu otworzy się Claude Desktop z oknem instalacji rozszerzenia FileFunky — potwierdź je przyciskiem Install. Na Windowsie otworzy się folder Pobrane z plikiem FileFunky.mcpb — przeciągnij go na okno Claude Desktop i kliknij Install. Jeśli przeciąganie nie działa: w Claude Settings → Desktop app → Extensions (w starszej wersji Settings → Extensions) → Advanced settings → Install Extension… i wskaż ten plik. Gdy Windows pyta, jaką aplikacją otworzyć plik .mcpb, zamknij to okno (Claude nie będzie na liście) i przeciągnij plik. Robisz to raz na każdym komputerze. Potem w Claude Desktop pytasz zwyczajnie, np. „co jest gotowe do zaksięgowania?”.
 
 **Czego potrzeba:** aplikacji Claude Desktop (ze strony claude.ai/download) z własnym kontem Claude oraz uruchomionego FileFunky, w którym jesteś zalogowany. Nie działa z telefonu ani z Claude w przeglądarce.
 
@@ -262,7 +263,7 @@ Ustawienia → **Claude** → **„Połącz z Claude”**. Otworzy się Claude D
 
 **Akceptacja zaczęta w Claude** jest tylko w tej rozmowie: nie widać jej w Przeglądzie transakcji, a po zamknięciu FileFunky trzeba skonwertować wyciąg od nowa. Zmiany zrobione przez Claude zobaczysz w Księgowaniach po odświeżeniu widoku.
 
-**Claude nie widzi FileFunky?** Sprawdź po kolei: czy FileFunky jest włączone i zalogowane, czy w tej sekcji jest zaznaczone „Połączenie włączone”, czy rozszerzenie FileFunky jest w Claude włączone. Gdy okno instalacji się nie pokazało, kliknij „Pokaż plik rozszerzenia” i dodaj plik w ustawieniach rozszerzeń Claude.
+**Claude nie widzi FileFunky?** Sprawdź po kolei: czy FileFunky jest włączone i zalogowane, czy w tej sekcji jest zaznaczone „Połączenie włączone”, czy rozszerzenie FileFunky jest w Claude włączone. Gdy rozszerzenia jeszcze nie ma w Claude, kliknij „Pokaż plik rozszerzenia” i dodaj plik w ustawieniach rozszerzeń Claude.
 
 **Co trafia do Claude:** to, o co pytasz — także nazwy płatników, kwoty i tytuły przelewów — idzie do Claude na Twoim koncie. To osobna rzecz niż Pan Funky i nie zużywa jego limitu.`,
     },

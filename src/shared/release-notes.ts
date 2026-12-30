@@ -86,7 +86,7 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    version: '16.3.0',
+    version: '16.3.1',
     date: '2026-12-30',
     title: 'Rozmowa z Claude o księgowaniach, akceptacja zwijana do paska i ostrzeżenie o podwójnej zapłacie',
     tagline:
@@ -194,7 +194,8 @@ export const RELEASES: Release[] = [
         where: ['Ustawienia', 'Claude', 'Połącz z Claude'],
         steps: [
           { do: 'Zainstaluj Claude Desktop ze strony claude.ai/download i zaloguj się na swoje konto Claude.' },
-          { do: 'W FileFunky otwórz Ustawienia → Claude i kliknij „Połącz z Claude”.', then: 'Claude Desktop pokazuje okno instalacji rozszerzenia FileFunky.' },
+          { do: 'W FileFunky otwórz Ustawienia → Claude i kliknij „Połącz z Claude”.', then: 'Na Macu Claude Desktop od razu pokazuje okno instalacji. Na Windowsie otwiera się folder Pobrane z plikiem FileFunky.mcpb.' },
+          { do: 'Na Windowsie przeciągnij ten plik na otwarte okno Claude Desktop.', then: 'Claude pokazuje okno instalacji.' },
           { do: 'Potwierdź je przyciskiem „Install”.', then: 'Gotowe. Robisz to raz na każdym komputerze.' },
           { do: 'Zadaj w Claude Desktop pytanie, np. „Co jest w FileFunky gotowe do zaksięgowania?”.' },
           {

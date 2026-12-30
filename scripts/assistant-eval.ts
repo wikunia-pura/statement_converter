@@ -1123,6 +1123,14 @@ const PYTANIA: Pytanie[] = [
     zakazane: ['nie wiem'],
   },
   {
+    id: 'claude-windows',
+    kontekst: { widok: 'settings' },
+    takzeZ: ['pulpit'],
+    pytanie: 'Na Windowsie po „Połącz z Claude” każe mi wybrać aplikację i nie widzę tam Claude. Co robić?',
+    fakty: [['przeciągnij', 'Przeciągnij'], ['Pobrane']],
+    zakazane: ['nie wiem'],
+  },
+  {
     id: 'claude-zmiany',
     kontekst: { widok: 'settings' },
     takzeZ: ['ksiegowania'],

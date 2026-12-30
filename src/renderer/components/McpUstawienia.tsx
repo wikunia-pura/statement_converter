@@ -84,13 +84,13 @@ const McpUstawienia: React.FC<{ language: Language }> = ({ language }) => {
       {otwarte && (
         <div className="callout">
           <Icon name="info" size={16} />
-          <div className="callout__body">{t.mcpOpened}</div>
+          <div className="callout__body">{stan?.recznie ? t.mcpOpenedRecznie : t.mcpOpened}</div>
         </div>
       )}
 
       <ol className="mcp-kroki">
         <li>{t.mcpStep1}</li>
-        <li>{t.mcpStep2}</li>
+        <li>{stan?.recznie ? t.mcpStep2Recznie : t.mcpStep2}</li>
         <li>{t.mcpStep3}</li>
       </ol>
       <p className="mcp-uwaga">{t.mcpLimits}</p>

@@ -18,7 +18,7 @@ export function normalizeAccount(raw: string | null | undefined): string | null 
   return digits;
 }
 
-/** Canonical 26 digits → the printed NRB form: `49 1020 1026 0000 1202 0185 2748`. */
+/** Canonical 26 digits → the printed NRB form: `38 1020 1026 0000 1111 2222 3333`. */
 export function formatAccount(account: string): string {
   return `${account.slice(0, 2)} ${account.slice(2).replace(/(\d{4})(?=\d)/g, '$1 ')}`;
 }

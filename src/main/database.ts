@@ -3,6 +3,7 @@ import log from 'electron-log';
 import path from 'path';
 import { app } from 'electron';
 import { openSecret, sealSecret } from './secretStorage';
+import { legacyTyp, OWN_TRANSFER_TYP, ownTransferTakenBy } from '../shared/own-transfer';
 import {
   Bank,
   ConversionHistory,
@@ -201,9 +202,12 @@ import {
 } from '../shared/czat';
 import {
   POCZTA_MAX_PROB_AI,
+  POCZTA_STATUSY,
   POCZTA_WSPOLNA,
+  granicaKosza,
   granicaRetencji,
   type PocztaAiKarta,
+  type PocztaHistoriaNadawcy,
   type PocztaLicznik,
   type PocztaNowaWiadomosc,
   type PocztaSkrzynkaStan,
@@ -278,7 +282,7 @@ interface SettingsStoreSchema {
 
 const BANK_COLS = 'id, name, converterId:converter_id, accountPrefixes:account_prefixes, createdAt:created_at';
 const KONTRAHENT_COLS =
-  'id, nazwa, kontoKontrahenta:konto_kontrahenta, nip, typ, typy, alternativeNames:alternative_names, createdAt:created_at';
+  'id, nazwa, kontoKontrahenta:konto_kontrahenta, nip, typ, typy, alternativeNames:alternative_names, nieaktywny, createdAt:created_at';
 
 // Coerce a raw Supabase row's type info into the non-empty `typy` array the app
 // model guarantees. Prefers the multi-value `typy` column; falls back to the
@@ -361,8 +365,6 @@ const KS_PRZYPISANIE_COLS =
   'id, monthKey:month_key, adresId:adres_id, adresNazwa:adres_nazwa, email, assignedBy:assigned_by, assignedAt:assigned_at';
 const KS_NIEKSIEGOWALNE_COLS =
   'id, monthKey:month_key, adresId:adres_id, adresNazwa:adres_nazwa, createdBy:created_by, createdAt:created_at';
-const KS_KONTROLA_COLS =
-  'id, email, okres, nazwa, obiekt, rozmiar, dodanyAt:dodany_at, zrobioneAt:zrobione_at, zrobioneBy:zrobione_by';
 const KS_PLIK_COLS =
   'id, monthKey:month_key, kind, status, errorMessage:error_message, adresId:adres_id, adresNazwa:adres_nazwa, ' +
   'accountNumber:account_number, accountTypeName:account_type_name, bankId:bank_id, bankName:bank_name, ' +
@@ -939,6 +941,19 @@ class DatabaseService {
     return data;
   }
 
+  /** One entry at most takes transfers between a community's own accounts; checked on fresh data. */
+  private async assertOwnTransferRoleFree(typy: KontrahentTyp[], excludeId?: number, reactivating = false): Promise<void> {
+    if (!typy.includes(OWN_TRANSFER_TYP)) return;
+    this.invalidateCache('kontrahenci');
+    const entries = await this.getAllKontrahenci();
+    // An inactive entry holds no role, so it may keep one another entry has taken since.
+    if (!reactivating && entries.some((k) => k.id === excludeId && k.nieaktywny)) return;
+    const holder = ownTransferTakenBy(entries, typy, excludeId);
+    if (holder) {
+      throw new AppError('ownTransferRoleTaken', { nazwa: holder.nazwa, konto: holder.kontoKontrahenta });
+    }
+  }
+
   async addKontrahent(
     nazwa: string,
     kontoKontrahenta: string,
@@ -947,6 +962,7 @@ class DatabaseService {
     typy?: KontrahentTyp[],
   ): Promise<Kontrahent> {
     const finalTypy: KontrahentTyp[] = typy && typy.length > 0 ? typy : ['Kontrahent'];
+    await this.assertOwnTransferRoleFree(finalTypy);
     const { data, error } = await getSupabase()
       .from('kontrahenci')
       .insert({
@@ -954,7 +970,7 @@ class DatabaseService {
         konto_kontrahenta: kontoKontrahenta,
         nip: nip || null,
         // `typ` (scalar, legacy) mirrors the primary role; `typy` is the full set.
-        typ: finalTypy[0],
+        typ: legacyTyp(finalTypy),
         typy: finalTypy,
         alternative_names: alternativeNames ?? [],
       })
@@ -972,20 +988,37 @@ class DatabaseService {
     nip?: string,
     alternativeNames?: string[],
     typy?: KontrahentTyp[],
+    nieaktywny?: boolean,
   ): Promise<void> {
     const patch: Record<string, unknown> = {
       nazwa,
       konto_kontrahenta: kontoKontrahenta,
     };
+    // Written together with the rest: a save that fails must not leave the entry switched off.
+    if (nieaktywny !== undefined) patch.nieaktywny = nieaktywny;
     if (nip !== undefined) patch.nip = nip || null;
     if (typy !== undefined) {
       const finalTypy: KontrahentTyp[] = typy.length > 0 ? typy : ['Kontrahent'];
+      // An entry being switched off gives its roles up, one coming back takes them.
+      if (nieaktywny !== true) await this.assertOwnTransferRoleFree(finalTypy, id, nieaktywny === false);
       patch.typy = finalTypy;
-      patch.typ = finalTypy[0]; // keep legacy scalar in sync with the primary role
+      patch.typ = legacyTyp(finalTypy); // keep legacy scalar in sync with the primary role
     }
     if (alternativeNames !== undefined) patch.alternative_names = alternativeNames;
     const { error } = await getSupabase().from('kontrahenci').update(patch).eq('id', id);
     if (error) throw new Error(`updateKontrahent: ${error.message}`);
+    this.invalidateCache('kontrahenci');
+  }
+
+  /** Switched only by hand in "Kontrahenci"; no import touches it. */
+  async setKontrahentNieaktywny(id: number, nieaktywny: boolean): Promise<void> {
+    if (!nieaktywny) {
+      // Coming back, an entry takes its roles back: the own-transfer one may be taken by now.
+      const entry = (await this.getAllKontrahenci()).find((k) => k.id === id);
+      if (entry) await this.assertOwnTransferRoleFree(entry.typy, id, true);
+    }
+    const { error } = await getSupabase().from('kontrahenci').update({ nieaktywny }).eq('id', id);
+    if (error) throw new Error(`setKontrahentNieaktywny: ${error.message}`);
     this.invalidateCache('kontrahenci');
   }
 
@@ -2927,7 +2960,7 @@ class DatabaseService {
       getSupabase()
         .from('poczta_wiadomosci')
         .select(POCZTA_COLS)
-        .or(`status.in.(nowa,przypisana),data_wiadomosci.gte.${od}`)
+        .or(`status.in.(nowa,przypisana,kosz),data_wiadomosci.gte.${od}`)
         .order('data_wiadomosci', { ascending: false })
         .order('id', { ascending: false })
         .range(from, to),
@@ -2977,15 +3010,15 @@ class DatabaseService {
       if (error) throw new Error(`getPocztaLicznik: ${error.message}`);
       return n ?? 0;
     };
-    // "Spam" (new mails the AI found to need no action) is not waiting for anybody: it is not counted.
-    const [nowe, spamWspolne, moje, osobiste, spamOsobiste] = await Promise.all([
+    // "Do wiadomości" and "Spam" (the AI found nothing to do) wait for nobody: they are not counted.
+    const [nowe, bezDzialania, moje, osobiste, bezDzialaniaOsobiste] = await Promise.all([
       count((q) => q.eq('status', 'nowa').is('wlasciciel_email', null)),
       count((q) => q.eq('status', 'nowa').is('wlasciciel_email', null).eq('ai->>wymagaDzialania', 'false')),
       count((q) => q.eq('status', 'przypisana').is('wlasciciel_email', null).ilike('przypisany_email', likeLiteral(email))),
       count((q) => q.eq('status', 'nowa').ilike('wlasciciel_email', likeLiteral(email))),
       count((q) => q.eq('status', 'nowa').ilike('wlasciciel_email', likeLiteral(email)).eq('ai->>wymagaDzialania', 'false')),
     ]);
-    return { nowe: Math.max(0, nowe - spamWspolne), moje, osobiste: Math.max(0, osobiste - spamOsobiste) };
+    return { nowe: Math.max(0, nowe - bezDzialania), moje, osobiste: Math.max(0, osobiste - bezDzialaniaOsobiste) };
   }
 
   /** The mails with these ids (no text) — what a notification about a comment needs. */
@@ -3051,14 +3084,16 @@ class DatabaseService {
         .from('poczta_wiadomosci')
         .select(cols)
         .eq('watek_id', watekId)
-        .order('data_wiadomosci', { ascending: true })
+        // The newest ones: a long thread loses its beginning, not what was said last.
+        .order('data_wiadomosci', { ascending: false })
         .limit(50);
-      if (przedId != null) q = q.lt('id', przedId);
+      // As context for the AI a deleted mail counts for nothing; on the screen the thread is shown whole.
+      if (przedId != null) q = q.lt('id', przedId).neq('status', 'kosz');
       if (skrzynkaKlucz) q = q.eq('skrzynka_klucz', skrzynkaKlucz);
       return q;
     });
     if (error) throw new Error(`getPocztaWatek: ${error.message}`);
-    return (data ?? []).map(DatabaseService.pocztaSzczegolyFromRow);
+    return (data ?? []).map(DatabaseService.pocztaSzczegolyFromRow).reverse();
   }
 
   /**
@@ -3151,11 +3186,50 @@ class DatabaseService {
   }
 
   /**
-   * The AI's card for a mail; the community it names is filled in unless a person
-   * chose one. That second write lands only where the community is still empty,
-   * so a choice made while the model was answering is never overwritten.
+   * What the office did with a sender's earlier mails, the newest first: the ones
+   * given to somebody, made a task, tied to a community, or taken back out of the
+   * bin. Any row at all means a known sender, whose mail is never spam.
    */
-  async setPocztaAnaliza(id: number, karta: PocztaAiKarta, model: string, adresNazwa: string | null): Promise<void> {
+  async getPocztaHistoriaNadawcy(odEmail: string, pozaId: number): Promise<PocztaHistoriaNadawcy[]> {
+    const email = odEmail.trim().toLowerCase();
+    if (!email) return [];
+    const { data, error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .select(
+        'przypisanyEmail:przypisany_email, zadanieId:zadanie_id, adresId:adres_id, wlascicielEmail:wlasciciel_email, aiAdresId:ai->adresId, kategoria:ai->>kategoria, oszustwo:ai->>oszustwo',
+      )
+      .eq('od_email', email)
+      .neq('id', pozaId)
+      .neq('status', 'kosz')
+      .or('przypisany_email.not.is.null,zadanie_id.not.is.null,adres_id.not.is.null,ai->>nieSpam.eq.true')
+      .order('data_wiadomosci', { ascending: false })
+      .limit(30);
+    if (error) throw new Error(`getPocztaHistoriaNadawcy: ${error.message}`);
+    return ((data ?? []) as any[]).map((r) => ({
+      przypisanyEmail: r.przypisanyEmail ?? null,
+      zadanieId: r.zadanieId ?? null,
+      adresId: r.adresId ?? null,
+      aiAdresId: typeof r.aiAdresId === 'number' ? r.aiAdresId : null,
+      kategoria: r.kategoria ?? '',
+      oszustwo: r.oszustwo === 'true',
+      wlascicielEmail: r.wlascicielEmail ?? null,
+    }));
+  }
+
+  /**
+   * The AI's card for a mail; the community it names is filled in unless a person
+   * chose one. That second write lands only where the community is still empty —
+   * or, on a repeated analysis, still the one the AI itself had put there
+   * (`adresPoprzedniejAi`) — so a person's choice is never overwritten, also one
+   * made while the model was answering.
+   */
+  async setPocztaAnaliza(
+    id: number,
+    karta: PocztaAiKarta,
+    model: string,
+    adresNazwa: string | null,
+    adresPoprzedniejAi: number | null = null,
+  ): Promise<void> {
     const { data, error } = await getSupabase()
       .from('poczta_wiadomosci')
       .update({
@@ -3168,12 +3242,14 @@ class DatabaseService {
       .eq('id', id)
       .select('id');
     if (error) throw new Error(`setPocztaAnaliza: ${error.message}`);
-    if ((data ?? []).length === 0 || karta.adresId == null) return;
-    const { error: adresError } = await getSupabase()
+    if ((data ?? []).length === 0 || karta.adresId === adresPoprzedniejAi) return;
+    const zapis = getSupabase()
       .from('poczta_wiadomosci')
       .update({ adres_id: karta.adresId, adres_nazwa: adresNazwa })
-      .eq('id', id)
-      .is('adres_id', null);
+      .eq('id', id);
+    const { error: adresError } = await (adresPoprzedniejAi == null
+      ? zapis.is('adres_id', null)
+      : zapis.eq('adres_id', adresPoprzedniejAi));
     if (adresError) throw new Error(`setPocztaAnaliza (wspólnota): ${adresError.message}`);
   }
 
@@ -3295,13 +3371,24 @@ class DatabaseService {
     );
   }
 
-  /** Brings a closed mail back to the queue (a task it became stays, linked only by this mail). */
+  /**
+   * Brings a closed mail back to the queue (a task it became stays, linked only by
+   * this mail), or a deleted one out of the bin. The latter is a person's "this is
+   * no spam": the card says so, or the mail would fall straight back into "Spam".
+   */
   async otworzPoczte(id: number, expectedUpdatedAt: string): Promise<PocztaWiadomosc> {
+    const { data, error } = await getSupabase().from('poczta_wiadomosci').select('status, ai').eq('id', id).maybeSingle();
+    if (error) throw new Error(`otworzPoczte (odczyt): ${error.message}`);
+    const row = data as { status: PocztaStatus; ai: PocztaAiKarta | null } | null;
+    const zKosza = row?.status === 'kosz';
     return this.pocztaZmien(
       id,
-      { status: 'nowa', zamknieta_przez: null, zamknieta_at: null, zadanie_id: null, przypisany_email: null, przypisana_przez: null, przypisana_at: null },
+      {
+        status: 'nowa', zamknieta_przez: null, zamknieta_at: null, zadanie_id: null, przypisany_email: null, przypisana_przez: null, przypisana_at: null,
+        ...(zKosza && row?.ai ? { ai: { ...row.ai, spam: false, nieSpam: true } } : {}),
+      },
       expectedUpdatedAt,
-      ['zalatwiona', 'bez_akcji', 'zadanie'],
+      zKosza ? ['kosz'] : ['zalatwiona', 'bez_akcji', 'zadanie'],
     );
   }
 
@@ -3359,24 +3446,44 @@ class DatabaseService {
   }
 
   /**
-   * Deletes the given mails for good — only those still spam (new, and the AI
-   * found they need nothing), so a mail somebody took meanwhile is kept. The
-   * scan reads on from the UID watermark, so a deleted mail does not come back.
+   * Puts the given mails in the bin — only those still spam (new, and called an
+   * advertisement or a fraud by the AI: `czySpam`), so a mail somebody took
+   * meanwhile, or one that only needs no action, is kept. From there a person can
+   * take it back for `POCZTA_KOSZ_DNI` days (`otworzPoczte`, `oproznijStaryKosz`).
    */
-  async usunSpamPoczty(ids: number[]): Promise<number> {
+  async usunSpamPoczty(ids: number[], by: string): Promise<number> {
     let deleted = 0;
     for (const slice of DatabaseService.chunk(ids.filter((i) => Number.isInteger(i)), 200)) {
+      const teraz = new Date().toISOString();
       const { data, error } = await getSupabase()
         .from('poczta_wiadomosci')
-        .delete()
+        .update({ status: 'kosz', zamknieta_przez: by, zamknieta_at: teraz, updated_at: teraz })
         .in('id', slice)
         .eq('status', 'nowa')
-        .eq('ai->>wymagaDzialania', 'false')
+        .eq('ai_status', 'gotowe')
+        .eq('ai->>spam', 'true')
         .select('id');
+      // The database does not know the bin yet (supabase/poczta-kosz.sql): nothing was deleted.
+      if (error?.code === '23514') throw new AppError('pocztaKoszNiegotowy');
       if (error) throw new Error(`usunSpamPoczty: ${error.message}`);
       deleted += (data ?? []).length;
     }
     return deleted;
+  }
+
+  /**
+   * Deletes for good what has been in the bin longer than `POCZTA_KOSZ_DNI`. The
+   * scan reads on from the UID watermark, so a deleted mail does not come back.
+   */
+  async oproznijStaryKosz(): Promise<number> {
+    const { data, error } = await getSupabase()
+      .from('poczta_wiadomosci')
+      .delete()
+      .eq('status', 'kosz')
+      .lt('zamknieta_at', granicaKosza(new Date()))
+      .select('id');
+    if (error) throw new Error(`oproznijStaryKosz: ${error.message}`);
+    return (data ?? []).length;
   }
 
   // The scan: one row, one lease (supabase/poczta.sql).
@@ -7999,10 +8106,13 @@ class DatabaseService {
   }
 
   // The booking audit's PDFs (supabase/ksiegowania-kontrole.sql). The rows are
-  // written by scripts/booking-audit-pdf.ts; the app only marks them done.
+  // written by scripts/booking-audit-pdf.ts; the app marks them done and
+  // assigns them. Read with `*`: `przypisany_email` comes from a later file
+  // (ksiegowania-kontrole-przypisania.sql), and naming it would take the whole
+  // list, the marks and the backup's section down until that file is run.
 
   private static kontrolaRow(row: unknown): KsiegowanieKontrola {
-    const r = (row ?? {}) as Partial<Record<keyof KsiegowanieKontrola, unknown>>;
+    const r = (row ?? {}) as Record<string, unknown>;
     return {
       id: Number(r.id),
       email: String(r.email ?? ''),
@@ -8010,9 +8120,10 @@ class DatabaseService {
       nazwa: String(r.nazwa ?? ''),
       obiekt: String(r.obiekt ?? ''),
       rozmiar: Number(r.rozmiar) || 0,
-      dodanyAt: String(r.dodanyAt ?? ''),
-      zrobioneAt: r.zrobioneAt == null ? null : String(r.zrobioneAt),
-      zrobioneBy: String(r.zrobioneBy ?? ''),
+      dodanyAt: String(r.dodany_at ?? ''),
+      zrobioneAt: r.zrobione_at == null ? null : String(r.zrobione_at),
+      zrobioneBy: String(r.zrobione_by ?? ''),
+      ...('przypisany_email' in r ? { przypisanyEmail: r.przypisany_email ? String(r.przypisany_email) : null } : {}),
     };
   }
 
@@ -8021,7 +8132,7 @@ class DatabaseService {
     const rows = await fetchAllPaged<unknown>('getKsiegowaniaKontrole', (from, to) =>
       getSupabase()
         .from('ksiegowania_kontrole')
-        .select(KS_KONTROLA_COLS)
+        .select('*')
         .order('id', { ascending: true })
         .range(from, to),
     );
@@ -8042,7 +8153,7 @@ class DatabaseService {
   async getKsiegowanieKontrola(id: number): Promise<KsiegowanieKontrola | null> {
     const { data, error } = await getSupabase()
       .from('ksiegowania_kontrole')
-      .select(KS_KONTROLA_COLS)
+      .select('*')
       .eq('id', id)
       .maybeSingle();
     if (error) throw new Error(`getKsiegowanieKontrola: ${error.message}`);
@@ -8054,9 +8165,22 @@ class DatabaseService {
       .from('ksiegowania_kontrole')
       .update({ zrobione_at: done ? new Date().toISOString() : null, zrobione_by: done ? by : '' })
       .eq('id', id)
-      .select(KS_KONTROLA_COLS)
+      .select('*')
       .maybeSingle();
     if (error) throw new Error(`setKsiegowanieKontrolaDone: ${error.message}`);
+    if (!data) throw new AppError('ksKontrolaNieMa');
+    return DatabaseService.kontrolaRow(data);
+  }
+
+  /** Who takes care of the PDF; an empty e-mail = nobody. */
+  async setKsiegowanieKontrolaOsoba(id: number, email: string | null): Promise<KsiegowanieKontrola> {
+    const { data, error } = await getSupabase()
+      .from('ksiegowania_kontrole')
+      .update({ przypisany_email: email?.trim() || null })
+      .eq('id', id)
+      .select('*')
+      .maybeSingle();
+    if (error) throw new Error(`setKsiegowanieKontrolaOsoba: ${error.message}`);
     if (!data) throw new AppError('ksKontrolaNieMa');
     return DatabaseService.kontrolaRow(data);
   }
@@ -9117,9 +9241,10 @@ class DatabaseService {
           nazwa: k.nazwa,
           konto_kontrahenta: k.kontoKontrahenta,
           nip: k.nip || null,
-          typ: typy[0],
+          typ: legacyTyp(typy),
           typy,
           alternative_names: k.alternativeNames ?? [],
+          nieaktywny: k.nieaktywny === true,
           created_at: k.createdAt,
         };
       }),
@@ -9907,7 +10032,7 @@ class DatabaseService {
     if (d.pocztaWiadomosci) {
       const ids = idsOf(d.pocztaWiadomosci);
       const zadaniaIds = new Set(idsOf(d.zadania ?? []));
-      const STATUSY = ['nowa', 'przypisana', 'zadanie', 'zalatwiona', 'bez_akcji', 'automatyczna'];
+      const STATUSY: readonly string[] = POCZTA_STATUSY;
       const AI_STATUSY = ['oczekuje', 'gotowe', 'blad', 'pominieta'];
       const nazwaById = new Map(adresy.kept.map(({ row, id }) => [id, row.nazwa] as const));
       const rows = d.pocztaWiadomosci.flatMap((p, i) => {
@@ -10055,6 +10180,7 @@ class DatabaseService {
             dodany_at: k.dodanyAt || now,
             zrobione_at: k.zrobioneAt || null,
             zrobione_by: k.zrobioneBy ?? '',
+            przypisany_email: k.przypisanyEmail || null,
           },
         ];
       });

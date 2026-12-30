@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { simpleParser } from 'mailparser';
-import { czyPelnyPdf, opcjeImap, tekstZalacznikowPdf, wiadomoscZMaila, zalacznikiZeStruktury } from './imapPraca';
+import { czyPelnyPdf, opcjeImap, tekstMaila, tekstZalacznikowPdf, wiadomoscZMaila, zalacznikiZeStruktury } from './imapPraca';
 import { POCZTA_PDF_MAX_BYTES } from '../../shared/poczta';
 
 describe('zalacznikiZeStruktury', () => {
@@ -73,6 +73,28 @@ describe('wiadomoscZMaila', () => {
     const m = wiadomoscZMaila(parsed, [], 5, 9, undefined, []);
     expect(m.messageId).toBe('<uid-9-5@poczta.local>');
     expect(m.watekId).toBe(m.messageId);
+  });
+});
+
+describe('tekstMaila', () => {
+  const HTML = '<p>Prosimy o wpłatę do piątku.</p><p><a href="https://example.test/bardzo/dlugi/link">Zapłać</a></p>';
+  const zCzesci = (rodzaj: string, czesci: string[]): Buffer =>
+    Buffer.from(
+      ['From: a@example.test', 'Subject: x', `Content-Type: multipart/${rodzaj}; boundary=B`, '', ...czesci.flatMap((c) => ['--B', c]), '--B--', ''].join('\r\n'),
+    );
+  const html = `Content-Type: text/html; charset=utf-8\r\n\r\n${HTML}`;
+  it('reads the text of an HTML mail that has a file or an empty plain part beside it', async () => {
+    const zPlikiem = await simpleParser(zCzesci('mixed', [html, 'Content-Type: application/pdf; name=a.pdf\r\nContent-Disposition: attachment; filename=a.pdf\r\n\r\nx']));
+    const zPustym = await simpleParser(zCzesci('alternative', ['Content-Type: text/plain\r\n\r\n  ', html]));
+    for (const p of [zPlikiem, zPustym]) {
+      const t = await tekstMaila(p);
+      expect(t).toContain('Prosimy o wpłatę do piątku.');
+      expect(t).not.toContain('https://');
+    }
+  });
+  it('leaves a plain text alone, and an empty mail empty', async () => {
+    expect(await tekstMaila({ text: 'Dzień dobry', html: '<p>inne</p>' })).toBe('Dzień dobry');
+    expect(await tekstMaila({ text: undefined, html: false })).toBe('');
   });
 });
 

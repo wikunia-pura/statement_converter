@@ -46,6 +46,24 @@ export const APP_ERRORS = {
     pl: 'Tej wiadomości już nie ma na liście.',
     en: 'This message is no longer in the list.',
   },
+  pocztaKoszNiegotowy: {
+    pl: 'Kosz w Poczcie nie jest jeszcze włączony w bazie, więc nic nie zostało usunięte. Zgłoś to administratorowi programu — musi raz uruchomić aktualizację bazy — i spróbuj ponownie później.',
+    en: 'The mail bin is not enabled in the database yet, so nothing was deleted. Tell the administrator of the program, who has to run the database update once, and try again later.',
+  },
+
+  // ---------------- Claude (MCP) ----------------
+  claudeBrakAplikacji: {
+    pl: 'Na tym komputerze nie ma aplikacji Claude Desktop. Zainstaluj ją ze strony claude.ai/download, zaloguj się w niej na swoje konto i kliknij „Połącz z Claude” jeszcze raz.',
+    en: 'Claude Desktop is not on this computer. Install it from claude.ai/download, sign in with your own account and click “Connect to Claude” again.',
+  },
+  claudeRozszerzenie: {
+    pl: 'Nie udało się otworzyć rozszerzenia w Claude Desktop. Kliknij „Pokaż plik rozszerzenia” i dodaj go w Claude ręcznie: Ustawienia → Rozszerzenia.',
+    en: 'The extension could not be opened in Claude Desktop. Click “Show the extension file” and add it in Claude by hand: Settings → Extensions.',
+  },
+  claudeSerwer: {
+    pl: 'Nie udało się włączyć połączenia z Claude: {powod}. Uruchom FileFunky ponownie i spróbuj jeszcze raz.',
+    en: 'The connection to Claude could not be turned on: {powod}. Restart FileFunky and try again.',
+  },
 
   // ---------------- Session and sign-in ----------------
   sessionExpired: {
@@ -141,6 +159,10 @@ export const APP_ERRORS = {
   accountNumberTaken: {
     pl: 'Numer konta {account} jest już przypisany do adresu „{adres}". Jedno konto może należeć tylko do jednego adresu.',
     en: 'Account number {account} is already assigned to the address “{adres}”. One account can belong to one address only.',
+  },
+  ownTransferRoleTaken: {
+    pl: 'Typ „Przelewy między własnymi kontami” ma już wpis „{nazwa}” ({konto}), a może go mieć tylko jeden. Odznacz go najpierw w tamtym wpisie i zapisz jeszcze raz.',
+    en: 'The type “Transfers between own accounts” is already set on “{nazwa}” ({konto}), and only one entry can have it. Untick it there first, then save again.',
   },
   pelnomocnikNameRequired: {
     pl: 'Pełnomocnik musi mieć imię i nazwisko.',

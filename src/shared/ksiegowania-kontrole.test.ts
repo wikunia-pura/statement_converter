@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kontroleNaLiscie, kontroleOsoby, type KsiegowanieKontrola } from './ksiegowania-kontrole';
+import { kontroleNaLiscie, kontroleOsoby, kontrolePrzypisywalne, type KsiegowanieKontrola } from './ksiegowania-kontrole';
 
 const pdf = (id: number, email: string, zrobioneAt: string | null = null): KsiegowanieKontrola => ({
   id,
@@ -27,6 +27,22 @@ describe('the audit PDFs above the bookings', () => {
     expect(kontroleOsoby(list, 'moje', '')).toEqual([]);
     expect(kontroleOsoby(list, 'moje', undefined)).toEqual([]);
     expect(ids(kontroleOsoby(list, 'wszystkie', undefined))).toEqual([1, 2, 3, 4]);
+  });
+
+  it('"Niepodjęte" is what nobody has taken; "Moje" is what is assigned to me, whoever it is about', () => {
+    const wziete = [
+      { ...pdf(1, 'a@example.pl'), przypisanyEmail: 'B@example.pl' },
+      { ...pdf(2, 'b@example.pl'), przypisanyEmail: null },
+      { ...pdf(3, 'a@example.pl'), przypisanyEmail: 'a@example.pl' },
+    ];
+    expect(ids(kontroleOsoby(wziete, 'niepodjete', 'a@example.pl'))).toEqual([2]);
+    expect(ids(kontroleOsoby(wziete, 'moje', 'a@example.pl'))).toEqual([3]);
+    expect(ids(kontroleOsoby(wziete, 'moje', 'b@example.pl'))).toEqual([1]);
+  });
+
+  it('knows whether PDFs can be assigned at all', () => {
+    expect(kontrolePrzypisywalne(list)).toBe(false);
+    expect(kontrolePrzypisywalne([{ ...pdf(1, 'a@example.pl'), przypisanyEmail: null }])).toBe(true);
   });
 
   it('lists what is still to do, newest first, and the done ones under it', () => {

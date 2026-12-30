@@ -269,6 +269,25 @@ export function czyPelnyPdf(dane: Buffer): boolean {
 }
 
 /**
+ * The text of a mail. The parser makes it from the HTML only when the HTML is the
+ * whole mail: with a file attached, or an empty plain part beside it (newsletters,
+ * utilities' notices), the text came out empty and the AI had nothing to read.
+ * So the HTML is parsed once more, as a mail of its own.
+ */
+export async function tekstMaila(parsed: Pick<ParsedMail, 'text' | 'html'>): Promise<string> {
+  const tekst = parsed.text ?? '';
+  if (liczbaLiter(tekst) > 0 || typeof parsed.html !== 'string' || !parsed.html.trim()) return tekst;
+  const zrodlo = `Content-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(parsed.html, 'utf8').toString('base64').replace(/.{76}/g, '$&\r\n')}`;
+  try {
+    const zHtml = (await simpleParser(zrodlo)).text ?? '';
+    // Links of a button or a picture are hundreds of characters that say nothing.
+    return zHtml.replace(/ ?\[(?:https?|cid|data):[^\]]*\]/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+  } catch {
+    return tekst;
+  }
+}
+
+/**
  * The text of a mail's PDF attachments, for the AI of a mail that says next to
  * nothing itself ("W załączniku faktura."): each PDF's name and its text layer,
  * collapsed, cut to `POCZTA_TEKST_ZALACZNIKOW_MAX` in all. null when the mail has
@@ -345,6 +364,7 @@ export async function skanuj(zadanie: ZadanieSkanu): Promise<WynikSkanu | ImapBl
         try {
           const parsed = await simpleParser(m.source);
           const data = m.internalDate instanceof Date ? m.internalDate : m.internalDate ? new Date(m.internalDate) : undefined;
+          parsed.text = await tekstMaila(parsed);
           const w = wiadomoscZMaila(parsed, zalacznikiZeStruktury(m.bodyStructure), uid, uidvalidity, data, zadanie.wlasneAdresy);
           if (w.rodzaj === 'zwykla' && !zadanie.bezPdf) w.zalacznikiTekst = await tekstZalacznikowPdf(w.trescTekst, parsed.attachments ?? []);
           wiadomosci.push(w);

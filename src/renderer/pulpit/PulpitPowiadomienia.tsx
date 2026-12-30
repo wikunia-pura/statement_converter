@@ -47,8 +47,8 @@ const PulpitPowiadomienia: React.FC<{
     setItems((prev) => prev.map((n) => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)));
     void window.electronAPI.markInboxRead(ids).catch(() => void reload());
   };
-  const remove = (ids: string[]) => {
-    setItems((prev) => prev.filter((n) => !ids.includes(n.id)));
+  const remove = (ids: string[] | null) => {
+    setItems((prev) => (ids ? prev.filter((n) => !ids.includes(n.id)) : []));
     void window.electronAPI.deleteInbox(ids).catch(() => void reload());
   };
   const open = (n: InboxNotification) => {
@@ -70,14 +70,28 @@ const PulpitPowiadomienia: React.FC<{
         <Icon name="bell" size={15} />
         <h2>{t.inboxTitle}</h2>
         {unread > 0 && <span className="pulpit-count pulpit-count--accent">{t.pulPowNowe.replace('{n}', String(unread))}</span>}
-        <button
-          type="button"
-          className="pulpit-link"
-          disabled={unread === 0}
-          onClick={() => markRead(null)}
-        >
-          {t.inboxMarkAllRead}
-        </button>
+        <span className="pulpit-pow__bulk">
+          <button
+            type="button"
+            className="pulpit-icon-btn"
+            data-tip={t.inboxMarkAllRead}
+            aria-label={t.inboxMarkAllRead}
+            disabled={unread === 0}
+            onClick={() => markRead(null)}
+          >
+            <Icon name="check-circle" size={16} />
+          </button>
+          <button
+            type="button"
+            className="pulpit-icon-btn"
+            data-tip={t.inboxDeleteAll}
+            aria-label={t.inboxDeleteAll}
+            disabled={items.length === 0}
+            onClick={() => remove(null)}
+          >
+            <Icon name="trash" size={16} />
+          </button>
+        </span>
       </header>
       {grupy.length === 0 ? (
         <div className="pulpit-empty">{t.inboxEmpty}</div>

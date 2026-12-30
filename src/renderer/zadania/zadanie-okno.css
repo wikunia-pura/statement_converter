@@ -3,14 +3,13 @@
    stands in the bottom-right corner, and moves left of whatever else is
    there: the floating icons, the open chat or the open assistant. */
 .zad-okno {
-  --zo-w: 400px;
-  --zo-obok: 20px; /* the corner itself */
+  --zo-w: 480px; /* both sizes are the chat window's */
   position: fixed;
   right: max(20px, min(var(--zo-obok), calc(100vw - var(--zo-w) - 20px)));
   bottom: 44px; /* above the footer */
   z-index: 1000;
   width: min(var(--zo-w), calc(100vw - 40px));
-  height: min(600px, calc(100vh - 84px));
+  height: min(820px, calc(100vh - 84px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -26,20 +25,24 @@
   from { transform: translateY(12px) scale(0.96); opacity: 0; }
 }
 .zad-okno.is-large {
-  --zo-w: 760px;
+  --zo-w: 980px;
   height: calc(100vh - 64px);
 }
 .zad-okno.is-collapsed { --zo-w: 300px; height: auto; }
 
+/* How far from the right edge the corner is free. On the app, not on the window:
+   the minimized conversion's bar (konwersja.css) stands by the same measure. */
+.app { --zo-obok: 20px; }
+
 /* Beside the floating icons (Pan Funky, the chat), unless they are switched off. */
-.app:has(.babel) .zad-okno { --zo-obok: 96px; }
-.app:has(.babel + .babel) .zad-okno { --zo-obok: 170px; }
+.app:has(.babel) { --zo-obok: 96px; }
+.app:has(.babel + .babel) { --zo-obok: 170px; }
 
 /* Beside the open chat or assistant, also when enlarged — as far as the screen allows. */
-.app:has(.czat-okno.is-open) .zad-okno,
-.app:has(.asy-panel.is-open) .zad-okno { --zo-obok: 512px; }
-.app:has(.czat-okno.is-open.is-large) .zad-okno,
-.app:has(.asy-panel.is-open.is-large) .zad-okno { --zo-obok: 1012px; }
+.app:has(.czat-okno.is-open),
+.app:has(.asy-panel.is-open) { --zo-obok: 512px; }
+.app:has(.czat-okno.is-open.is-large),
+.app:has(.asy-panel.is-open.is-large) { --zo-obok: 1012px; }
 
 /* Layers as for the chat: under a view's dialog, over the review screen. */
 .app:has(.modal-overlay) .zad-okno { z-index: 990; }

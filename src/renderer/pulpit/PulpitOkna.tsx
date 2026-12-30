@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { PocztaWiadomosc } from '../../shared/poczta';
 import type { AppUser, Spotkanie, Zadanie, ZadanieInput } from '../../shared/types';
 import ModalDismiss, { ModalFooter, ModalHeader } from '../components/Modal';
@@ -11,6 +11,8 @@ import { SpotkanieKartaModal } from '../views/Kalendarz';
 import Poczta from '../views/Poczta';
 import Ksiegowania from '../views/Ksiegowania';
 import { monthLabel, type BookingFilter } from '../../shared/bookings';
+import { naZwinieto } from '../konwersja/zdarzenia';
+import { useStableCallback } from '../hooks/useStableCallback';
 
 /**
  * The windows the Pulpit opens over itself — a task, a meeting, a mail, a
@@ -168,6 +170,9 @@ const KsiegowanieOkno: React.FC<{
   onShow: () => void;
 }> = ({ language, userEmail, monthKey, tytul, nazwy, onClose, onShow }) => {
   const t = translations[language];
+  // A conversion minimized to its bar is to free the screen, and this window would still cover it.
+  const zamknij = useStableCallback(onClose);
+  useEffect(() => naZwinieto(zamknij), [zamknij]);
   const locale = language === 'en' ? 'en-GB' : 'pl-PL';
   return (
     <div className="modal-overlay">

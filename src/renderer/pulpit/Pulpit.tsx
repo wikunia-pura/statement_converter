@@ -34,6 +34,8 @@ import {
 import type { AppUser, NotificationTarget, Spotkanie, Zadanie, ZadaniePatch, ZadanieStatus } from '../../shared/types';
 import { dayKey, dueBucket, formatDayKey } from '../../shared/zadania';
 import NumerZadania from '../zadania/NumerZadania';
+import { naSkonwertowano } from '../konwersja/zdarzenia';
+import { useStableCallback } from '../hooks/useStableCallback';
 import { useAsystentEkran } from '../asystent/AsystentContext';
 import Icon, { type IconName } from '../components/Icon';
 import Loader from '../components/Loader';
@@ -211,6 +213,9 @@ const Pulpit: React.FC<Props> = ({
   const { dane, odswiezanie, reload, podmienZadanie, podmienMail } = usePulpitDane((err) =>
     notify.error(ipcErrorMessage(err, t.pulBladWczytania)),
   );
+  // A conversion can finish over any view, this one included.
+  const poKonwersji = useStableCallback(() => void reload());
+  useEffect(() => naSkonwertowano(poKonwersji), [poKonwersji]);
   // Zespół is the default; the last choice is kept on this computer.
   const [tryb, setTrybState] = useState<Tryb>(() => (localStorage.getItem(TRYB_KEY) === 'moje' ? 'moje' : 'zespol'));
   const setTryb = (v: Tryb) => {
@@ -733,8 +738,11 @@ const Pulpit: React.FC<Props> = ({
     </span>
   );
 
+  /** Tasks and shared mails name their person in the row's own picker, so the line under the title does not repeat it. */
+  const osobaWAkcjach = (i: PulpitItem) => i.rodzaj === 'zadanie' || (i.rodzaj === 'poczta' && !czyOsobista(i.wiadomosc));
+
   const osobyItemu = (i: PulpitItem) =>
-    moje ? null : i.wspolne ? (
+    moje || osobaWAkcjach(i) ? null : i.wspolne ? (
       <span className="pulpit-osoba pulpit-osoba--nikt">{t.pulWspolne}</span>
     ) : (
       <OsobaChip email={i.osoby[0] ?? ''} users={users} t={t} />
@@ -778,7 +786,8 @@ const Pulpit: React.FC<Props> = ({
           );
         const tytul = (
           <>
-            <NumerZadania id={z.id} /> {z.tytul}
+            <NumerZadania id={z.id} />
+            {z.tytul}
           </>
         );
         return wiersz(t.pulTagZadanie, tytul, meta, zadanieAkcje(z), () => setOkno({ rodzaj: 'zadanie', zadanie: z }));
@@ -1185,13 +1194,9 @@ const Pulpit: React.FC<Props> = ({
             <div key={z.id} className="pulpit-row is-link" {...wierszKlik(() => setOkno({ rodzaj: 'zadanie', zadanie: z }))}>
               <div className="pulpit-main">
                 <button type="button" className="pulpit-main__t pulpit-main__t--link" onClick={() => setOkno({ rodzaj: 'zadanie', zadanie: z })}>
-                  <NumerZadania id={z.id} /> {z.tytul}
+                  <NumerZadania id={z.id} />
+                  {z.tytul}
                 </button>
-                {!moje && (
-                  <div className="pulpit-main__m">
-                    <OsobaChip email={osobaKlucz(z.przypisanyEmail)} users={users} t={t} />
-                  </div>
-                )}
               </div>
               {zadanieAkcje(z)}
             </div>

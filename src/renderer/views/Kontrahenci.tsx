@@ -17,6 +17,7 @@ const TYP_BADGE: Record<KontrahentTyp, string> = {
   'Kontrahent': 'typ-badge--kontrahent',
   'Pozostałe przychody': 'typ-badge--przychody',
   'Pozostałe koszty': 'typ-badge--koszty',
+  'Przelewy między własnymi kontami': 'typ-badge--wlasne',
 };
 
 interface KontrahenciProps {
@@ -34,6 +35,7 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
   const [newNip, setNewNip] = useState('');
   const [newTypy, setNewTypy] = useState<KontrahentTyp[]>(['Kontrahent']);
   const [newAlternativeNames, setNewAlternativeNames] = useState<string[]>([]);
+  const [editNieaktywny, setEditNieaktywny] = useState(false);
   /**
    * Set when a save was refused because the account is not a chart-of-accounts
    * symbol. A bare "760" used to be accepted, and a "Pozostałe przychody" entry
@@ -120,7 +122,12 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     }
 
     try {
-      await window.electronAPI.updateKontrahent(editingKontrahent.id, newNazwa, newKontoKontrahenta.trim(), newNip || undefined, newAlternativeNames, newTypy);
+      const { id } = editingKontrahent;
+      const switched = editNieaktywny !== !!editingKontrahent.nieaktywny;
+      await window.electronAPI.updateKontrahent(
+        id, newNazwa, newKontoKontrahenta.trim(), newNip || undefined, newAlternativeNames, newTypy,
+        switched ? editNieaktywny : undefined,
+      );
       setNewNazwa('');
       setNewKontoKontrahenta('');
       setNewNip('');
@@ -131,6 +138,15 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     } catch (error: unknown) {
       const errorMessage = ipcErrorMessage(error, t.errorUnexpected);
       notify.error(`${t.errorUpdatingKontrahent}: ${errorMessage}`);
+    }
+  };
+
+  const handleToggleNieaktywny = async (kontrahent: Kontrahent) => {
+    try {
+      await window.electronAPI.setKontrahentNieaktywny(kontrahent.id, !kontrahent.nieaktywny);
+      loadData();
+    } catch (error: unknown) {
+      notify.error(`${t.kontrahentNieaktywnyError}: ${ipcErrorMessage(error, t.errorUnexpected)}`);
     }
   };
 
@@ -154,6 +170,7 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     setNewNip(kontrahent.nip || '');
     setNewTypy(kontrahent.typy && kontrahent.typy.length > 0 ? kontrahent.typy : ['Kontrahent']);
     setNewAlternativeNames(kontrahent.alternativeNames || []);
+    setEditNieaktywny(!!kontrahent.nieaktywny);
   };
 
   const handleCancelEdit = () => {
@@ -254,6 +271,8 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     );
   }, [kontrahenci, searchTerm]);
 
+  const nieaktywneCount = kontrahenci.filter(k => k.nieaktywny).length;
+
   if (isLoading) {
     return (
       <div className="content-body">
@@ -266,6 +285,7 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
     { value: 'Kontrahent' as KontrahentTyp, label: t.typKontrahent, hint: t.kontrahentTypKontrahentHint },
     { value: 'Pozostałe koszty' as KontrahentTyp, label: t.typPozostaleKoszty, hint: t.kontrahentTypKosztyHint },
     { value: 'Pozostałe przychody' as KontrahentTyp, label: t.typPozostalePrzychody, hint: t.kontrahentTypPrzychodyHint },
+    { value: 'Przelewy między własnymi kontami' as KontrahentTyp, label: t.typPrzelewyWlasne, hint: t.kontrahentTypWlasneHint },
   ];
 
   return (
@@ -378,6 +398,23 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                     />
                   </FormField>
                 </FormSection>
+
+                {editingKontrahent && (
+                  <label className="switch-row">
+                    <span className="switch-row__text">
+                      <span className="switch-row__label">{t.kontrahentNieaktywny}</span>
+                      <span className="switch-row__hint">{t.kontrahentNieaktywnyHint}</span>
+                    </span>
+                    <span className="toggle-switch">
+                      <input
+                        type="checkbox"
+                        checked={editNieaktywny}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEditNieaktywny(e.target.checked)}
+                      />
+                      <span className="toggle-slider"></span>
+                    </span>
+                  </label>
+                )}
               </div>
               <ModalFooter
                 error={kontoError}
@@ -409,6 +446,7 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
               </div>
               <span className="list-filter__count">
                 {t.totalKontrahenci}: <strong>{filteredKontrahenci.length}</strong> / {kontrahenci.length}
+                {nieaktywneCount > 0 && ` · ${t.kontrahentNieaktywneCount.replace('{count}', String(nieaktywneCount))}`}
               </span>
             </div>
             <TableScroll>
@@ -416,6 +454,7 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                 <thead>
                   <tr>
                     <th>{t.nazwa}</th>
+                    <th>{t.alternativeNames}</th>
                     <th>{t.kontoKontrahenta}</th>
                     <th>{t.nip}</th>
                     <th>{t.typ}</th>
@@ -428,16 +467,18 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                     const typy: KontrahentTyp[] =
                       kontrahent.typy && kontrahent.typy.length > 0 ? kontrahent.typy : ['Kontrahent'];
                     return (
-                      <tr key={kontrahent.id}>
+                      <tr key={kontrahent.id} className={kontrahent.nieaktywny ? 'is-inactive' : undefined}>
                         <td className="data-table__name">
-                          {/* Spelling variants are for matching, not for reading the list —
-                              on hover only (search still finds them by name). */}
-                          <span
-                            className="cell-title"
-                            data-tip={altNames.length > 0 ? `${t.alternativeNames}:\n${altNames.join('\n')}` : undefined}
-                          >
-                            {kontrahent.nazwa}
-                          </span>
+                          <span className="cell-title">{kontrahent.nazwa}</span>
+                        </td>
+                        <td>
+                          {altNames.length > 0 ? (
+                            <div className="kontrahent-alt-names">
+                              {altNames.map((name, i) => <span key={i}>{name}</span>)}
+                            </div>
+                          ) : (
+                            <span className="cell-empty">—</span>
+                          )}
                         </td>
                         <td className="cell-mono">{kontrahent.kontoKontrahenta}</td>
                         <td className="cell-mono">
@@ -445,6 +486,11 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                         </td>
                         <td>
                           <div className="badge-row">
+                            {kontrahent.nieaktywny && (
+                              <span className="typ-badge typ-badge--nieaktywny" data-tip={t.kontrahentNieaktywnyHint}>
+                                {t.kontrahentNieaktywny}
+                              </span>
+                            )}
                             {typy.map((typ) => (
                               <span key={typ} className={`typ-badge ${TYP_BADGE[typ]}`}>
                                 {typOptions.find((o) => o.value === typ)?.label ?? typ}
@@ -460,6 +506,15 @@ const Kontrahenci: React.FC<KontrahenciProps> = ({ language }) => {
                               onClick={() => handleEditKontrahent(kontrahent)}
                             >
                               <Icon name="edit" size={13} />{' '}{t.edit}
+                            </button>
+                            <button
+                              type="button"
+                              className="button button-ghost button-icon"
+                              onClick={() => handleToggleNieaktywny(kontrahent)}
+                              data-tip={kontrahent.nieaktywny ? t.kontrahentAktywuj : t.kontrahentDezaktywuj}
+                              aria-label={`${kontrahent.nieaktywny ? t.kontrahentAktywuj : t.kontrahentDezaktywuj}: ${kontrahent.nazwa}`}
+                            >
+                              <Icon name={kontrahent.nieaktywny ? 'undo' : 'ban'} size={15} />
                             </button>
                             <button
                               type="button"

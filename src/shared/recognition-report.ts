@@ -77,6 +77,8 @@ const HOLD_REASONS: Record<ReviewHoldReason, string> = {
   'glued-name': 'sklejona nazwa',
   'short-name': 'za krótka nazwa',
   'foreign-address': 'numer z domowego adresu płatnika',
+  'other-apartment': 'inny lokal w tytule przelewu',
+  'split-number': 'rozcięty numer lokalu',
   'virtual-account-debit': 'obciążenie rachunku wirtualnego',
   'truncated-field': 'pole ucięte przez bank',
   'ai-guess': 'kontrahent wskazany przez AI',

@@ -28,7 +28,7 @@ export const PORADNIK: PomocModul = {
 1. Pobierz wyciągi z bankowości i zapisz je w folderze wyciągów (folder ustawiasz raz: Ustawienia → Foldery).
 2. Menu **Księgowania** → wybierz **miesiąc, za który jest wyciąg** → **„Znajdź pliki księgowe”**. Aplikacja sama przypisze pliki do wspólnot po numerze rachunku.
 3. Przy wspólnocie kliknij **K** (konwertuj) → w oknie „Konwertuj”. Kilka wspólnot naraz: zaznacz je → „Konwertuj zaznaczone”.
-4. Gdy coś wymaga decyzji, otworzy się **Przegląd transakcji** — potwierdź albo popraw pozycje i zakończ.
+4. Gdy coś wymaga decyzji, otworzy się **Przegląd transakcji** — potwierdź albo popraw pozycje i zakończ. Musisz coś sprawdzić w innym widoku? Kreska obok krzyżyka zwija przegląd do paska na dole, decyzje zostają.
 5. Plik „Księgowość” z Folderu wyjściowego wgraj do systemu DOM (robisz to w DOM, nie w FileFunky).
 6. Wróć do Księgowań i kliknij **Z** — wspólnota jest oznaczona jako zaksięgowana (zielony ✓).
 

@@ -31,7 +31,9 @@ import {
 } from './expense-ai-matcher';
 import { Kontrahent, Adres, KontrahentTyp, DroppedStatementLine, MatchedRuleRef, ReviewHoldReason } from './types';
 import { contractorFromTitle, titleAccountIndex } from './title-account';
+import { isOwnTransfer, OWN_TRANSFER_TYP, ownTransferEntry } from './own-transfer';
 import {
+  INVALID_ACCOUNT_WARNING,
   needsExplicitAccount,
   apartmentGlueInText,
   apartmentSplitInText,
@@ -45,6 +47,8 @@ import {
 
 const INCOME_MATCH_TYPES: KontrahentTyp[] = ['Pozostałe przychody'];
 
+const OWN_TRANSFER_REASON = 'Przelew między kontami tej samej wspólnoty (numery obu kont są w Adresach)';
+
 /**
  * An expense whose contractor name the bank glued to the next word: booked
  * like 10.1.0's space-insensitive match (88), above the expense review gate.
@@ -55,11 +59,13 @@ const GLUED_EXPENSE_CONFIDENCE = 88;
 const HOLD_WARNINGS: Record<ReviewHoldReason, string> = {
   'reversal': 'Reversal (storno) entry - held for review, never booked automatically',
   'batch-booking': 'Batch entry with several counterparties - held for review',
-  'invalid-account': 'The matched entry\'s account is not a valid account symbol - fix it in Kontrahenci',
+  'invalid-account': INVALID_ACCOUNT_WARNING,
   'ai-answer-missing': 'AI returned no usable answer for this transaction - held for review',
   'glued-name': 'Contractor name glued to the neighbouring text - confirm the contractor',
   'short-name': 'Contractor found only by a two-character name - confirm the contractor',
   'foreign-address': 'Apartment number taken from an address on another street (the payer\'s own home?) - confirm the apartment',
+  'other-apartment': 'The transfer title names another apartment than the one recognized - confirm the apartment',
+  'split-number': 'The apartment number is followed by loose digits - the bank may have cut one number in two, confirm the apartment',
   'virtual-account-debit': 'Debit marked as a virtual-account (SWRK) movement - check it before booking',
   'truncated-field': 'The apartment number ends where the bank cut the field off at its length limit - it may be longer, check the PDF statement',
   'ai-guess': 'The AI picked this contractor - confirm it',
@@ -181,11 +187,19 @@ export interface BaseExtractedData {
   holdReason?: ReviewHoldReason;
   /** The cut field the apartment number was read from the end of (see apartmentAtCut). */
   truncatedField?: string | null;
+  /** The apartments the title names instead of the one read (hold `other-apartment`). */
+  statedApartments?: string[];
   /**
    * The number the text was read as, when an apartment rule then corrected that
    * reading (ApartmentMapping.recognizedApartment): "4", where the rule booked 43.
    */
   recognizedApartment?: string | null;
+  /**
+   * The contractor entry an income row is booked to, and the role it was matched
+   * by. The row itself carries only the entry's account, so without this a
+   * correction made while the review waits could not reach it (review-return.ts).
+   */
+  incomeEntry?: { id: number; role: KontrahentTyp };
 }
 
 /**
@@ -262,6 +276,8 @@ export interface ParseResult<TRaw> {
    * goes to the review screen, which lists them for the user to acknowledge.
    */
   dropped?: DroppedStatementLine[];
+  /** The bank account the statement is of, as the file writes it. */
+  account?: string;
 }
 
 /**
@@ -334,6 +350,9 @@ export abstract class BaseConverter<TRaw> {
   /** Contractors by the account code a title may quote (shared/title-account.ts). */
   private titleAccounts: ReadonlyMap<string, Kontrahent> = new Map();
   private expenseAiError: unknown;
+  /** Where transfers between the community's own accounts go; null = no entry has that role. */
+  private ownTransferContractor: Kontrahent | null = null;
+  private statementAccount: string | undefined;
   /** The community's own streets, for the foreign-address re-check of income rows. */
   private addressMatcher: AddressMatcher;
   private onProgress?: ConversionProgressCallback;
@@ -389,6 +408,7 @@ export abstract class BaseConverter<TRaw> {
       this.contractorMatcher = new ContractorMatcher(this.config.contractors);
       const forExpenses = this.contractorMatcher.getAllByTypes(EXPENSE_MATCH_TYPES);
       this.titleAccounts = titleAccountIndex(forExpenses);
+      this.ownTransferContractor = ownTransferEntry(this.config.contractors);
     }
   }
 
@@ -468,6 +488,20 @@ export abstract class BaseConverter<TRaw> {
     return null;
   }
 
+  /** The bank account this transaction is on. Default: the account the statement is of. */
+  protected ownAccount(_transaction: TRaw): string | undefined {
+    return this.statementAccount;
+  }
+
+  /**
+   * The other side's bank account: every field of the format that may hold it.
+   * Default: none, for a format that does not give it (Santander XML) — such a
+   * transfer is never recognized as one between the community's own accounts.
+   */
+  protected counterpartyAccounts(_transaction: TRaw): ReadonlyArray<string | undefined> {
+    return [];
+  }
+
   // ============================================================
   // Shared pipeline
   // ============================================================
@@ -528,7 +562,8 @@ export abstract class BaseConverter<TRaw> {
 
     throwIfCancelled(this.signal);
     this.emitProgress('parse', 'Parsowanie pliku...');
-    const { transactions, logExtra, dropped = [] } = await this.doParse(content);
+    const { transactions, logExtra, dropped = [], account } = await this.doParse(content);
+    this.statementAccount = account;
     console.log(`📄 Parsed ${transactions.length} transactions`);
     if (logExtra) console.log(`   ${logExtra}`);
     // Nothing read at all: the parsers are lenient, so an empty file, a damaged
@@ -715,6 +750,15 @@ export abstract class BaseConverter<TRaw> {
       const transaction = transactions[i];
       const norm = this.normalize(transaction);
 
+      // Money from the community's other account: the account numbers say so,
+      // whatever the title or the name reads as.
+      const ownTransfer = this.ownTransferTarget(transaction);
+      if (ownTransfer) {
+        const extracted = this.buildIncomeCategoryExtracted(transaction, ownTransfer, OWN_TRANSFER_TYP, OWN_TRANSFER_REASON);
+        processed.push(this.createProcessedTransaction(transaction, extracted, 'income'));
+        continue;
+      }
+
       // Income-side name match against 'Pozostałe przychody' entries.
       // Runs before cache/regex so categorized deposits (lokaty, odsetki, etc.)
       // route straight to the configured income account.
@@ -823,6 +867,27 @@ export abstract class BaseConverter<TRaw> {
       const transaction = transactions[i];
       const norm = this.normalize(transaction);
 
+      // Money to the community's other account. Before the name match: the payee is
+      // the community itself, which may well have an entry of its own.
+      const ownTransfer = this.ownTransferTarget(transaction);
+      if (ownTransfer) {
+        const extracted = this.buildExpenseExtracted(transaction, 'manual', []);
+        extracted.reasoning = OWN_TRANSFER_REASON;
+        if (!isAccountSymbol(ownTransfer.kontoKontrahenta)) {
+          extracted.holdReason = 'invalid-account';
+          extracted.warnings.push(HOLD_WARNINGS['invalid-account']);
+        }
+        processed.push(
+          this.createProcessedTransaction(transaction, extracted, 'expense', {
+            contractor: ownTransfer,
+            confidence: 100,
+            matchedIn: 'none',
+            reasoning: OWN_TRANSFER_REASON,
+          })
+        );
+        continue;
+      }
+
       const found = this.contractorMatcher
         ? this.contractorMatcher.match(norm, EXPENSE_MATCH_TYPES)
         : { contractor: null, confidence: 0, matchedIn: 'none' as const };
@@ -914,6 +979,14 @@ export abstract class BaseConverter<TRaw> {
     console.log(`   ✅ Total matched contractors: ${finalMatchedCount}/${transactions.length}`);
 
     return processed;
+  }
+
+  /** The entry a transfer between the community's own accounts is booked to; null for any other transaction. */
+  private ownTransferTarget(transaction: TRaw): Kontrahent | null {
+    if (!this.ownTransferContractor) return null;
+    return isOwnTransfer(this.ownAccount(transaction), this.counterpartyAccounts(transaction), this.config.addresses)
+      ? this.ownTransferContractor
+      : null;
   }
 
   /** Whether the title quotes the account of another contractor than this one. */
@@ -1183,6 +1256,30 @@ export abstract class BaseConverter<TRaw> {
           },
         };
       }
+      // The same for a title that names another apartment than the one read — the
+      // payer's address says 49, the title "ZA LOKAL 110" — and for a number whose
+      // tail stands behind a space ("m8 9"). Rules answer to their own check of the
+      // title (rule-stated-apartment.ts).
+      if (!ruleDecided && !extracted.accountOverride) {
+        const others = this.addressMatcher.otherApartmentsInTitle(normalized.descBase, extracted.apartmentNumber);
+        const doubt: ReviewHoldReason | null = others.length > 0
+          ? 'other-apartment'
+          : apartmentSplitInText(text, extracted.apartmentNumber) ? 'split-number' : null;
+        if (doubt) {
+          const hold = extracted.holdReason ?? this.holdReason(transaction) ?? doubt;
+          extracted = {
+            ...extracted,
+            ...(others.length > 0 ? { statedApartments: others } : {}),
+            holdReason: hold,
+            warnings: extracted.holdReason ? extracted.warnings : [...(extracted.warnings ?? []), HOLD_WARNINGS[hold]],
+            confidence: {
+              ...extracted.confidence,
+              apartment: Math.min(extracted.confidence.apartment, HELD_BACK_CONFIDENCE),
+              overall: Math.min(extracted.confidence.overall, HELD_BACK_CONFIDENCE),
+            },
+          };
+        }
+      }
       // And an apartment number read off the very end of a field the bank cut at
       // its length limit ("…103M4" of "103M43") is held, whoever read it. The cut
       // field travels with the row, so the review card can look the number up in
@@ -1351,7 +1448,9 @@ export abstract class BaseConverter<TRaw> {
    */
   protected buildIncomeCategoryExtracted(
     transaction: TRaw,
-    contractor: Kontrahent
+    contractor: Kontrahent,
+    role: KontrahentTyp = 'Pozostałe przychody',
+    reasoning = `Dopasowano wpis "${contractor.nazwa}" (Pozostałe przychody)`
   ): BaseExtractedData {
     const account = (contractor.kontoKontrahenta ?? '').trim();
     const valid = isAccountSymbol(account);
@@ -1363,10 +1462,11 @@ export abstract class BaseConverter<TRaw> {
       tenantName: contractor.nazwa,
       confidence: { address: 100, apartment: 100, tenantName: 100, overall: 100 },
       extractionMethod: 'regex',
-      reasoning: `Dopasowano wpis "${contractor.nazwa}" (Pozostałe przychody)`,
+      reasoning,
       warnings: valid ? [] : [HOLD_WARNINGS['invalid-account']],
       rawData: this.buildRawData(transaction),
       accountOverride: account,
+      incomeEntry: { id: contractor.id, role },
       ...(valid ? {} : { holdReason: 'invalid-account' as const }),
     };
   }

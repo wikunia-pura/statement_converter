@@ -1,0 +1,9 @@
+.mcp-kroki { margin: 0; padding-left: 1.4em; display: grid; gap: var(--s-1); font-size: var(--fs-sm); }
+.mcp-uwaga { margin: 0; font-size: var(--fs-sm); color: var(--text-tertiary); }
+
+.mcp-zapisy { font-size: var(--fs-sm); }
+.mcp-zapisy ul { list-style: none; margin: var(--s-2) 0 0; padding: 0; display: grid; gap: var(--s-2); }
+.mcp-zapisy li { display: grid; grid-template-columns: 9.5em 1fr; gap: var(--s-2); }
+.mcp-zapisy small,
+.mcp-zapisy__czas { color: var(--text-tertiary); }
+.mcp-zapisy__blad { color: var(--danger); }

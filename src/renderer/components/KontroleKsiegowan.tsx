@@ -1,13 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppUser } from '../../shared/types';
-import { personColor, personLabel } from '../../shared/app-users';
-import { kontroleNaLiscie, kontroleOsoby, type KsiegowanieKontrola } from '../../shared/ksiegowania-kontrole';
+import { comparePeople, personColor, personLabel } from '../../shared/app-users';
+import {
+  kontroleNaLiscie,
+  kontroleOsoby,
+  kontrolePrzypisywalne,
+  type KontroleZakres,
+  type KsiegowanieKontrola,
+} from '../../shared/ksiegowania-kontrole';
 import { translations, Language } from '../translations';
 import { ipcErrorMessage } from '../ipcError';
 import { useRequestSeq } from '../hooks/useRequestSeq';
 import { useNotify } from './Notifications';
 import Icon from './Icon';
 import LlamaSmile from './LlamaSmile';
+import SearchableSelect from './SearchableSelect';
 
 interface Props {
   language: Language;
@@ -21,6 +28,8 @@ interface Props {
 
 const NONE: ReadonlySet<number> = new Set();
 const NOT_MOVED: ReadonlyMap<number, boolean> = new Map();
+/** A value no mailbox can have: "assign to me", as on a community's row. */
+const ASSIGN_TO_ME = '__me__';
 const COLLAPSED_KEY = 'ksiegowania-kontrole-collapsed';
 
 /** Whether this viewer folded the list. A per-person convenience: storage may be unavailable. */
@@ -34,7 +43,7 @@ function readCollapsed(): boolean {
 
 /**
  * The booking audit's PDFs right under the banner of Księgowania, above the tiles and filters: open one, mark
- * it done once gone through. Opens on the signed-in person's own PDFs still to do;
+ * it done once gone through, give it to somebody. Opens on everyone's PDFs still to do;
  * a done one leaves the list, and "Pokaż zrobione" brings those back at the bottom,
  * in green. The list folds to its heading.
  * Shows nothing while there is no PDF at all, or no table for them.
@@ -43,7 +52,7 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
   const t = translations[language];
   const notify = useNotify();
   const [kontrole, setKontrole] = useState<KsiegowanieKontrola[]>([]);
-  const [zakres, setZakres] = useState<'moje' | 'wszystkie'>('moje');
+  const [zakres, setZakres] = useState<KontroleZakres>('wszystkie');
   /** Off on every visit: the list is what is left to do. */
   const [pokazZrobione, setPokazZrobione] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -91,10 +100,24 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
     [osoby, pokazZrobione, miejsca, nameOf],
   );
   /** How many PDFs the scope still has to go through. */
-  const ile = (z: 'moje' | 'wszystkie') =>
+  const ile = (z: KontroleZakres) =>
     kontroleOsoby(kontrole, z, userEmail).filter((k) => k.zrobioneAt === null).length;
 
+  const peopleOptions = useMemo(
+    () => [...users].sort(comparePeople).map((u) => ({ value: u.email, label: personLabel(u), hint: u.email })),
+    [users],
+  );
+
   if (kontrole.length === 0) return null;
+
+  /** Without the column there is nobody to assign, and "Niepodjęte" would be every PDF. */
+  const przypisywalne = kontrolePrzypisywalne(kontrole);
+  const zakresy: { id: KontroleZakres; label: string }[] = [
+    { id: 'wszystkie', label: t.ksKontroleAll },
+    ...(przypisywalne ? [{ id: 'niepodjete' as const, label: t.ksKontroleUntaken }] : []),
+    { id: 'moje', label: t.ksKontroleMine },
+  ];
+  const doZrobienia = ile('wszystkie');
 
   const toggleCollapsed = () => {
     const next = !collapsed;
@@ -132,18 +155,64 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
       t.ksKontroleOpenError,
     );
 
+  /** The saved row in place of the old one. */
+  const saveRow = (saved: KsiegowanieKontrola) => {
+    setKontrole((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
+    // A list being read since before this save would put the old state back: read anew.
+    if (loading.current) load(true);
+  };
+
+  const assign = (k: KsiegowanieKontrola, email: string | null) =>
+    run(k.id, async () => saveRow(await window.electronAPI.setKsiegowanieKontrolaOsoba(k.id, email)), t.ksAssignError);
+
   const mark = (k: KsiegowanieKontrola) =>
     run(
       k.id,
       async () => {
         const saved = await window.electronAPI.setKsiegowanieKontrolaDone(k.id, k.zrobioneAt === null);
         setMiejsca((prev) => (prev.has(k.id) ? prev : new Map(prev).set(k.id, k.zrobioneAt !== null)));
-        setKontrole((prev) => prev.map((x) => (x.id === saved.id ? saved : x)));
-        // A list being read since before this save would put the old mark back: read anew.
-        if (loading.current) load(true);
+        saveRow(saved);
       },
       t.ksKontroleSaveError,
     );
+
+  /** Who takes care of the PDF: the person IS the control, as on a community's row. */
+  const osoba = (k: KsiegowanieKontrola) => {
+    const kto = k.przypisanyEmail ?? '';
+    const user = kto ? userOf(kto) : undefined;
+    const ja = !!userEmail && kto.trim().toLowerCase() === userEmail.trim().toLowerCase();
+    const tip = kto ? t.ksKontroleTakenBy.replace('{who}', nameOf(kto)) : t.ksKontroleAssignHint;
+    return (
+      // The menu is a portal, but its clicks still bubble here: picking a person must not open the PDF.
+      <span className="ksieg-who" data-tip={tip} onClick={(e) => e.stopPropagation()}>
+        <span
+          className={`zad-avatar${kto ? '' : ' zad-avatar--none'}`}
+          style={kto ? { ['--avatar' as string]: personColor(user ?? { email: kto }) } : undefined}
+          aria-hidden="true"
+        />
+        <SearchableSelect
+          className="zad-who-select ksieg-who__select"
+          size="sm"
+          overlay
+          menuMinWidth={240}
+          value={user?.email ?? kto}
+          options={[
+            ...(userEmail && !ja ? [{ value: ASSIGN_TO_ME, label: t.ksAssignToMe, hint: '' }] : []),
+            { value: '', label: t.ksAssignNobody, hint: '' },
+            ...peopleOptions,
+            ...(kto && !user ? [{ value: kto, label: kto, hint: '' }] : []),
+          ]}
+          onChange={(email) => void assign(k, email === ASSIGN_TO_ME ? userEmail ?? null : email || null)}
+          placeholder={t.ksAssignNobody}
+          searchPlaceholder={t.zadSearchPerson}
+          emptyText={t.zadNoPersonFound}
+          disabled={busy.has(k.id)}
+          ariaLabel={`${t.ksKontroleAssignLabel}: ${nameOf(k.email)}, ${k.okres}`}
+          title={tip}
+        />
+      </span>
+    );
+  };
 
   return (
     <section className="ksieg-kontrole" aria-label={t.ksKontroleTitle}>
@@ -153,7 +222,11 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
         <button type="button" className="ksieg-kontrole__title" aria-expanded={!collapsed}>
           <Icon name={collapsed ? 'chevron-right' : 'chevron-down'} size={14} />
           <span>{t.ksKontroleTitle}</span>
-          {collapsed && ile(zakres) > 0 && <span className="ksieg-toolbar__notes-count">{ile(zakres)}</span>}
+          {doZrobienia > 0 && (
+            <span className="ksieg-kontrole__badge" data-tip={t.ksKontroleLeft.replace('{n}', String(doZrobienia))}>
+              {doZrobienia}
+            </span>
+          )}
         </button>
         {!collapsed && (
           <div className="ksieg-kontrole__view" onClick={(e) => e.stopPropagation()}>
@@ -172,7 +245,7 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
             </button>
             <span className="ksieg-kontrole__sep" aria-hidden="true" />
             <div className="kal-view-toggle">
-              {(['moje', 'wszystkie'] as const).map((z) => (
+              {zakresy.map(({ id: z, label }) => (
                 <button
                   key={z}
                   type="button"
@@ -183,7 +256,7 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
                     setMiejsca(NOT_MOVED);
                   }}
                 >
-                  <span>{z === 'moje' ? t.ksKontroleMine : t.ksKontroleAll}</span>
+                  <span>{label}</span>
                   <span className="ksieg-toolbar__notes-count">{ile(z)}</span>
                 </button>
               ))}
@@ -206,17 +279,11 @@ const KontroleKsiegowan: React.FC<Props> = ({ language, userEmail, users, format
               className={`ksieg-kontrola${k.zrobioneAt !== null ? ' is-done' : ''}`}
               onClick={() => void open(k)}
             >
-              {zakres === 'wszystkie' && (
-                <span className="ksieg-kontrola__who">
-                  <span
-                    className="zad-avatar"
-                    style={{ ['--avatar' as string]: personColor(userOf(k.email) ?? { email: k.email }) }}
-                    aria-hidden="true"
-                  />
-                  <span className="ksieg-kontrola__name">{nameOf(k.email)}</span>
-                </span>
-              )}
-              <span className="ksieg-kontrola__okres">{k.okres}</span>
+              {przypisywalne && osoba(k)}
+              <span className="ksieg-kontrola__okres">
+                <Icon name="calendar" size={14} />
+                <span>{k.okres}</span>
+              </span>
               <button type="button" className="ksieg-kontrola__open" disabled={busy.has(k.id)} aria-label={`${t.ksKontroleOpen}: ${nameOf(k.email)}, ${k.okres}`}>
                 <Icon name="eye" size={14} />
                 <span>{t.ksKontroleOpen}</span>

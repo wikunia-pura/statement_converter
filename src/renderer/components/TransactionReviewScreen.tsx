@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { ConversionReviewData, ReviewDecision, TransactionForReview, Kontrahent, KontrahentTyp, ApartmentMapping, ApartmentMappingTarget, ContractorSortOrder, DEFAULT_ACCOUNT_CONFIG, DroppedStatementLine, ReviewHoldReason } from '../../shared/types';
+import { OWN_TRANSFER_TYP } from '../../shared/own-transfer';
+import { activeContractors } from '../../shared/contractor-matcher';
 import { composeApartmentAccount, isLetteredApartment, resolveApartmentAccount } from '../../shared/apartment-account';
 import { RuleContext, RuleWarning, accountWidthDoubt, knownAccountWidths, ruleWarnings, ruleWarningsKey } from '../../shared/rule-quality';
 import { RulePhraseAnswer, refusedPayer, suggestRulePhrase } from '../../shared/rule-phrase';
@@ -25,6 +27,8 @@ import {
 } from '../../shared/apartment-mapping';
 import { acceptDecision, isAcceptance, savedRuleDecision } from '../../shared/review-decision';
 import { answerAgreesWithRule } from '../../shared/rule-trust';
+import { changedRuleIds, lostItsAccount, rowUnderFreshRules, rowWithFreshContractor } from '../../shared/review-return';
+import { useStableCallback } from '../hooks/useStableCallback';
 import { apartmentKey } from '../../shared/payer-history';
 import {
   contractorText,
@@ -70,11 +74,16 @@ const HOLD_REASON_KEYS = {
   'glued-name': 'revHoldGluedName',
   'short-name': 'revHoldShortName',
   'foreign-address': 'revHoldForeignAddress',
+  'other-apartment': 'revHoldOtherApartment',
+  'split-number': 'revHoldSplitNumber',
   'virtual-account-debit': 'revHoldVirtualAccountDebit',
   'truncated-field': 'revHoldTruncatedField',
   'title-account': 'revHoldTitleAccount',
   'ai-guess': 'revHoldAiGuess',
 } as const satisfies Record<ReviewHoldReason, string>;
+
+/** Holds that doubt the apartment number read; a rule's own answer takes their place. */
+const READING_HOLDS: ReadonlySet<string> = new Set(['truncated-field', 'other-apartment', 'split-number']);
 
 /** Why a statement line could not be read, as listed above the review. */
 const DROPPED_REASON_KEYS = {
@@ -1381,7 +1390,8 @@ const TransactionCard = React.memo(function TransactionCard({
       </div>
     )}
 
-    {trn.extracted.holdReason && !(trn.extracted.holdReason === 'truncated-field' && truncatedField) && (
+    {trn.extracted.holdReason && !(trn.extracted.holdReason === 'truncated-field' && truncatedField)
+      && !(trn.extracted.holdReason === 'other-apartment' && trn.extracted.statedApartments?.length) && (
       <div className="callout callout--warning review-card__reasoning" role="note">
         <Icon name="alert-triangle" size={16} />
         <div className="callout__body">
@@ -1390,12 +1400,26 @@ const TransactionCard = React.memo(function TransactionCard({
       </div>
     )}
 
+    {trn.doublePayment && (
+      <div className="callout callout--warning review-card__reasoning" role="note">
+        <Icon name="alert-triangle" size={16} />
+        <div className="callout__body">
+          <span className="callout__title">{t.revDoubleTitle}:</span>{' '}
+          {fill(trn.doublePayment.sameInvoice ? t.revDoubleSame : t.revDoubleUnknown, {
+            date: trn.doublePayment.date.split('-').reverse().join('.'),
+            title: trn.doublePayment.title.slice(0, 140) || trn.doublePayment.payee,
+          })}{' '}
+          {t.revDoubleAdvice}
+        </div>
+      </div>
+    )}
+
     {!!trn.extracted.statedApartments?.length && (
       <div className="callout callout--warning review-card__reasoning" role="note">
         <Icon name="alert-triangle" size={16} />
         <div className="callout__body">
-          <span className="callout__title">{t.revStatedTitle}:</span>{' '}
-          {fill(t.revStatedBody, {
+          <span className="callout__title">{trn.extracted.matchedByManualMapping ? t.revStatedTitle : t.revOtherTitle}:</span>{' '}
+          {fill(trn.extracted.matchedByManualMapping ? t.revStatedBody : t.revOtherBody, {
             // The row's own apartment, not the rule's: the rule may have been edited on another
             // card since, and "Akceptuj" still books what this row says.
             apartment: trn.extracted.apartmentNumber ?? '',
@@ -2066,6 +2090,9 @@ interface TransactionReviewScreenProps {
   onFinalizeAndStop: (decisions: ReviewDecision[]) => Promise<void>;
   onSkip: () => void;
   onCancel: () => void;
+  /** Put away to the bar in the corner: still mounted, with every decision, but not on screen. */
+  minimized?: boolean;
+  onMinimize?: () => void;
 }
 
 export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = ({
@@ -2077,6 +2104,8 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
   onFinalizeAndStop,
   onSkip,
   onCancel,
+  minimized = false,
+  onMinimize,
 }) => {
   const t = translations[language];
   const notify = useNotify();
@@ -2159,15 +2188,15 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     [kontrahenci, contractorSortOrder],
   );
   const remainingIncomeEntries = useMemo(
-    () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Pozostałe przychody')), contractorSortOrder),
+    () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Pozostałe przychody') || hasTyp(k, OWN_TRANSFER_TYP)), contractorSortOrder),
     [kontrahenci, contractorSortOrder],
   );
   const remainingCostEntries = useMemo(
-    () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Pozostałe koszty')), contractorSortOrder),
+    () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Pozostałe koszty') || hasTyp(k, OWN_TRANSFER_TYP)), contractorSortOrder),
     [kontrahenci, contractorSortOrder],
   );
   const expenseContractors = useMemo(
-    () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Kontrahent') || hasTyp(k, 'Pozostałe koszty')), contractorSortOrder),
+    () => sortKontrahenci(kontrahenci.filter(k => hasTyp(k, 'Kontrahent') || hasTyp(k, 'Pozostałe koszty') || hasTyp(k, OWN_TRANSFER_TYP)), contractorSortOrder),
     [kontrahenci, contractorSortOrder],
   );
   // The same lists as pick-list options, once for every card.
@@ -2175,8 +2204,80 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
   const incomeOptions = useMemo(() => remainingIncomeEntries.map(contractorOption), [remainingIncomeEntries]);
   const costOptions = useMemo(() => remainingCostEntries.map(contractorOption), [remainingCostEntries]);
 
-  // Load kontrahenci + sort preference on mount
+  /** Take these rows' answers back: they have to be decided again. */
+  const undecide = (indexes: ReadonlySet<number>) =>
+    setDecisions(prev => new Map([...prev].filter(([index]) => !indexes.has(index))));
+
+  /** The rules as they are now; what an edited or deleted one had answered is asked about again. */
+  const applyFreshRules = useStableCallback((fresh: ApartmentMapping[]) => {
+    const changed = changedRuleIds(addressMappings, fresh);
+    setAddressMappings(fresh);
+    const adresId = reviewData.adresId;
+    if (adresId == null || changed.size === 0) return;
+    const fromChanged = (trn: TransactionForReview) => {
+      const ref = trn.extracted.matchedRule;
+      return !!ref && ref.adresId === adresId && changed.has(ref.ruleId);
+    };
+    // An answer the user gave by hand stands; only the rule's own is taken back.
+    const rulesAnswer = (trn: TransactionForReview) => {
+      const decision = decisions.get(trn.index);
+      return !decision || isAcceptance(trn, decision);
+    };
+    const booked = autoRuleRows.filter(row => fromChanged(row) && !transactions.some(trn => trn.index === row.index));
+    const again = new Set([...transactions.filter(trn => fromChanged(trn) && rulesAnswer(trn)), ...booked].map(trn => trn.index));
+    setAutoRuleRows(prev => prev.filter(row => !fromChanged(row)));
+    // Every such row takes the new answer, also one answered by hand: its card must
+    // not offer the old apartment when the user takes that answer back.
+    setTransactions(prev =>
+      [...prev, ...booked]
+        .map(trn => (fromChanged(trn) ? rowUnderFreshRules(trn, adresId, fresh) : trn))
+        .sort((a, b) => a.index - b.index),
+    );
+    if (again.size === 0) return;
+    undecide(again);
+    notify.warning(fill(t.revReturnRulesChanged, { count: again.size }));
+  });
+
+  const applyFreshContractors = useStableCallback((fresh: TransactionForReview[]) => {
+    if (fresh.length === 0) return;
+    const byIndex = new Map(fresh.map(row => [row.index, row] as const));
+    const gone = fresh.filter(row => lostItsAccount(row) && !transactions.some(trn => trn.index === row.index && trn.ruleSavedInReview));
+    setTransactions(prev =>
+      [
+        ...prev.map(trn => {
+          const now = byIndex.get(trn.index);
+          return now ? rowWithFreshContractor(trn, now) : trn;
+        }),
+        // Booked without a review until now; without a contractor or its account it needs one.
+        ...gone.filter(row => !prev.some(trn => trn.index === row.index)),
+      ].sort((a, b) => a.index - b.index),
+    );
+    const again = new Set(gone.filter(row => (decisions.get(row.index)?.action ?? 'accept') === 'accept').map(row => row.index));
+    if (again.size === 0) return;
+    undecide(again);
+    notify.warning(fill(t.revReturnContractorGone, { count: again.size }));
+  });
+
+  /** A pick made by hand falls with its contractor: deleted or marked inactive meanwhile. */
+  const dropGonePicks = useStableCallback((list: Kontrahent[]) => {
+    const ids = new Set(list.map(k => k.id));
+    const gone = new Set<number>();
+    for (const picks of [manualContractorIds, manualRemainingIncomeIds, manualRemainingCostIds]) {
+      for (const [index, id] of picks) if (id !== null && !ids.has(id)) gone.add(index);
+    }
+    if (gone.size === 0) return;
+    const keep = (picks: Map<number, number | null>) => new Map([...picks].filter(([index]) => !gone.has(index)));
+    setManualContractorIds(keep);
+    setManualRemainingIncomeIds(keep);
+    setManualRemainingCostIds(keep);
+    undecide(gone);
+    notify.warning(fill(t.revReturnContractorGone, { count: gone.size }));
+  });
+
+  // Load kontrahenci + sort preference on mount, and again when the screen comes
+  // back from its bar: it is put away mostly to add or correct something there.
   useEffect(() => {
+    if (minimized) return;
     let cancelled = false;
     const loadData = async () => {
       try {
@@ -2185,7 +2286,9 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
           window.electronAPI.getSettings(),
         ]);
         if (cancelled) return;
-        setKontrahenci(result);
+        const active = activeContractors(result);
+        setKontrahenci(active);
+        dropGonePicks(active);
         setContractorSortOrder(settings.contractorSortOrder ?? 'name-asc');
       } catch (error) {
         // Without the contractor lists every pick-list on this screen would be empty.
@@ -2195,11 +2298,13 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     void loadData();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [minimized]);
 
   // Load the current apartment-mapping rules of the address this acceptance
   // concerns, so matched income rows can offer "edit rule" instead of "add".
+  // Read again after the bar, as the contractors above.
   useEffect(() => {
+    if (minimized) return;
     if (reviewData.adresId == null) {
       setAddressMappings([]);
       return;
@@ -2208,10 +2313,27 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     (async () => {
       const adresy = await window.electronAPI.getAdresy();
       const adres = adresy.find(a => a.id === reviewData.adresId);
-      if (!cancelled) setAddressMappings(adres?.apartmentMappings || []);
+      if (!cancelled) applyFreshRules(adres?.apartmentMappings || []);
     })();
     return () => { cancelled = true; };
-  }, [reviewData.adresId]);
+  }, [reviewData.adresId, minimized, applyFreshRules]);
+
+  // A contractor corrected or deleted while the screen was on its bar: the rows
+  // matched to it follow, here and in the main process, which books them.
+  const wasMinimized = useRef(false);
+  useEffect(() => {
+    if (minimized) {
+      wasMinimized.current = true;
+      return;
+    }
+    if (!wasMinimized.current) return;
+    wasMinimized.current = false;
+    window.electronAPI.refreshReviewContractors(reviewData.tempConversionId).then(
+      applyFreshContractors,
+      (error: unknown) => notify.error(ipcErrorMessage(error, t.errorUnexpected)),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minimized]);
 
   // Progress for the on-demand expense re-match. The main process reports it on
   // the same channel a conversion uses, so it is filtered down to this file.
@@ -2270,7 +2392,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
 
       // The button is for after a contractor was added: the pick-lists and the
       // account quoted in a title need it here too. Should it not load, the old list stays.
-      void window.electronAPI.getKontrahenci().then(setKontrahenci, () => undefined);
+      void window.electronAPI.getKontrahenci().then((list) => setKontrahenci(activeContractors(list)), () => undefined);
 
       // Merge the refreshed rows as new row objects, matching how the
       // apartment-mapping rule flow updates this screen. Indices are stable, so
@@ -2601,7 +2723,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
       decisions,
       powodWstrzymania: (trn) => (trn.extracted.holdReason ? t[HOLD_REASON_KEYS[trn.extracted.holdReason]] : null),
     }),
-  }));
+  }), !minimized);
   const askAssistant = useCallback(
     (trn: TransactionForReview, position: number) =>
       zapytajAsystenta?.(
@@ -2646,7 +2768,7 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
     // Re-read rather than trust the list loaded on mount: the contractor may
     // have been edited elsewhere since, and we are about to write its whole
     // alternativeNames array back.
-    const all = await window.electronAPI.getKontrahenci();
+    const all = activeContractors(await window.electronAPI.getKontrahenci());
     const contractor = all.find((k) => k.id === contractorId);
     if (!contractor) throw new Error(t.addAlternativeNameMissingContractor);
 
@@ -2777,7 +2899,8 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
                 // as on the next run, where the guard leaves rule matches alone.
                 truncatedField: null,
                 statedApartments: undefined,
-                holdReason: trn.extracted.holdReason === 'truncated-field' ? null : trn.extracted.holdReason,
+                // Nor are the other doubts about the reading: the rule replaced it.
+                holdReason: READING_HOLDS.has(trn.extracted.holdReason ?? '') ? null : trn.extracted.holdReason,
               },
               // The server's verdict was about the rule as it stood before this edit.
               ruleHitOnly: false,
@@ -3075,7 +3198,8 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
   };
 
   return (
-    <div className="review-screen" role="dialog" aria-label={t.revTitle}>
+    // The class goes away with the screen: the corner icons and the chat move out of the way of any `.review-screen` there is.
+    <div className={minimized ? undefined : 'review-screen'} role="dialog" aria-label={t.revTitle}>
       {/* Header — which community and which file is being reviewed. */}
       <header className="review-screen__head">
         <ModalHeader
@@ -3106,6 +3230,17 @@ export const TransactionReviewScreen: React.FC<TransactionReviewScreenProps> = (
             </span>
           }
         />
+        {onMinimize && (
+          <button
+            type="button"
+            className="modal-close review-screen__min"
+            onClick={onMinimize}
+            data-tip={t.revMinimize}
+            aria-label={t.revMinimize}
+          >
+            <Icon name="minus" size={18} />
+          </button>
+        )}
         <button type="button" className="modal-close" onClick={onCancel} data-tip={t.close} aria-label={t.close}>
           <Icon name="x" size={18} />
         </button>

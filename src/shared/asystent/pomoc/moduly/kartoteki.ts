@@ -99,14 +99,17 @@ Każdy kontrahent ma nazwę, **konto** (symbol z planu kont, np. 201-00001 albo 
 - **Kontrahent** — dostawcy i firmy; dopasowuje się do **wydatków**.
 - **Pozostałe koszty** — wydatki na konto kosztów (np. „Prowizje bankowe”).
 - **Pozostałe przychody** — wpłaty spoza lokali (np. odsetki, najem części wspólnych).
+- **Przelewy między własnymi kontami** — przelewy wspólnoty z jednego jej konta na drugie, w obie strony. Ten typ może mieć tylko **jeden** wpis (zobacz sekcję o przelewach między kontami wspólnoty).
 
 Typ decyduje, w którą stronę wpis może się dopasować — wpis „Pozostałe przychody” nigdy nie przypisze się do wydatku i odwrotnie. Firma może mieć kilka typów naraz (np. dostawca prądu, który czasem zwraca nadpłatę).`,
     },
     {
       id: 'nazwy-alternatywne',
       tytul: 'Nazwy alternatywne — jak nauczyć dopasowania',
-      pytania: ['Jak nauczyć program rozpoznawać dostawcę?', 'Program nie rozpoznaje firmy z wyciągu', 'Co to są nazwy alternatywne?'],
+      pytania: ['Jak nauczyć program rozpoznawać dostawcę?', 'Program nie rozpoznaje firmy z wyciągu', 'Co to są nazwy alternatywne?', 'Gdzie zobaczę, jakie inne nazwy ma kontrahent?'],
       tresc: `
+Nazwy alternatywne kontrahenta widać od razu na liście: menu **Kontrahenci i konta**, kolumna „Alternatywne nazwy”, każda w osobnej linii („—” gdy nie ma żadnej).
+
 Banki zapisują nazwy różnie (dodatkowe spacje, ucięty człon, inna kolejność). Dopasowanie działa po **całych słowach** nazwy i nazw alternatywnych. Najprościej dodać pisownię z wyciągu w Przeglądzie transakcji przyciskiem „Dodaj nazwę alternatywną” — trafia na stałe do kartoteki. Można też edytować nazwy alternatywne tutaj, w formularzu kontrahenta. Nie poprawiaj pisowni z banku — im wierniej, tym pewniej. Po zmianie listy kontrahentów pamięć dopasowań AI się czyści, bo nowy wpis może być lepszym dopasowaniem.`,
     },
     {
@@ -127,11 +130,52 @@ Kontrahenci i konta → dodaj wpis, którego nazwa (albo nazwa alternatywna) to 
 - Typ wpisu nadal decyduje o kierunku: „Kontrahent” i „Pozostałe koszty” dla wydatków, „Pozostałe przychody” dla wpłat (np. zwrot lokaty). Na otwarcie i zwrot lokaty potrzebne są więc zwykle dwa wpisy z tym samym kontem.`,
     },
     {
+      id: 'przelewy-wlasne',
+      tytul: 'Przelewy między kontami tej samej wspólnoty',
+      pytania: [
+        'Jak księgować przelew z eksploatacji na fundusz remontowy tej samej wspólnoty?',
+        'Wspólnota zasiliła swoje drugie konto, na jakie konto to pójdzie?',
+        'Dlaczego przelew między kontami wspólnoty nie zaksięgował się sam?',
+      ],
+      tresc: `
+Kontrahenci i konta → otwórz wpis z kontem, na które mają iść takie przelewy → zaznacz typ **„Przelewy między własnymi kontami”** → „Zapisz”. Od następnej konwersji przelew wspólnoty z jednego jej konta na drugie księguje się sam na konto tego wpisu, na obu wyciągach: jako wydatek na jednym i jako wpływ na drugim. Tytuł przelewu nie ma znaczenia.
+
+Aplikacja poznaje taki przelew po **numerach kont**, nie po nazwie. Wszystko naraz musi się zgadzać:
+- oba numery kont są wpisane w Adresach **przy tej samej wspólnocie**,
+- oba mają ustawiony typ konta i są to **różne** typy (np. „Eksploatacja” i „Fundusz remontowy”),
+- bank podał w wyciągu numer konta drugiej strony. **Santander go nie podaje**, więc tam ta zasada nie działa.
+
+Gdy czegoś brakuje, przelew idzie zwykłą drogą: dopasowanie po odbiorcy i tytule albo Przegląd transakcji. Najczęstszy powód to brak drugiego konta wspólnoty w Adresach — dopisz je razem z typem konta.
+
+- Typ może mieć tylko **jeden wpis**. Przy próbie zaznaczenia go w drugim aplikacja odmawia zapisu i mówi, który wpis już go ma — odznacz go najpierw tam. Tak samo „Import z FileFunky”: gdy po imporcie miałyby go dwa wpisy, nie wczytuje się nic.
+- Gdy żaden wpis nie ma tego typu, zasada jest wyłączona.
+- Lokaty overnight księgują się dalej po tytule, bo bank podaje przy nich to samo konto, z którego jest wyciąg.`,
+    },
+    {
+      id: 'nieaktywni',
+      tytul: 'Nieaktywny kontrahent — wyłączenie z księgowania',
+      pytania: [
+        'Jak wyłączyć kontrahenta, z którym już nie współpracujemy?',
+        'Firma już u nas nie działa, nie chcę jej w księgowaniu, ale nie chcę jej usuwać',
+        'Kontrahent jest na liście, a program go nie dopasowuje i nie ma go do wyboru',
+        'Jak przywrócić nieaktywnego kontrahenta?',
+      ],
+      tresc: `
+Kontrahenci i konta → w wierszu kontrahenta kliknij ikonę **przekreślonego kółka** („Oznacz jako nieaktywnego”). To samo robi przełącznik **„Nieaktywny”** na dole formularza po „Edytuj” (potem „Zapisz”).
+
+Nieaktywny wpis ma w liście wyszarzony wiersz i plakietkę „Nieaktywny”, a nad listą widać, ilu takich jest. Nadal jest w słowniku i w wyszukiwarce, ale:
+- nie jest dopasowywany przy konwersji — ani po nazwie, ani po tytule, ani przez AI,
+- nie ma go na listach wyboru w Przeglądzie transakcji,
+- jeśli miał typ „Przelewy między własnymi kontami”, ta zasada go nie używa i można dać ten typ innemu wpisowi.
+
+„Import z DOM” rozpoznaje go jak każdy inny (nie tworzy duplikatu, odświeża konto i NIP), a **nieaktywnym zostaje**. Włącza go z powrotem tylko człowiek: ikona strzałki cofania w wierszu („Przywróć jako aktywnego”) albo przełącznik w formularzu. Konwersje zrobione wcześniej się nie zmieniają. Gdy chcesz wpis usunąć na dobre, jest ikona kosza — ale wtedy import z DOM doda go znowu jako aktywnego.`,
+    },
+    {
       id: 'import',
       tytul: 'Import i eksport',
       pytania: ['Jak wczytać kontrahentów z pliku?', 'Jak wyeksportować listę kontrahentów?'],
       tresc: `
-„Import z DOM” wczytuje plan kont z systemu DOM i dopasowuje istniejące wpisy **po nazwie** (dwa różne konta o tej samej nazwie dostają dopisek „(1)”, „(2)”; ponowny import tego samego pliku tylko odświeża). „Import z FileFunky” dopasowuje **po numerze konta**. Eksport zapisuje wszystkie nazwy alternatywne i typ.`,
+„Import z DOM” wczytuje plan kont z systemu DOM i dopasowuje istniejące wpisy **po nazwie** (dwa różne konta o tej samej nazwie dostają dopisek „(1)”, „(2)”; ponowny import tego samego pliku tylko odświeża). „Import z FileFunky” dopasowuje **po numerze konta**. Eksport zapisuje wszystkie nazwy alternatywne, typ i to, że wpis jest nieaktywny. Żaden import nie włącza z powrotem nieaktywnego kontrahenta.`,
     },
   ],
 };

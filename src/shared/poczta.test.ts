@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   adresZNaglowka,
   czyDoAnalizy,
+  czyDoWiadomosci,
   czyOsobista,
+  czySpam,
   czyZamknieta,
   granicaRetencji,
   idWiadomosci,
@@ -10,6 +12,7 @@ import {
   odKiedyPierwszySkan,
   oczyscCytat,
   pasujeDoFiltra,
+  pdfDoOdczytu,
   powodBrakuSkanu,
   czyKrotkaTresc,
   przytnij,
@@ -167,6 +170,7 @@ describe('statuses and filters', () => {
       przypisanyEmail,
       zadanieId: null,
       ai: ai as never,
+      aiStatus: 'gotowe' as const,
     });
     expect(pasujeDoFiltra(w('zalatwiona' as never, 'x@example.test'), 'wszystkie', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('nowa' as never), 'do-przejrzenia', 'me@example.test')).toBe(true);
@@ -175,6 +179,11 @@ describe('statuses and filters', () => {
     expect(pasujeDoFiltra(w('przypisana' as never, 'x@example.test'), 'przypisane', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('bez_akcji' as never), 'zamkniete', 'me@example.test')).toBe(true);
     expect(pasujeDoFiltra(w('zadanie' as never), 'zamkniete', 'me@example.test')).toBe(false);
+    expect(pasujeDoFiltra(w('kosz' as never), 'kosz', 'me@example.test')).toBe(true);
+    expect(pasujeDoFiltra(w('nowa' as never), 'kosz', 'me@example.test')).toBe(false);
+    for (const f of ['wszystkie', 'zamkniete', 'spam', 'do-przejrzenia', 'moje'] as const) {
+      expect(pasujeDoFiltra(w('kosz' as never), f, 'me@example.test')).toBe(false);
+    }
     expect(pasujeDoFiltra(w('automatyczna' as never), 'automatyczne', 'me@example.test')).toBe(true);
   });
   it('keeps a mail with an assigned task in Assigned and Mine, and filters tasks by the link alone', () => {
@@ -192,28 +201,30 @@ describe('statuses and filters', () => {
     const assignedOnly = { ...base, status: 'przypisana' as never, przypisanyEmail: me, zadanieId: null };
     expect(pasujeDoFiltra(assignedOnly, 'zadania', me)).toBe(false);
   });
-  it('puts new mails the AI found to need no action in spam, not in the review queue', () => {
-    const w = (status: never, ai: { wymagaDzialania: boolean } | null) => ({
-      status,
+  it('keeps a mail with nothing to do apart from spam, and both apart from the review queue', () => {
+    const w = (status: string, ai: { wymagaDzialania: boolean; spam?: boolean } | null, aiStatus = ai ? 'gotowe' : 'oczekuje') => ({
+      status: status as never,
       rodzaj: 'zwykla' as const,
       przypisanyEmail: null,
+      zadanieId: null,
       ai: ai as never,
+      aiStatus: aiStatus as never,
     });
-    const me = 'me@example.test';
-    const nic = w('nowa' as never, { wymagaDzialania: false });
-    expect(pasujeDoFiltra(nic, 'spam', me)).toBe(true);
-    expect(pasujeDoFiltra(nic, 'do-przejrzenia', me)).toBe(false);
-    expect(pasujeDoFiltra(nic, 'wszystkie', me)).toBe(false);
-    const trzeba = w('nowa' as never, { wymagaDzialania: true });
-    expect(pasujeDoFiltra(trzeba, 'spam', me)).toBe(false);
-    expect(pasujeDoFiltra(trzeba, 'do-przejrzenia', me)).toBe(true);
-    expect(pasujeDoFiltra(trzeba, 'wszystkie', me)).toBe(true);
-    // not analysed yet: stays in the review queue
-    const bez = w('nowa' as never, null);
-    expect(pasujeDoFiltra(bez, 'spam', me)).toBe(false);
-    expect(pasujeDoFiltra(bez, 'do-przejrzenia', me)).toBe(true);
-    // a closed mail is never spam, whatever the AI said
-    expect(pasujeDoFiltra(w('bez_akcji' as never, { wymagaDzialania: false }), 'spam', me)).toBe(false);
+    const kolejki = (m: ReturnType<typeof w>) =>
+      (['do-przejrzenia', 'do-wiadomosci', 'spam', 'wszystkie'] as const).filter((f) => pasujeDoFiltra(m, f, 'me@example.test'));
+    expect(kolejki(w('nowa', { wymagaDzialania: true }))).toEqual(['do-przejrzenia', 'wszystkie']);
+    expect(kolejki(w('nowa', { wymagaDzialania: false, spam: false }))).toEqual(['do-wiadomosci', 'wszystkie']);
+    expect(kolejki(w('nowa', { wymagaDzialania: false, spam: true }))).toEqual(['spam']);
+    // A card from before the field: "Spam" can be emptied for good, so never there.
+    expect(kolejki(w('nowa', { wymagaDzialania: false }))).toEqual(['do-wiadomosci', 'wszystkie']);
+    // Being analysed again: the old verdict does not put it where mails are deleted.
+    expect(kolejki(w('nowa', { wymagaDzialania: false, spam: true }, 'oczekuje'))).not.toContain('spam');
+    // Not analysed yet: stays in the review queue.
+    expect(kolejki(w('nowa', null))).toEqual(['do-przejrzenia', 'wszystkie']);
+    // Somebody took it: neither queue, whatever the AI said.
+    expect(kolejki(w('przypisana', { wymagaDzialania: false, spam: true }))).toEqual(['wszystkie']);
+    expect(czySpam(w('bez_akcji', { wymagaDzialania: false, spam: true }))).toBe(false);
+    expect(czyDoWiadomosci(w('bez_akcji', { wymagaDzialania: false }))).toBe(false);
   });
 });
 
@@ -223,6 +234,11 @@ describe('walidujKarteAi', () => {
     expect(walidujKarteAi(null, znane)).toBeNull();
     expect(walidujKarteAi([], znane)).toBeNull();
     expect(walidujKarteAi({ streszczenie: 'x' }, znane)).toBeNull();
+  });
+  it('takes a mail for spam only on a clear yes, and never one that needs action', () => {
+    expect(walidujKarteAi({ wymagaDzialania: false, spam: true }, znane)?.spam).toBe(true);
+    expect(walidujKarteAi({ wymagaDzialania: true, spam: true }, znane)?.spam).toBe(false);
+    for (const spam of ['true', 1, null, undefined]) expect(walidujKarteAi({ wymagaDzialania: false, spam }, znane)?.spam).not.toBe(true);
   });
   it('keeps the proposed steps trimmed, without empty ones and at most four', () => {
     const k = walidujKarteAi(
@@ -302,5 +318,24 @@ describe('personal mailboxes', () => {
       dlaZespolu: false,
       dlaZespoluPowod: 'Prywatne finanse',
     });
+  });
+});
+
+describe('pdfDoOdczytu', () => {
+  const pdf = { nazwa: 'Skan.PDF', rozmiar: 1000, typ: 'application/octet-stream' };
+  const w = (over = {}) => ({ trescTekst: 'W załączeniu.', zalacznikiTekst: null, zalaczniki: [pdf], ...over }) as never;
+  it('is the PDF of a mail that says nothing and whose files gave no text', () => {
+    expect(pdfDoOdczytu(w())).toBe(pdf);
+    expect(pdfDoOdczytu(w({ zalacznikiTekst: 'Faktura' }))).toBeNull();
+    expect(pdfDoOdczytu(w({ trescTekst: 'Proszę o korektę faktury za listopad, bo kwota się nie zgadza z umową. '.repeat(5) }))).toBeNull();
+    expect(pdfDoOdczytu(w({ zalaczniki: [{ ...pdf, rozmiar: 50_000_000 }, { nazwa: 'a.jpg', rozmiar: 1, typ: 'image/jpeg' }] }))).toBeNull();
+  });
+});
+
+describe('walidujKarteAi: a possible fraud', () => {
+  it('takes only a plain true, with its reason', () => {
+    const z = (oszustwo: unknown) => walidujKarteAi({ wymagaDzialania: true, oszustwo, oszustwoPowod: 'Zły adres' }, { osobyEmaile: new Set(), adresyIds: new Set() });
+    expect(z(true)).toMatchObject({ oszustwo: true, oszustwoPowod: 'Zły adres' });
+    expect(z('false')?.oszustwo).toBeFalsy();
   });
 });

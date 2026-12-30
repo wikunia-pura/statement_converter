@@ -90,3 +90,32 @@ describe('AddressMatcher — apartment of the payer\'s own home address', () => 
     expect(match(m, 'WSPÓLNOTA PUŁAWSKA 117 -ZALICZKA NA ZARZĄD', 'PIOTR TESTOWY UL.SOSNOWA 109A M.89 90-001 ŁÓDŹ').apartmentNumber).toBeNull();
   });
 });
+
+describe('AddressMatcher — the title names another apartment than the one read', () => {
+  const m = new AddressMatcher([community('Testowa 4')]);
+
+  it('returns what the title states instead', () => {
+    expect(m.otherApartmentsInTitle('OPLATA ZA LOKAL 110 LISTOPAD', '49')).toEqual(['110']);
+  });
+
+  it('is quiet when the title agrees or names none', () => {
+    expect(m.otherApartmentsInTitle('OPLATA ZA LOKAL 49 LISTOPAD', '49')).toEqual([]);
+    expect(m.otherApartmentsInTitle('CZYNSZ LISTOPAD', '49')).toEqual([]);
+    expect(m.otherApartmentsInTitle('OPLATA ZA LOKAL 49', null)).toEqual([]);
+  });
+
+  it('is quiet when the title names the recognized number next to another one', () => {
+    expect(m.otherApartmentsInTitle('CZYNSZ TESTOWA 4 M 23, 02*693 WARSZAWA', '23')).toEqual([]);
+    expect(m.otherApartmentsInTitle('TESTOWA 4 lok. 52 (id. 8 5/52)', '52')).toEqual([]);
+    expect(m.otherApartmentsInTitle('TESTOWA 4 M 6 OPLATA ZA MIESZKANIE 1 0.2026', '6')).toEqual([]);
+  });
+
+  it('takes a number cut in two for the one it makes put together', () => {
+    expect(m.otherApartmentsInTitle('CZYNSZ TESTOWA 4/1 2', '12')).toEqual([]);
+  });
+
+  it('takes the account number (the apartment plus a thousand) for the apartment', () => {
+    expect(m.otherApartmentsInTitle('CZYNSZ LOKAL 1147', '147')).toEqual([]);
+    expect(m.otherApartmentsInTitle('CZYNSZ LOKAL 1148', '147')).toEqual(['1148']);
+  });
+});

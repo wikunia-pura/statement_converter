@@ -7,6 +7,11 @@ import RestartAppButton from './RestartAppButton';
 interface Props {
   language: Language;
   children: React.ReactNode;
+  /**
+   * What crashed is a dialog, not a view: closing the error closes it for good,
+   * and no message is left behind, as there is no place of its own to leave it in.
+   */
+  onClose?: () => void;
 }
 
 interface State {
@@ -45,7 +50,10 @@ class ErrorBoundary extends React.Component<Props, State> {
 
   private reload = () => this.setState({ error: null, dialogOpen: false });
 
-  private closeDialog = () => this.setState({ dialogOpen: false });
+  private closeDialog = () => {
+    if (this.props.onClose) this.props.onClose();
+    else this.setState({ dialogOpen: false });
+  };
 
   render() {
     const { error, dialogOpen } = this.state;
@@ -83,7 +91,7 @@ class ErrorBoundary extends React.Component<Props, State> {
             </div>
           </div>
         )}
-        <div className="callout callout--danger view-error" role="alert">
+        {!this.props.onClose && <div className="callout callout--danger view-error" role="alert">
           <Icon name="alert-triangle" size={18} />
           <div className="callout__body">
             <span className="callout__title">{t.errBoundaryTitle}</span>
@@ -96,7 +104,7 @@ class ErrorBoundary extends React.Component<Props, State> {
               <RestartAppButton label={t.restartApp} busyLabel={t.restartingApp} />
             </div>
           </div>
-        </div>
+        </div>}
       </div>
     );
   }

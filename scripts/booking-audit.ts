@@ -30,6 +30,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as zlib from 'zlib';
 import * as iconv from 'iconv-lite';
+import { activeContractors } from '../src/shared/contractor-matcher';
 import { mappingPhrases, mappingTargets, sanitizeApartmentMappings } from '../src/shared/apartment-mapping';
 import { ARCHIWUM_BUCKET, kluczSciezki, kluczSkanu } from '../src/shared/archiwum';
 import { readFileWithEncoding, readStatementText } from '../src/shared/encoding';
@@ -329,7 +330,7 @@ async function readConversion(
     apiKey: '',
     batchSize: 20,
     confidenceThresholds: { autoApprove: 85, needsReview: 70 },
-    contractors,
+    contractors: activeContractors(contractors),
     addresses: adres ? [adres] : adresy,
     language: 'pl',
   });
@@ -562,14 +563,14 @@ function severalApartments(fresh: ReadonlyArray<AuditedConversion>, all: Readonl
 interface Snapshot {
   takenAt: string;
   adresy: Array<{ id: number; nazwa: string; reguly: ApartmentMapping[] }>;
-  kontrahenci: Array<Pick<Kontrahent, 'id' | 'nazwa' | 'kontoKontrahenta' | 'nip' | 'typy' | 'alternativeNames'> & { reguly?: unknown }>;
+  kontrahenci: Array<Pick<Kontrahent, 'id' | 'nazwa' | 'kontoKontrahenta' | 'nip' | 'typy' | 'alternativeNames' | 'nieaktywny'> & { reguly?: unknown }>;
 }
 
 /** A rule without its record, which grows with every conversion and is no edit. */
 const ruleContent = (rule: ApartmentMapping): string => JSON.stringify([mappingPhrases(rule), rule.recognizedApartment ?? null, mappingTargets(rule), rule.note ?? null]);
 
 const contractorContent = (k: Snapshot['kontrahenci'][number]): string =>
-  JSON.stringify([k.nazwa, k.kontoKontrahenta, k.nip ?? null, [...(k.typy ?? [])].sort(), [...(k.alternativeNames ?? [])].sort(), k.reguly ?? null]);
+  JSON.stringify([k.nazwa, k.kontoKontrahenta, k.nip ?? null, [...(k.typy ?? [])].sort(), [...(k.alternativeNames ?? [])].sort(), k.reguly ?? null, k.nieaktywny ?? false]);
 
 function rulesSection(before: Snapshot, now: Snapshot): string[] {
   const out: string[] = [];
@@ -607,7 +608,7 @@ function rulesSection(before: Snapshot, now: Snapshot): string[] {
 function contractorsSection(before: Snapshot, now: Snapshot): string[] {
   const old = new Map(before.kontrahenci.map((k) => [k.id, k]));
   const describe = (k: Snapshot['kontrahenci'][number]) =>
-    `${k.nazwa} · konto ${k.kontoKontrahenta} · ${(k.typy ?? []).join('/')}${k.nip ? ` · NIP ${k.nip}` : ''}${k.alternativeNames?.length ? ` · nazwy: ${k.alternativeNames.join(' | ')}` : ''}`;
+    `${k.nazwa} · konto ${k.kontoKontrahenta} · ${(k.typy ?? []).join('/')}${k.nip ? ` · NIP ${k.nip}` : ''}${k.alternativeNames?.length ? ` · nazwy: ${k.alternativeNames.join(' | ')}` : ''}${k.nieaktywny ? ' · NIEAKTYWNY' : ''}`;
   const out: string[] = [];
   for (const k of now.kontrahenci) {
     const previous = old.get(k.id);
@@ -717,6 +718,7 @@ async function audit(session: Session): Promise<void> {
     nip: k.nip ?? undefined,
     typy: Array.isArray(k.typy) && k.typy.length ? k.typy : [k.typ || 'Kontrahent'],
     alternativeNames: k.alternative_names ?? [],
+    nieaktywny: k.nieaktywny === true,
     createdAt: k.created_at,
     ...(k.reguly ? { reguly: k.reguly } : {}),
   }));

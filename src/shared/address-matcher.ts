@@ -937,6 +937,34 @@ export class AddressMatcher {
   }
 
   /**
+   * The apartments a transfer's title names although another one was recognized, or []
+   * when the title names none or agrees.
+   *
+   * The payer's address says where they live and the title what they pay for, so
+   * "OPLATA ZA LOKAL 110" sent from apartment 49 must not be booked to 49 unasked —
+   * nor to 110: the payer may as well have mistyped. The user decides.
+   *
+   * A title that names the recognized number too agrees with it, whatever else it
+   * carries: "M 23, 02*693", "lok. 52 (id. 8 5/52)", "ZA MIESZKANIE 1 0.2026".
+   *
+   * Two more ways of writing the recognized number count as naming it: a number the
+   * bank cut in two ("114/1 2" read as 12) and the office's account number, which is
+   * the apartment plus a thousand ("22/1147" for 147, and the other way round).
+   */
+  otherApartmentsInTitle(title: string, apartment: string | null | undefined): string[] {
+    const read = (apartment ?? '').trim().toUpperCase();
+    if (!/^\d+[A-Z]?$/.test(read)) return [];
+    const stated = this.statedApartments(title);
+    const agrees = stated.some((entry) => {
+      const number = entry.toUpperCase();
+      if (number === read) return true;
+      if (/^\d+$/.test(number) && /^\d+$/.test(read) && Math.abs(Number(number) - Number(read)) === 1000) return true;
+      return `${number}${apartmentSplitInText(title, number) ?? ''}` === read;
+    });
+    return agrees ? [] : stated;
+  }
+
+  /**
    * True when every place the text names `apartment` is an "m."/"lok." glued to
    * a street clause that is not one of this matcher's addresses — the payer's
    * own home ("UL.SOSNOWA 109A M.89" on a payment to Puławska 117).

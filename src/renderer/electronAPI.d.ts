@@ -34,7 +34,7 @@ import type {
 } from '../shared/types';
 import type { PlanExpected, SupabaseTargetInfo, ZebranieStatusRow } from '../shared/types';
 import { Bank, Converter, AppSettings, ConversionHistory, ConversionSummary, Kontrahent, Adres, ApartmentMapping, ConversionReviewData, ReviewDecision, TransactionForReview, KontrahentTyp, KontoTyp, BackupCounts, OdczytyHistoryEntry, OdczytySkippedRow, ZgnJednostka, ZgnPelnomocnik, ZarzadOsoba, MailingPole, MailingPoleTyp, MailingSzablon, MailingHistoryEntry, MailingSmtpConfig, MailingSmtpStatus, MailingSendResult, MailingProgressEvent, AppUser, SpotkanieTyp, SpotkanieLokalizacja, Spotkanie, SpotkanieInput, KalendarzPdfRequest, SpotkanieMailing, SpotkanieTerminStatus, SpotkanieMaterialyStatus, SpotkanieMaterialyKrok, KsiegowaniePriorytet,
-  KsiegowaniePrzypisanie, KsiegowanieNieksiegowalne, KsiegowanieUwaga, KsiegowaniePlik, ScanDecision, ScanProgress, ScanReport, Zadanie, ZadanieInput, ZadanieStatus, ZadanieZalacznik, ZadanieKomentarz, ZadanieKomentarzInput, PocztaKomentarz, PocztaKomentarzInput, ZadanieKomentarzPodsumowanie, ZadanieNotatka, CzatWiadomosc, CzatZakres, CzatRozmowa, CzatOdczyt, CzatObecnosc, CzatGrupaInput, CzatPlik, MailingAdresaci, MailingTypDef, MailingKalendarzContext, MailingZebranieContext, MailingExportRequest, MailingExportResult, Zebranie, ZebranieInput, ZebranieDokumentKlucz, ZebranieWersja, ZebranieWersjaInput, SprawozdaniaImportResult, SprawozdanieExportRequest, PlanWlasny, PlanWlasnyExportRequest, PodatekNieruchomosci, PodatekNieruchomosciDane, PodatkiImportResult, PodatkiPdfWszystkieResult, PodatkiPodpisPostep, PodatkiPodpisWieleResult, PodatkiStawki, PodatkiStawkiDane, AdresIdentyfikacja, AdresPowierzchnie, AdresyZasilenieResult, PodatekCit, PodatekCitDane, PodatkiCitPlikiResult, PodatkiCitUpoResult, PodatkiCitUstawienia, CitAiPozycja, CitAiPrzyklad, CitAiWynik, PodpisKartaStan, PodpisSlad, PodpisWybor, PodpisPdfAnaliza, PodpisPdfWynik, PodpisHistoriaEntry, ZebraniePakietRequest, SprawozdanieZapisane, SprawozdanieWstepTekst, SprawozdanieLaczenie, SprawozdanieLaczeniePropozycja, SprawozdanieGrupowanie, SprawozdanieCel, PlanGospodarczy, PlanZaliczkaAiPropozycja, ZebraniaWspolnota, AdresUdzialy, ZebraniaUstawienia, ZebranieDokumentRequest } from '../shared/types';
+  KsiegowaniePrzypisanie, KsiegowanieNieksiegowalne, KsiegowanieUwaga, KsiegowaniePlik, ScanDecision, ScanProgress, ScanReport, Zadanie, ZadanieInput, ZadanieStatus, ZadanieZalacznik, ZadanieKomentarz, ZadanieKomentarzInput, PocztaKomentarz, PocztaKomentarzInput, ZadanieKomentarzPodsumowanie, ZadanieNotatka, CzatWiadomosc, CzatZakres, CzatRozmowa, CzatOdczyt, CzatObecnosc, CzatGrupaInput, CzatPlik, MailingAdresaci, MailingTypDef, MailingKalendarzContext, MailingZebranieContext, MailingExportRequest, MailingExportResult, Zebranie, ZebranieInput, ZebranieDokumentKlucz, ZebranieWersja, ZebranieWersjaInput, SprawozdaniaImportResult, SprawozdanieExportRequest, PlanWlasny, PlanWlasnyExportRequest, PodatekNieruchomosci, PodatekNieruchomosciDane, PodatkiImportResult, PodatkiPdfWszystkieResult, PodatkiPodpisPostep, PodatkiPodpisWieleResult, PodatkiStawki, PodatkiStawkiDane, AdresIdentyfikacja, AdresPowierzchnie, AdresyZasilenieResult, PodatekCit, PodatekCitDane, PodatkiCitPlikiResult, PodatkiCitUpoResult, PodatkiCitUstawienia, CitAiPozycja, CitAiPrzyklad, CitAiWynik, McpStan, PodpisKartaStan, PodpisSlad, PodpisWybor, PodpisPdfAnaliza, PodpisPdfWynik, PodpisHistoriaEntry, ZebraniePakietRequest, SprawozdanieZapisane, SprawozdanieWstepTekst, SprawozdanieLaczenie, SprawozdanieLaczeniePropozycja, SprawozdanieGrupowanie, SprawozdanieCel, PlanGospodarczy, PlanZaliczkaAiPropozycja, ZebraniaWspolnota, AdresUdzialy, ZebraniaUstawienia, ZebranieDokumentRequest } from '../shared/types';
 import type { ArchiwumPobieranieZdarzenie, ArchiwumStan, BackupSectionKey, ZadaniePatch } from '../shared/types';
 import type {
   AsystentAdminStan,
@@ -263,7 +263,8 @@ interface ElectronAPI {
   // Kontrahenci
   getKontrahenci: () => Promise<Kontrahent[]>;
   addKontrahent: (nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: KontrahentTyp[]) => Promise<Kontrahent>;
-  updateKontrahent: (id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: KontrahentTyp[]) => Promise<boolean>;
+  updateKontrahent: (id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: KontrahentTyp[], nieaktywny?: boolean) => Promise<boolean>;
+  setKontrahentNieaktywny: (id: number, nieaktywny: boolean) => Promise<boolean>;
   deleteKontrahent: (id: number) => Promise<boolean>;
   deleteAllKontrahenci: () => Promise<boolean>;
   importKontrahenciFromFile: () => Promise<{ success: boolean; added?: number; updated?: number; error?: string }>;
@@ -347,6 +348,8 @@ interface ElectronAPI {
     /** Some of the requests failed; the others' answers are in `updated`. */
     warningMessage?: string;
   }>;
+  /** The review came back from its bar: the rows whose matched contractor was edited or deleted meanwhile, as they are now. */
+  refreshReviewContractors: (tempConversionId: string) => Promise<TransactionForReview[]>;
   touchConversion: (tempConversionId: string) => Promise<boolean>;
   openFile: (filePath: string) => Promise<boolean>;
   /** Path of a dropped `File` (`webUtils.getPathForFile`); empty when it has no file on disk. */
@@ -1028,6 +1031,16 @@ interface ElectronAPI {
   /** CheckTransmision on the service of the switch; the service it reached. */
   sprawdzPolaczenieZus: () => Promise<ZusSrodowisko>;
 
+  // Claude (MCP) — each call answers with the connection as it is afterwards
+  getMcpStan: () => Promise<McpStan>;
+  setMcpWlaczony: (wlacz: boolean) => Promise<McpStan>;
+  /** Whether Claude may change data. */
+  setMcpZapisy: (wlacz: boolean) => Promise<McpStan>;
+  /** Turns the connection on and opens the extension in Claude Desktop, which asks to install it. */
+  polaczZClaude: () => Promise<McpStan>;
+  /** The same extension shown in its folder, to be added in Claude by hand. */
+  pokazRozszerzenieClaude: () => Promise<McpStan>;
+
   // Podpis kwalifikowany (karta Szafir)
   /** The signing library in use and every reader with its card and certificates — read fresh each call. */
   getPodpisKarta: () => Promise<PodpisKartaStan>;
@@ -1254,6 +1267,8 @@ interface ElectronAPI {
   getKsiegowaniaKontrole: () => Promise<KsiegowaniaKontroleStan>;
   /** Mark a PDF gone through, or take the mark off. */
   setKsiegowanieKontrolaDone: (id: number, done: boolean) => Promise<KsiegowanieKontrola>;
+  /** Who takes care of a PDF; null = nobody. */
+  setKsiegowanieKontrolaOsoba: (id: number, email: string | null) => Promise<KsiegowanieKontrola>;
   /** Show a PDF in the app's preview; false when it could not be opened. */
   previewKsiegowanieKontrola: (id: number) => Promise<boolean>;
   /** Show the permanent list of payers to watch; false when it could not be opened. */

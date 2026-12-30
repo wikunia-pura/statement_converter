@@ -9,6 +9,7 @@ import {
   PocztaStatus,
   PocztaWiadomosc,
   PocztaWiadomoscSzczegoly,
+  POCZTA_KOSZ_DNI,
   POCZTA_RETENCJA_DNI,
   POCZTA_WSPOLNA,
   czyOsobista,
@@ -52,9 +53,9 @@ interface Props {
 
 type T = (typeof translations)['pl'];
 
-const FILTRY: PocztaFiltr[] = ['wszystkie', 'do-przejrzenia', 'spam', 'moje', 'przypisane', 'zadania', 'zamkniete', 'automatyczne'];
+const FILTRY: PocztaFiltr[] = ['wszystkie', 'do-przejrzenia', 'do-wiadomosci', 'moje', 'przypisane', 'zadania', 'zamkniete', 'automatyczne', 'spam', 'kosz'];
 /** A personal mailbox has no assignment (only the owner sees it), so those two queues are not there. */
-const FILTRY_OSOBISTE: PocztaFiltr[] = ['wszystkie', 'do-przejrzenia', 'spam', 'zadania', 'zamkniete', 'automatyczne'];
+const FILTRY_OSOBISTE: PocztaFiltr[] = ['wszystkie', 'do-przejrzenia', 'do-wiadomosci', 'zadania', 'zamkniete', 'automatyczne', 'spam', 'kosz'];
 
 /** One tab of the mailbox switcher. */
 interface Zakladka {
@@ -98,8 +99,12 @@ function filtrLabel(t: T, f: PocztaFiltr): string {
       return t.pocztaFilterAll;
     case 'do-przejrzenia':
       return t.pocztaFilterReview;
+    case 'do-wiadomosci':
+      return t.pocztaFilterInfo;
     case 'spam':
       return t.pocztaFilterSpam;
+    case 'kosz':
+      return t.pocztaFilterBin;
     case 'moje':
       return t.pocztaFilterMine;
     case 'przypisane':
@@ -127,6 +132,8 @@ function statusLabel(t: T, s: PocztaStatus): string {
       return t.pocztaStatusNoAction;
     case 'automatyczna':
       return t.pocztaStatusAuto;
+    case 'kosz':
+      return t.pocztaStatusBin;
   }
 }
 
@@ -139,8 +146,12 @@ function tileLook(t: T, f: PocztaFiltr): { icon: React.ComponentProps<typeof Ico
       return { icon: 'mail', tone: 'neutral', hint: t.pocztaTileHintAll };
     case 'do-przejrzenia':
       return { icon: 'alert-circle', tone: 'warning', hint: t.pocztaTileHintReview };
+    case 'do-wiadomosci':
+      return { icon: 'info', tone: 'neutral', hint: t.pocztaTileHintInfo };
     case 'spam':
       return { icon: 'ban', tone: 'neutral', hint: t.pocztaTileHintSpam };
+    case 'kosz':
+      return { icon: 'trash', tone: 'neutral', hint: fill(t.pocztaTileHintBin, { days: POCZTA_KOSZ_DNI }) };
     case 'moje':
       return { icon: 'user-plus', tone: 'accent', hint: t.pocztaTileHintMine };
     case 'przypisane':
@@ -171,6 +182,8 @@ function rowState(w: PocztaWiadomosc): { state: RowState; icon: React.ComponentP
       return { state: 'missing', icon: 'ban' };
     case 'automatyczna':
       return { state: 'missing', icon: 'bot' };
+    case 'kosz':
+      return { state: 'missing', icon: 'trash' };
   }
 }
 
@@ -350,12 +363,12 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
   const oczekujace = useMemo(() => {
     const out = new Map<string, number>();
     for (const w of lista?.wiadomosci ?? []) {
-      if (w.status !== 'nowa' || czySpam(w)) continue;
+      if (!pasujeDoFiltra(w, 'do-przejrzenia', userEmail)) continue;
       const klucz = czyOsobista(w) ? w.skrzynkaKlucz : POCZTA_WSPOLNA;
       out.set(klucz, (out.get(klucz) ?? 0) + 1);
     }
     return out;
-  }, [lista]);
+  }, [lista, userEmail]);
 
   const liczniki = useMemo(() => {
     const out = {} as Record<PocztaFiltr, number>;
@@ -533,11 +546,11 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
     }
   };
 
-  /** Deletes every spam mail of the mailbox on screen, after a confirm that says how many and for whom. */
+  /** Puts every spam mail of the mailbox on screen in the bin, after a confirm that says how many and for whom. */
   const deleteSpam = async () => {
     const ids = wiadomosci.filter((w) => czySpam(w)).map((w) => w.id);
     if (ids.length === 0) return;
-    const ok = await notify.confirm(fill(t.pocztaSpamDeleteConfirm, { count: ids.length }), {
+    const ok = await notify.confirm(fill(t.pocztaSpamDeleteConfirm, { count: ids.length, days: POCZTA_KOSZ_DNI }), {
       danger: true,
       confirmLabel: t.pocztaSpamDeleteAll,
     });
@@ -624,6 +637,8 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
   const zrodloDostepne = otwarta?.zrodloDostepne !== false;
   const edytowalna = mail && (mail.status === 'nowa' || mail.status === 'przypisana');
   const zamknieta = mail && (mail.status === 'zalatwiona' || mail.status === 'bez_akcji');
+
+  const wKoszu = mail?.status === 'kosz';
 
   const aiKarta = mail && mail.aiStatus === 'gotowe' ? mail.ai : null;
   const wymaga = !!aiKarta?.wymagaDzialania;
@@ -800,6 +815,11 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
         {zamknieta && mail.zamknietaPrzez && (
           <span>{fill(t.pocztaClosedBy, { who: whoLabel(mail.zamknietaPrzez), when: when(mail.zamknietaAt) })}</span>
         )}
+        {wKoszu && (
+          <span>
+            {fill(t.pocztaBinnedBy, { who: whoLabel(mail.zamknietaPrzez), when: when(mail.zamknietaAt), days: POCZTA_KOSZ_DNI })}
+          </span>
+        )}
         {mail.zadanieId != null && (
           <span className="poczta-state__task">
             {t.pocztaTaskLinked}{' '}
@@ -892,7 +912,16 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
               <Icon name="undo" size={14} /> {t.pocztaReopen}
             </button>
           )}
-          {prywatnaMail && (
+          {wKoszu && (
+            <button
+              className="button button-primary"
+              disabled={busy}
+              onClick={() => run(() => window.electronAPI.pocztaReopen(mail.id, mail.updatedAt), t.pocztaBinRestored)}
+            >
+              <Icon name="undo" size={14} /> {t.pocztaBinRestore}
+            </button>
+          )}
+          {prywatnaMail && !wKoszu && (
             <button
               className={`button poczta-move-btn${mail.ai?.dlaZespolu === true ? ' is-suggested' : ''}`}
               disabled={busy}
@@ -1066,6 +1095,9 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
           {w.zadanieId != null &&
             act('open-task', 'clipboard', t.pocztaOpenTask, () => void showZadanie(w.zadanieId!))}
           {closed && act('reopen', 'undo', t.pocztaReopen, () => void run(() => window.electronAPI.pocztaReopen(w.id, w.updatedAt)))}
+          {w.status === 'kosz' &&
+            act('restore', 'undo', t.pocztaBinRestore, () =>
+              void run(() => window.electronAPI.pocztaReopen(w.id, w.updatedAt), t.pocztaBinRestored), 'primary')}
           {prywatna && editable && act('move', 'users', t.pocztaMoveToShared, () => startModal(setMoveModal), karta?.dlaZespolu === true ? 'team' : '')}
           <button
             type="button"
@@ -1123,6 +1155,12 @@ const Poczta: React.FC<Props> = ({ language, userEmail, onOpenZadanie, onOpenKsi
                   <span className="ksieg-uwaga-badge">
                     <Icon name="alert-circle" size={11} />
                     {t.pocztaAiRequires}
+                  </span>
+                )}
+                {karta?.oszustwo && (
+                  <span className="ksieg-uwaga-badge" data-tip={karta.oszustwoPowod || t.pocztaFraudAdvice}>
+                    <Icon name="alert-triangle" size={11} />
+                    {t.pocztaFraudBadge}
                   </span>
                 )}
                 {w.zalaczniki.length > 0 && (
@@ -1522,6 +1560,16 @@ export const AiCard: React.FC<{
 
   return (
     <div className="poczta-ai-wrap">
+      {mail.aiStatus === 'gotowe' && ai?.oszustwo && (
+        <div className="poczta-fraud" role="note">
+          <Icon name="alert-triangle" size={15} />
+          <div>
+            <strong>{t.pocztaFraudTitle}</strong>
+            {ai.oszustwoPowod && <p>{ai.oszustwoPowod}</p>}
+            <p>{t.pocztaFraudAdvice}</p>
+          </div>
+        </div>
+      )}
       {mail.aiStatus === 'gotowe' && ai && (
         <section className="poczta-ai-verdict">
         <div className="poczta-ai__chips">
@@ -1541,6 +1589,11 @@ export const AiCard: React.FC<{
             </span>
           )}
           <span className="poczta-ai__conf">{fill(t.pocztaAiConfidence, { value: confidence(ai.pewnosc) })}</span>
+          {mail.maTresc && mail.status !== 'kosz' && (
+            <button className="button button-small button-subtle" onClick={onRetry} disabled={busy} data-tip={t.pocztaAiRetryHint}>
+              <Icon name="refresh" size={13} /> {t.pocztaAiRetry}
+            </button>
+          )}
         </div>
         {ai.uzasadnienie && prywatna && (
           <p className="poczta-ai__why">

@@ -105,7 +105,7 @@ function extractFromText(text: string, converterId?: string | null): string[] {
     case 'alior':
     case 'pocztowy':
       // MT940 :25: tag carries the owner account. May or may not have leading slash + "PL".
-      // Example: ":25:/PL49102010260000120201852748"
+      // Example: ":25:/PL38102010260000111122223333"
       for (const m of text.matchAll(/:25:\s*\/?(?:PL)?\s*([\d\s]{26,40})/gi)) {
         const acc = normalizeAccount(m[1]);
         if (acc) results.push(acc);

@@ -91,15 +91,16 @@ export function useAsystentStan(): AsystentStan | null {
 /**
  * While the calling view is on screen, a question sent to the assistant carries
  * what `zrodlo` returns — read only at that moment, so building the text costs
- * nothing until someone asks.
+ * nothing until someone asks. A view still mounted but put away says so with
+ * `naEkranie`; back on screen, it is the newest one again.
  */
-export function useAsystentEkran(zrodlo: () => AsystentEkran | null): void {
+export function useAsystentEkran(zrodlo: () => AsystentEkran | null, naEkranie = true): void {
   const stan = useContext(AsystentContext);
   const ostatnie = useRef(zrodlo);
   ostatnie.current = zrodlo;
   const ustawEkran = stan?.ustawEkran;
   useEffect(() => {
-    if (!ustawEkran) return undefined;
+    if (!ustawEkran || !naEkranie) return undefined;
     return ustawEkran(() => ostatnie.current());
-  }, [ustawEkran]);
+  }, [ustawEkran, naEkranie]);
 }

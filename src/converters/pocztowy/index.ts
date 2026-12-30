@@ -73,6 +73,7 @@ export class PocztowyConverter extends BaseConverter<PocztowyTransaction> {
     return {
       transactions: statement.transactions,
       dropped: statement.dropped,
+      account: statement.accountIBAN,
       logExtra:
         `Account: ${statement.accountIBAN}, Statement: ${statement.statementNumber}, ` +
         `Opening: ${statement.openingBalance.amount} ${statement.openingBalance.debitCredit}, ` +
@@ -92,6 +93,10 @@ export class PocztowyConverter extends BaseConverter<PocztowyTransaction> {
   /** A storno (RC/RD) is held for review, never booked automatically. */
   protected holdReason(transaction: PocztowyTransaction): ReviewHoldReason | null {
     return transaction.reversal ? 'reversal' : null;
+  }
+
+  protected counterpartyAccounts(transaction: PocztowyTransaction): ReadonlyArray<string | undefined> {
+    return [transaction.details.counterpartyIBAN];
   }
 
   protected isIncome(transaction: PocztowyTransaction): boolean {

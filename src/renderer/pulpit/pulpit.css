@@ -262,6 +262,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* One width for every task number, so the titles below each other start on one line. */
+.pulpit-main__t .zad-numer { display: inline-block; min-width: 4ch; margin-right: 10px; }
 button.pulpit-main__t--link {
   border: 0;
   background: none;
@@ -380,6 +382,7 @@ button.pulpit-main__t--link:hover { color: var(--accent); text-decoration: under
 }
 .pulpit-nt .pulpit-main__t { -webkit-line-clamp: 2; line-height: 1.35; }
 .pulpit-nt .pulpit-main__m { -webkit-line-clamp: 3; line-height: 1.4; }
+.pulpit-pow__bulk { display: inline-flex; gap: 2px; margin: -4px 0 -4px auto; }
 .pulpit-nt__actions { align-self: center; }
 .pulpit-nt__actions { display: inline-flex; gap: 2px; opacity: 0; transition: opacity var(--t-fast); }
 .pulpit-nt:hover .pulpit-nt__actions,
@@ -545,4 +548,14 @@ button.pulpit-main__t--link:hover { color: var(--accent); text-decoration: under
   flex: 0 0 auto;
   min-width: 28px;
 }
+/* The K / Z / ✓ square of Księgowania, cut to the size of this page's other row
+   buttons (the green ticks of tasks and mail): at its own 36px it filled the row. */
+.pulpit-trail .ksieg-act {
+  flex-basis: 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-xs);
+}
+.pulpit-trail .ksieg-act svg { width: 13px; height: 13px; }
 .pulpit-row__actions .pulpit-status { min-width: 112px; justify-content: space-between; margin-right: 14px; }

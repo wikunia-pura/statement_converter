@@ -43,6 +43,7 @@ export class BosXmlConverter extends BaseConverter<BosTransaction> {
     return {
       transactions: statement.transactions,
       dropped: statement.dropped,
+      account: statement.iban,
       logExtra:
         `IBAN: ${statement.iban}, Period: ${statement.periodStart} – ${statement.periodEnd}, ` +
         `Currency: ${statement.currency}, Entries: ${statement.transactions.length}`,
@@ -63,6 +64,10 @@ export class BosXmlConverter extends BaseConverter<BosTransaction> {
     return transaction.reversal
       ? 'reversal'
       : transaction.batchCounterparties ? 'batch-booking' : null;
+  }
+
+  protected counterpartyAccounts(transaction: BosTransaction): ReadonlyArray<string | undefined> {
+    return [transaction.counterpartyAccount];
   }
 
   protected isIncome(transaction: BosTransaction): boolean {

@@ -68,7 +68,7 @@ Każda konwersja tworzy dwa pliki w „Folderze wyjściowym” (Ustawienia → F
 
 **Wydatki** (obciążenia) idą na konto kontrahenta. Kontrahent dopasowuje się po **całych słowach** nazwy i nazw alternatywnych (Kontrahenci), z NIP-u lub numeru konta; krótkie nazwy (2 znaki) dają tylko podpowiedź. Najpierw liczy się odbiorca, potem tytuł — chyba że cały tytuł jest nazwą wpisu w Kontrahentach na koncie pieniężnym lub rozrachunkowym (np. „Założenie lokaty Overnight”, 135-1): wtedy wygrywa tytuł. Firmy (201) i konta kosztów tytułem nie wygrywają. O nierozpoznane aplikacja sama pyta **AI** (gdy jest włączone „Używaj AI przy konwersji”); kontrahent wskazany przez AI to tylko propozycja i **zawsze czeka na Twoją akceptację** w Przeglądzie transakcji. Gdy AI nie odpowie (brak środków, zły klucz, awaria), konwersja i tak się kończy: zobaczysz komunikat, a wydatki bez propozycji wybierzesz ręcznie albo później klikniesz „Dopasuj ponownie”. Prowizje i opłaty bankowe to zwykłe wydatki: dodaj kontrahenta typu „Pozostałe koszty” (np. „Prowizje bankowe”) z nazwami alternatywnymi z opisów banku, a będą się księgować same.
 
-**Typ kontrahenta** decyduje o kierunku: „Kontrahent” (wydatki), „Pozostałe koszty” (wydatki na konto kosztów), „Pozostałe przychody” (wpłaty spoza lokali, np. odsetki, najem).
+**Typ kontrahenta** decyduje o kierunku: „Kontrahent” (wydatki), „Pozostałe koszty” (wydatki na konto kosztów), „Pozostałe przychody” (wpłaty spoza lokali, np. odsetki, najem). Osobny typ „Przelewy między własnymi kontami” działa w obie strony: przelew między dwoma kontami tej samej wspólnoty (numery z Adresów, różne typy kont) idzie na konto wpisu z tym typem, zanim aplikacja spojrzy na odbiorcę i tytuł.
 
 Gdy coś jest niepewne (rozcięty numer, lokal z literą bez konta, kod pocztowy sklejony z numerem, numer z domowego adresu płatnika, pole ucięte przez bank), wpłata **nie księguje się sama** — czeka w Przeglądzie transakcji. Aplikacja niczego nie zgaduje w ciemno.`,
     },
@@ -84,13 +84,31 @@ export const PRZEGLAD: PomocModul = {
     {
       id: 'kiedy',
       tytul: 'Kiedy otwiera się Przegląd transakcji',
-      pytania: ['Dlaczego otworzył się Przegląd transakcji?', 'Co to jest Przegląd transakcji?', 'Czy mogę przerwać przegląd i wrócić później?'],
+      pytania: ['Dlaczego otworzył się Przegląd transakcji?', 'Co to jest Przegląd transakcji?'],
       tresc: `
-Po konwersji, gdy choć jedna pozycja wymaga decyzji: niepewny lub nierozpoznany lokal, nierozpoznany kontrahent, pozycja wstrzymana albo linie wyciągu, których nie odczytano. Pozycje rozpoznane pewnie księgują się same; wpłaty dopasowane regułą lokalu pokazują się z gotowym „Akceptuj”. Gdy jest dołączony PDF wyciągu, w nagłówku jest „Otwórz PDF”, a kliknięcie opisu albo kontrahenta szuka tego wpisu w PDF.
+Po konwersji, gdy choć jedna pozycja wymaga decyzji: niepewny lub nierozpoznany lokal, nierozpoznany kontrahent, pozycja wstrzymana, możliwa druga zapłata tej samej faktury albo linie wyciągu, których nie odczytano. Pozycje rozpoznane pewnie księgują się same; wpłaty dopasowane regułą lokalu pokazują się z gotowym „Akceptuj”. Gdy jest dołączony PDF wyciągu, w nagłówku jest „Otwórz PDF”, a kliknięcie opisu albo kontrahenta szuka tego wpisu w PDF.
 
 Nad listą: wyszukiwarka (opis, kontrahent, kwota, lokal), filtr „Pokaż”: Wszystkie / Wpłaty / Wydatki / Bez decyzji, licznik „Decyzje”. Plik powstaje po podjęciu decyzji przy wszystkich pozycjach.
 
-**Przerwanie w połowie**: decyzje nie zapisują się po drodze. Gdy zamkniesz przegląd krzyżykiem, plik wraca na listę jako oczekujący i konwertujesz go później od nowa; po przejściu do innego widoku przegląd czeka, ale decyzje przy pozycjach trzeba podjąć jeszcze raz. Zostaje to, co zapisane na stałe: reguły lokali i nazwy alternatywne — więc drugi raz pytań jest mniej.`,
+**Zamknięcie krzyżykiem**: decyzje nie zapisują się po drodze, więc plik wraca na listę jako oczekujący i konwertujesz go później od nowa. Zostaje to, co zapisane na stałe: reguły lokali i nazwy alternatywne — drugi raz pytań jest mniej. Żeby tylko odejść na chwilę, zwiń przegląd do paska.`,
+    },
+    {
+      id: 'zwijanie',
+      tytul: 'Zwinięcie przeglądu do paska i powrót',
+      pytania: [
+        'Czy mogę przerwać przegląd i wrócić później?',
+        'Jak sprawdzić coś w Kontrahentach w trakcie akceptacji i nie stracić decyzji?',
+        'Jak zminimalizować Przegląd transakcji?',
+        'Co to za pasek „Akceptacja” na dole ekranu?',
+      ],
+      tresc: `
+W prawym górnym rogu Przeglądu transakcji, obok krzyżyka, kliknij **kreskę** („Zwiń do paska”). Przegląd schowa się do małego paska „Akceptacja” z nazwą wspólnoty, na dole po prawej, a Ty możesz pracować w każdym innym widoku. Klik w pasek („Wróć do przeglądu transakcji”) otwiera przegląd w tym samym miejscu, ze wszystkimi decyzjami i wpisanymi numerami.
+
+- **Brakuje kontrahenta?** Zwiń przegląd, dodaj wpis w Kontrahentach i wróć: nowy kontrahent jest już na listach wyboru. Wydatki bez kontrahenta przeliczysz przyciskiem „Dopasuj ponownie”. Reguły dodane w Adresach też są widoczne po powrocie, ale nie zmieniają same pozycji, które już są na liście.
+- **Złe konto kontrahenta?** Zwiń przegląd, popraw konto w Kontrahentach i wróć: wydatki i wpływy dopasowane do tego kontrahenta mają już nowe konto. Gdy usuniesz kontrahenta albo zmienisz lub usuniesz regułę lokalu, z której wpłata była rozpoznana, takie pozycje wracają do decyzji, a aplikacja powie, ile ich jest. Po zmianie reguły przy wpłacie widać już nowy lokal, a po usunięciu lokal jest pusty i trzeba go wpisać.
+- **Przejście do innego widoku** (np. z powiadomienia) zwija przegląd samo. Tak samo zwija się trwająca konwersja — pasek pokazuje „Konwersja w toku”, a gdy coś wymaga decyzji, zmienia się na „Akceptacja”.
+- **Jedna konwersja naraz**: gdy przegląd czeka na pasku, następnej nie zaczniesz — aplikacja otworzy ten, który czeka. Najpierw go dokończ. Tak samo, gdy na pasku została konwersja z plikami z błędem: dokończ ją albo zamknij krzyżykiem.
+- **Pasek nie przetrwa zamknięcia aplikacji** ani wylogowania: niezakończony przegląd przepada i plik konwertujesz od nowa. Pasek widzisz tylko Ty, na tym komputerze.`,
     },
     {
       id: 'wplaty',
@@ -171,6 +189,22 @@ Wydatek trafia na konto kontrahenta albo do pozostałych kosztów:
 - **Dopasuj ponownie** (u góry listy) — po dodaniu brakującego kontrahenta AI przelicza jeszcze raz wydatki bez kontrahenta; Twoje ręczne decyzje zostają.`,
     },
     {
+      id: 'druga-zaplata',
+      tytul: '„Możliwa druga zapłata tej samej faktury”',
+      pytania: [
+        'Co znaczy „Możliwa druga zapłata tej samej faktury”?',
+        'Czy program zauważy, że zapłaciliśmy fakturę dwa razy?',
+        'Faktura zapłacona podwójnie, przelewem i poleceniem zapłaty, co zrobić?',
+        'Dlaczego znany kontrahent czeka na akceptację?',
+      ],
+      tresc: `
+Zaksięguj tę pozycję jak zwykle („Akceptuj”), bo pieniądze naprawdę wyszły z konta, a potem porównaj obie zapłaty z fakturami. Żółta ramka w Przeglądzie transakcji mówi, że wspólnota zapłaciła już temu odbiorcy **tę samą kwotę**; podaje datę i tytuł poprzedniej zapłaty.
+- **To ta sama faktura** — poproś odbiorcę o zwrot albo o zaliczenie nadpłaty na następną fakturę. Częsty powód: faktura poszła przelewem, a dostawca (np. ciepło, prąd, woda) pobrał ją jeszcze raz poleceniem zapłaty.
+- **To dwie różne faktury** (np. stała opłata za kolejny miesiąc ze starym numerem w tytule) — nic więcej nie trzeba robić. Warto poprawić tytuł w szablonie przelewu w banku.
+**Kiedy się pojawia:** w obu tytułach jest ten sam numer faktury albo ten sam okres (np. 7/2026), a między zapłatami minęło najwyżej ok. 2 miesiące; albo numerów nie da się porównać, a zapłaty dzieli najwyżej 13 dni. Pozycja z ramką czeka na akceptację, nawet gdy kontrahent jest rozpoznany pewnie. Ramka nie zmienia konta i niczego nie blokuje.
+**Czego aplikacja nie zauważy:** drugiej zapłaty na inną kwotę, zapłat sprzed więcej niż 2 miesięcy i takich, których wyciąg nie był konwertowany w FileFunky. Porównuje tylko wyciągi tej samej wspólnoty i nie sprawdza samych faktur. Lokat, przelewów własnych, rat kredytu i opłat bankowych nie sprawdza.`,
+    },
+    {
       id: 'zglos-problem',
       tytul: 'Zgłoś złe rozpoznanie',
       pytania: ['Jak zgłosić, że program źle rozpoznał wpłatę?', 'Lokal rozpoznał się błędnie, gdzie to zgłosić?'],
@@ -180,7 +214,7 @@ Gdy aplikacja rozpoznała transakcję źle (inny lokal, inny kontrahent, niepotr
     {
       id: 'wstrzymane',
       tytul: 'Wstrzymane do przeglądu — powody',
-      pytania: ['Dlaczego wpłata jest wstrzymana?', 'Co znaczy, że pole jest ucięte przez bank?', 'Dlaczego program nie zaksięgował wpłaty sam?', 'Dlaczego wpłata za strych albo garaż czeka na akceptację?'],
+      pytania: ['Dlaczego wpłata jest wstrzymana?', 'Co znaczy, że pole jest ucięte przez bank?', 'Dlaczego program nie zaksięgował wpłaty sam?', 'Dlaczego wpłata za strych albo garaż czeka na akceptację?', 'Ktoś w tytule wpisał inny lokal, niż mieszka. Co z tym zrobić?'],
       tresc: `
 Ramka „Wstrzymane do przeglądu” zbiera pozycje, których aplikacja celowo nie księguje sama:
 - **Storno** — bank cofnął wcześniejsze księgowanie; sprawdź, czego dotyczy.
@@ -192,7 +226,9 @@ Ramka „Wstrzymane do przeglądu” zbiera pozycje, których aplikacja celowo n
 - **Kontrahenta wskazało AI** — przy wydatku, którego nie rozpoznała nazwa. Sprawdź kontrahenta i kliknij „Akceptuj” albo wybierz innego.
 - **Pole ucięte przez bank** — numer lokalu stoi na samym końcu pola o stałej długości (np. „103M43” → „103M4”). Brązowa ramka pokazuje pole; z dołączonego PDF aplikacja odczytuje pełne pole i, gdy numery się różnią, daje do wyboru kafelki „Z wyciągu” i „Z PDF”. Nic nie jest wybrane z góry. Dla stałego płatnika zapisz regułę („Nowa reguła” albo „Dopisz do istniejącej”) z opcjonalnym „Rozpoznany lokal” — np. odczytano 4, a lokal to 43.
 - **Numer z domowego adresu płatnika** — „M.89” przy innej ulicy niż wspólnoty to zwykle adres wpłacającego; wskaż właściwy lokal.
-- **Rozcięty numer** („lok1 0”), **lokal z literą bez konta** („17A”), **kod pocztowy sklejony z numerem** — ostrzeżenie mówi, co aplikacja podejrzewa.
+- **W tytule jest inny lokal niż rozpoznany** — np. płatnik mieszka pod 49, a w tytule napisał „za lokal 110”. Ramka podaje oba numery. Ustal, za który lokal jest wpłata: jeśli za rozpoznany, kliknij „Akceptuj”; jeśli za inny, wpisz go w polu „Numer mieszkania”. Aplikacja nie wybiera sama, bo płatnik mógł się też pomylić. Gdy ta osoba płaci tak co miesiąc, zapisz regułę.
+- **Rozcięty numer** — bank przełamał numer spacją, np. „lok1 0” zamiast „lok10” albo „m8 9” zamiast „m89”. Aplikacja nie skleja go sama; sprawdź numer w adresie płatnika albo w PDF i wpisz właściwy lokal.
+- **Lokal z literą bez konta** („17A”), **kod pocztowy sklejony z numerem** — ostrzeżenie mówi, co aplikacja podejrzewa.
 
 Wpłata z lokalem odczytanym przez AI czeka na akceptację także bez takiej ramki, gdy pewność jest niska:
 - **Wpłata tylko za strych, piwnicę, garaż albo miejsce postojowe** — może mieć osobne konto, więc AI celowo daje niską pewność. Sprawdź konto i wpisz właściwy numer albo kliknij „Akceptuj”, jeśli podpowiedziany lokal się zgadza.

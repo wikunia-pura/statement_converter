@@ -53,6 +53,7 @@ export class BnpXmlConverter extends BaseConverter<BnpTransaction> {
     return {
       transactions: statement.transactions,
       dropped: statement.dropped,
+      account: statement.iban,
       logExtra: `IBAN: ${statement.iban}, Period: ${statement.periodStart} – ${statement.periodEnd}, ` +
         `Opening: ${statement.openingBalance} ${statement.currency}, Closing: ${statement.closingBalance} ${statement.currency}`,
     };
@@ -72,6 +73,10 @@ export class BnpXmlConverter extends BaseConverter<BnpTransaction> {
     return transaction.reversal
       ? 'reversal'
       : transaction.batchCounterparties ? 'batch-booking' : null;
+  }
+
+  protected counterpartyAccounts(transaction: BnpTransaction): ReadonlyArray<string | undefined> {
+    return [transaction.counterpartyAccount];
   }
 
   protected isIncome(transaction: BnpTransaction): boolean {

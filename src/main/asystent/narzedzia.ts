@@ -244,6 +244,7 @@ async function kontrahenci(input: Record<string, unknown>, z: ZrodlaDanych): Pro
   const wiersze = lista.slice(0, MAX_WIERSZY).map((k) =>
     [
       `- ${k.nazwa}`,
+      k.nieaktywny ? 'NIEAKTYWNY — nie bierze udziału w dopasowaniach i nie ma go na listach wyboru' : null,
       `typy: ${(k.typy ?? []).join(', ') || 'Kontrahent'}`,
       k.kontoKontrahenta ? `konto: ${k.kontoKontrahenta}` : 'konto: brak',
       k.nip ? `NIP: ${k.nip}` : null,

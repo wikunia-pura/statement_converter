@@ -104,6 +104,15 @@ export class PKOBiznesConverter extends BaseConverter<PKOBiznesTransaction> {
     });
   }
 
+  /** One ZIP may hold several accounts, so each transaction names its own. */
+  protected ownAccount(transaction: PKOBiznesTransaction): string | undefined {
+    return transaction.ownAccountNumber;
+  }
+
+  protected counterpartyAccounts(transaction: PKOBiznesTransaction): ReadonlyArray<string | undefined> {
+    return [transaction.counterpartyIBAN];
+  }
+
   protected isIncome(transaction: PKOBiznesTransaction): boolean {
     return transaction.operationType === '111';
   }

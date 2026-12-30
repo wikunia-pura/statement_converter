@@ -28,6 +28,8 @@ export interface ConversionSession {
   reviewData: ConversionReviewData | null;
   /** Files still waiting in the current "Konwertuj wszystkie" run, in order. */
   queueLength: number;
+  /** A run is going on: from the click to its last file, the moments between two files included. */
+  running: boolean;
   /** Bumped each time a run ends — the moment the history panel is worth reloading. */
   runsFinished: number;
   /** One file's "Konwertuj" / "Konwertuj ponownie". */
@@ -91,6 +93,7 @@ export const ConversionSessionProvider: React.FC<{
   const [reviewData, setReviewData] = useState<ConversionReviewData | null>(null);
   const [queue, setQueueState] = useState<string[]>([]);
   const [runsFinished, setRunsFinished] = useState(0);
+  const [running, setRunning] = useState(false);
 
   // Read by the run, which outlives the render that started it: the queue is
   // advanced from inside async continuations, so it is kept in a ref that is
@@ -147,6 +150,7 @@ export const ConversionSessionProvider: React.FC<{
 
   const endRun = () => {
     setQueue([]);
+    setRunning(false);
     setRunsFinished((n) => n + 1);
   };
 
@@ -210,7 +214,11 @@ export const ConversionSessionProvider: React.FC<{
     // Get file from ref to ensure we have latest state
     const currentFile = filesRef.current.find((f) => f.id === fileId);
 
-    if (!currentFile || !currentFile.bankId || !currentFile.adresId) return;
+    // Taken off the list, or left without a bank or community, while it waited: the rest still goes on.
+    if (!currentFile || !currentFile.bankId || !currentFile.adresId) {
+      processNextInQueue();
+      return;
+    }
 
     // Update status to processing
     setFiles((prevFiles) =>
@@ -267,12 +275,13 @@ export const ConversionSessionProvider: React.FC<{
         // If skipUserApproval is enabled, auto-finalize without showing review screen
         // — unless the file lost lines the parser could not read, or holds a row
         // that must never be booked unseen (storno, batch entry, another apartment
-        // stated than its rule says…): those need the review screen and the user's explicit word whatever the setting says.
+        // stated than its rule says, an invoice that seems paid twice…): those need the review screen and the user's explicit word whatever the setting says.
         // So do expenses the AI gave no answer for: the user was just told to pick them by hand.
         const mustReview =
           !!result.expenseAiFailed ||
           (result.reviewData.droppedLines?.length ?? 0) > 0 ||
-          result.reviewData.transactions.some((tx) => !!tx.extracted.holdReason || !!tx.extracted.statedApartments?.length);
+          result.reviewData.transactions.some((tx) =>
+            !!tx.extracted.holdReason || !!tx.extracted.statedApartments?.length || !!tx.doublePayment);
         if (settingsRef.current.skipUserApproval && !mustReview) {
           // Auto-approve all transactions
           const autoDecisions: ReviewDecision[] = result.reviewData.transactions.map(tx => ({
@@ -492,6 +501,7 @@ export const ConversionSessionProvider: React.FC<{
   const start = async (begin: () => Promise<void>) => {
     if (startingRef.current) return;
     startingRef.current = true;
+    setRunning(true);
     let run: Promise<void>;
     try {
       await readSettings();
@@ -520,7 +530,10 @@ export const ConversionSessionProvider: React.FC<{
       const filesToConvert = filesRef.current.filter(
         (f) => (f.status === 'pending' || f.status === 'error') && f.bankId
       );
-      if (filesToConvert.length === 0) return;
+      if (filesToConvert.length === 0) {
+        setRunning(false);
+        return;
+      }
       // Convert files sequentially - start with first, rest go to queue
       const [firstFile, ...restFiles] = filesToConvert;
       setQueue(restFiles.map((f) => f.id));
@@ -540,10 +553,10 @@ export const ConversionSessionProvider: React.FC<{
   };
 
   const value = useMemo<ConversionSession>(
-    () => ({ reviewData, queueLength: queue.length, runsFinished, ...stable }),
+    () => ({ reviewData, queueLength: queue.length, running, runsFinished, ...stable }),
     // `stable` holds only stable callbacks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [reviewData, queue.length, runsFinished],
+    [reviewData, queue.length, running, runsFinished],
   );
 
   return <ConversionSessionContext.Provider value={value}>{children}</ConversionSessionContext.Provider>;

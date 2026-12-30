@@ -70,15 +70,15 @@ Dwa wyciągi mogą objąć te same dni — np. jeden kończy się 18., a drugi z
     {
       id: 'kafelki',
       tytul: 'Kafelki (filtry) i lista wspólnot',
-      pytania: ['Co znaczą kafelki nad listą wspólnot?', 'Jak pokazać tylko niezaksięgowane wspólnoty?', 'Jak posortować listę wspólnot?'],
+      pytania: ['Co znaczą kafelki nad listą wspólnot?', 'Jak pokazać tylko niezaksięgowane wspólnoty?', 'Czym się różni „Niezaksięgowane” od „Brak wyciągów”?', 'Jak posortować listę wspólnot?'],
       tresc: `
 Kafelki liczą **wspólnoty**, nie pliki, i są filtrami listy:
 - **Wszystkie** — wszystkie wspólnoty z Adresów (także bez konwersji w tym miesiącu).
-- **Niezaksięgowane** — w tym miesiącu nie powstał żaden plik księgowy.
+- **Niezaksięgowane** — w tym miesiącu nie powstał żaden plik księgowy: albo nie ma jeszcze wyciągu (te same wspólnoty są w „Brak wyciągów”), albo wyciąg jest, ale nie został skonwertowany („Gotowe do zaksięgowania”, a po nieudanej konwersji „Błędy”). Gdy plik księgowy powstanie, wspólnota przechodzi do „Oczekujące na DOM”.
 - **Gotowe do zaksięgowania** — wyciąg z folderu czeka na konwersję.
 - **Oczekujące na DOM** — plik księgowy jest, ale nie jest (w całości) oznaczony w DOM.
 - **Oznaczone w DOM** — zamknięte.
-- **Brak plików** — nie znaleziono jeszcze wyciągu w folderze.
+- **Brak wyciągów** — nie znaleziono jeszcze wyciągu w folderze i nic nie skonwertowano. To część „Niezaksięgowanych”: tu najpierw trzeba zdobyć wyciąg.
 - **Bez PDF** — wyciąg nie ma PDF-a.
 - **Błędy** — konwersja się nie udała albo plik wspólnoty jest uszkodzony.
 - **Nieksięgowalne** — wspólnoty oznaczone jako nieksięgowalne w tym miesiącu.
@@ -151,10 +151,10 @@ Gdy wyciąg trafił do DOM inną drogą (np. wpisany ręcznie), w „Pliki z fol
     },
     {
       id: 'wspolnota-bez-pliku',
-      tytul: 'Wspólnota „bez pliku” — co zrobić',
-      pytania: ['Wspólnota nie ma pliku, co zrobić?', 'Co znaczy „bez pliku”?', 'Bank nie przysłał wyciągu'],
+      tytul: 'Wspólnota bez wyciągu — co zrobić',
+      pytania: ['Wspólnota nie ma pliku, co zrobić?', 'Co znaczy „Brak wyciągów”?', 'Bank nie przysłał wyciągu'],
       tresc: `
-Wspólnota bez pliku (kafelek „Brak plików”, w wierszu „bez pliku”) znaczy, że skan folderu nie znalazł dla niej wyciągu w tym miesiącu. Co zrobić — wybierz drogę pasującą do sytuacji:
+Wspólnota bez wyciągu (kafelek „Brak wyciągów”, w wierszu „Brak wyciągu”) znaczy, że skan folderu nie znalazł dla niej wyciągu w tym miesiącu. Co zrobić — wybierz drogę pasującą do sytuacji:
 1. **Wyciąg jest, ale skan go nie widzi** (leży poza folderem nadrzędnym, bank przysłał go inną drogą, ma inny numer rachunku niż w Adresach): wrzuć go do folderu i kliknij „Znajdź pliki księgowe” albo popraw numer rachunku w Adresach i zeskanuj ponownie.
 2. **Wyciąg masz, a nie chcesz go wkładać do folderu**: przekonwertuj go ręcznie: w widoku Księgowania przy wspólnocie kliknij ikonę wrzucania wyciągu (po prawej od przycisku uwagi) i wrzuć plik do okna konwersji. Taka konwersja pojawi się przy wspólnocie w Księgowaniach w grupie „Inne konwersje” i można ją oznaczyć „w DOM”.
 3. **Wyciąg już trafił do DOM inną drogą** (np. wpisany ręcznie): przy wyciągu w „Pliki z folderu” użyj „⋯” → „Oznacz jako zaksięgowane” — to wymaga, żeby wyciąg był przypisany do wspólnoty (droga 1), bo oznaczenie dotyczy konkretnego wyciągu.
@@ -185,6 +185,9 @@ Kliknij awatar (albo puste kółko) przy wspólnocie: „Przypisz do mnie”, �
         'Co mam poprawić po sprawdzeniu księgowań?',
         'Jak oznaczyć, że poprawiłam wszystko z PDF-a?',
         'Zniknął mi PDF z kontroli księgowań',
+        'Jak przypisać komuś PDF z kontroli księgowań?',
+        'Których PDF-ów z kontroli nikt jeszcze nie wziął?',
+        'Co znaczy pomarańczowa liczba przy kontroli księgowań?',
       ],
       tresc: `
 PDF-y z kontroli są w menu **Księgowania** → zakładka „Księgowania”, na liście **„Kontrola księgowań AI”** zaraz pod banerem, nad kafelkami i filtrami — jeden wiersz to jeden PDF. W PDF-ie wypisane są wpłaty i wydatki jednej osoby z podanego okresu (np. „17–28 grudnia 2026”): co poprawić w DOM, co sprawdzić i na jakie konto.
@@ -193,10 +196,12 @@ PDF-y z kontroli są w menu **Księgowania** → zakładka „Księgowania”, n
 2. Popraw w DOM to, co wypisano. Aplikacja niczego nie poprawia sama i nie sprawdza, czy poprawka jest zrobiona.
 3. Kliknij na końcu wiersza zielony przycisk **„Oznacz jako zrobione”**. PDF zniknie z listy, u wszystkich. Pomyłkę cofniesz tak: włącz **„Pokaż zrobione”** na pasku listy i kliknij w wierszu zielony napis **„Zrobione”** (dymek nad nim mówi, kto i kiedy to oznaczył).
 
-- Lista zawsze otwiera się na **„Moje”**: tylko Twoje PDF-y. **„Wszystkie”** pokazuje PDF-y całego zespołu, z kolorową kulką i imieniem osoby przy każdym. Liczba obok mówi, ile PDF-ów jest jeszcze niezrobionych.
-- Nie widzisz PDF-a, który tu był? Pewnie jest oznaczony jako zrobiony. Kliknij **„Pokaż zrobione”** po prawej stronie paska, obok „Moje” i „Wszystkie”: zrobione PDF-y pojawią się na dole listy i dalej je otworzysz. Drugie kliknięcie je chowa. Liczba na przycisku mówi, ile ich jest.
+- Pomarańczowa liczba przy tytule „Kontrola księgowań AI” to PDF-y całego zespołu, których nikt jeszcze nie oznaczył jako zrobione. Widać ją też na zwiniętej liście; znika, gdy wszystko jest zrobione.
+- Lista zawsze otwiera się na **„Wszystkie”**: PDF-y całego zespołu. Na początku wiersza widać osobę, która się tym PDF-em zajmuje, a obok okres; czyich księgowań dotyczy, sprawdzisz po otwarciu PDF-a. **„Niepodjęte”** pokazuje te, do których nikt nie jest przypisany. **„Moje”** pokazuje tylko przypisane do Ciebie. PDF o Twoich księgowaniach, którego nikt Ci nie przypisał, znajdziesz więc na „Wszystkie” albo „Niepodjęte”. Liczba przy każdym przycisku mówi, ile PDF-ów jest tam jeszcze niezrobionych.
+- **Przypisanie osoby:** kliknij na początku wiersza puste kółko z napisem „Nieprzypisane” (albo imię osoby już przypisanej) i wybierz „Przypisz do mnie”, osobę z listy albo „Nieprzypisane”, żeby zdjąć przypisanie. Widzi to cały zespół. Aplikacja nie wysyła przypisanej osobie powiadomienia: daj jej znać, np. na czacie.
+- Nie widzisz PDF-a, który tu był? Pewnie jest oznaczony jako zrobiony. Kliknij **„Pokaż zrobione”** po prawej stronie paska, obok „Wszystkie”, „Niepodjęte” i „Moje”: zrobione PDF-y pojawią się na dole listy i dalej je otworzysz. Drugie kliknięcie je chowa. Liczba na przycisku mówi, ile ich jest.
 - Gdy widać sam pasek „Kontrola księgowań AI”, lista jest zwinięta: kliknij w dowolne miejsce tego paska, żeby ją rozwinąć (i tak samo zwinąć). Aplikacja zapamiętuje to na Twoim komputerze.
-- Uśmiechnięta lama i napis „Nic do zrobienia” na środku znaczą, że nie masz żadnego PDF-a do przejrzenia (na „Wszystkie”: nikt nie ma). Gdy nie ma jeszcze żadnego PDF-a dla nikogo, listy nie widać.
+- Uśmiechnięta lama i napis „Nic do zrobienia” na środku znaczą, że w wybranym widoku nie został żaden PDF do przejrzenia (na „Wszystkie”: nikt nie ma nic do zrobienia). Gdy nie ma jeszcze żadnego PDF-a dla nikogo, listy nie widać.
 - PDF-ów nie dodaje się ani nie usuwa w aplikacji: trafiają tu same po sprawdzeniu księgowań. Nowe zobaczysz po odświeżeniu (kółeczko na banerze miesiąca).
 - PDF jest za okres pracy, nie za miesiąc wyciągu — lista jest taka sama w każdym miesiącu.`,
     },

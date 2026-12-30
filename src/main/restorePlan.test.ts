@@ -569,6 +569,7 @@ describe('planRestore', () => {
           {
             id: 1, email: 'a@example.pl', okres: '1–5 stycznia 2026', nazwa: 'kontrola.pdf', rozmiar: 1,
             obiekt: '00000001-0000-4000-8000-000000000000.pdf', dodanyAt: T, zrobioneAt: null, zrobioneBy: '',
+            przypisanyEmail: 'b@example.pl',
           },
           { id: 2, email: 'a@example.pl', okres: 'x', nazwa: 'x.pdf', rozmiar: 1, obiekt: '../escape.pdf', dodanyAt: T, zrobioneAt: null, zrobioneBy: '' },
         ],

@@ -17,6 +17,7 @@ const IPC_CHANNELS = {
   GET_KONTRAHENCI: 'db:get-kontrahenci',
   ADD_KONTRAHENT: 'db:add-kontrahent',
   UPDATE_KONTRAHENT: 'db:update-kontrahent',
+  SET_KONTRAHENT_NIEAKTYWNY: 'db:set-kontrahent-nieaktywny',
   DELETE_KONTRAHENT: 'db:delete-kontrahent',
   DELETE_ALL_KONTRAHENCI: 'db:delete-all-kontrahenci',
   IMPORT_KONTRAHENCI_FROM_FILE: 'db:import-kontrahenci-from-file',
@@ -72,6 +73,7 @@ const IPC_CHANNELS = {
   CANCEL_CONVERSION: 'files:cancel-conversion',
   FINALIZE_CONVERSION: 'files:finalize-conversion',
   RERUN_EXPENSE_AI: 'files:rerun-expense-ai',
+  REFRESH_REVIEW_CONTRACTORS: 'files:refresh-review-contractors',
   TOUCH_CONVERSION: 'files:touch-conversion',
   SELECT_PDF: 'files:select-pdf',
   EXTRACT_PDF_TEXT: 'files:extract-pdf-text',
@@ -270,6 +272,11 @@ const IPC_CHANNELS = {
   PODATKI_ZUS_POTWIERDZENIE_POBIERZ: 'podatki:zus-potwierdzenie-pobierz',
   PODATKI_ZUS_WYSYLKA_ROZSTRZYGNIJ: 'podatki:zus-wysylka-rozstrzygnij',
   PODATKI_ZUS_POLACZENIE: 'podatki:zus-polaczenie',
+  MCP_STAN: 'mcp:stan',
+  MCP_WLACZ: 'mcp:wlacz',
+  MCP_ZAPISY: 'mcp:zapisy',
+  MCP_POLACZ: 'mcp:polacz',
+  MCP_POKAZ_PLIK: 'mcp:pokaz-plik',
   PODPIS_KARTA_STAN: 'podpis:karta-stan',
   PODPIS_BIBLIOTEKA_WSKAZ: 'podpis:biblioteka-wskaz',
   PODPIS_BIBLIOTEKA_AUTO: 'podpis:biblioteka-auto',
@@ -407,6 +414,7 @@ const IPC_CHANNELS = {
   REMOVE_KS_NIEKSIEGOWALNE: 'ksiegowania:remove-nieksiegowalne',
   GET_KS_KONTROLE: 'ksiegowania:get-kontrole',
   SET_KS_KONTROLA_DONE: 'ksiegowania:set-kontrola-done',
+  SET_KS_KONTROLA_OSOBA: 'ksiegowania:set-kontrola-osoba',
   PREVIEW_KS_KONTROLA: 'ksiegowania:preview-kontrola',
   PREVIEW_KS_SCIAGAWKA: 'ksiegowania:preview-sciagawka',
   ADD_KS_PRIORYTET: 'ksiegowania:add-priorytet',
@@ -474,8 +482,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getKontrahenci: () => ipcRenderer.invoke(IPC_CHANNELS.GET_KONTRAHENCI),
   addKontrahent: (nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[]) =>
     ipcRenderer.invoke(IPC_CHANNELS.ADD_KONTRAHENT, nazwa, kontoKontrahenta, nip, alternativeNames, typy),
-  updateKontrahent: (id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[]) =>
-    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_KONTRAHENT, id, nazwa, kontoKontrahenta, nip, alternativeNames, typy),
+  updateKontrahent: (id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[], nieaktywny?: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_KONTRAHENT, id, nazwa, kontoKontrahenta, nip, alternativeNames, typy, nieaktywny),
+  setKontrahentNieaktywny: (id: number, nieaktywny: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SET_KONTRAHENT_NIEAKTYWNY, id, nieaktywny),
   deleteKontrahent: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.DELETE_KONTRAHENT, id),
   deleteAllKontrahenci: () => ipcRenderer.invoke(IPC_CHANNELS.DELETE_ALL_KONTRAHENCI),
   importKontrahenciFromFile: () => ipcRenderer.invoke(IPC_CHANNELS.IMPORT_KONTRAHENCI_FROM_FILE),
@@ -571,6 +581,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke(IPC_CHANNELS.FINALIZE_CONVERSION, tempConversionId, decisions, unattended),
   rerunExpenseAI: (tempConversionId: string, indices: number[], fileName: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.RERUN_EXPENSE_AI, tempConversionId, indices, fileName),
+  refreshReviewContractors: (tempConversionId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.REFRESH_REVIEW_CONTRACTORS, tempConversionId),
   touchConversion: (tempConversionId: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.TOUCH_CONVERSION, tempConversionId),
   openFile: (filePath: string) => ipcRenderer.invoke(IPC_CHANNELS.OPEN_FILE, filePath),
@@ -1018,6 +1030,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   sprawdzPolaczenieZus: () => ipcRenderer.invoke(IPC_CHANNELS.PODATKI_ZUS_POLACZENIE),
 
+  // Claude (MCP)
+  getMcpStan: () => ipcRenderer.invoke(IPC_CHANNELS.MCP_STAN),
+  setMcpWlaczony: (wlacz: boolean) => ipcRenderer.invoke(IPC_CHANNELS.MCP_WLACZ, wlacz),
+  setMcpZapisy: (wlacz: boolean) => ipcRenderer.invoke(IPC_CHANNELS.MCP_ZAPISY, wlacz),
+  polaczZClaude: () => ipcRenderer.invoke(IPC_CHANNELS.MCP_POLACZ),
+  pokazRozszerzenieClaude: () => ipcRenderer.invoke(IPC_CHANNELS.MCP_POKAZ_PLIK),
+
   // Podpis kwalifikowany (karta Szafir)
   getPodpisKarta: () => ipcRenderer.invoke(IPC_CHANNELS.PODPIS_KARTA_STAN),
   wskazPodpisBiblioteke: () => ipcRenderer.invoke(IPC_CHANNELS.PODPIS_BIBLIOTEKA_WSKAZ),
@@ -1279,6 +1298,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getKsiegowaniaKontrole: () => ipcRenderer.invoke(IPC_CHANNELS.GET_KS_KONTROLE),
   setKsiegowanieKontrolaDone: (id: number, done: boolean) =>
     ipcRenderer.invoke(IPC_CHANNELS.SET_KS_KONTROLA_DONE, id, done),
+  setKsiegowanieKontrolaOsoba: (id: number, email: string | null) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SET_KS_KONTROLA_OSOBA, id, email),
   previewKsiegowanieKontrola: (id: number) => ipcRenderer.invoke(IPC_CHANNELS.PREVIEW_KS_KONTROLA, id),
   previewKsiegowaniaSciagawka: () => ipcRenderer.invoke(IPC_CHANNELS.PREVIEW_KS_SCIAGAWKA),
   addKsiegowaniePriorytet: (monthKey: string, adresId: number | null, adresNazwa: string, notatka: string) =>

@@ -34,7 +34,16 @@ export interface KsiegowanieKontrola {
   /** When it was marked done, and by whom; null = still to go through. */
   zrobioneAt: string | null;
   zrobioneBy: string;
+  /**
+   * Who takes care of it; null = nobody yet ("Niepodjęte"). Absent while
+   * supabase/ksiegowania-kontrole-przypisania.sql has not been run, and in
+   * backups made before it.
+   */
+  przypisanyEmail?: string | null;
 }
+
+/** Whose PDFs the list shows, in the order of its switch. */
+export type KontroleZakres = 'wszystkie' | 'niepodjete' | 'moje';
 
 /** The PDFs, and whether the feature is there at all (its SQL run). */
 export interface KsiegowaniaKontroleStan {
@@ -44,15 +53,24 @@ export interface KsiegowaniaKontroleStan {
 
 const mailbox = (email: string | null | undefined): string => String(email ?? '').trim().toLowerCase();
 
-/** One person's PDFs, or everyone's. */
+/** Whether PDFs can be assigned: the column is there (its SQL run). */
+export const kontrolePrzypisywalne = (list: readonly KsiegowanieKontrola[]): boolean =>
+  list.some((k) => k.przypisanyEmail !== undefined);
+
+/**
+ * Everyone's PDFs, the ones nobody has taken, or one person's: those assigned to
+ * them. Whose bookings a PDF is about counts only while nothing can be assigned
+ * (no column yet).
+ */
 export function kontroleOsoby(
   list: readonly KsiegowanieKontrola[],
-  zakres: 'moje' | 'wszystkie',
+  zakres: KontroleZakres,
   email: string | null | undefined,
 ): KsiegowanieKontrola[] {
   if (zakres === 'wszystkie') return [...list];
+  if (zakres === 'niepodjete') return list.filter((k) => !mailbox(k.przypisanyEmail));
   const me = mailbox(email);
-  return me ? list.filter((k) => mailbox(k.email) === me) : [];
+  return me ? list.filter((k) => mailbox(k.przypisanyEmail === undefined ? k.email : k.przypisanyEmail) === me) : [];
 }
 
 /**

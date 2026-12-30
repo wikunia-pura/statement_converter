@@ -13,6 +13,7 @@ import type { AsystentRozmowaZWiadomosciami, AsystentUstawienia, AsystentZuzycie
 import type { PulpitUstawienia } from './pulpit';
 import type { PocztaWiadomosc } from './poczta';
 import type { StatementFacts } from './statement-facts';
+import type { DoublePayment } from './double-payment';
 
 export interface Bank {
   id: number;
@@ -23,7 +24,9 @@ export interface Bank {
   createdAt: string;
 }
 
-export type KontrahentTyp = 'Kontrahent' | 'Pozostałe przychody' | 'Pozostałe koszty';
+/** Every role an entry can hold. The last one is the destination of transfers between a community's own accounts (own-transfer.ts); at most one entry has it. */
+export const KONTRAHENT_TYPY = ['Kontrahent', 'Pozostałe przychody', 'Pozostałe koszty', 'Przelewy między własnymi kontami'] as const;
+export type KontrahentTyp = (typeof KONTRAHENT_TYPY)[number];
 
 /**
  * A globally-configured "account type" that maps a community bank account to a
@@ -71,6 +74,8 @@ export interface Kontrahent {
    */
   typy: KontrahentTyp[];
   alternativeNames?: string[];
+  /** No longer used: kept in the book, never matched or offered when booking. */
+  nieaktywny?: boolean;
   createdAt: string;
 }
 
@@ -423,6 +428,8 @@ export interface TransactionForReview {
      * Other apartments the transfer states outright, not seen before on payments of
      * the rule that decided this row — "200" where the rule says 150. Such a row is
      * always shown, even when its rule is certain. Absent when there are none.
+     * Without a rule: the apartments the title names instead of the one read, on a
+     * row held as `other-apartment`.
      */
     statedApartments?: string[];
   };
@@ -448,6 +455,8 @@ export interface TransactionForReview {
   };
   /** The contractor whose accounting symbol the title quotes, when the row is not booked to it — offered with one click. */
   titleContractorId?: number;
+  /** An earlier payment this expense seems to repeat (shared/double-payment.ts). Only a warning: it changes no account. */
+  doublePayment?: DoublePayment;
 }
 
 /**
@@ -472,6 +481,10 @@ export const CLARIFICATION_ACCOUNT = '235-1';
  *    standing as a word — real, but too common a word to book on unseen;
  *  - foreign-address: the apartment number is the "m."/"lok." of a street
  *    address that is not the community's — the payer's own home;
+ *  - other-apartment: the transfer's title names another apartment than the one
+ *    recognized (usually from the payer's address) — see `statedApartments`;
+ *  - split-number: the apartment number is followed by loose digits, as when the
+ *    bank wraps a title inside it ("m8 9" for m89) — it may be only the head;
  *  - virtual-account-debit: a PKO MT940 debit marked as a virtual-account (SWRK)
  *    movement — money leaving such an account, e.g. a returned payment;
  *  - truncated-field: the apartment number ends exactly where the bank cut the
@@ -489,6 +502,8 @@ export type ReviewHoldReason =
   | 'glued-name'
   | 'short-name'
   | 'foreign-address'
+  | 'other-apartment'
+  | 'split-number'
   | 'virtual-account-debit'
   | 'truncated-field'
   | 'title-account'
@@ -2563,6 +2578,32 @@ export interface PodpisCzytnik {
   blad?: string;
 }
 
+/** One change made from a conversation with Claude, for the list in Settings. */
+export interface McpZapis {
+  /** ISO time. */
+  kiedy: string;
+  /** The tool's Polish name ("Akceptacja: zapisz decyzje"). */
+  nazwa: string;
+  /** The person's words Claude acted on. */
+  polecenie: string;
+  blad: boolean;
+}
+
+/** The connection with Claude on this computer (Settings → Claude). */
+export interface McpStan {
+  wlaczony: boolean;
+  /** Whether Claude may change data, not only read it. */
+  zapisy: boolean;
+  dziala: boolean;
+  /** Why it does not run though switched on. */
+  blad: string | null;
+  /** ISO time Claude last asked for anything since the app started. */
+  kontakt: string | null;
+  /** Claude Desktop is installed here. */
+  claudeDesktop: boolean;
+  ostatnieZapisy: McpZapis[];
+}
+
 /**
  * What the app sees of the signing card: which PKCS#11 library it loaded (the
  * one Szafir installs) and every reader it reaches through it.
@@ -3665,6 +3706,7 @@ export const IPC_CHANNELS = {
   GET_KONTRAHENCI: 'db:get-kontrahenci',
   ADD_KONTRAHENT: 'db:add-kontrahent',
   UPDATE_KONTRAHENT: 'db:update-kontrahent',
+  SET_KONTRAHENT_NIEAKTYWNY: 'db:set-kontrahent-nieaktywny',
   DELETE_KONTRAHENT: 'db:delete-kontrahent',
   DELETE_ALL_KONTRAHENCI: 'db:delete-all-kontrahenci',
   IMPORT_KONTRAHENCI_FROM_FILE: 'db:import-kontrahenci-from-file',
@@ -3731,6 +3773,7 @@ export const IPC_CHANNELS = {
   CANCEL_CONVERSION: 'files:cancel-conversion',
   FINALIZE_CONVERSION: 'files:finalize-conversion',
   RERUN_EXPENSE_AI: 'files:rerun-expense-ai',
+  REFRESH_REVIEW_CONTRACTORS: 'files:refresh-review-contractors',
   TOUCH_CONVERSION: 'files:touch-conversion',
   OPEN_FILE: 'files:open',
   DETECT_ACCOUNT_NUMBERS: 'files:detect-account-numbers',
@@ -3965,6 +4008,13 @@ export const IPC_CHANNELS = {
   PODATKI_ZUS_POLACZENIE: 'podatki:zus-polaczenie',
   SET_ZUS_SRODOWISKO: 'settings:set-zus-srodowisko',
 
+  // Claude (MCP): the connection and its extension
+  MCP_STAN: 'mcp:stan',
+  MCP_WLACZ: 'mcp:wlacz',
+  MCP_ZAPISY: 'mcp:zapisy',
+  MCP_POLACZ: 'mcp:polacz',
+  MCP_POKAZ_PLIK: 'mcp:pokaz-plik',
+
   // Podpis kwalifikowany (karta Szafir przez PKCS#11)
   PODPIS_KARTA_STAN: 'podpis:karta-stan',
   PODPIS_BIBLIOTEKA_WSKAZ: 'podpis:biblioteka-wskaz',
@@ -4104,6 +4154,7 @@ export const IPC_CHANNELS = {
   // The booking audit's PDFs (supabase/ksiegowania-kontrole.sql)
   GET_KS_KONTROLE: 'ksiegowania:get-kontrole',
   SET_KS_KONTROLA_DONE: 'ksiegowania:set-kontrola-done',
+  SET_KS_KONTROLA_OSOBA: 'ksiegowania:set-kontrola-osoba',
   PREVIEW_KS_KONTROLA: 'ksiegowania:preview-kontrola',
   PREVIEW_KS_SCIAGAWKA: 'ksiegowania:preview-sciagawka',
   ADD_KS_PRIORYTET: 'ksiegowania:add-priorytet',

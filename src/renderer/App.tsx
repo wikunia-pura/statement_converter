@@ -44,6 +44,7 @@ import CzatDzwonek from './czat/CzatDzwonek';
 import { CzatNavItem, CzatWarstwa } from './czat/CzatWarstwa';
 import Babelki from './components/Babelki';
 import { ZadanieOknoWarstwa } from './zadania/ZadanieOkno';
+import { KonwersjaWarstwa } from './konwersja/KonwersjaWarstwa';
 import { pokazRozmoweCzatu } from './czat/CzatContext';
 import type { CelLinku } from '../shared/asystent/markdown';
 import { translations, Language } from './translations';
@@ -1628,6 +1629,8 @@ const App: React.FC = () => {
         />
       )}
       <Footer language={language} appVersion={appVersion} testDatabase={testDatabase} />
+      {/* The conversion dialog and its review, which can wait on a bar while the user is in another view. */}
+      <KonwersjaWarstwa language={language} miejsce={`${currentView}:${nav.stack[nav.index].tab ?? ''}`} />
       {/* The floating icons in the corner: the office chat and Pan Funky. */}
       <Babelki language={language} />
       {/* The assistant's panel over every view. */}

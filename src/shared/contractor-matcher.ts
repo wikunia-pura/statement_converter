@@ -115,6 +115,11 @@ interface DerivedContractor {
   alts: DerivedAlt[];
 }
 
+/** The entries that take part in booking: an inactive one is neither matched nor offered. */
+export function activeContractors<T extends Pick<Kontrahent, 'nieaktywny'>>(contractors: readonly T[]): T[] {
+  return contractors.filter((k) => !k.nieaktywny);
+}
+
 export class ContractorMatcher {
   private derived: DerivedContractor[];
   /** Memoized type-filtered pools, keyed by the sorted allowed-types set. */

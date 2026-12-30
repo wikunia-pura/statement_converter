@@ -16,6 +16,7 @@ import log from 'electron-log';
 import type DatabaseService from './database';
 import { pocztaWatek } from './pocztaWatek';
 import { analizujWiadomosc, POCZTA_AI_MODEL } from './poczta/pocztaAi';
+import { pierwszeStrony } from './poczta/skanPdf';
 import { PocztaSkaner, type SkanerZaleznosci } from './poczta/skaner';
 import type { ImapKonfig } from './poczta/imapPraca';
 import { uploadAttachmentBytes } from './zadaniaStorage';
@@ -36,6 +37,7 @@ import {
 } from '../shared/types';
 import {
   POCZTA_INTERWAL_MS,
+  POCZTA_SKAN_MAX_STRON,
   POCZTA_WSPOLNA,
   czyOsobista,
   type PocztaLicznik,
@@ -97,8 +99,22 @@ export function utworzSkaner(deps: PocztaIpcDeps): PocztaSkaner {
   const zaleznosci: SkanerZaleznosci = {
     baza: database,
     skanujSkrzynke: (zadanie) => pocztaWatek.skanuj(zadanie),
-    analizuj: (w, watek, kontekst, apiKey, model, prywatna) =>
-      analizujWiadomosc(w, watek, kontekst, apiKey, model, undefined, prywatna === true),
+    analizuj: (w, watek, kontekst, apiKey, model, opcje) => analizujWiadomosc(w, watek, kontekst, apiKey, model, undefined, opcje),
+    skanPdf: async (w, zalacznik) => {
+      const konfig =
+        w.skrzynkaKlucz === POCZTA_WSPOLNA
+          ? odczytajUstawienia(database).konfig
+          : konfigSkrzynkiOsobistej(database, (await deps.getEmail()) ?? '', w.skrzynkaKlucz);
+      if (!konfig) return null;
+      const wynik = await pocztaWatek.zalacznik({
+        konfig,
+        uid: w.uid,
+        uidvalidity: w.uidvalidity,
+        nazwa: zalacznik.nazwa,
+        rozmiar: zalacznik.rozmiar,
+      });
+      return wynik.ok ? pierwszeStrony(wynik.dane, POCZTA_SKAN_MAX_STRON) : null;
+    },
     polaczenie: () => {
       const u = odczytajUstawienia(database);
       const smtp = database.getMailingSmtp();
@@ -258,7 +274,7 @@ export function registerPocztaIpc(deps: PocztaIpcDeps, skaner: PocztaSkaner): vo
   );
 
   ipcMain.handle(IPC_CHANNELS.POCZTA_DELETE_SPAM, async (_, ids: number[]) =>
-    database.usunSpamPoczty(Array.isArray(ids) ? ids.map(Number) : []),
+    database.usunSpamPoczty(Array.isArray(ids) ? ids.map(Number) : [], await kto()),
   );
 
   ipcMain.handle(

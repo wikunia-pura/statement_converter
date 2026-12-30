@@ -81,6 +81,7 @@ export class AliorConverter extends BaseConverter<AliorTransaction> {
     return {
       transactions: statement.transactions,
       dropped: statement.dropped,
+      account: statement.accountIBAN,
       logExtra: `IBAN: ${statement.accountIBAN}, Opening: ${statement.openingBalance.amount} ${statement.openingBalance.debitCredit}, Closing: ${statement.closingBalance.amount} ${statement.closingBalance.debitCredit}`,
     };
   }
@@ -97,6 +98,10 @@ export class AliorConverter extends BaseConverter<AliorTransaction> {
   /** A storno (RC/RD) is held for review, never booked automatically. */
   protected holdReason(transaction: AliorTransaction): ReviewHoldReason | null {
     return transaction.reversal ? 'reversal' : null;
+  }
+
+  protected counterpartyAccounts(transaction: AliorTransaction): ReadonlyArray<string | undefined> {
+    return [transaction.details.counterpartyIBAN, transaction.details.accountNumber];
   }
 
   protected isIncome(transaction: AliorTransaction): boolean {

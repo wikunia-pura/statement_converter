@@ -29,7 +29,7 @@ import { generateId } from '../../shared/utils';
 import StatementScanModal, { formatPeriod } from '../components/StatementScanModal';
 import DropStatementGate from '../components/DropStatementGate';
 import KontroleKsiegowan from '../components/KontroleKsiegowan';
-import ConversionModal from '../components/ConversionModal';
+import { naSkonwertowano, naZwinieto, otworzKonwersje } from '../konwersja/zdarzenia';
 import {
   AddressBookingGroup,
   BookingFilter,
@@ -202,7 +202,8 @@ function stateLabel(state: AddressBookingGroup['state'], t: Trans): string {
   if (state === 'done') return t.ksStateDone;
   if (state === 'partial') return t.ksStatePartial;
   if (state === 'todo') return t.ksStateTodo;
-  return t.ksStateMissing;
+  // A row with a statement reads "Do konwersji" instead, so what is left is the "Brak wyciągów" tile.
+  return t.pulStanNofiles;
 }
 
 const STATE_ICON: Record<AddressBookingGroup['state'], React.ComponentProps<typeof Icon>['name']> = {
@@ -263,15 +264,7 @@ const Ksiegowania: React.FC<Props> = ({
     skipped: boolean;
     unrecognized: number;
   } | null>(null);
-  // The conversion dialog's files, and the communities ticked for converting together.
-  // `dropFor`: the list starts empty, with a drop zone, and whatever is dropped
-  // is converted for this community (and its bank, when it has one) — only a
-  // statement of the month on screen; one of another month is refused.
-  const [conversion, setConversion] = useState<{
-    title: string;
-    entries: FileEntry[];
-    dropFor?: { adresId: number; bankId: number | null; monthKey: string };
-  } | null>(null);
+  // The communities ticked for converting together.
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** The queue row being dragged, and the one it is over (group keys). */
   const [prioDrag, setPrioDrag] = useState<{ from: string; over: string | null } | null>(null);
@@ -447,6 +440,15 @@ const Ksiegowania: React.FC<Props> = ({
     setSettleId((id) => id + 1);
     await load(true);
   };
+
+  // The conversion dialog lives over every view (`KonwersjaWarstwa`) and says when it is done.
+  // Once it goes to its bar the ticks have served; later ones belong to the next batch.
+  const poKonwersji = useStableCallback((wTle: boolean) => {
+    if (!wTle) setSelected(new Set());
+    void load(true);
+  });
+  useEffect(() => naSkonwertowano(({ wTle }) => poKonwersji(wTle)), [poKonwersji]);
+  useEffect(() => naZwinieto(() => setSelected(new Set())), []);
 
   const [openingSciagawka, setOpeningSciagawka] = useState(false);
   const openSciagawka = async () => {
@@ -1064,7 +1066,7 @@ const Ksiegowania: React.FC<Props> = ({
     const chosen = await chooseWithoutOverlaps(notify, t, groups, statuses.map((s) => s.plik.id));
     const converted = statuses.filter((s) => chosen.includes(s.plik.id));
     if (converted.length === 0) return;
-    setConversion({ title: titleOf(converted), entries: converted.map(entryFor) });
+    otworzKonwersje({ title: titleOf(converted), entries: converted.map(entryFor) });
   };
 
   /**
@@ -1081,7 +1083,7 @@ const Ksiegowania: React.FC<Props> = ({
   /** The conversion dialog on an empty list, for a statement the folder scan has not found. */
   const openDropFor = (target: DropTarget) => {
     const adres = adresy.find((a) => a.id === target.adresId);
-    setConversion({
+    otworzKonwersje({
       title: target.nazwa,
       entries: [],
       dropFor: { adresId: target.adresId, bankId: adres?.bankId ?? null, monthKey },
@@ -1391,21 +1393,6 @@ const Ksiegowania: React.FC<Props> = ({
           </div>
         ) : (
           <div className="ksieg-rows">{focused.map((g) => renderRow(g, queueLength))}</div>
-        )}
-        {conversion && (
-          <ConversionModal
-            language={language}
-            title={conversion.title}
-            entries={conversion.entries}
-            dropFor={conversion.dropFor}
-            onClose={(converted) => {
-              setConversion(null);
-              if (converted) {
-                setSelected(new Set());
-                void load(true);
-              }
-            }}
-          />
         )}
       </div>
     );
@@ -1887,22 +1874,6 @@ const Ksiegowania: React.FC<Props> = ({
         </div>
         </section>
       </div>
-
-      {conversion && (
-        <ConversionModal
-          language={language}
-          title={conversion.title}
-          entries={conversion.entries}
-          dropFor={conversion.dropFor}
-          onClose={(converted) => {
-            setConversion(null);
-            if (converted) {
-              setSelected(new Set());
-              void load(true);
-            }
-          }}
-        />
-      )}
 
       {dropScan && (
         <StatementScanModal
@@ -2561,8 +2532,8 @@ const CommunityRow = React.memo(function CommunityRow({
                 )}
               </span>
             )}
-            {/* "Brak pliku" means no booking file yet — but a statement found in
-                the folder is that file's way in, so say what is next instead. */}
+            {/* No booking file yet: "Brak wyciągu" — but a statement found in the
+                folder is that file's way in, so say what is next instead. */}
             {/* The mark wins over the files, as in the tiles: the row says it
                 has nothing to post, and the hint says who said so and when. */}
             {excluded ? (

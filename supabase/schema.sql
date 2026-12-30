@@ -37,6 +37,11 @@ update public.kontrahenci
 alter table public.kontrahenci alter column typy set default '{Kontrahent}';
 alter table public.kontrahenci alter column typy set not null;
 
+-- kontrahenci: an inactive entry stays in the book but takes no part in booking
+-- (see kontrahenci-nieaktywny.sql).
+alter table public.kontrahenci
+  add column if not exists nieaktywny boolean not null default false;
+
 -- City units ("jednostki ZGN") notified when a housing community changes its
 -- monthly-fee rates. One unit typically serves many communities, so it lives in
 -- its own dictionary and each address points at (at most) one of them.

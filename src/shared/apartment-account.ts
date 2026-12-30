@@ -52,6 +52,10 @@ export function isAccountSymbol(value: string | null | undefined): boolean {
   return ACCOUNT_SYMBOL.test((value ?? '').trim());
 }
 
+/** The warning of a row whose contractor entry has an account the exporters cannot emit (hold `invalid-account`). */
+export const INVALID_ACCOUNT_WARNING =
+  'The matched entry\'s account is not a valid account symbol - fix it in Kontrahenci';
+
 /**
  * True for an apartment value the account convention covers on its own: a plain
  * number ("17"), or the ZGN marker. Everything else an extractor may hand over —
@@ -225,7 +229,8 @@ export function apartmentSplitInText(
   if (!/^\d+$/.test(apartment)) return null;
 
   const scan = stripAddressCodes(text);
-  const match = scan.match(new RegExp(`${APARTMENT_MARKER}${apartment}(?![0-9])`, 'i'));
+  // The marker may also be glued to the building number: "TESTOWA 4m8 9".
+  const match = scan.match(new RegExp(`(?:${APARTMENT_MARKER}|(?<=\\d)m\\.?\\s*)${apartment}(?![0-9])`, 'i'));
   if (!match || match.index === undefined) return null;
 
   const rest = scan.slice(match.index + match[0].length);
@@ -234,6 +239,8 @@ export function apartmentSplitInText(
 
   const afterSpace = rest.trimStart();
   if (LONGER_TOKEN_HEAD.test(afterSpace)) return null;
+  // A postal code the bank cut in two itself: "M 9 02-7 92 WARSZAWA".
+  if (/^\d{2}\s*-\s*\d/.test(afterSpace)) return null;
   if (apartmentWidthImplausible(apartment + tail[1])) return null;
 
   return tail[1];

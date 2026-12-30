@@ -1,0 +1,41 @@
+/* ---------------------- Minimized conversion's bar ----------------------
+   The collapsed task window's looks (zadanie-okno.css), and its place too:
+   `--zo-obok` clears the icons, the chat or the assistant, `--kp-zadanie`
+   the task window when there is one. */
+.konw-pasek {
+  --kp-w: 300px;
+  position: fixed;
+  right: max(20px, min(calc(var(--zo-obok) + var(--kp-zadanie)), calc(100vw - var(--kp-w) - 20px)));
+  bottom: 44px; /* above the footer */
+  /* One over the task window: on a narrow screen the two overlap, and the bar
+     is the only way back to the review. */
+  z-index: 1001;
+  width: min(var(--kp-w), calc(100vw - 40px));
+  padding: var(--s-2);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-xl);
+  animation: zad-okno-in var(--t-base);
+  transition: right var(--t-base);
+}
+.konw-pasek .zad-okno__pasek { width: 100%; }
+.konw-pasek__strzalka { flex-shrink: 0; transform: rotate(180deg); }
+
+.app { --kp-zadanie: 0px; }
+.app:has(.zad-okno) { --kp-zadanie: 492px; } /* its width and a 12px gap */
+.app:has(.zad-okno.is-large) { --kp-zadanie: 992px; }
+.app:has(.zad-okno.is-collapsed) { --kp-zadanie: 312px; }
+
+.app:has(.modal-overlay) .konw-pasek { z-index: 991; }
+/* Above the buttons of the Konwerter tab's own review, as the corner icons. */
+.app:has(.review-screen) .konw-pasek { bottom: 92px; }
+
+/* The dialog brought back is where it was, not opened anew: no entrance. The
+   slide-in would also hold the full-screen review inside the dialog's box. */
+.modal-overlay.is-przywrocone,
+.modal-overlay.is-przywrocone > .modal { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .konw-pasek { animation: none; transition: none; }
+}

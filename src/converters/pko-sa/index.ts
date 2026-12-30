@@ -62,6 +62,7 @@ export class PKOSAConverter extends BaseConverter<PKOSATransaction> {
     return {
       transactions: statement.transactions,
       dropped: statement.dropped,
+      account: statement.accountNumber,
       logExtra: `Date range: ${statement.startDate} - ${statement.endDate}, Balance: ${statement.openingBalance} → ${statement.closingBalance} ${statement.currency || ''}`,
     };
   }
@@ -73,6 +74,10 @@ export class PKOSAConverter extends BaseConverter<PKOSATransaction> {
     return this.parser.filterTransactions(transactions, {
       skipNegative: opts.skipNegative,
     });
+  }
+
+  protected counterpartyAccounts(transaction: PKOSATransaction): ReadonlyArray<string | undefined> {
+    return [transaction.accountNumber];
   }
 
   protected isIncome(transaction: PKOSATransaction): boolean {

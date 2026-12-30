@@ -5,7 +5,7 @@ vi.mock('./logger', () => {
   return { default: quiet, logger: quiet };
 });
 
-import { ContractorMatcher } from './contractor-matcher';
+import { activeContractors, ContractorMatcher } from './contractor-matcher';
 import { EXPENSE_MATCH_TYPES } from './expense-ai-matcher';
 import { AITransaction } from './ai-types';
 import { Kontrahent, KontrahentTyp } from './types';
@@ -244,5 +244,12 @@ describe('ContractorMatcher — typ gates the direction', () => {
     expect(m.getById(przychod.id, EXPENSE_MATCH_TYPES)).toBeUndefined();
     expect(m.getById(kontrahent.id, INCOME)).toBeUndefined();
     expect(m.getById(kontrahent.id, EXPENSE_MATCH_TYPES)?.id).toBe(kontrahent.id);
+  });
+});
+
+describe('inactive contractors', () => {
+  it('are left out of booking', () => {
+    const entries = [{ id: 1 }, { id: 2, nieaktywny: true }, { id: 3, nieaktywny: false }] as Array<{ id: number; nieaktywny?: boolean }>;
+    expect(activeContractors(entries).map((k) => k.id)).toEqual([1, 3]);
   });
 });

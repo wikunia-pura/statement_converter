@@ -46,7 +46,7 @@ function liniaTransakcji(trn: TransactionForReview, nr: number, d: PrzegladDoOpi
       `pewność ${e.confidence}%`,
       e.matchedByManualMapping ? 'z reguły lokalu' : null,
       trn.ruleHitOnly ? 'trafienie reguły lokalu to jedyny powód przeglądu (można „Akceptuj wszystkie z reguł”)' : null,
-      e.statedApartments?.length ? `w przelewie podany jest inny lokal niż w regule: ${e.statedApartments.join(', ')}` : null,
+      e.statedApartments?.length ? `w przelewie podany jest inny lokal niż ${e.matchedByManualMapping ? 'w regule' : 'rozpoznany'}: ${e.statedApartments.join(', ')}` : null,
       e.needsAccount ? 'lokal z literą bez konta' : null,
       e.truncatedField ? `pole ucięte przez bank: „${e.truncatedField}”` : null,
     ].filter(Boolean);
@@ -57,6 +57,12 @@ function liniaTransakcji(trn: TransactionForReview, nr: number, d: PrzegladDoOpi
       m?.contractorName
         ? `Dopasowany kontrahent: ${m.contractorName}${m.contractorAccount ? ` (konto ${m.contractorAccount})` : ''}, pewność ${m.confidence}%`
         : 'Kontrahent niedopasowany',
+    );
+  }
+  if (trn.doublePayment) {
+    czesci.push(
+      `Możliwa druga zapłata tej samej faktury: poprzednia ${trn.doublePayment.date}, tytuł „${trn.doublePayment.title}”` +
+        (trn.doublePayment.sameInvoice ? ' (ten sam numer albo okres w tytule)' : ' (numerów faktur nie da się porównać)'),
     );
   }
   const powod = d.powodWstrzymania(trn);

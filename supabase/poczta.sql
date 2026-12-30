@@ -61,7 +61,7 @@ create table if not exists public.poczta_wiadomosci (
   rodzaj           text        not null default 'zwykla'
                    check (rodzaj in ('zwykla', 'automatyczna')),
   status           text        not null default 'nowa'
-                   check (status in ('nowa', 'przypisana', 'zadanie', 'zalatwiona', 'bez_akcji', 'automatyczna')),
+                   check (status in ('nowa', 'przypisana', 'zadanie', 'zalatwiona', 'bez_akcji', 'automatyczna', 'kosz')),
   -- The assignee's MAILBOX (like `zadania.przypisany_email`): not a foreign key,
   -- the mail must outlive the account.
   przypisany_email text,

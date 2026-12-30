@@ -19,6 +19,7 @@ import PulpitAdminCard from '../pulpit/PulpitAdminCard';
 import AdminPasswordModal, { isAdminUnlocked } from '../components/AdminPasswordModal';
 import { FormField, FormRow, FormSection } from '../components/FormSection';
 import { PodpisKartaUstawienia } from '../components/PodpisKarta';
+import McpUstawienia from '../components/McpUstawienia';
 import { AI_MODELS, DEFAULT_AI_MODEL } from '../../shared/ai-models';
 import EDeklaracjeUstawienia from '../components/EDeklaracjeUstawienia';
 import ZusUstawienia from '../components/ZusUstawienia';
@@ -837,6 +838,8 @@ const Settings: React.FC<SettingsProps> = ({
         <PocztaSkrzynkiOsobiste language={language} />
 
         <PodpisKartaUstawienia language={language} />
+
+        <McpUstawienia language={language} />
 
         <FormSection collapsible defaultCollapsed icon="settings" title={t.setSectionSettingsIo} description={t.setSectionSettingsIoDesc}>
           <div className="section-actions section-actions--start">

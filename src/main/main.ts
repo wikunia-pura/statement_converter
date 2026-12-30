@@ -1,7 +1,10 @@
 // First, before anything opens a store or takes the single-instance lock: a run
 // on the test database moves to its own data folder (testDatabaseMode.ts).
 import './testDatabaseMode';
-import { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, net } from 'electron';
+import { app, BrowserWindow, dialog, shell, nativeImage, net } from 'electron';
+// Electron's ipcMain, which also keeps each handler for Claude's tools to call.
+import { kanaly as ipcMain } from './mcp/kanaly';
+import { uruchomMcp } from './mcp';
 import { showOpenDialog } from './dialogs';
 import { closePreview, showPreview as showPreviewOver } from './previewWindow';
 import { autoUpdater } from 'electron-updater';
@@ -13,10 +16,11 @@ import { spawn } from 'child_process';
 import { ConversionCancelledError, isConversionCancelled } from '../shared/conversion-cancel';
 import DatabaseService from './database';
 import { registerPocztaIpc, uruchomSkaner, utworzSkaner } from './pocztaIpc';
-import ConverterRegistry, { setDatabaseInstance } from './converterRegistry';
+import ConverterRegistry, { setDatabaseInstance, setEarlierExpensesReader } from './converterRegistry';
 import {
   IPC_CHANNELS,
   KontrahentTyp,
+  KONTRAHENT_TYPY,
   DEFAULT_ACCOUNT_CONFIG,
   AccountConfig,
   countBackup,
@@ -177,6 +181,7 @@ import { eksportujPakiet } from './zebrania/pakiet';
 import { wersjaLabel } from '../shared/zebrania';
 import { imageMimeType } from '../shared/zadania';
 import { AppError, hasAppErrorCode, localizeErrorMessage, parseAppError } from '../shared/app-errors';
+import { OWN_TRANSFER_TYP, ownTransferImportConflict } from '../shared/own-transfer';
 import { ADMIN_PASSWORD_KEY, checkAdminPassword, isAdminUnlockedFor, isServerUnreachable, markAdminUnlocked } from './adminPassword';
 import { isTransientUpdateError, type UpdateErrorEvent } from '../shared/update-errors';
 import { errorTextIn } from './errorText';
@@ -206,6 +211,7 @@ import { registerPitHandlers } from './podatki/pitHandlers';
 import { registerZusHandlers } from './podatki/zusHandlers';
 import { registerPozwyHandlers } from './pozwy/handlers';
 import { payerHistory } from './payerHistory';
+import { earlierExpenses } from './earlierExpenses';
 import { proposeRulePhrase } from './rulePhraseAi';
 import type { RulePhraseAnswer } from '../shared/rule-phrase';
 import { proposeRuleOwner } from './ruleOwnerAi';
@@ -213,7 +219,7 @@ import type { RuleOwnerAnswer } from '../shared/rule-owner';
 import { registerPrzegladyHandlers } from './przeglady/handlers';
 import { registerRecognitionReportHandlers } from './recognitionReport';
 import { removeZalaczniki as removePrzegladyZalaczniki } from './przeglady/storage';
-import { registerAsystentHandlers } from './asystent/handlers';
+import { registerAsystentHandlers, zrodlaZBazy } from './asystent/handlers';
 import { archiwum } from './archiwum';
 import { opisProblemu, problemyDN1, zDataPodpisu } from '../shared/podatki';
 import { opisProblemuCit, przegladPozycjiCit, problemyCIT8Xml } from '../shared/podatki-cit';
@@ -254,6 +260,7 @@ let updateDownloadStarted = false;
  * splash, again after a login) and would miss an event sent before that.
  */
 let pendingUpdate: { version: string; releaseDate?: string } | null = null;
+let zatrzymajMcp: () => void = () => undefined;
 let database: DatabaseService;
 let converterRegistry: ConverterRegistry;
 
@@ -759,8 +766,13 @@ function setupIpcHandlers() {
     return await database.addKontrahent(nazwa, kontoKontrahenta, nip, alternativeNames, typy as any);
   });
 
-  ipcMain.handle(IPC_CHANNELS.UPDATE_KONTRAHENT, async (_, id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[]) => {
-    await database.updateKontrahent(id, nazwa, kontoKontrahenta, nip, alternativeNames, typy as any);
+  ipcMain.handle(IPC_CHANNELS.UPDATE_KONTRAHENT, async (_, id: number, nazwa: string, kontoKontrahenta: string, nip?: string, alternativeNames?: string[], typy?: string[], nieaktywny?: boolean) => {
+    await database.updateKontrahent(id, nazwa, kontoKontrahenta, nip, alternativeNames, typy as any, nieaktywny);
+    return true;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SET_KONTRAHENT_NIEAKTYWNY, async (_, id: number, nieaktywny: boolean) => {
+    await database.setKontrahentNieaktywny(id, nieaktywny === true);
     return true;
   });
 
@@ -801,43 +813,49 @@ function setupIpcHandlers() {
         bySymbol.set(k.kontoKontrahenta, k);
       }
 
-      // Parse the file
-      const lines = content.split('\n');
       let added = 0;
       let updated = 0;
-      let lastKontrahent: any = null;
-      let wasNewlyAdded = false; // Track if lastKontrahent was just added
-      let lastParsedNazwa: string | null = null; // Nazwa as written in the file (may rename an existing entry)
-      let accumulatedNip: string | undefined = undefined;
-      let accumulatedAltNames: string[] = [];
-      let accumulatedTypy: KontrahentTyp[] = [];
 
-      const finalizeLastKontrahent = async () => {
-        if (!lastKontrahent) return;
-        // A changed nazwa alone (same symbol, no NIP/ALT/TYP lines) must also be saved.
-        const renamed = lastParsedNazwa !== null && lastParsedNazwa !== lastKontrahent.nazwa;
-        if (accumulatedNip || accumulatedAltNames.length > 0 || accumulatedTypy.length > 0 || renamed) {
-          const nazwa = lastParsedNazwa ?? lastKontrahent.nazwa;
-          await database.updateKontrahent(
-            lastKontrahent.id,
-            nazwa,
-            lastKontrahent.kontoKontrahenta,
-            accumulatedNip,
-            accumulatedAltNames,
-            accumulatedTypy.length > 0 ? accumulatedTypy : undefined
-          );
-          lastKontrahent.nazwa = nazwa;
-          if (accumulatedNip) lastKontrahent.nip = accumulatedNip;
-          if (accumulatedAltNames.length > 0) lastKontrahent.alternativeNames = accumulatedAltNames;
-          if (accumulatedTypy.length > 0) lastKontrahent.typy = accumulatedTypy;
+      interface PlanEntry { symbol: string; nazwa: string; nip?: string; altNames: string[]; typy: KontrahentTyp[]; inactive: boolean }
 
-          // Count as updated only if it wasn't just added (to avoid double counting)
-          if (!wasNewlyAdded) {
-            updated++;
-          }
+      const save = async (entry: PlanEntry): Promise<void> => {
+        let kontrahent = bySymbol.get(entry.symbol);
+        const wasNewlyAdded = !kontrahent;
+        if (!kontrahent) {
+          kontrahent = await database.addKontrahent(entry.nazwa, entry.symbol, undefined, []);
+          bySymbol.set(entry.symbol, kontrahent);
+          added++;
         }
+        // The file only ever switches an entry off — never back on.
+        const deactivate = entry.inactive && !kontrahent.nieaktywny;
+        // A changed nazwa alone (same symbol, no NIP/ALT/TYP lines) must also be saved.
+        const changed = !!entry.nip || entry.altNames.length > 0 || entry.typy.length > 0 || entry.nazwa !== kontrahent.nazwa;
+        if (!changed && !deactivate) return;
+        await database.updateKontrahent(
+          kontrahent.id,
+          entry.nazwa,
+          kontrahent.kontoKontrahenta,
+          entry.nip,
+          // Without NIP/ALT/TYP/name lines the entry is only switched off; its names stay.
+          changed ? entry.altNames : undefined,
+          entry.typy.length > 0 ? entry.typy : undefined,
+          deactivate ? true : undefined
+        );
+        kontrahent.nazwa = entry.nazwa;
+        if (entry.nip) kontrahent.nip = entry.nip;
+        if (entry.altNames.length > 0) kontrahent.alternativeNames = entry.altNames;
+        if (entry.typy.length > 0) kontrahent.typy = entry.typy;
+        if (deactivate) kontrahent.nieaktywny = true;
+        // Count as updated only if it wasn't just added (to avoid double counting)
+        if (!wasNewlyAdded) updated++;
       };
-      
+
+      // Read the whole file before writing anything, so a file that cannot be
+      // imported is refused as a whole.
+      const lines = content.split('\n');
+      const entries: PlanEntry[] = [];
+      let current: PlanEntry | null = null;
+
       for (const line of lines) {
         // Skip header lines and empty lines
         if (line.trim().length === 0 || line.includes('Plan kont') || line.includes('---') || line.includes('Symbol')) {
@@ -851,36 +869,41 @@ function setupIpcHandlers() {
         
         // Check if it's a NIP line (including empty ones)
         const nipMatch = line.match(/^\s*NIP:\s*(.*)$/);
-        if (nipMatch && lastKontrahent) {
+        if (nipMatch && current) {
           const nip = nipMatch[1].trim();
           // Set to value if non-empty, or undefined to clear if empty
-          accumulatedNip = nip.length > 0 ? nip : undefined;
+          current.nip = nip.length > 0 ? nip : undefined;
           continue;
         }
         
         // Check if it's an alternative names line
         const altMatch = line.match(/^\s*ALT:\s*(.+)$/);
-        if (altMatch && lastKontrahent) {
+        if (altMatch && current) {
           // Parse alternative names - they can be comma-separated in one line
           const altNamesRaw = altMatch[1].trim();
           if (altNamesRaw.length > 0) {
             // Split by comma and trim each name
             const names = altNamesRaw.split(',').map(n => n.trim()).filter(n => n.length > 0);
-            accumulatedAltNames.push(...names);
+            current.altNames.push(...names);
           }
           continue;
         }
         
+        if (/^\s*AKTYWNY:\s*NIE\s*$/i.test(line) && current) {
+          current.inactive = true;
+          continue;
+        }
+
         // Check if it's a TYP line (may list several comma-separated roles)
         const typMatch = line.match(/^\s*TYP:\s*(.+)$/);
-        if (typMatch && lastKontrahent) {
+        if (typMatch && current) {
           const validTypy = typMatch[1]
             .split(',')
             .map(s => s.trim())
             .filter((v): v is KontrahentTyp =>
-              v === 'Kontrahent' || v === 'Pozostałe przychody' || v === 'Pozostałe koszty');
+              (KONTRAHENT_TYPY as readonly string[]).includes(v));
           if (validTypy.length > 0) {
-            accumulatedTypy = validTypy;
+            current.typy = validTypy;
           }
           continue;
         }
@@ -890,34 +913,19 @@ function setupIpcHandlers() {
         // Example: "       201-00001    Miasto Stołeczne Warszawa                 Z   1   S"
         const match = line.match(/^\s*(\d{3}-\d+)\s+(.+?)\s{2,}[ZN]\s+/);
         if (match) {
-          // Finalize previous kontrahent with accumulated data
-          await finalizeLastKontrahent();
-          accumulatedNip = undefined;
-          accumulatedAltNames = [];
-          accumulatedTypy = [];
-
-          const symbol = match[1].trim();
-          const nazwa = match[2].trim();
-          lastParsedNazwa = nazwa;
-
-          // Local snapshot lookup — populated once before the loop.
-          const existing = bySymbol.get(symbol);
-
-          if (!existing) {
-            lastKontrahent = await database.addKontrahent(nazwa, symbol, undefined, []);
-            bySymbol.set(symbol, lastKontrahent);
-            added++;
-            wasNewlyAdded = true;
-          } else {
-            // Update existing contractor - keep reference for NIP and ALT updates
-            lastKontrahent = existing;
-            wasNewlyAdded = false;
-          }
+          current = { symbol: match[1].trim(), nazwa: match[2].trim(), altNames: [], typy: [], inactive: false };
+          entries.push(current);
         }
       }
-      
-      // Finalize last kontrahent in file
-      await finalizeLastKontrahent();
+
+      const holder = ownTransferImportConflict([...bySymbol.values()], entries);
+      if (holder) {
+        throw new AppError('ownTransferRoleTaken', { nazwa: holder.nazwa, konto: holder.kontoKontrahenta });
+      }
+      // The entry taking the own-transfer role goes last, once the one giving it up is saved.
+      const takesRole = (e: PlanEntry) => e.typy.includes(OWN_TRANSFER_TYP) && !e.inactive;
+      for (const entry of entries) if (!takesRole(entry)) await save(entry);
+      for (const entry of entries) if (takesRole(entry)) await save(entry);
 
       log.info(`[IMPORT] FileFunky import completed: added=${added}, updated=${updated}`);
       return { success: true, added, updated };
@@ -1115,6 +1123,7 @@ function setupIpcHandlers() {
         // when they were reset to the default single 'Kontrahent'.
         const typy = k.typy && k.typy.length > 0 ? k.typy : ['Kontrahent'];
         lines.push(`    TYP: ${typy.join(', ')}`);
+        if (k.nieaktywny) lines.push('    AKTYWNY: NIE');
       }
       
       const txtContent = lines.join('\n');
@@ -2826,6 +2835,11 @@ function setupIpcHandlers() {
         return { success: false, error: errorMessage };
       }
     }
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.REFRESH_REVIEW_CONTRACTORS,
+    async (_, tempConversionId: string) => converterRegistry.refreshReviewContractors(tempConversionId)
   );
 
   // Keep a pending conversion alive while its review screen is open (sliding
@@ -4841,6 +4855,17 @@ function setupIpcHandlers() {
     apiKey: () => converterRegistry.getAnthropicApiKey(),
   });
 
+  // ---- Claude (MCP) ----
+
+  zatrzymajMcp = uruchomMcp({
+    getSetting: (key) => database.getSetting(key),
+    setSetting: (key, value) => database.setSetting(key, value),
+    zrodla: zrodlaZBazy(database),
+    sesja: () => authService.requireSession(),
+    sprawdzSciezke: (sciezka) => checkLocalPathString(sciezka, { networkRoots: configuredFolders() }),
+    aktualizacja: () => pendingUpdate !== null,
+  });
+
   // ---- Podatki: ZUS ----
 
   registerZusHandlers({
@@ -6127,11 +6152,15 @@ function setupIpcHandlers() {
     database.removeKsiegowanieNieksiegowalne(monthKey, adresNazwa),
   );
 
-  // The booking audit's PDFs: listed, opened in the preview, marked done.
+  // The booking audit's PDFs: listed, opened in the preview, marked done, assigned.
   ipcMain.handle(IPC_CHANNELS.GET_KS_KONTROLE, async () => database.getKsiegowaniaKontroleStan());
 
   ipcMain.handle(IPC_CHANNELS.SET_KS_KONTROLA_DONE, async (_, id: number, done: boolean) =>
     database.setKsiegowanieKontrolaDone(Number(id), done === true, await sessionEmail()),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.SET_KS_KONTROLA_OSOBA, async (_, id: number, email: string | null) =>
+    database.setKsiegowanieKontrolaOsoba(Number(id), email),
   );
 
   ipcMain.handle(IPC_CHANNELS.PREVIEW_KS_KONTROLA, async (_, id: number) => {
@@ -6741,6 +6770,10 @@ app.whenReady().then(() => {
 
   database = new DatabaseService();
   setDatabaseInstance(database);  // Pass database instance to ConverterRegistry
+  setEarlierExpensesReader((adresId, since) => earlierExpenses(adresId, since, {
+    database,
+    sprawdzSciezke: (sciezka) => checkLocalPathString(sciezka, { networkRoots: configuredFolders() }),
+  }));
   converterRegistry = new ConverterRegistry();
   
   // Log loaded converters for debugging
@@ -6975,6 +7008,7 @@ app.on('before-quit', (event) => {
 });
 
 app.on('quit', () => {
+  zatrzymajMcp();
   database.close();
   zamknijKarte();
 });

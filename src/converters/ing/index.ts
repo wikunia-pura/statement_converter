@@ -89,6 +89,7 @@ export class INGConverter extends BaseConverter<INGTransaction> {
     return {
       transactions: statement.transactions,
       dropped: statement.dropped,
+      account: statement.accountIBAN,
       logExtra: `IBAN: ${statement.accountIBAN}, Opening: ${statement.openingBalance.amount} ${statement.openingBalance.debitCredit}, Closing: ${statement.closingBalance.amount} ${statement.closingBalance.debitCredit}`,
     };
   }
@@ -105,6 +106,10 @@ export class INGConverter extends BaseConverter<INGTransaction> {
   /** A storno (RC/RD) is held for review, never booked automatically. */
   protected holdReason(transaction: INGTransaction): ReviewHoldReason | null {
     return transaction.reversal ? 'reversal' : null;
+  }
+
+  protected counterpartyAccounts(transaction: INGTransaction): ReadonlyArray<string | undefined> {
+    return [transaction.details.counterpartyIBAN, transaction.details.counterpartyAccount, transaction.details.accountNumber];
   }
 
   protected isIncome(transaction: INGTransaction): boolean {

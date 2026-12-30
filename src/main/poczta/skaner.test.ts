@@ -8,6 +8,7 @@ import {
   type SkanerZaleznosci,
   type SkrzynkaOsobistaLokalna,
 } from './skaner';
+import { POCZTA_SKANY_NA_PRZEBIEG } from '../../shared/poczta';
 import type { PocztaAiKarta, PocztaNowaWiadomosc, PocztaSkanStan, PocztaSkrzynkaStan, PocztaWiadomosc, PocztaWiadomoscSzczegoly } from '../../shared/poczta';
 
 const PUSTY_SKAN: PocztaSkanStan = {
@@ -45,7 +46,7 @@ function przygotuj(over: { skan?: Partial<PocztaSkanStan>; partie?: unknown[]; a
     }),
     getPocztaDoAnalizy: vi.fn(async (_limit: number, klucz?: string) =>
       dodane
-        .map((m, i) => ({ id: i + 1, messageId: m.messageId, watekId: m.watekId, skrzynkaKlucz: m.skrzynkaKlucz ?? 'wspolna' }) as PocztaWiadomoscSzczegoly)
+        .map((m, i) => ({ id: i + 1, messageId: m.messageId, watekId: m.watekId, skrzynkaKlucz: m.skrzynkaKlucz ?? 'wspolna', wlascicielEmail: m.wlascicielEmail ?? null }) as PocztaWiadomoscSzczegoly)
         .filter((w) => w.skrzynkaKlucz === (klucz ?? 'wspolna')),
     ),
     getPocztaWatek: vi.fn(async () => []),
@@ -60,6 +61,7 @@ function przygotuj(over: { skan?: Partial<PocztaSkanStan>; partie?: unknown[]; a
     setPocztaAnaliza: vi.fn(async () => undefined),
     setPocztaAnalizaBlad: vi.fn(async () => undefined),
     usunTrescStarejPoczty: vi.fn(async () => 0),
+    oproznijStaryKosz: vi.fn(async () => 0),
     getAppUsers: vi.fn(async () => []),
     getAllAdresy: vi.fn(async () => []),
   } satisfies SkanerBaza;
@@ -107,10 +109,10 @@ describe('nazwaSkrzynki / kontekstAiZDanych', () => {
         { id: 'u2', email: 'dev@example.test', zakres: 'Buduje apkę', pocztaWylaczona: true } as never,
         { id: 'u3', email: 'b@example.test', zakres: 'Nie przydzielać mi poczty — sam tekst nie wyłącza', pocztaWylaczona: false } as never,
       ],
-      [{ id: 3, nazwa: 'Bokserska 57', alternativeNames: [' Wyścigi ', ''], accountNumbers: ['49102010260000120201852748'] } as never],
+      [{ id: 3, nazwa: 'Testowa 57', alternativeNames: [' Zmyślna ', ''], accountNumbers: ['38102010260000111122223333'] } as never],
     );
     expect(k.osoby.map((o) => o.email)).toEqual(['a@example.test', 'b@example.test']);
-    expect(k.adresy[0]).toMatchObject({ alternatywneNazwy: ['Wyścigi'], konta: ['49102010260000120201852748'] });
+    expect(k.adresy[0]).toMatchObject({ alternatywneNazwy: ['Zmyślna'], konta: ['38102010260000111122223333'] });
   });
 });
 
@@ -212,6 +214,7 @@ describe('PocztaSkaner', () => {
     });
     await stare.skaner.skanujTeraz();
     expect(stare.baza.usunTrescStarejPoczty).toHaveBeenCalledTimes(1);
+    expect(stare.baza.oproznijStaryKosz).toHaveBeenCalledTimes(1);
   });
 
   describe('personal mailboxes', () => {
@@ -244,7 +247,7 @@ describe('PocztaSkaner', () => {
       // The personal scan is not under the shared lease and never renews it.
       expect(baza.przejmijSkanPoczty).toHaveBeenCalledTimes(1);
       // The AI is told which mails are private (it adds the "fit for the shared view" verdict for them).
-      const prywatne = vi.mocked(deps.analizuj).mock.calls.filter((c) => c[5] === true);
+      const prywatne = vi.mocked(deps.analizuj).mock.calls.filter((c) => c[5]?.prywatna === true);
       expect(prywatne).toHaveLength(2);
     });
 
@@ -389,8 +392,70 @@ describe('PocztaSkaner', () => {
       await skaner.skanujTeraz();
       // Only mail 6 is paid for.
       expect(deps.analizuj).toHaveBeenCalledTimes(1);
-      expect(baza.setPocztaAnaliza).toHaveBeenCalledWith(1, kartaZWspolnej(wspolna), 'claude-sonnet-5-5', null);
+      expect(baza.setPocztaAnaliza).toHaveBeenCalledWith(1, kartaZWspolnej(wspolna), 'claude-sonnet-5-5', null, null);
       expect(kartaZWspolnej(wspolna)).toMatchObject({ dlaZespolu: false, adresId: 3, kategoria: 'faktura', proponowanyEmail: null });
+    });
+
+    describe('asked again for a mail that has a card', () => {
+      const KTO = [{ email: 'ola@firma.test', imie: 'Ola' }, { email: 'jan@firma.test', imie: 'Jan' }] as never;
+      const HISTORIA = [{ przypisanyEmail: 'jan@firma.test', kategoria: 'faktura' }] as never;
+      const znowu = async (w: Partial<PocztaWiadomoscSzczegoly>) => {
+        const p = przygotuj();
+        const baza = p.baza as typeof p.baza & Partial<SkanerBaza>;
+        baza.getPocztaDoAnalizy.mockResolvedValue([
+          { id: 9, messageId: '<m@x.test>', watekId: '<m@x.test>', odEmail: 'k@x.test', status: 'nowa', adresId: 3, wlascicielEmail: null, ...w } as PocztaWiadomoscSzczegoly,
+        ]);
+        baza.getAppUsers.mockResolvedValue(KTO);
+        baza.getPocztaObciazenie = vi.fn(async () => ({ 'ola@firma.test': 2, 'jan@firma.test': 1 }));
+        baza.getPocztaHistoriaNadawcy = vi.fn(async () => HISTORIA);
+        baza.getPocztaKartaWspolna.mockResolvedValue({ ai: KARTA, aiModel: 'm' });
+        let obciazenie: Record<string, number> | undefined;
+        vi.mocked(p.deps.analizuj).mockImplementation(async (_w, _watek, k) => {
+          obciazenie = k.obciazenie && { ...k.obciazenie };
+          return KARTA;
+        });
+        await p.skaner.analizujOczekujace('ola@firma.test', w.skrzynkaKlucz ?? 'wspolna');
+        const poprzedni = (baza.setPocztaAnaliza.mock.calls as unknown[][])[0]?.[4];
+        return { ...p, obciazenie, poprzedni, wywolanie: vi.mocked(p.deps.analizuj).mock.calls[0] };
+      };
+      const ai = { ...KARTA, adresId: 3, proponowanyEmail: 'ola@firma.test' };
+
+      it('may replace the community the AI filled in, never one a person chose', async () => {
+        expect((await znowu({ ai })).poprzedni).toBe(3);
+        expect((await znowu({ ai, adresId: 4 })).poprzedni).toBeNull();
+      });
+      it('does not count its own old proposal, and hands over what the sender was before', async () => {
+        const { obciazenie, wywolanie } = await znowu({ ai });
+        expect(obciazenie).toMatchObject({ 'ola@firma.test': 1, 'jan@firma.test': 1 });
+        expect(wywolanie[5]?.historia).toBe(HISTORIA);
+      });
+      it('reads a personal mail anew instead of copying the shared card again', async () => {
+        const { baza, wywolanie } = await znowu({ ai, skrzynkaKlucz: KONTO.klucz, wlascicielEmail: 'ola@firma.test' });
+        expect(baza.getPocztaKartaWspolna).not.toHaveBeenCalled();
+        expect(wywolanie[5]?.prywatna).toBe(true);
+      });
+      it('treats a mail moved to the shared mailbox as the shared one', async () => {
+        const { obciazenie, wywolanie } = await znowu({ ai: null, skrzynkaKlucz: KONTO.klucz });
+        expect(wywolanie[5]?.prywatna).toBe(false);
+        expect(obciazenie).toBeDefined();
+      });
+    });
+
+    it('reads a scan only where the mail says nothing, a few in a run, and copes without it', async () => {
+      const { skaner, deps, baza } = przygotuj();
+      const skan = (id: number, over = {}) =>
+        ({ id, messageId: `<${id}@x.test>`, watekId: `<${id}@x.test>`, odEmail: 'k@x.test', status: 'nowa', adresId: null, wlascicielEmail: null,
+          trescTekst: 'W załączeniu.', zalaczniki: [{ nazwa: 'skan.pdf', rozmiar: 1000, typ: 'application/pdf' }], ...over }) as never as PocztaWiadomoscSzczegoly;
+      baza.getPocztaDoAnalizy.mockResolvedValueOnce([
+        skan(100, { zalacznikiTekst: 'Faktura nr 1 za przegląd' }),
+        ...Array.from({ length: POCZTA_SKANY_NA_PRZEBIEG + 2 }, (_, i) => skan(i + 1)),
+      ]);
+      deps.skanPdf = vi.fn(async (w) => { if (w.id === 1) throw new Error('IMAP'); return Buffer.from('%PDF'); });
+      await skaner.analizujOczekujace('ola@firma.test', 'wspolna');
+      expect(deps.skanPdf).toHaveBeenCalledTimes(POCZTA_SKANY_NA_PRZEBIEG);
+      const skany = vi.mocked(deps.analizuj).mock.calls.map((c) => c[5]?.skanPdf?.nazwa ?? null);
+      expect(skany.slice(0, 3)).toEqual([null, null, 'skan.pdf']);
+      expect(skany.filter(Boolean)).toHaveLength(POCZTA_SKANY_NA_PRZEBIEG - 1);
     });
 
     it('the shared mailbox never looks for a card to copy', async () => {

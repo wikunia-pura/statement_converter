@@ -1699,6 +1699,16 @@ td.nowrap, .nowrap { white-space: nowrap; }
 
 .cell-title { font-weight: 600; color: var(--text-primary); }
 
+/* Spelling variants of a contractor, one per line, quieter than the name. */
+.kontrahent-alt-names {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 160px;
+  color: var(--text-secondary);
+  overflow-wrap: break-word;
+}
+
 /* One line per account: the number, then its type in quiet text. Every number
    is the same width (monospace, one format), so the types of several accounts
    still line up. When the table is tight the type drops under its number
@@ -3341,6 +3351,10 @@ body.dark-mode .loading-overlay {
 .typ-badge--kontrahent { background: var(--success-bg); border-color: var(--success-border); color: var(--success); }
 .typ-badge--przychody { background: var(--info-bg); border-color: var(--info-border); color: var(--info); }
 .typ-badge--koszty { background: var(--warning-bg); border-color: var(--warning-border); color: var(--warning); }
+.typ-badge--wlasne { background: var(--bg-surface-sunken); border-color: var(--border-default); color: var(--text-secondary); }
+.typ-badge--nieaktywny { background: transparent; border-color: var(--border-strong); border-style: dashed; color: var(--text-tertiary); }
+/* A contractor out of use: its data reads faded, its actions do not. */
+.data-table tr.is-inactive > td:not(.data-table__actions) { opacity: 0.55; }
 .badge-row { display: flex; flex-wrap: wrap; gap: 4px; }
 
 /* "Tak będzie wyglądać": a label and a live sample on one line. */
@@ -3769,7 +3783,8 @@ body.dark-mode .loading-overlay {
   flex-shrink: 0;
   background: var(--bg-surface);
 }
-.review-screen__head .modal-header { border-bottom: 1px solid var(--border-default); }
+.review-screen__head .modal-header { border-bottom: 1px solid var(--border-default); padding-right: 86px; }
+.review-screen__min { right: 46px; } /* beside the X */
 
 .review-screen__toolbar {
   display: flex;
@@ -7655,6 +7670,22 @@ body.dark-mode .month-art {
 }
 .ksieg-kontrole__head:hover .ksieg-kontrole__title { color: var(--text-primary); }
 .ksieg-kontrole__title:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+/* PDFs still to do, everyone's: seen also with the list folded. */
+.ksieg-kontrole__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--r-pill);
+  background: var(--warning-bg);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--warning);
+}
 /* Nothing left to do: said in the middle, where the rows would be. */
 .ksieg-kontrole__none {
   display: flex;
@@ -7681,6 +7712,12 @@ body.dark-mode .month-art {
 /* As tall and as round as the switch beside it. */
 .ksieg-kontrole__view .ksieg-toolbar__notes { height: 32px; border-radius: var(--r-pill); }
 .ksieg-kontrole__list {
+  /* Person and period read as one thing on the left, the two buttons stand on the right;
+     each in one column for all rows, the first as wide as the longest name. */
+  display: grid;
+  grid-template-columns: fit-content(240px) minmax(0, 1fr) auto auto;
+  column-gap: var(--s-3);
+  align-content: start;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -7689,9 +7726,10 @@ body.dark-mode .month-art {
   overflow-y: auto;
 }
 .ksieg-kontrola {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--s-3);
   min-height: 56px;
   padding: var(--s-2) var(--s-4);
   border-top: 1px solid var(--border-default);
@@ -7700,10 +7738,14 @@ body.dark-mode .month-art {
   cursor: pointer;
 }
 .ksieg-kontrola:hover { background: var(--bg-surface-hover); }
-/* A width of its own, so the periods stand under one another whatever the names. */
-.ksieg-kontrola__who { display: flex; flex: 0 1 220px; align-items: center; gap: var(--s-2); min-width: 0; font-weight: 600; }
-.ksieg-kontrola__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ksieg-kontrola__okres { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Who takes care of it comes first, only as wide as the name: the rest of the row still opens the PDF. */
+.ksieg-kontrola .ksieg-who { justify-self: start; width: auto; max-width: 100%; }
+.ksieg-kontrola .ksieg-who .ui-select__value:not(.ui-select__value--placeholder) { font-weight: 600; color: var(--text-primary); }
+/* What the PDF covers, behind a thin line right after the person (its own column also when nobody can be assigned). */
+.ksieg-kontrola__okres { display: flex; grid-column: 2; align-items: center; gap: var(--s-2); min-width: 0; color: var(--text-secondary); }
+.ksieg-who + .ksieg-kontrola__okres { padding-left: var(--s-3); border-left: 1px solid var(--border-strong); }
+.ksieg-kontrola__okres svg { flex: 0 0 auto; color: var(--text-tertiary); }
+.ksieg-kontrola__okres span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ksieg-kontrola.is-done { color: var(--text-secondary); }
 /* The row's two buttons share one shape: open the PDF (accent), mark it done (green,
    as Pulpit's .pulpit-btn--done). */
@@ -16629,6 +16671,18 @@ body:has(.review-screen) .babelki { bottom: 92px; }
 .poczta-ai__summary { margin: 0 0 var(--s-2); font-size: 14px; }
 .poczta-ai__note { margin: 0; color: var(--text-secondary); }
 .poczta-ai__label { color: var(--text-secondary); }
+.poczta-fraud {
+  display: flex;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--r-md);
+  background: var(--warning-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.poczta-fraud > svg { flex: none; margin-top: 2px; color: var(--warning); }
+.poczta-fraud p { margin: 2px 0 0; }
 .poczta-ai__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .poczta-ai__why { margin: var(--s-2) 0 0; font-size: 13px; color: var(--text-secondary); }
 .poczta-ai-wrap { display: flex; flex-direction: column; gap: var(--s-3); min-width: 0; }

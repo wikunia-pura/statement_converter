@@ -46,7 +46,7 @@ Tabela miesięcy zajmuje całe okno, a pasek narzędzi i nagłówek tabeli zosta
 export const POCZTA: PomocModul = {
   id: 'poczta',
   tytul: 'Poczta',
-  opis: 'Wspólna i osobiste skrzynki pocztowe czytane przez AI: kolejki i filtry, obsługa maila (przypisanie, zadanie, zamknięcie, komentarze), skanowanie i skrzynki osobiste, spam i automaty, karta AI i karta „Księgowanie” maila.',
+  opis: 'Wspólna i osobiste skrzynki pocztowe czytane przez AI: kolejki i filtry, obsługa maila (przypisanie, zadanie, zamknięcie, komentarze), skanowanie i skrzynki osobiste, spam, kosz i automaty, ostrzeżenie o możliwym oszustwie, karta AI i karta „Księgowanie” maila.',
   widoki: ['poczta'],
   sekcje: [
     {
@@ -61,19 +61,24 @@ Gdy mail nie wymienia miesiąca, ramka bierze **miesiąc przed datą maila** i p
     {
       id: 'analiza-ai',
       tytul: 'Karta AI maila: kategoria, osoba, wspólnota, termin',
-      pytania: ['Skąd AI wie, do kogo przypisać mail?', 'AI źle rozpoznało wspólnotę w mailu', 'Co oznacza termin przy mailu?'],
+      pytania: [
+        'Skąd AI wie, do kogo przypisać mail?',
+        'Mail jest do Pani Katarzyny, czyli do Kasi — czy AI to rozpozna?',
+        'AI źle rozpoznało wspólnotę w mailu',
+        'Co oznacza termin przy mailu?',
+      ],
       tresc: `
 Każdy nowy mail (poza automatycznymi) czyta AI i zostawia przy nim **kartę**: czy trzeba coś zrobić, streszczenie, proponowaną osobę, wspólnotę, priorytet, termin, gotowy tytuł i opis zadania oraz kroki. To tylko propozycja — decyduje człowiek.
 
-Pod polem **Osoba** w szczegółach maila stoi jedno zdanie **uzasadnienia** AI — dlaczego akurat ta osoba (przy skrzynce prywatnej, gdzie osoby się nie wybiera, uzasadnienie jest w karcie AI).
+Pod polem **Osoba** w szczegółach maila stoi jedno zdanie **uzasadnienia** AI — dlaczego akurat ta osoba.
 
 **Kategoria** jest zawsze jedną z listy: zapytanie, awaria, reklamacja, faktura, wpłata, rozliczenie, windykacja, zmiana danych, zaświadczenie, przegląd, remont, media, zebranie, umowa, oferta, pismo urzędowe, informacja, powiadomienie systemowe, inne. Coś spoza listy trafia do „inne”.
 
-**Treść dla AI** jest oczyszczona: bez cytowanej historii (polskie i angielskie nagłówki odpowiedzi Gmaila, Outlooka, WP/Onetu, Apple Mail), bez stopek prawnych i „Wysłane z iPhone'a”, bez śmieci po konwersji z HTML. Przy krótkiej odpowiedzi („Tak”, „Dziękuję”) AI dostaje też początek cytowanego maila, żeby wiedzieć, na co to odpowiedź; przekazany dalej mail bez słowa od nadawcy jest czytany jako sprawa przekazana biuru. Gdy mail sam mówi niewiele („W załączniku faktura.”), aplikacja czyta **tekst z załączonych PDF-ów** (do 3 plików, do 1 MB każdy, pierwsze 5 stron; większy PDF jest pomijany) i daje go AI — faktura, nota czy pismo w załączniku to wtedy właściwa treść sprawy; numer konta wspólnoty z PDF-a też wskazuje wspólnotę. Skanu (PDF-u bez warstwy tekstowej) aplikacja nie odczyta — taki mail AI ocenia po temacie i nazwach załączników, z niską pewnością.
+**Treść dla AI** jest oczyszczona: bez cytowanej historii (polskie i angielskie nagłówki odpowiedzi Gmaila, Outlooka, WP/Onetu, Apple Mail), bez stopek prawnych i „Wysłane z iPhone'a”, bez śmieci po konwersji z HTML. Przy krótkiej odpowiedzi („Tak”, „Dziękuję”) AI dostaje też początek cytowanego maila, żeby wiedzieć, na co to odpowiedź; przekazany dalej mail bez słowa od nadawcy jest czytany jako sprawa przekazana biuru. Gdy mail sam mówi niewiele („W załączniku faktura.”), aplikacja czyta **tekst z załączonych PDF-ów** (do 3 plików, do 1 MB każdy, pierwsze 5 stron; większy PDF jest pomijany) i daje go AI — to wtedy właściwa treść sprawy; numer konta wspólnoty z PDF-a też wskazuje wspólnotę. Gdy PDF jest **skanem** (samo zdjęcie, bez tekstu), a mail nic nie mówi, AI ogląda pierwsze 3 strony jednego skanu (do 5 MB). Zdjęć (JPG) nie czyta.
 
-**Osoba**: AI wybiera według zakresu z Administracja → Użytkownicy, a przy kilku równie pasujących — tę z najmniejszą liczbą otwartych maili. Osoba z wyłączonym przełącznikiem **Poczta** w Administracja → Użytkownicy nigdy nie dostaje propozycji (np. ktoś, kto nie zajmuje się pocztą biura) — sam tekst zakresu tego nie wyłącza.
+**Osoba**: najpierw liczy się to, kto już tę sprawę prowadzi — do kogo mail zwraca się po imieniu, kto z biura pisał wcześniejszą wiadomość w tej korespondencji, komu przypisano poprzedni mail z wątku i na czyj adres przyszedł. Potem — komu biuro dawało wcześniejsze maile tego nadawcy w takiej samej sprawie. Imię działa w każdej formie i odmianie („Pani Katarzyno” to Kasia); gdy noszą je dwie osoby, rozstrzyga nazwisko albo zakres. Dopiero bez takich znaków AI wybiera według zakresu z Administracja → Użytkownicy, a przy kilku osobach z tym samym zakresem — tę z najmniejszą liczbą otwartych maili. W skrzynce osobistej mail zostaje przy jej właścicielu, chyba że wskazuje kogoś innego. Osoba z wyłączonym przełącznikiem **Poczta** w Administracja → Użytkownicy nigdy nie dostaje propozycji (np. ktoś, kto nie zajmuje się pocztą biura) — sam tekst zakresu tego nie wyłącza.
 
-**Wspólnota**: po nazwie albo nazwie alternatywnej z Adresów, po ulicy z numerem (sama ulica, przy której jest kilka wspólnot, nie wystarczy), po skrzynce członka zarządu nadawcy i po numerze konta wspólnoty w treści — dwa ostatnie sprawdza kod, nie AI. Mail o kilku wspólnotach zostaje bez wspólnoty, a streszczenie je wymienia.
+**Wspólnota**: po nazwie albo nazwie alternatywnej z Adresów, po ulicy z numerem (sama ulica, przy której jest kilka wspólnot, nie wystarczy) — w temacie, nazwie załącznika i treści, także w odmianie — po wcześniejszych mailach z tego wątku, po skrzynce członka zarządu nadawcy i po numerze konta wspólnoty w treści. Sprawdza to też kod, nie tylko AI. Mail o kilku wspólnotach zostaje bez wspólnoty, a streszczenie je wymienia.
 
 **Termin** to tylko dzień, do którego trzeba coś zrobić albo odpowiedzieć, lub dzień zebrania, przeglądu czy wizyty — nie data wejścia w życie zmiany („od 1 stycznia nowa stawka”).
 
@@ -82,11 +87,44 @@ Maile, które same mówią, że są automatyczne (nagłówki, zwroty, listy mail
 **Model i koszt**: Poczta zawsze czyta maile modelem **Haiku 5.5**, niezależnie od „Model AI” w Administracji (ten wybór dotyczy innych funkcji). Mail, który jest jednocześnie we wspólnej skrzynce i w Twojej osobistej, AI czyta raz — skrzynka osobista bierze kartę ze wspólnej (bez propozycji „dla zespołu”, bo zespół i tak go widzi, i bez proponowanej osoby, bo mail w Twojej skrzynce jest Twój).`,
     },
     {
+      id: 'uczenie',
+      tytul: 'AI przypisuje mail nie tej osobie — uczenie się z poprawek',
+      pytania: [
+        'AI ciągle przypisuje maile nie tej osobie, jak to poprawić?',
+        'Czy AI uczy się, gdy zmienię osobę przy mailu?',
+        'Czy AI zapamięta, że maile od tej firmy są dla mnie?',
+      ],
+      tresc: `
+Po prostu **przypisz mail właściwej osobie** (albo popraw wspólnotę) — nic więcej nie trzeba ustawiać. Przy następnym mailu od **tego samego adresu** AI dostaje podpowiedź, komu biuro dawało jego wcześniejsze maile w takiej samej sprawie (np. faktury — księgowość, awarie — administrator), i proponuje tę osobę. Liczy się ostatnia decyzja w każdym rodzaju sprawy.
+
+**Wspólnotę** AI podpowiada sobie z poprawek tylko wtedy, gdy wszystkie wcześniejsze maile nadawcy dotyczą jednej — firma, która obsługuje kilka budynków, nie zostanie na stałe przypięta do jednego.
+
+Czego to **nie** robi: nie zmienia maili już ocenionych (dla pojedynczego kliknij „Ponów analizę”), nie działa na innego nadawcę z tej samej firmy i nie wygrywa z tym, co stoi w mailu: zwrot po imieniu do konkretnej osoby jest ważniejszy. Maile ze skrzynek osobistych się nie liczą. Gdy AI myli się przy wielu nadawcach, popraw **zakres** osoby w Administracja → Użytkownicy.`,
+    },
+    {
+      id: 'oszustwo',
+      tytul: 'Ostrzeżenie „Możliwe oszustwo” przy mailu',
+      pytania: [
+        'Co znaczy „Możliwe oszustwo” przy mailu?',
+        'Dostaliśmy podejrzany mail z żądaniem zapłaty, co zrobić?',
+        'Czy ten mail to oszustwo?',
+        'Kontrahent podał w mailu nowy numer konta, czy płacić?',
+      ],
+      tresc: `
+Pomarańczowy znaczek **„Możliwe oszustwo”** znaczy: **nie płać, nie klikaj w linki i nie podawaj haseł**, dopóki nie sprawdzisz nadawcy inną drogą — zadzwoń pod numer, który biuro ma od dawna (z umowy, z wcześniejszej faktury), nie pod ten z maila. W szczegółach maila stoi, **co** wygląda podejrzanie.
+
+Znaczek pojawia się u nieznanego nadawcy, gdy np. przedstawia się innym adresem niż ten, z którego pisze, podaje się za bank, urząd albo dostawcę z darmowej skrzynki, żąda zapłaty bez słowa, za co, każe płacić na nowy numer konta albo prosi o hasło czy kod. Taki mail nie dostaje wysokiego priorytetu, choćby straszył terminem.
+
+To tylko ostrzeżenie, może być pomyłką: mail **zostaje w swojej kolejce**, niczego nie blokujemy ani nie usuwamy. Jeśli nadawca okaże się prawdziwy, obsłuż mail normalnie; jeśli to oszustwo, kliknij „Bez akcji”.
+
+Brak znaczka **nie** znaczy, że mail jest bezpieczny. Przy nadawcach, z którymi biuro już pracowało, ostrzeżenia nie ma, a ktoś mógł włamać się na ich skrzynkę — dlatego **nowy numer konta** kontrahenta zawsze potwierdź telefonicznie, zanim ktokolwiek zapłaci.`,
+    },
+    {
       id: 'kolejki',
       tytul: 'Widok Poczta: kolejki, filtry i szczegóły maila',
-      pytania: ['Gdzie są maile do obsłużenia?', 'Jak znaleźć mail w Poczcie?', 'Co znaczą kolejki w Poczcie?'],
+      pytania: ['Gdzie są maile do obsłużenia?', 'Jak znaleźć mail w Poczcie?', 'Co znaczą kolejki w Poczcie?', 'Co to są maile „Do wiadomości”?'],
       tresc: `
-U góry są kafelki-kolejki z licznikami: **Do przejrzenia** (nowe maile, które AI uznało za wymagające działania albo jeszcze ich nie przeczytało), **Moje** (przypisane do Ciebie), **Przypisane** (ktoś się tym zajmuje), **Z zadaniem**, **Zamknięte** (załatwione albo „bez akcji”), **Automatyczne**, **Spam** i **Wszystkie** (cała skrzynka bez spamu). Domyślnie widok otwiera się na „Do przejrzenia”. Wiersz maila pokazuje wspólnotę, status, znaczek „Wymaga działania”, priorytet, liczbę załączników, streszczenie problemu od AI, pierwszy proponowany krok i osobę, która się tym zajmuje.
+U góry są kafelki-kolejki z licznikami: **Do przejrzenia** (nowe maile, które AI uznało za wymagające działania albo jeszcze ich nie przeczytało), **Moje** (przypisane do Ciebie), **Przypisane** (ktoś się tym zajmuje), **Z zadaniem**, **Zamknięte** (załatwione albo „bez akcji”), **Automatyczne**, **Do wiadomości** (nowe maile, z którymi według AI nic nie trzeba zrobić: podziękowania, życzenia, potwierdzenia, informacje), **Spam** (tylko reklamy i oszustwa), **Kosz** (usunięty spam z ostatnich 30 dni) i **Wszystkie** (cała skrzynka bez spamu i kosza). Domyślnie widok otwiera się na „Do przejrzenia”. Wiersz maila pokazuje wspólnotę, status, znaczek „Wymaga działania”, priorytet, liczbę załączników, streszczenie problemu od AI, pierwszy proponowany krok i osobę, która się tym zajmuje.
 
 Nad listą: wyszukiwarka (nadawca, temat, streszczenie), filtr priorytetu z karty AI, filtr „kto się zajmuje”, sortowanie (**Najnowsze**, **Wymagające działania najpierw**, **Wspólnota A–Z**) i przełącznik skrzynki (wspólna albo Twoja osobista). Można zaznaczyć kilka maili i naraz „Zamknij jako bez akcji”.
 
@@ -103,7 +141,7 @@ Każdy mail ma jeden z statusów: **Nowa**, **Przypisana**, **Zadanie**, **Zała
 - **Dołączyć do istniejącego zadania** — temat, nadawca i streszczenie trafiają do zadania jako komentarz, a mail się zamyka.
 - **Zamknąć** — „Załatwiona” (zrobione) albo „Bez akcji” (nic nie trzeba). „Przywróć do kolejki” cofa zamknięcie: mail wraca do „Nowa”, bez przypisania i bez powiązania z zadaniem.
 - **Zmienić wspólnotę** — jeśli AI jej nie rozpoznała albo się pomyliła („Wskaż wspólnotę”).
-- **Ponowić analizę** — gdy AI się nie udała (po 5 nieudanych próbach mail zostaje z błędem, dopóki ktoś nie ponowi ręcznie).
+- **Ponowić analizę** — „Ponów analizę” przy karcie AI: AI czyta maila jeszcze raz i zastępuje poprzednią ocenę (proponowaną osobę, wspólnotę, kolejkę). Przydaje się, gdy AI się pomyliła albo maila oceniła starsza wersja aplikacji; już zapisanego przypisania ani wspólnoty wybranej przez człowieka nie zmienia. Tak samo, gdy analiza się nie udała (po 5 nieudanych próbach mail zostaje z błędem, dopóki ktoś nie ponowi ręcznie).
 
 Pod szczegółami są **komentarze zespołu** do maila (można oznaczyć osobę przez @). Oznaczona osoba oraz osoba, której przypisano mail, dostają powiadomienie. Komentarzy nie ma pod mailami prywatnymi — nikt inny nie mógłby ich otworzyć. Zaczęty, a niedodany komentarz czeka w polu pod tym mailem, gdy otworzysz go ponownie (na tym komputerze, widzisz go tylko Ty).
 
@@ -133,10 +171,25 @@ Maile osobiste widzisz **tylko Ty** i przełączasz się na nie przełącznikiem
     },
     {
       id: 'spam-automaty',
-      tytul: 'Spam i maile automatyczne',
-      pytania: ['Mail trafił do spamu, jak go przywrócić?', 'Jak ukryć automatyczne maile?'],
+      tytul: 'Spam, Kosz i maile automatyczne',
+      pytania: [
+        'Mail trafił do spamu, jak go przywrócić?',
+        'Usunąłem spam, a był tam ważny mail — jak go odzyskać?',
+        'Co jest w Koszu w Poczcie i jak długo?',
+        'Ważny mail jest w spamie, co zrobić?',
+        'Czy „Usuń wszystkie” w spamie kasuje też ważne maile?',
+        'Jak ukryć automatyczne maile?',
+      ],
       tresc: `
-**Spam** w Poczcie to nie reklamy, lecz: nowy mail, który AI przeczytało i uznało, że **nic z nim nie trzeba zrobić** (informuje, dziękuje, potwierdza). Czeka w kolejce „Spam”, a nie w „Do przejrzenia”; mail, którego AI jeszcze nie przeczytało, zostaje w „Do przejrzenia”. Zawartość „Spamu” przejrzyj szybkim rzutem oka: coś potrzebnego zamkniesz jak każdy inny mail, a resztę usuniesz przyciskiem „Usuń wszystkie” (pyta o potwierdzenie; kasuje na stałe u wszystkich i nie wraca przy kolejnym skanie).
+Mail wyciągniesz ze Spamu, gdy go otworzysz i **przypiszesz** osobie albo zrobisz z niego **zadanie** — od razu przechodzi do „Przypisane” albo „Z zadaniem”. Możesz też kliknąć „Ponów analizę”: AI oceni go od nowa i jeśli uzna, że to nie spam, mail sam zmieni kolejkę. Osobnego przycisku do cofania spamu nie ma.
+
+**Usunięty spam** odzyskasz z kafelka **Kosz**: znajdź mail i kliknij „Przywróć, to nie spam” (w wierszu albo w szczegółach). Wraca do „Nowa”, a następne maile od tego nadawcy nie trafią już do Spamu. Kosz trzyma maile **30 dni**, potem kasują się same, na stałe; opróżnić go ręcznie się nie da.
+
+**Spam** to tylko **reklamy, niechciane oferty i oszustwa**. Nigdy nie trafia tam mail od członka zarządu wspólnoty ani od nadawcy, którego sprawę biuro już prowadziło, odpowiedź w korespondencji, mail z adresem albo numerem konta naszej wspólnoty, plik przysłany z prywatnej skrzynki (np. Gmail, WP) ani życzenia. Dlatego pojedyncza reklama może się znaleźć w „Do wiadomości” — to celowe.
+
+Mail, który po prostu niczego nie wymaga (dziękuje, potwierdza, informuje), jest w osobnej kolejce **Do wiadomości**, a nie w Spamie. Mail, którego AI jeszcze nie przeczytało, zostaje w „Do przejrzenia”.
+
+„Usuń wszystkie” w Spamie pyta o potwierdzenie i przenosi do Kosza **tylko spam**, u wszystkich. W samej skrzynce pocztowej aplikacja niczego nie usuwa. Kolejki „Do wiadomości” nie da się opróżnić jednym usunięciem; zaznacz maile i wybierz „Zamknij jako bez akcji”.
 
 **Automatyczne** to maile, które same mówią, że są automatyczne (nagłówki, zwroty, listy mailingowe, „Autoresponder”, „Out of office”, „Undeliverable”) — nie idą do AI i mają osobną kolejkę „Automatyczne”.`,
     },
@@ -174,7 +227,7 @@ Stan karty sprawdzisz w Ustawieniach → Podpis kwalifikowany („Sprawdź kart�
 export const USTAWIENIA: PomocModul = {
   id: 'ustawienia',
   tytul: 'Ustawienia',
-  opis: 'Wygląd i działanie, powiadomienia, foldery, przenoszenie ustawień, aktualizacje, podpis kwalifikowany, Administracja (hasło).',
+  opis: 'Wygląd i działanie, powiadomienia, foldery, przenoszenie ustawień, aktualizacje, podpis kwalifikowany, połączenie z Claude Desktop, Administracja (hasło).',
   widoki: ['settings'],
   sekcje: [
     {
@@ -188,7 +241,30 @@ export const USTAWIENIA: PomocModul = {
 - **Przenoszenie ustawień**: eksport/import ustawień, które mają sens na innym komputerze.
 - **Aktualizacje**: „Sprawdź aktualizacje”, „Pobierz instalator”.
 - **Podpis kwalifikowany**: „Sprawdź kartę”, biblioteka karty.
+- **Claude** (tylko ten komputer): „Połącz z Claude” — rozmowa z Claude Desktop o danych z FileFunky.
 - **Administracja** (na końcu, za hasłem — patrz niżej).`,
+    },
+    {
+      id: 'claude',
+      tytul: 'Połączenie z Claude Desktop',
+      pytania: [
+        'Jak połączyć Claude z FileFunky?',
+        'Czy mogę zapytać Claude, co jest do zaksięgowania?',
+        'Czy Claude może sam zaksięgować wyciąg albo coś zmienić?',
+        'Claude nie widzi FileFunky, co zrobić?',
+      ],
+      tresc: `
+Ustawienia → **Claude** → **„Połącz z Claude”**. Otworzy się Claude Desktop z oknem instalacji rozszerzenia FileFunky — potwierdź je przyciskiem Install. Robisz to raz na każdym komputerze. Potem w Claude Desktop pytasz zwyczajnie, np. „co jest gotowe do zaksięgowania?”.
+
+**Czego potrzeba:** aplikacji Claude Desktop (ze strony claude.ai/download) z własnym kontem Claude oraz uruchomionego FileFunky, w którym jesteś zalogowany. Nie działa z telefonu ani z Claude w przeglądarce.
+
+**Claude domyślnie tylko odczytuje.** Żeby mógł konwertować wyciągi, zapisywać decyzje z akceptacji, tworzyć pliki księgowe, oznaczać w DOM, zmieniać kontrahentów i reguły, zaznacz **„Pozwól Claude zmieniać dane”**. Robi to tylko na wyraźne polecenie w rozmowie, a Claude Desktop pyta o zgodę przed zmianą — nie wyłączaj tego pytania. Niepewne transakcje pokazuje i czeka na Twoją decyzję. Pliku do DOM nie wgra: to robisz sam. Lista „Ostatnie zmiany z Claude” jest w tej samej sekcji.
+
+**Akceptacja zaczęta w Claude** jest tylko w tej rozmowie: nie widać jej w Przeglądzie transakcji, a po zamknięciu FileFunky trzeba skonwertować wyciąg od nowa. Zmiany zrobione przez Claude zobaczysz w Księgowaniach po odświeżeniu widoku.
+
+**Claude nie widzi FileFunky?** Sprawdź po kolei: czy FileFunky jest włączone i zalogowane, czy w tej sekcji jest zaznaczone „Połączenie włączone”, czy rozszerzenie FileFunky jest w Claude włączone. Gdy okno instalacji się nie pokazało, kliknij „Pokaż plik rozszerzenia” i dodaj plik w ustawieniach rozszerzeń Claude.
+
+**Co trafia do Claude:** to, o co pytasz — także nazwy płatników, kwoty i tytuły przelewów — idzie do Claude na Twoim koncie. To osobna rzecz niż Pan Funky i nie zużywa jego limitu.`,
     },
     {
       id: 'administracja',

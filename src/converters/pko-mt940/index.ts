@@ -71,6 +71,7 @@ export class PKOBPMT940Converter extends BaseConverter<MT940Transaction> {
     return {
       transactions: statement.transactions,
       dropped: statement.dropped,
+      account: statement.accountIBAN,
       logExtra: `Opening balance: ${statement.openingBalance.amount} ${statement.openingBalance.debitCredit}, Closing balance: ${statement.closingBalance.amount} ${statement.closingBalance.debitCredit}`,
     };
   }
@@ -101,6 +102,10 @@ export class PKOBPMT940Converter extends BaseConverter<MT940Transaction> {
       return 'virtual-account-debit';
     }
     return null;
+  }
+
+  protected counterpartyAccounts(transaction: MT940Transaction): ReadonlyArray<string | undefined> {
+    return [transaction.details.counterpartyIBAN, transaction.details.accountNumber];
   }
 
   protected isIncome(transaction: MT940Transaction): boolean {

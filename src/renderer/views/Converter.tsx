@@ -115,6 +115,10 @@ interface ConverterProps {
    * the wrong month. A file that does not say its month is let through.
    */
   dropForMonthKey?: string;
+  /** The dialog around is down to its bar: the review keeps its state, off screen. */
+  reviewMinimized?: boolean;
+  /** Put the review away to the bar; without it the screen has no such button. */
+  onMinimizeReview?: () => void;
 }
 
 /** A dropped file the Converter did not take, with the reason in the app's language. */
@@ -139,7 +143,7 @@ const DropRefusals: React.FC<{ refusals: DropRefusal[]; title: string }> = ({ re
     </div>
   );
 
-const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, selectedBank, setSelectedBank, onAddAdresWithAccount, onNavigateToHistory, embedded = false, dropForAdresId, dropForMonthKey }) => {
+const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, selectedBank, setSelectedBank, onAddAdresWithAccount, onNavigateToHistory, embedded = false, dropForAdresId, dropForMonthKey, reviewMinimized, onMinimizeReview }) => {
   const t = translations[language];
   const notify = useNotify();
   /** The files the last drop turned away, and why — shown in the drop zone. */
@@ -1359,6 +1363,8 @@ const Converter: React.FC<ConverterProps> = ({ language, files, setFiles, select
             onFinalizeAndStop={session.finalizeAndStop}
             onSkip={session.skip}
             onCancel={session.cancelReview}
+            minimized={reviewMinimized}
+            onMinimize={onMinimizeReview}
           />
         )}
 

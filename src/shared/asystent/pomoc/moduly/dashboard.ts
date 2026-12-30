@@ -65,9 +65,9 @@ Brakuje maili, zadań albo spotkań, które powinny tu być? Lista pokazuje tylk
     {
       id: 'powiadomienia',
       tytul: 'Powiadomienia na Pulpicie',
-      pytania: ['Jak usunąć powiadomienie z Pulpitu?', 'Czym różnią się powiadomienia na Pulpicie od dzwonka?'],
+      pytania: ['Jak usunąć powiadomienie z Pulpitu?', 'Jak skasować wszystkie powiadomienia naraz?', 'Czym różnią się powiadomienia na Pulpicie od dzwonka?'],
       tresc: `
-Kolumna „Powiadomienia” to ta sama lista co pod dzwonkiem, tylko większa: nieprzeczytane na górze (pogrubione), podział na „Dziś” i „Wcześniej”. Klik otwiera rzecz (zadanie i spotkanie w okienku na Pulpicie — zawsze w aktualnej wersji, z ostatnimi zmianami; mail w module Poczta, księgowanie w Księgowania → „Księgowania”); przy wierszu są „Oznacz jako przeczytane” i „Usuń”. Powiadomienia są osobiste — zapisane na tym komputerze, jak w dzwonku.`,
+Kolumna „Powiadomienia” to ta sama lista co pod dzwonkiem, tylko większa: nieprzeczytane na górze (pogrubione), podział na „Dziś” i „Wcześniej”. Klik otwiera rzecz (zadanie i spotkanie w okienku na Pulpicie — zawsze w aktualnej wersji, z ostatnimi zmianami; mail w module Poczta, księgowanie w Księgowania → „Księgowania”); po najechaniu na wiersz widać przy nim „Oznacz jako przeczytane” (ptaszek) i „Usuń” (kosz). **Wszystkie naraz**: dwie ikony w prawym górnym rogu tej kolumny, takie same jak pod dzwonkiem — ptaszek w kółku „Oznacz wszystkie jako przeczytane” i kosz „Usuń wszystkie”. Kosz czyści listę od razu, bez pytania i bez cofania, także pod dzwonkiem; znikają tylko powiadomienia, a zadania, maile i spotkania zostają. Wyszarzona ikona = nie ma czego oznaczyć albo usunąć. Powiadomienia są osobiste — zapisane na tym komputerze, jak w dzwonku.`,
     },
     {
       id: 'tryby-widzety',

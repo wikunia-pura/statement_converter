@@ -178,8 +178,15 @@ describe('split guard — a number cut in two by line wrapping', () => {
     expect(apartmentSplitInText('TESTOWA 114/1 2', '1')).toBe('2');
   });
 
+  it('the "m" may be glued to the building number: "4m8 9"', () => {
+    expect(apartmentSplitInText('UL TESTOWA 4m8 9', '8')).toBe('9');
+    expect(apartmentSplitInText('UL TESTOWA 4m89', '89')).toBeNull();
+    expect(apartmentSplitInText('UL TESTOWA 4m8 00-001 WARSZAWA', '8')).toBeNull();
+  });
+
   it('a following date, amount or year is not a tail', () => {
     expect(apartmentSplitInText('M. 5 08.2026', '5')).toBeNull();
+    expect(apartmentSplitInText('M 9 02-7 92 WARSZAWA', '9')).toBeNull();
     expect(apartmentSplitInText('LOKAL 3 150,00', '3')).toBeNull();
     expect(apartmentSplitInText('LOK 5 2026', '5')).toBeNull();
     expect(apartmentSplitInText('M. 5 7/2026', '5')).toBeNull();

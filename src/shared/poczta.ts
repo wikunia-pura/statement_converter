@@ -8,7 +8,7 @@
 
 /* ------------------------------ Constants ------------------------------ */
 
-export const POCZTA_STATUSY = ['nowa', 'przypisana', 'zadanie', 'zalatwiona', 'bez_akcji', 'automatyczna'] as const;
+export const POCZTA_STATUSY = ['nowa', 'przypisana', 'zadanie', 'zalatwiona', 'bez_akcji', 'automatyczna', 'kosz'] as const;
 export type PocztaStatus = (typeof POCZTA_STATUSY)[number];
 
 /** Statuses a mail is "closed" in — the retention of its body counts from there. */
@@ -24,6 +24,8 @@ export type PocztaAiStatus = (typeof POCZTA_AI_STATUSY)[number];
 export const POCZTA_PIERWSZY_SKAN_DNI = 7;
 /** The body of a mail is dropped this many days after the mail was closed. */
 export const POCZTA_RETENCJA_DNI = 90;
+/** A mail deleted from "Spam" waits this many days in the bin before it is gone for good. */
+export const POCZTA_KOSZ_DNI = 30;
 /** How often the scanner looks (a short connection each time, no IDLE). */
 export const POCZTA_INTERWAL_MS = 2 * 60 * 1000;
 /** How long a lease lasts without being renewed (the server clock decides). */
@@ -49,6 +51,13 @@ export const POCZTA_PDF_MAX_BYTES = 1024 * 1024;
 export const POCZTA_PDF_MAX_STRON = 5;
 /** An attachment fetched for download or for a task may not exceed this (the task bucket's own limit). */
 export const POCZTA_ZALACZNIK_MAX_BYTES = 5 * 1024 * 1024;
+/**
+ * A scanned PDF (no text layer) of a mail that itself says next to nothing goes to the
+ * AI as a document: one file per mail, its first pages, and at most this many mails per
+ * scan, so a Monday backlog neither takes long nor costs much. 0 = scans are never sent.
+ */
+export const POCZTA_SKANY_NA_PRZEBIEG = 10;
+export const POCZTA_SKAN_MAX_STRON = 3;
 
 /** The key of the team's own mailbox (`skrzynka_klucz` of its mails). */
 export const POCZTA_WSPOLNA = 'wspolna';
@@ -95,6 +104,20 @@ export interface PocztaZalacznik {
 /** What the AI says about a mail. Everything but the verdict may be empty. */
 export interface PocztaAiKarta {
   wymagaDzialania: boolean;
+  /**
+   * An advertisement, a mass mailing or a fraud — the only thing "Spam" holds.
+   * A mail that merely needs no action is NOT spam. Older cards have no verdict.
+   */
+  spam?: boolean;
+  /**
+   * A person took the mail back out of the bin: it is not spam, also when it is
+   * analysed again, and the sender counts as known from then on.
+   */
+  nieSpam?: boolean;
+  /** Signs of a fraud (phishing, a false demand for payment) — a warning to check, not a verdict. */
+  oszustwo?: boolean;
+  /** What looks suspicious, in one sentence. */
+  oszustwoPowod?: string;
   pewnosc: 'wysoka' | 'srednia' | 'niska';
   kategoria: string;
   streszczenie: string;
@@ -176,6 +199,19 @@ export interface PocztaWiadomoscSzczegoly extends PocztaWiadomosc {
    * AI only, dropped with the text after the retention.
    */
   zalacznikiTekst?: string | null;
+}
+
+/** What the office did with an earlier mail of a sender — what the AI learns from. */
+export interface PocztaHistoriaNadawcy {
+  przypisanyEmail: string | null;
+  zadanieId: number | null;
+  adresId: number | null;
+  /** The community the AI had put there; a different `adresId` is a person's correction. */
+  aiAdresId: number | null;
+  kategoria: string;
+  /** The mail was marked as a possible fraud: that it was handled vouches for nobody. */
+  oszustwo: boolean;
+  wlascicielEmail: string | null;
 }
 
 /** What the main process hands over for a new mail, before it is stored. */
@@ -347,7 +383,7 @@ export type PocztaOryginalWynik =
   | { ok: true; html: string | null; tekst: string }
   | { ok: false; kod: 'auth' | 'siec' | 'uidvalidity' | 'brak' | 'inny'; blad: string };
 
-export type PocztaFiltr = 'wszystkie' | 'do-przejrzenia' | 'spam' | 'moje' | 'przypisane' | 'zadania' | 'zamkniete' | 'automatyczne';
+export type PocztaFiltr = 'wszystkie' | 'do-przejrzenia' | 'do-wiadomosci' | 'spam' | 'kosz' | 'moje' | 'przypisane' | 'zadania' | 'zamkniete' | 'automatyczne';
 
 /* ----------------------------- Pure rules ----------------------------- */
 
@@ -582,6 +618,18 @@ export function czyKrotkaTresc(tekst: string): boolean {
   return liczbaLiter(oczyscCytat(tekst)) < POCZTA_KROTKI_TEKST;
 }
 
+/**
+ * The PDF worth showing the AI as a document: the mail says next to nothing, no
+ * text could be read from its attachments, and it carries a PDF — a scan, as a
+ * rule. The first one that is not too large; null when there is none.
+ */
+export function pdfDoOdczytu(w: Pick<PocztaWiadomoscSzczegoly, 'trescTekst' | 'zalacznikiTekst' | 'zalaczniki'>): PocztaZalacznik | null {
+  if (!czyKrotkaTresc(w.trescTekst ?? '') || (w.zalacznikiTekst ?? '').trim()) return null;
+  // The size in the list is the encoded one (base64: a third more than the file).
+  const limit = POCZTA_ZALACZNIK_MAX_BYTES * 1.37;
+  return w.zalaczniki.find((z) => (/pdf/i.test(z.typ) || /\.pdf$/i.test(z.nazwa)) && z.rozmiar <= limit) ?? null;
+}
+
 /** Cuts a text to `max` characters, marking the cut. */
 export function przytnij(tekst: string, max: number): string {
   return tekst.length <= max ? tekst : `${tekst.slice(0, max)}\n[…]`;
@@ -626,6 +674,11 @@ export function odKiedyPierwszySkan(teraz: Date): Date {
   return d;
 }
 
+/** Mails put in the bin before this instant are due to be deleted for good. */
+export function granicaKosza(teraz: Date): string {
+  return new Date(teraz.getTime() - POCZTA_KOSZ_DNI * 24 * 60 * 60 * 1000).toISOString();
+}
+
 /** Bodies of mails closed before this instant are due to be dropped. */
 export function granicaRetencji(teraz: Date): string {
   return new Date(teraz.getTime() - POCZTA_RETENCJA_DNI * 24 * 3600 * 1000).toISOString();
@@ -660,37 +713,51 @@ export function czyDoAnalizy(w: Pick<PocztaWiadomosc, 'rodzaj' | 'aiStatus' | 'a
 }
 
 /**
- * A new mail the AI read and judged to need nothing from anybody (it only
- * informs, thanks or confirms). It waits in "Spam" instead of "Do przejrzenia";
- * a mail the AI has not analysed yet stays in the review queue.
+ * A new mail the AI called an advertisement, a mass mailing or a fraud. Only an
+ * explicit verdict counts: "Spam" is emptied with one button, so a mail
+ * that merely informs or thanks must never be here (see `czyDoWiadomosci`), nor
+ * one being analysed again: its old verdict is what the person questioned.
  */
-export function czySpam(w: Pick<PocztaWiadomosc, 'status' | 'ai'>): boolean {
-  return w.status === 'nowa' && w.ai != null && w.ai.wymagaDzialania === false;
+export function czySpam(w: Pick<PocztaWiadomosc, 'status' | 'ai' | 'aiStatus'>): boolean {
+  return w.status === 'nowa' && w.aiStatus === 'gotowe' && w.ai?.spam === true;
+}
+
+/**
+ * A new, real mail the AI judged to need nothing from anybody: it informs, thanks
+ * or confirms. It waits in "Do wiadomości", apart from what has to be done; a mail
+ * the AI has not analysed yet stays in the review queue.
+ */
+export function czyDoWiadomosci(w: Pick<PocztaWiadomosc, 'status' | 'ai' | 'aiStatus'>): boolean {
+  return w.status === 'nowa' && w.ai != null && w.ai.wymagaDzialania === false && !czySpam(w);
 }
 
 /** The pre-filtered queue a status or a filter shows. */
 export function pasujeDoFiltra(
-  w: Pick<PocztaWiadomosc, 'status' | 'rodzaj' | 'przypisanyEmail' | 'zadanieId' | 'ai'>,
+  w: Pick<PocztaWiadomosc, 'status' | 'rodzaj' | 'przypisanyEmail' | 'zadanieId' | 'ai' | 'aiStatus'>,
   filtr: PocztaFiltr,
   mojEmail: string,
 ): boolean {
   const moj = mojEmail.trim().toLowerCase();
   const przypisany = (w.przypisanyEmail ?? '').trim().toLowerCase();
   switch (filtr) {
-    // Everything but spam: what the AI found needs nothing stays in its own queue.
+    // Everything but the advertisements and frauds, and what was deleted.
     case 'wszystkie':
-      return !czySpam(w);
+      return !czySpam(w) && w.status !== 'kosz';
     case 'do-przejrzenia':
-      return w.status === 'nowa' && !czySpam(w);
+      return w.status === 'nowa' && !czySpam(w) && !czyDoWiadomosci(w);
+    case 'do-wiadomosci':
+      return czyDoWiadomosci(w);
     case 'spam':
       return czySpam(w);
+    case 'kosz':
+      return w.status === 'kosz';
     // A mail that became a task keeps its owner (the task's assignee), so it stays here.
     case 'moje':
       return (w.status === 'przypisana' || w.status === 'zadanie') && przypisany === moj;
     case 'przypisane':
       return w.status === 'przypisana' || (w.status === 'zadanie' && przypisany !== '');
     case 'zadania':
-      return w.status === 'zadanie' || w.zadanieId != null;
+      return w.status === 'zadanie' || (w.zadanieId != null && w.status !== 'kosz');
     case 'zamkniete':
       return w.status === 'zalatwiona' || w.status === 'bez_akcji';
     case 'automatyczne':
@@ -745,6 +812,9 @@ export function walidujKarteAi(
 
   return {
     wymagaDzialania: r.wymagaDzialania,
+    // A mail somebody has to act on is not spam, whatever else the model says.
+    ...(typeof r.spam === 'boolean' ? { spam: r.spam && !r.wymagaDzialania } : {}),
+    ...(r.oszustwo === true ? { oszustwo: true, oszustwoPowod: tekst(r.oszustwoPowod, 300) } : {}),
     pewnosc,
     kategoria,
     streszczenie: tekst(r.streszczenie, 800),

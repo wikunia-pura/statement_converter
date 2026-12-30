@@ -19,13 +19,14 @@ import { PKOSAConverter } from '../converters/pko-sa';
 import { INGConverter } from '../converters/ing';
 import { PocztowyConverter } from '../converters/pocztowy';
 import { AIExtractor } from '../shared/ai-extractor';
-import { ContractorMatcher, EXPENSE_BOOKING_CONFIDENCE } from '../shared/contractor-matcher';
+import { activeContractors, ContractorMatcher, EXPENSE_BOOKING_CONFIDENCE } from '../shared/contractor-matcher';
 import { MatchCache } from '../shared/match-cache';
 import { EXPENSE_MATCH_TYPES, matchExpensesWithAI } from '../shared/expense-ai-matcher';
 import DatabaseService from './database';
 import { conversionCache } from './conversionCache';
 import { AppError } from '../shared/app-errors';
 import { statementFormatProblem } from '../shared/statement-format';
+import { refreshMatchedContractors } from '../shared/review-return';
 import {
   autoRulePreviewSection,
   certainRuleHit,
@@ -44,6 +45,7 @@ import {
 import { applyAutoCertainty } from '../shared/apartment-mapping';
 import { markStatedApartments } from '../shared/rule-stated-apartment';
 import { contractorFromTitle, titleAccountIndex } from '../shared/title-account';
+import { findDoublePayments, parsePreviewExpenses, type DoublePayment, type PaidExpense } from '../shared/double-payment';
 
 export interface ConvertResult {
   success: boolean;
@@ -72,6 +74,42 @@ let dbInstance: DatabaseService | null = null;
 
 export function setDatabaseInstance(db: DatabaseService) {
   dbInstance = db;
+}
+
+/** Reads what a community paid in the weeks before a day (main/earlierExpenses.ts); passed from main.ts. */
+type EarlierExpensesReader = (adresId: number, since: string) => Promise<PaidExpense[]>;
+let readEarlierExpenses: EarlierExpensesReader | null = null;
+
+export function setEarlierExpensesReader(reader: EarlierExpensesReader) {
+  readEarlierExpenses = reader;
+}
+
+/**
+ * The expenses of a statement that seem to repeat an earlier payment, by their index
+ * among `processed`. Both sides are read from preview files, so that a payment made
+ * from another bank's account compares alike.
+ */
+async function doublePaymentsOf(
+  processed: ReadonlyArray<{ transactionType: string }>,
+  preview: string,
+  adresId: number | null | undefined,
+): Promise<ReadonlyMap<number, DoublePayment>> {
+  const found = new Map<number, DoublePayment>();
+  try {
+    const indexes = processed.flatMap((trn, index) => (trn.transactionType === 'expense' ? [index] : []));
+    const expenses = parsePreviewExpenses(preview);
+    // The preview lists the expenses in this very order; were that to change, no warning beats a wrong one.
+    if (expenses.length !== indexes.length) return found;
+    const first = expenses.flatMap((expense) => expense.date ?? []).sort()[0];
+    if (!first) return found;
+    const earlier = adresId != null && readEarlierExpenses ? await readEarlierExpenses(adresId, first) : [];
+    findDoublePayments(expenses, earlier).forEach((double, i) => {
+      if (double) found.set(indexes[i], double);
+    });
+  } catch (error) {
+    console.warn('Double payments not checked:', error);
+  }
+  return found;
 }
 
 /** Contractors by the accounting symbol a transfer's title may quote. */
@@ -535,11 +573,11 @@ class ConverterRegistry {
     if (BANKS[converterId]?.analyzesAllAddresses) return null;
     try {
       const mtime = fs.statSync(inputPath).mtimeMs;
-      const contractors = dbInstance ? await dbInstance.getAllKontrahenci() : [];
+      const contractors = dbInstance ? activeContractors(await dbInstance.getAllKontrahenci()) : [];
       const addresses = dbInstance ? await dbInstance.getAllAdresy() : [];
       const matchingData = JSON.stringify([
         contractors.map((k) => [k.id, k.nazwa, k.kontoKontrahenta, k.nip ?? '', k.alternativeNames ?? [], k.typy ?? []]),
-        addresses.map((a) => [a.id, a.nazwa, a.alternativeNames ?? [], a.apartmentMappings ?? []]),
+        addresses.map((a) => [a.id, a.nazwa, a.alternativeNames ?? [], a.apartmentMappings ?? [], a.accountNumbers ?? [], a.accountTypes ?? {}]),
       ]);
       const fingerprint = crypto.createHash('sha1').update(matchingData).digest('hex').slice(0, 16);
       return `${converterId}|${inputPath}|${mtime}|${adresId ?? 'all'}|${fingerprint}`;
@@ -790,7 +828,7 @@ class ConverterRegistry {
     // file reuses it instead of re-running the whole pipeline.
     const memoKey = await this.fileMemoKey(converterId, inputPath, adresId);
     const bank = bankOf(converterId);
-    const contractors = (dbInstance ? await dbInstance.getAllKontrahenci() : []);
+    const contractors = (dbInstance ? activeContractors(await dbInstance.getAllKontrahenci()) : []);
     // If adresId is provided, use only that address; otherwise use all addresses
     // (always all of them for a bank whose analysis says so — see fileMemoKey).
     let addresses = (dbInstance ? await dbInstance.getAllAdresy() : []);
@@ -845,6 +883,7 @@ class ConverterRegistry {
     converterId: string,
     rules: RuleIndex,
     contractors: ReadonlyArray<Kontrahent>,
+    doublePayments: ReadonlyMap<number, DoublePayment>,
   ): { review: TransactionForReview[]; autoRule: TransactionForReview[] } {
     const titleAccounts = expenseTitleAccounts(contractors);
     const review: TransactionForReview[] = [];
@@ -866,7 +905,10 @@ class ConverterRegistry {
       // 4. Income transaction whose apartment carries a letter with no account
       //    symbol to book it to (17A). Checked independently of confidence because
       //    the AI can return such a number with a high score of its own, and the
-      //    alternative to asking the user is booking onto the wrong apartment.
+      //    alternative to asking the user is booking onto the wrong apartment, OR
+      // 5. An expense that seems to repeat an earlier payment, however well its
+      //    contractor is known: the user has to hear of it while the money can still
+      //    be claimed back.
       // Expenses keep 10.1.0's gate — a contractor matched from 70 up is booked
       // unseen; whole-word matching and the minimum name length are what now keep
       // a stray "FR" out — unless the row is held. Incomes keep the status gate:
@@ -879,10 +921,15 @@ class ConverterRegistry {
       const needsReview = (trn.status !== 'auto-approved' && !expenseConfident)
         || (trn.transactionType === 'income' && !trn.extracted.apartmentNumber)
         || (trn.extracted.matchedByManualMapping === true && !certainHit)
-        || (trn.transactionType === 'income' && this.needsAccountDecision(trn));
+        || (trn.transactionType === 'income' && this.needsAccountDecision(trn))
+        || doublePayments.has(index);
 
       if (needsReview) {
-        review.push(this.toReviewTransaction(trn, index, converterId, rules, titleAccounts));
+        const doublePayment = doublePayments.get(index);
+        review.push({
+          ...this.toReviewTransaction(trn, index, converterId, rules, titleAccounts),
+          ...(doublePayment ? { doublePayment } : {}),
+        });
       } else if (certainHit) {
         autoRule.push(this.toReviewTransaction(trn, index, converterId, rules, titleAccounts));
       }
@@ -991,7 +1038,9 @@ class ConverterRegistry {
     };
 
     const rule = rules && plainRuleHit(trn, rules);
-    const stated = rule ? unfamiliarApartments(trn, rule) : [];
+    let stated: string[] = rule ? unfamiliarApartments(trn, rule) : [];
+    // Read without a rule: the title names another apartment than the one recognized.
+    if (trn.extracted.matchedByManualMapping !== true) stated = trn.extracted.statedApartments ?? [];
     if (stated.length) review.extracted.statedApartments = stated;
     if (rules && bulkRuleHit(trn, rules)) review.ruleHitOnly = true;
 
@@ -1052,7 +1101,7 @@ class ConverterRegistry {
       return { updated: [], matchedCount: 0, processedCount: 0 };
     }
 
-    const contractors = dbInstance ? await dbInstance.getAllKontrahenci() : [];
+    const contractors = dbInstance ? activeContractors(await dbInstance.getAllKontrahenci()) : [];
     if (contractors.length === 0) {
       throw new AppError('noKontrahenci');
     }
@@ -1135,6 +1184,24 @@ class ConverterRegistry {
       processedCount: targets.length,
       ...(failures.length > 0 ? { aiError: failures[0] } : {}),
     };
+  }
+
+  /**
+   * The contractors matched in a pending conversion, as they are in the database
+   * now — asked for when a minimized review comes back. Rows booked without a
+   * review are covered too: they are written from here. Returns the changed rows.
+   */
+  async refreshReviewContractors(tempConversionId: string): Promise<TransactionForReview[]> {
+    const cached = conversionCache.get(tempConversionId);
+    if (!cached || !dbInstance) return [];
+    const contractors = activeContractors(await dbInstance.getAllKontrahenci());
+    const changed = refreshMatchedContractors(cached.processedTransactions, contractors);
+    if (changed.length === 0) return [];
+    conversionCache.updateProcessedTransactions(tempConversionId, cached.processedTransactions);
+    const titleAccounts = expenseTitleAccounts(contractors);
+    return changed.map((index) =>
+      this.toReviewTransaction(cached.processedTransactions[index], index, cached.converterId, undefined, titleAccounts)
+    );
   }
 
   /**
@@ -1440,7 +1507,7 @@ class ConverterRegistry {
             : this.aiConfig.ai.openai_api_key;
         }
 
-        const contractors = (dbInstance ? await dbInstance.getAllKontrahenci() : []);
+        const contractors = (dbInstance ? activeContractors(await dbInstance.getAllKontrahenci()) : []);
         // If adresId is provided, use only that address; otherwise use all addresses
         let addresses = (dbInstance ? await dbInstance.getAllAdresy() : []);
         if (adresId !== null && adresId !== undefined) {
@@ -1471,7 +1538,13 @@ class ConverterRegistry {
         const rules = await this.rulesWithEarnedCertainty(addresses, result.processed);
         markStatedApartments(result.processed, addresses, rules);
         const { review: reviewTransactions, autoRule: autoRuleRows } =
-          this.extractReviewTransactions(result.processed, converterId, rules, contractors);
+          this.extractReviewTransactions(
+            result.processed,
+            converterId,
+            rules,
+            contractors,
+            await doublePaymentsOf(result.processed, output, adresId),
+          );
 
         // Lines the parser could not read force the review screen too: the
         // file must not be written before the user has seen them.
@@ -1574,7 +1647,7 @@ class ConverterRegistry {
       }
       
       // Load contractors and addresses from database (needed for manual selections and export)
-      const kontrahenci = dbInstance ? await dbInstance.getAllKontrahenci() : [];
+      const kontrahenci = dbInstance ? activeContractors(await dbInstance.getAllKontrahenci()) : [];
       const adresy = dbInstance ? await dbInstance.getAllAdresy() : [];
       
       // What the answers will say about the rules is read from the rows as they
